@@ -34,6 +34,7 @@ import {
   TASKS
 } from "core";
 import { openDetail, sameEntries } from "detail";
+import { alarmPlan } from "notify";
 import { moveEvent } from "dnd";
 import { nestParents } from "agenda";
 import { icalEntries, parseIcal } from "ical";
@@ -242,6 +243,17 @@ function unitTests() {
     eq("Import + Feed: Yoga offen, andere Titel normal", ["Yoga", "Laufen"].map(t => w2.find(e => e.title === t)?.status), ["planned", undefined]);
   }
   setFeed(feedBefore); restoreSnap(snapBefore);
+
+  { // Alarme der Hülle: Vorlauf im Titel, Zeit und Ort im Text, Route-Knopf, nur im Fenster, feste IDs
+    const n0 = EXTRA.length;
+    EXTRA.push({ title: "Zahnarzt", calendar: "Privat", date: "2030-01-15", start: "10:00", end: "11:00", notify: [10, 1440, 14400], loc: "Hauptstr. 5 Aufgang 2, 10115 Berlin" });
+    const now = new Date(2030, 0, 14, 8, 0), plan = () => alarmPlan(now).filter(a => a.name === "Zahnarzt");
+    const p = plan();
+    eq("Alarme: Vorlauf, Text, Knopf, Fenster", p.map(a => [a.title, a.body, a.act, new Date(a.at).getHours() + ":" + new Date(a.at).getMinutes()]),
+      [["Zahnarzt morgen", "10:00–11:00 · Hauptstr. 5, 10115 Berlin", "route", "10:0"], ["Zahnarzt in 10 Min", "10:00–11:00 · Hauptstr. 5, 10115 Berlin", "route", "9:50"]]);
+    eq("Alarme: gleiche ID beim nächsten Planen", plan().map(a => a.id), p.map(a => a.id));
+    EXTRA.splice(n0);
+  }
 
   eq("Adresse kürzen", [shortAddr("Hauptfläche (Beispielstr. 23, Berlin, Berlin, 12345, DE)"), shortAddr("Hauptstr. 5 Aufgang 2, 10115 Berlin"), shortAddr("irgendwo")], ["Beispielstr. 23, 12345 Berlin", "Hauptstr. 5, 10115 Berlin", "irgendwo"]);
 

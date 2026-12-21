@@ -260,6 +260,9 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 .task-chip[data-tpl] { padding-left: 10px; }
 .task-chip small { font-size: 11px; color: var(--muted); margin-left: 2px; }
 body:has(.tray:not([hidden])) .undo { bottom: 150px; }
+@media (min-width: 700px) { /* breit: Vorlagen-Leiste mittig; die automatischen Ränder halten sie beim Überlaufen trotzdem von links scrollbar */
+  .tray-row > :first-child { margin-left: auto; } .tray-row > :last-child { margin-right: auto; } .tray-hint { text-align: center; }
+}
 
 /* Rückgängig-Hinweis */
 .undo { position: fixed; left: 50%; bottom: 88px; transform: translate(-50%, 0); z-index: 50; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--fg); color: #fff; font-size: 13px; white-space: nowrap; box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 35%, transparent); }

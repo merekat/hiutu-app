@@ -1,0 +1,371 @@
+// Selbsttest: läuft nur mit ?test in der Adresse. test/run.ps1 startet ihn in einem leeren Browserprofil und meldet das Ergebnis.
+// Prüft die fehleranfällige Logik (Wiederholungen, Wochenanfang, Teamup-Abgleich, Mitternachtsregel, Symbol-Zuordnungen, Kalender) und klickt einmal durch die Oberfläche.
+// Am Ende wird der vorherige Speicherstand wiederhergestellt.
+// ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import {
+  addCalendar,
+  calName,
+  calOrder,
+  CAL_COLORS,
+  removeCalendar,
+  renameCalendar
+} from "cals";
+import {
+  addDays,
+  buildRepeat,
+  EXTRA,
+  eventLink,
+  eventsForWeek,
+  isDemoTask,
+  isVideoUrl,
+  isoDay,
+  mondayOf,
+  occurrenceStart,
+  parseDay,
+  parseRepeat,
+  restoreSnap,
+  setPattern,
+  setTasks,
+  snap,
+  suggestsList,
+  TASKS
+} from "core";
+import { openDetail, sameEntries } from "detail";
+import { moveEvent } from "dnd";
+import { nestParents } from "agenda";
+import { icalEntries, parseIcal } from "ical";
+import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
+import { planSync } from "db";
+import { closeSettings, DESIGNS, openSettings } from "settings";
+import { openSheet, shortAddr } from "sheet";
+import { show } from "shell";
+import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, planHours, twoLines } from "views";
+import { getSetting, setSetting } from "store";
+import { rolloverTasks } from "tasks";
+import { FEED, parseIcs, setFeed } from "teamup";
+
+const results = [];
+const check = (name, ok, info = "") => results.push({ name, ok: !!ok, info });
+const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `erwartet ${JSON.stringify(want)}, war ${JSON.stringify(got)}`);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const click = sel => { const el = document.querySelector(sel); if (!el) throw new Error("nicht gefunden: " + sel); el.click(); };
+const withSetting = (key, val, fn) => { const had = getSetting(key, undefined); setSetting(key, val); try { return fn(); } finally { setSetting(key, had); } };
+
+
+// Testdaten: die frühere Platzhalter-Woche und die früheren Beispiel-Aufgaben. Die App selbst startet leer; der Selbsttest lädt diese Daten (seedTestData), damit Wochenmuster, Teamup-Abgleich und Listen prüfbar bleiben.
+const TEST_PATTERN = [
+  [["08:00", "16:00", "Büro", "Arbeit"], ["09:00", "09:30", "Redaktionskonferenz", "Arbeit"], ["09:30", "10:00", "Call: Projekt", "Arbeit"],
+    ["16:45", "17:45", "Crossfit", "Sport"], ["16:45", "17:45", "WOD", "Sport", undefined, undefined, "Hauptfläche (CrossFit)"]],
+  [["08:00", "16:00", "Büro", "Arbeit"], ["09:00", "09:30", "Redaktionskonferenz", "Arbeit"], ["11:45", "12:15", "Call: Teammeeting", "Arbeit"], ["13:30", "14:00", "Call: 1&1", "Arbeit"], ["15:00", "15:30", "Coding Lab", "Arbeit"],
+    ["18:00", "19:00", "Crossfit", "Sport"], ["18:00", "19:00", "WOD", "Sport", undefined, undefined, "Hauptfläche (CrossFit)"],
+    ["19:15", "20:15", "Endurance", "Sport"], ["19:15", "20:15", "Endurance WOD", "Sport", undefined, undefined, "Hauptfläche (CrossFit)"]],
+  [["08:00", "16:00", "Büro", "Arbeit"], ["09:00", "09:30", "Redaktionskonferenz", "Arbeit"],
+    ["16:45", "17:45", "Crossfit", "Sport"], ["16:45", "17:45", "WOD", "Sport", undefined, undefined, "Hauptfläche (CrossFit)"], ["19:30", "24:00", "Besuch", "Privat"]],
+  [["00:00", "07:00", "Besuch", "Privat"], ["12:00", "13:00", "Crossfit", "Sport"], ["12:00", "13:00", "WOD", "Sport", undefined, undefined, "Hauptfläche (CrossFit)"], ["14:30", "15:30", "Freunde treffen", "Privat"], ["16:00", "17:30", "Joggen", "Sport"]],
+  [["08:15", "14:15", "Tischlern", "Privat"], ["13:00", "15:00", "Joggen", "Sport"],
+    ["16:45", "17:45", "Crossfit", "Sport"], ["16:45", "17:45", "WOD", "Sport", undefined, undefined, "Hauptfläche (CrossFit)"],
+    ["18:00", "19:00", "Endurance", "Sport"], ["18:00", "19:00", "Endurance WOD", "Sport", undefined, undefined, "Hauptfläche (CrossFit)"], ["allday", "", "Geburtstag Anna", "Geburtstage"]],
+  [["09:00", "10:00", "Einkaufen", "Privat"], ["19:00", "21:30", "Kino", "Privat", undefined, undefined, "Kinostr. 1"], ["21:30", "24:00", "Besuch", "Privat"]],
+  [["00:00", "09:00", "Besuch", "Privat"], ["11:30", "12:30", "Crossfit", "Sport"], ["11:30", "12:30", "WOD", "Sport", undefined, undefined, "Hauptfläche (CrossFit)"],
+    ["12:45", "13:30", "Yoga", "Sport"], ["12:45", "13:30", "Yoga", "Sport", undefined, undefined, "Keller"], ["16:00", "18:00", "Meal Prep", "Privat"]],
+];
+const DUMMY_TASKS = [
+  ["Lack", "Alltag", 0, 0, { time: "07:00", repeat: "daily", inCal: false }], ["Lack", "Alltag", 0, 0, { time: "13:00", repeat: "daily", inCal: false }], ["Lack", "Alltag", 0, 0, { time: "21:00", repeat: "daily", inCal: false }],
+  ["Schlüssel", "Alltag", 1, 0, { time: "07:00" }], ["Friseur", "Alltag", 1, 0, { time: "08:45" }], ["Auftauen", "Alltag", 3, 0, { time: "07:00" }], ["Mama anrufen", "Alltag"],
+  ["Mail beantworten", "Arbeit", 0, 0, { time: "10:00" }], ["Essen planen?", "Arbeit", 0, 0, { time: "11:00" }], ["An Werkzeug erinnern", "Arbeit", 3, 0, { time: "18:30" }],
+  ["Backup machen", "Arbeit"], ["Vertrag unterschreiben", "Arbeit", null, 1],
+  ["Shake", "Sport", 0, 0, { time: "17:45" }], ["Shake", "Sport", 1, 0, { time: "20:15" }], ["Shake", "Sport", 2, 0, { time: "17:45" }], ["Shake", "Sport", 3, 0, { time: "13:00" }],
+  ["Shake", "Sport", 4, 0, { time: "19:00" }], ["Shake", "Sport", 6, 0, { time: "13:30" }], ["Fahrrad reparieren", "Sport"],
+  ["Rechnung bezahlen", "Finanzen", 4, 1], ["Steuererklärung", "Finanzen", null, 1], ["Versicherung kündigen", "Finanzen"],
+  ["Adventskalender kaufen", "Shopping", 3, 0, { time: "09:30" }], ["Laufschuhe kaufen", "Shopping"], ["Blumenerde kaufen", "Shopping"], ["Zahnpasta kaufen", "Shopping"],
+  ["Gutschein", "Geschenke", 6, 0, { time: "08:00" }], ["Mitbringsel", "Geschenke", 6, 0, { time: "14:30" }], ["Geschenk für Kim", "Geschenke", null, 1], ["Geburtstagskarte für Anna", "Geschenke", 4],
+];
+function seedTestData() {
+  setPattern(TEST_PATTERN);
+  const mon = mondayOf(new Date());
+  setTasks(DUMMY_TASKS.map(([title, list, day, important, extra], k) =>
+    ({ id: "d" + k, title, done: false, planned: !!extra?.time, list, important: !!important, due: day == null ? undefined : isoDay(addDays(mon, day)), ...extra })));
+  [["Steuerunterlagen sortieren", "Finanzen", 9], ["Keller aufräumen", "Alltag", 6], ["Arzttermin vereinbaren", "Alltag", 4], ["Lauf-Playlist erstellen", "Sport", 3]]
+    .forEach(([title, list, carried], k) => TASKS.push({ id: "s" + k, title, done: false, planned: false, list, due: isoDay(new Date()), carried }));
+}
+function unitTests() {
+  eq("Beispiel-Aufgaben erkannt", [{ id: "d3" }, { id: "s0" }, { id: "t1763500000000" }, { id: "x1" }].map(isDemoTask), [true, true, false, false]);
+  // Datenbank-Abgleich (reine Planung, ohne Netz): erste Verbindung = Server gewinnt, danach die neuere Änderung je Schlüssel
+  const L = (v, t) => ({ v, t }), K = ["a", "b", "c", "d"];
+  eq("Abgleich: erstes Verbinden, Server gewinnt", planSync(K, { a: L("1", 9), b: L("1", 9), c: L("1", 9) }, { a: L("2", 1), b: null, d: L("4", 1) }, false).map(x => x[1]), ["pull", "push", "push", "pull"]);
+  eq("Abgleich: verbunden, neuere Änderung gewinnt", planSync(K, { a: L("1", 5), b: L("1", 5), c: L("1", 5) }, { a: L("2", 9), b: L("2", 1), c: L("1", 5), d: L("4", 1) }, true).map(x => x[1]), ["pull", "push", "none", "pull"]);
+  eq("Abgleich: nichts lokal, nichts auf dem Server", planSync(["x"], {}, {}, true), [["x", "none"]]);
+  // Laden: CSS da, Ansicht gezeichnet
+  check("CSS geladen", getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() !== "", "Variable --bg fehlt: style.css/design.css nicht geladen");
+  check("CSS vollständig (--max aus style.css)", getComputedStyle(document.documentElement).getPropertyValue("--max").trim() === "480px", "style.css ist nicht komplett geladen");
+  check("Ansicht gezeichnet", document.getElementById("view")?.children.length > 0);
+
+  // Wiederholungen
+  const mon = parseDay("2026-11-16"); // ein Montag
+  eq("einmalig: nur am Starttag", [0, 1].map(k => !!occurrenceStart({}, mon, 0, addDays(mon, k))), [true, false]);
+  eq("täglich", [0, 1, 5].map(k => !!occurrenceStart({ repeat: "daily" }, mon, 0, addDays(mon, k))), [true, true, true]);
+  eq("wöchentlich", [0, 6, 7, 14].map(k => !!occurrenceStart({ repeat: "weekly" }, mon, 0, addDays(mon, k))), [true, false, true, true]);
+  eq("monatlich", ["2026-12-16", "2026-12-15"].map(d => !!occurrenceStart({ repeat: "monthly" }, mon, 0, parseDay(d))), [true, false]);
+  eq("jährlich", ["2027-11-16", "2027-11-17"].map(d => !!occurrenceStart({ repeat: "yearly" }, mon, 0, parseDay(d))), [true, false]);
+  const hits = (repeat, ks) => ks.map(k => !!occurrenceStart({ repeat }, mon, 0, addDays(mon, k)));
+  eq("alle 2 Wochen", hits("2w", [0, 7, 14, 21, 28]), [true, false, true, false, true]);
+  eq("Wochentage Mo/Mi/Fr", hits("1w:135", [0, 1, 2, 3, 4, 5, 6, 7]), [true, false, true, false, true, false, false, true]);
+  eq("alle 2 Wochen, Di+Do", hits("2w:24", [1, 3, 8, 10, 15, 17]), [true, true, false, false, true, true]);
+  eq("alle 3 Tage", hits("3d", [0, 1, 3, 6]), [true, false, true, true]);
+  eq("alle 2 Monate", [0, 1, 2].map(k => !!occurrenceStart({ repeat: "2m" }, parseDay("2026-01-15"), 0, parseDay(`2026-0${k + 1}-15`))), [true, false, true]);
+  eq("letzter Tag des Monats", ["2026-01-31", "2026-02-27", "2026-02-28", "2026-03-31", "2026-04-30"].map(d => !!occurrenceStart({ repeat: "1m:L" }, parseDay("2026-01-31"), 0, parseDay(d))), [true, false, true, true, true]);
+  eq("alle 2 Monate am letzten Tag", ["2026-02-28", "2026-03-31", "2026-04-30"].map(d => !!occurrenceStart({ repeat: "2m:L" }, parseDay("2026-01-31"), 0, parseDay(d))), [false, true, false]);
+  eq("Regel lesen/bauen", [parseRepeat("2w:35"), buildRepeat(2, "w", [5, 3]), parseRepeat("weekly")], [{ n: 2, unit: "w", last: false, days: [3, 5] }, "2w:35", null]);
+  eq("bis (until)", [7, 14].map(k => !!occurrenceStart({ repeat: "weekly", until: "2026-11-23" }, mon, 0, addDays(mon, k))), [true, false]);
+  eq("ausgelassener Termin (skip)", !!occurrenceStart({ repeat: "daily", skip: ["2026-11-17"] }, mon, 0, addDays(mon, 1)), false);
+  eq("mehrtägig belegt Folgetage", [1, 2, 3].map(k => !!occurrenceStart({}, mon, 2, addDays(mon, k))), [true, true, false]);
+  eq("vor dem Start nichts", !!occurrenceStart({ repeat: "daily" }, mon, 0, addDays(mon, -1)), false);
+
+  // Wochenanfang
+  const wed = parseDay("2026-11-18");
+  eq("Woche ab Montag", isoDay(withSetting("weekStart", 1, () => mondayOf(wed))), "2026-11-16");
+  eq("Woche ab Sonntag", isoDay(withSetting("weekStart", 0, () => mondayOf(wed))), "2026-11-15");
+  eq("Sonntag selbst (Woche ab Sonntag)", isoDay(withSetting("weekStart", 0, () => mondayOf(parseDay("2026-11-22")))), "2026-11-22");
+  const sunWeek = withSetting("weekStart", 0, () => eventsForWeek(mondayOf(wed)));
+  check("Wochenmuster folgt dem echten Wochentag", sunWeek.some(e => e.title === "Meal Prep" && isoDay(e.day) === "2026-11-15"), "Meal Prep (sonntags) fehlt am Sonntag 15.11.");
+
+  // Teamup-Abgleich
+  const wk = eventsForWeek(mon);
+  // Büro 8–16, Redaktionskonferenz 15–17:45 (ragt hinaus), Crossfit 16:45–17:45, Termin am Abend
+  { const wd = x => x.length * 7; // 7 px je Zeichen
+    check("Plan-Titel: zwei Zeilen, Rest abgekürzt", JSON.stringify([twoLines("Redaktionskonferenz", 77, wd), twoLines("Redaktionskonferenz", 49, wd), twoLines("Redaktionskonferenz", 20, wd)]) === '[["Redaktions-","konferenz"],["Redak-","tions."],null]'); }
+  check("Agenda: überstehender Termin ist Kind des Termins, in dem er beginnt", JSON.stringify(nestParents([{ s: 480, t: 960 }, { s: 900, t: 1065 }, { s: 1005, t: 1065 }, { s: 1200, t: 1260 }])) === "[-1,0,1,-1]");
+  { // Plan: Test (16–17:15) beginnt nach der Redaktionskonferenz (15–17:45, eingerückt) und liegt darüber, farbig mit Rand (weiß nur, wenn ganz auf dem anderen)
+    const d = new Date(2026, 11, 23), ev = (title, start, end) => ({ title, calendar: "Arbeit", day: d, start, end, allDay: false });
+    const box = document.createElement("div");
+    box.innerHTML = ganttColHTML([ev("Büro", "08:00", "16:00"), ev("Redaktionskonferenz", "15:00", "17:45"), ev("Test", "16:00", "17:15")], d, new Date(2026, 11, 20), 0, false);
+    const el = [...box.querySelectorAll(".g-event")], z = n => +el.find(x => x.textContent.includes(n)).style.zIndex;
+    check("Plan: später begonnener Termin liegt oben und grenzt sich ab", z("Test") > z("Redaktions") && el.find(x => x.textContent.includes("Test")).classList.contains("is-ringed"));
+  }
+  // dazu Test 16–17:15: Crossfit liegt ganz in der Redaktionskonferenz und hängt dort, nicht am später begonnenen Test
+  check("Agenda: umfassender Termin vor zuletzt begonnenem", JSON.stringify(nestParents([{ s: 480, t: 960 }, { s: 900, t: 1065 }, { s: 960, t: 1035 }, { s: 1005, t: 1065 }])) === "[-1,0,1,1]");
+  check("Teamup: kein WOD-Eintrag übrig", !wk.some(e => /\bwod\b/i.test(e.title)));
+  check("Teamup: Crossfit bestätigt", wk.filter(e => e.title === "Crossfit").every(e => e.status !== "planned"));
+  const off = withSetting("teamup", false, () => eventsForWeek(mon));
+  check("Teamup aus: WOD bleibt eigener Eintrag", off.some(e => e.title === "WOD") && off.some(e => e.title === "Crossfit"));
+  const other = withSetting("teamupWords", "XYZ", () => eventsForWeek(mon));
+  check("Teamup: andere Stichwörter", other.some(e => e.title === "WOD"));
+
+  // Teamup-Feed (iCal): lesen, Platzhalter ersetzen, bestätigen
+  const ICS = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:e1\r\nDTSTART:20261119T100000\r\nDTEND:20261119T110000\r\nLOCATION:Halle (Str. 1\\, Berlin\\,\r\n  DE)\r\nSUMMARY:WOD\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:e2\r\nDTSTART:20261120T230000\r\nDTEND:20261121T010000\r\nSUMMARY:Nacht\r\nEND:VEVENT\r\nEND:VCALENDAR";
+  const parsed = parseIcs(ICS), feedBefore = FEED, snapBefore = snap();
+  eq("Feed: Einträge gelesen", parsed.map(x => x.title), ["WOD", "Nacht"]);
+  eq("Feed: Ort entschlüsselt, gefaltete Zeile", parsed[0].loc, "Halle (Str. 1, Berlin, DE)");
+  eq("Feed: Z bedeutet UTC", parseIcs("BEGIN:VEVENT\r\nDTSTART:20261117T170000Z\r\nEND:VEVENT")[0].s, Date.UTC(2026, 10, 17, 17, 0, 0));
+  EXTRA.push({ title: "Crossfit", calendar: "Sport", date: "2026-11-19", start: "10:00", end: "11:00", status: "planned" }, { title: "Crossfit", calendar: "Sport", date: "2026-11-20", start: "10:00", end: "11:00", status: "planned" });
+  setFeed(parsed);
+  const fw = withSetting("teamupStudio", "https://goteamup.com/p/1-beispiel/c/schedule", () => withSetting("teamupUrl", "https://example.invalid/feed.ics", () => eventsForWeek(mon)));
+  const cf = (w, day) => w.find(e => e.title === "Crossfit" && isoDay(e.day) === day && e.start === "10:00");
+  check("Feed: Anmeldung bestätigt den eigenen Termin", cf(fw, "2026-11-19") && cf(fw, "2026-11-19").status === undefined, "Donnerstag 10:00 bleibt offen");
+  eq("Feed: bestätigter Termin bekommt den Teamup-Link", [cf(fw, "2026-11-19")?.link, cf(fw, "2026-11-20")?.link], ["https://goteamup.com/p/1-beispiel/c/schedule?e=1&date=2026-11-19", undefined]);
+  check("Feed: ohne Anmeldung bleibt der Termin offen", cf(fw, "2026-11-20")?.status === "planned", "Freitag 10:00 ist nicht mehr offen");
+  check("Feed: Platzhalter-WODs ersetzt", !fw.some(e => /\bwod\b/i.test(e.title)));
+  const nacht = fw.filter(e => e.title === "Nacht").map(e => `${isoDay(e.day)} ${e.start}-${e.end}`);
+  eq("Feed: über Mitternacht je Tag geteilt", nacht, ["2026-11-20 23:00-24:00", "2026-11-21 00:00-01:00"]);
+  check("Feed: ohne Adresse unverändert", !withSetting("teamupUrl", "", () => eventsForWeek(mon)).some(e => e.title === "Nacht"));
+  { // Importierte Sport-Termine (mit ics-Kennung) sind offen, nur die mit passender Anmeldung bestätigt (weit in der Zukunft, damit "vergangen" nie zutrifft)
+    const m30 = parseDay("2030-01-07");
+    EXTRA.push({ title: "Crossfit", calendar: "Sport", date: "2030-01-08", start: "10:00", end: "11:00", ics: "t1" }, { title: "Crossfit", calendar: "Sport", date: "2030-01-09", start: "10:00", end: "11:00", ics: "t2" }, { title: "Crossfit", calendar: "Sport", date: "2030-01-10", start: "10:00", end: "11:00" });
+    setFeed(parseIcs("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:z1\r\nDTSTART:20300108T100000\r\nDTEND:20300108T110000\r\nSUMMARY:WOD\r\nEND:VEVENT\r\nEND:VCALENDAR"));
+    const w30 = withSetting("teamupUrl", "https://example.invalid/feed.ics", () => eventsForWeek(m30)), st = d => w30.find(e => e.title === "Crossfit" && isoDay(e.day) === d)?.status;
+    eq("Import + Feed: mit Anmeldung bestätigt, ohne offen, selbst angelegt unverändert", [st("2030-01-08"), st("2030-01-09"), st("2030-01-10")], [undefined, "planned", undefined]);
+    EXTRA.push({ title: "Yoga", calendar: "Sport", date: "2030-01-09", start: "18:00", end: "19:00", ics: "t3" }, { title: "Laufen", calendar: "Sport", date: "2030-01-09", start: "18:00", end: "19:00", ics: "t4" });
+    const w2 = withSetting("teamupUrl", "https://example.invalid/feed.ics", () => eventsForWeek(m30));
+    eq("Import + Feed: Yoga offen, andere Titel normal", ["Yoga", "Laufen"].map(t => w2.find(e => e.title === t)?.status), ["planned", undefined]);
+  }
+  setFeed(feedBefore); restoreSnap(snapBefore);
+
+  eq("Adresse kürzen", [shortAddr("Hauptfläche (Beispielstr. 23, Berlin, Berlin, 12345, DE)"), shortAddr("Hauptstr. 5 Aufgang 2, 10115 Berlin"), shortAddr("irgendwo")], ["Beispielstr. 23, 12345 Berlin", "Hauptstr. 5, 10115 Berlin", "irgendwo"]);
+
+  // iCal-Import (Google-Export): Serien, Auflösung, ganztägig, Mitternacht, Erinnerung (gleitende Zeiten ohne Z: unabhängig von der Zeitzone)
+  const ICAL = ["BEGIN:VCALENDAR",
+    "BEGIN:VEVENT", "UID:a", "DTSTART:20261116T090000", "DTEND:20261116T100000", "SUMMARY:Wöchentlich", "RRULE:FREQ=WEEKLY;BYDAY=MO", "EXDATE:20261123T090000", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:b", "DTSTART:20261117T100000", "DTEND:20261117T110000", "SUMMARY:Alle zwei Wochen", "RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=3", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:c", "DTSTART;VALUE=DATE:20261120", "DTEND;VALUE=DATE:20261123", "SUMMARY:Reise", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:d", "DTSTART:20261121T233000", "DTEND:20261122T003000", "SUMMARY:Nacht", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:e", "DTSTART:20261118T080000", "DTEND:20261118T090000", "SUMMARY:Mit Alarm", "BEGIN:VALARM", "TRIGGER:-PT15M", "END:VALARM", "END:VEVENT",
+    "END:VCALENDAR"].join("\r\n");
+  const ie = icalEntries(parseIcal(ICAL), "Privat", { today: parseDay("2026-11-16") }), ib = t => ie.entries.filter(x => x.title === t);
+  eq("Import: Wochenserie bleibt Serie", [ib("Wöchentlich").length, ib("Wöchentlich")[0]?.repeat, ib("Wöchentlich")[0]?.skip], [1, "weekly", ["2026-11-23"]]);
+  eq("Import: 14-tägig bleibt Serie", ib("Alle zwei Wochen").map(x => [x.date, x.repeat]), [["2026-11-17", "2w"]]);
+  eq("Import: ganztägig über mehrere Tage", [ib("Reise")[0]?.date, ib("Reise")[0]?.dateEnd, ib("Reise")[0]?.allDay], ["2026-11-20", "2026-11-22", true]);
+  eq("Import: über Mitternacht geteilt", ib("Nacht").map(x => `${x.date} ${x.start}-${x.end}`), ["2026-11-21 23:30-24:00", "2026-11-22 00:00-00:30"]);
+  eq("Import: Erinnerung aus VALARM", ib("Mit Alarm")[0]?.notify, 15);
+  const icsBefore = snap();
+  EXTRA.push(...ib("Wöchentlich"));
+  eq("Import: Serie erscheint, ausgelassener Tag nicht", [mon, addDays(mon, 7)].map(m => eventsForWeek(m).filter(e => e.title === "Wöchentlich").map(e => isoDay(e.day))), [["2026-11-16"], []]);
+  restoreSnap(icsBefore);
+  EXTRA.push({ title: "Zwei", calendar: "Privat", date: "2026-11-17", start: "10:00", end: "11:00", ics: "x|2026-11-17" }, { title: "Zwei", calendar: "Privat", date: "2026-12-01", start: "10:00", end: "11:00", ics: "x|2026-12-01" }, { title: "Zwei", calendar: "Privat", date: "2026-12-01", start: "12:00", end: "13:00", ics: "y|2026-12-01" }, { title: "Alt", calendar: "Privat", date: "2026-11-17", start: "09:00", end: "10:00" }, { title: "Alt", calendar: "Privat", date: "2026-12-01", start: "09:00", end: "10:00" }, { title: "Alt", calendar: "Privat", date: "2026-12-02", start: "09:00", end: "10:00" });
+  eq("Gleiche Einzeltermine: nach Import-Kennung bzw. Titel + Zeit", [sameEntries(EXTRA.find(x => x.ics === "x|2026-11-17")).length, sameEntries(EXTRA.find(x => x.title === "Alt")).length], [2, 2]);
+  restoreSnap(icsBefore);
+
+  // Mitternachtsregel
+  const before = snap(), today = isoDay(new Date()), ago = n => isoDay(addDays(new Date(), -n));
+  setTasks([
+    { id: "a", title: "A", done: false, due: ago(3) },
+    { id: "b", title: "B", done: false, due: ago(2), time: "09:00" },
+    { id: "c", title: "C", done: false, due: ago(2), repeat: "daily", time: "07:00" },
+    { id: "d", title: "D", done: false, due: ago(1), inCal: false },
+    { id: "e", title: "E", done: false, due: isoDay(addDays(new Date(), 2)) },
+  ]);
+  withSetting("rollover", true, () => rolloverTasks());
+  const by = id => TASKS.find(t => t.id === id);
+  eq("Nachrücken: Datum heute, 3× gezählt", [by("a").due, by("a").carried], [today, 3]);
+  eq("Nachrücken: Uhrzeit fällt weg", [by("b").due, by("b").time], [today, undefined]);
+  eq("Nachrücken: Wiederkehrende auf heute, Uhrzeit bleibt", [by("c").due, by("c").time, by("c").carried], [today, "07:00", undefined]);
+  eq("Nachrücken: ausgeblendete werden abgehakt", by("d").done, true);
+  eq("Nachrücken: Künftige bleiben", by("e").due, isoDay(addDays(new Date(), 2)));
+  restoreSnap(before);
+
+  // Symbol-Zuordnungen
+  const friend = "🙋🏼‍♂️";
+  {
+    // Sammeltermine im Plan: kurze Termine (unter 30 Min.), die sich mit Mindesthöhe (25 Min.) überlagern oder aneinander anschließen
+    const day = new Date(2026, 11, 22), E = (start, end, title, icon) => ({ day, start, end, title, icon, calendar: "Arbeit" });
+    const out = clusterShort([E("08:00", "16:00", "Lang", "fa:newspaper"), E("10:00", "10:10", "A", "fa:headset"), E("10:10", "10:20", "B", "fa:headset"), E("10:20", "10:30", "C", "fa:headset"), E("10:30", "10:40", "D", "fa:headset"), E("10:45", "11:05", "Abst", "fa:users"), E("11:10", "12:00", "Meeting", "fa:users"), E("14:00", "14:15", "X", "fa:headset"), E("14:10", "14:25", "Y", "fa:comments")]);
+    const cl = out.filter(e => e.cluster);
+    check("Sammeltermin: vier Calls zusammen, Abstimmung und lange Termine einzeln", out.length === 5 && cl.length === 2 && cl[0].cluster.length === 4 && cl[0].end === "10:40" && out.some(e => e.title === "Abst"), out.map(e => e.title).join(" | "));
+    check("Videocall-Link erkannt (Teams, Zoom, Meet), andere nicht", ["https://teams.microsoft.com/l/meetup-join/x", "https://us02web.zoom.us/j/1", "https://meet.google.com/abc"].every(u => isVideoUrl(new URL(u))) && !isVideoUrl(new URL("https://goteamup.com/x")) && !isVideoUrl(new URL("https://zoom.us.example.com/")));
+    check("Link aus Ort: Web-Adresse ja, Karten-Link nein, Feld Link geht vor", eventLink({ loc: "https://teams.microsoft.com/l/x" })?.hostname === "teams.microsoft.com" && !eventLink({ loc: "https://maps.app.goo.gl/abc" }) && !eventLink({ loc: "Hauptstraße 5" }) && eventLink({ link: "zoom.us/j/1", loc: "https://example.com" })?.hostname === "zoom.us");
+    check("Sammeltermin: gleiche Icons zählen, gemischte +N", clusterCount(cl[0].cluster) === "4" && clusterCount(cl[1].cluster) === "+1", cl.map(c => clusterCount(c.cluster)).join(","));
+  }
+  eq("Symbol: ganzes Wort", titleIcon("Freunde treffen"), friend);
+  check("Symbol: kein Treffer im Wortinneren", titleIcon("Freundeskreis") !== friend);
+  eq("Symbol: Wortanfang mit *", titleIcon("Einkaufen gehen"), "🧺");
+  eq("Symbol: Auto nur aus ganzen Wörtern, sonst nichts geraten", [titleIcon("Elefant besuchen"), faNameOf(iconFor({ calendar: "Privat", title: "Fußball spielen" })), faNameOf(iconFor({ calendar: "Privat", title: "Ballett" })) === "futbol", iconFor({ calendar: "Privat", title: "Xyzzy" })], [undefined, "futbol", false, undefined]);
+  eq("Plan-Titel: ganze Wörter, ohne Füllwort am Ende, dann abgekürzt", [labelSteps("Reise nach Frankfurt zur Konferenz").slice(0, 3), labelSteps("FZ-Ressortleiterrunde").slice(0, 3), labelSteps("Speeddate 1, Speeddate 2")[0], labelSteps("Redaktionskonferenz").slice(1, 3), labelSteps("1&1").at(-1)], [["Reise nach Frankfurt zur Konferenz", "Reise nach Frankfurt", "Reise"], ["FZ-Ressortleiterrunde", "FZ", "FZ-Ressortleiterrund."], "Speeddate", ["Redaktionskonferen.", "Redaktionskonfere."], "1&."]);
+  eq("Plan-Titel: Trennstellen für zu breite Wörter", [hyphenSplits("Hauptbahnhof").map(x => x.join("|")), hyphenSplits("FZ-Ressortleiterrunde").some(x => x.join("|") === "FZ-|Ressortleiterrunde"), hyphenSplits("Redaktionskonferenz").some(x => x.join("|") === "Redaktions-|konferenz"), hyphenSplits("Teammeeting")[0].join("|")], [["Hauptbahn-|hof", "Haupt-|bahnhof"], true, true, "Team-|meeting"]);
+  eq("Tag im Plan: Standard 8–21, Grenzen und Mindestlänge", [withSetting("planStart", undefined, () => withSetting("planEnd", undefined, planHours)), withSetting("planStart", 6, () => withSetting("planEnd", 23, planHours)), withSetting("planStart", 20, () => withSetting("planEnd", 19, planHours)), withSetting("planStart", -3, () => withSetting("planEnd", 30, planHours))], [[8, 21], [6, 23], [20, 22], [0, 24]]);
+  eq("Symbol: Titel-Zuordnung vor Kalender-Symbol, Task = Glocke", [iconFor({ calendar: "Arbeit", title: "Zahnarzt" }), iconFor({ calendar: "Arbeit", title: "Xyzzy" }), iconFor({ calendar: "Tasks", title: "Zahnarzt" })], [titleIcon("Zahnarzt"), "💼", "🔔"]);
+  eq("Symbol: Zahnarzt hat eine Titel-Zuordnung (Voraussetzung für den Test davor)", !!titleIcon("Zahnarzt") && titleIcon("Zahnarzt") !== "💼", true);
+  const rules = loadIconRules();
+  saveIconRules([{ words: ["tim"], icon: "🧪" }, { words: ["süddeutsche*"], icon: "📰" }, { words: ["faz"], icon: "🎓" }]);
+  eq("Symbol: eigene Zuordnung geht vor", titleIcon("Tim kommt"), "🧪");
+  eq("Symbol: Umlaut", titleIcon("Süddeutsche Zeitung"), "📰");
+  check("Symbol: FAZ ja, Fazit nein", titleIcon("FAZ Konferenz") === "🎓" && titleIcon("Fazit ziehen") !== "🎓");
+  check("Symbol: alte Bild-Symbole (img:) werden nicht mehr gezeigt", iconFor({ calendar: "Privat", title: "Xyzzy", icon: "img:image/media/faz.svg" }) === undefined);
+  saveIconRules(rules);
+
+  // Kalender
+  eq("Kalender: Tasks zuletzt", calOrder().at(-1), "Tasks");
+  const id = addCalendar("Testkalender", "#123456");
+  check("Kalender: neuer hat eigene ID", id !== "Testkalender" && CAL_COLORS[id] === "#123456" && calName(id) === "Testkalender");
+  renameCalendar(id, "Umbenannt");
+  eq("Kalender: Umbenennen ändert nur den Namen", [calName(id), id in CAL_COLORS], ["Umbenannt", true]);
+  const undo = removeCalendar(id);
+  check("Kalender: entfernt", !(id in CAL_COLORS));
+  undo();
+  check("Kalender: Rückgängig", id in CAL_COLORS && calOrder().includes(id));
+  removeCalendar(id); renameCalendar(id, "");
+  const undoB = removeCalendar("Reisen");
+  check("Kalender: eingebauter verschwindet aus der Auswahl", !calOrder().includes("Reisen"));
+  undoB();
+  check("Kalender: eingebauter zurück", calOrder().includes("Reisen"));
+}
+
+async function uiTests() {
+  const step = async (name, fn, wait = 350) => { const n = window.__testErr.length; try { await fn(); } catch (e) { window.__testErr.push(e.message); } await sleep(wait); check("Oberfläche: " + name, window.__testErr.length === n, window.__testErr.slice(n).join(" | ")); };
+  await step("Agenda", () => show("today", 0, true));
+  await step("Plan", () => show("week", 0, true));
+  await step("Tasks", () => show("future", 0, true));
+  await step("Suche", () => { click("#bar-search"); const i = document.getElementById("search-in"); i.value = "cross"; i.dispatchEvent(new Event("input")); });
+  await step("Suche schließen", () => click(".search-x"));
+  await step("Einstellungen", () => openSettings());
+  for (const p of ["general", "cals", "colors", "lists", "templates", "icons", "auto", "import", "sync"]) {
+    await step("Einstellungen › " + p, () => click(`.settings .st-row[data-go="${p}"]`));
+    if (p === "cals") { // Symbol-Auswahl öffnet direkt unter der Kalenderzeile
+      await step("Einstellungen › cals › Symbol", () => { click('.settings [data-act="calIcon"]'); if (!document.querySelector(".settings .st-calrow.is-editing + .st-iconedit .st-picks")) throw new Error("Symbol-Auswahl fehlt unter der Zeile"); });
+      await step("Einstellungen › cals › Symbol zu", async () => { click('.settings [data-act="calIcon"]'); await sleep(600); /* Zuklappen ist animiert */ if (document.querySelector(".settings .st-iconedit")) throw new Error("Symbol-Auswahl blieb offen"); });
+    }
+    await step("Einstellungen › " + p + " zurück", () => click(".settings .st-back"));
+  }
+  await step("Einstellungen schließen", () => closeSettings(true));
+  await step("Design: gespeichertes oder Standard „pastell“ ist gesetzt, Designs eindeutig", () => {
+    const st = localStorage.getItem("design") || "pastell", want = { original: "sonnenaufgang", klar: "koralle" }[st] || st, got = document.documentElement.dataset.design;
+    if (want !== got) throw new Error(`Design ${got} statt ${want}`);
+    const ids = DESIGNS.map(d => d.id);
+    if (new Set(ids).size !== ids.length || ids[0] !== "pastell" || !ids.includes("sonnenaufgang") || !ids.includes("koralle")) throw new Error("DESIGNS: " + ids.join(","));
+  });
+  await step("Icons: App-Emojis als Font-Awesome-SVG (auch Hautton-Varianten), andere bleiben Emoji", () => {
+    for (const e of ["📅", "💼", "🔔", "🎂", "🏋🏼‍♂️", "🏃🏻‍♂️", "🧘🏻‍♂️", "💇🏻‍♂️", "🙋🏼‍♂️", "🪚", "🍲", "🧺", "📞", "🦷", "⭐", "💬", "🧑‍💻", "👩🏻‍💻"]) if (!iconHTML(e).includes("ic-svg")) throw new Error("kein SVG für " + e);
+    for (const n of ["headset", "comments", "users", "chalkboard", "bus-side", "road", "location-arrow"]) if (!iconHTML("fa:" + n).includes("ic-svg")) throw new Error("kein SVG für fa:" + n);
+    if (iconHTML("🦄") !== "🦄") throw new Error("fremdes Emoji verändert");
+  });
+  await step("Vorschlagslisten: Geschenke standardmäßig aus, Alltag an", () => { if (suggestsList("Geschenke") || !suggestsList("Alltag")) throw new Error("falscher Standard"); });
+  await step("Strg+1/2/3 wechselt den Reiter", () => {
+    const sel = () => [...document.querySelectorAll('[role="tab"]')].findIndex(t => t.getAttribute("aria-selected") === "true");
+    for (const n of [1, 3, 2]) {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: String(n), ctrlKey: true, bubbles: true, cancelable: true }));
+      if (sel() !== n - 1) throw new Error("Strg+" + n + " wechselte nicht (Reiter " + (sel() + 1) + ")");
+    }
+  });
+  await step("Neuer Termin", () => openSheet());
+  await step("Neuer Termin schließen", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  { // Serie bearbeiten: Rückfrage, "Nur diesen Termin" lässt die Serie unberührt
+    const x = { title: "Serientest", calendar: "Privat", date: "2026-01-05", start: "09:00", end: "10:00", repeat: "weekly" };
+    EXTRA.push(x);
+    await step("Serie bearbeiten: Rückfrage", () => { openSheet(x, null, "2026-01-12"); click(".sh-save"); if (!document.querySelector(".dt-choices.is-edit")) throw new Error("Rückfrage fehlt"); });
+    await step("Serie bearbeiten: nur dieser", () => {
+      click('[data-scope="one"]');
+      if (x.date !== "2026-01-05" || !(x.skip || []).includes("2026-01-12")) throw new Error("Serie wurde verändert");
+      if (!EXTRA.some(e => e.title === "Serientest" && !e.repeat && e.date === "2026-01-12")) throw new Error("Einzeltermin fehlt");
+    });
+    for (let i = EXTRA.length - 1; i >= 0; i--) if (EXTRA[i].title === "Serientest") EXTRA.splice(i, 1);
+  }
+  { // Serie verschieben: Rückfrage, "Alle Termine" verschiebt den Start um dieselben Tage
+    const x = { title: "Serientest2", calendar: "Privat", date: "2026-01-05", start: "09:00", end: "10:00", repeat: "weekly" };
+    EXTRA.push(x);
+    const ev = eventsForWeek(parseDay("2026-01-12")).find(e => e.title === "Serientest2");
+    await step("Serie verschieben: alle", () => {
+      moveEvent(ev, parseDay("2026-01-13"), 600);
+      if (!document.querySelector('.detail [data-scope="all"]')) throw new Error("Rückfrage fehlt");
+      click('.detail [data-scope="all"]');
+      if (x.date !== "2026-01-06" || x.start !== "10:00" || x.end !== "11:00") throw new Error(`Serie nicht verschoben: ${x.date} ${x.start}`);
+    });
+    for (let i = EXTRA.length - 1; i >= 0; i--) if (EXTRA[i].title === "Serientest2") EXTRA.splice(i, 1);
+  }
+  await step("Ziehen: Rechtsklick bricht ab", () => { // Maus: links gedrückt ziehen, dann zweite Taste (Rechtsklick) = abbrechen, nichts ändert sich
+    show("week", 0, true);
+    const el = [...document.querySelectorAll(".g-event:not(.is-reminder)")].find(x => x.getBoundingClientRect().height > 10);
+    if (!el) throw new Error("kein Termin im Raster");
+    const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + 6, ev = (type, o) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: "mouse", pointerId: 1, clientX: x, clientY: y, ...o });
+    const before = snap();
+    el.dispatchEvent(ev("pointerdown", { button: 0, buttons: 1 }));
+    document.dispatchEvent(ev("pointermove", { buttons: 1, clientX: x + 30, clientY: y + 40 }));
+    if (!document.body.classList.contains("is-dnd")) throw new Error("Ziehen startete nicht");
+    document.dispatchEvent(ev("pointermove", { buttons: 3, button: 2, clientX: x + 30, clientY: y + 40 }));
+    if (document.body.classList.contains("is-dnd")) throw new Error("Ziehen lief nach Rechtsklick weiter");
+    document.dispatchEvent(ev("pointerup", { button: 0, buttons: 0, clientX: x + 30, clientY: y + 40 }));
+    if (snap() !== before) throw new Error("Rechtsklick hat trotzdem etwas verändert");
+  });
+  await step("Termin-Details", () => openDetail(eventsForWeek(mondayOf(new Date())).find(e => !e.reminder && !e.allDay)));
+  await step("Details schließen", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  await step("Erledigt-Archiv", () => { show("future", 0, true); click("#bar-done"); });
+  await step("Erledigt-Archiv schließen", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+}
+
+(async () => {
+  const saved = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); saved[k] = localStorage.getItem(k); }
+  await sleep(600);
+  seedTestData(); // die App startet leer: Testdaten laden
+  try { unitTests(); } catch (e) { check("Unit-Tests liefen durch", false, e.stack || e.message); }
+  try {
+    await loadAllIcons();
+    check("alle Icons: deutsch und englisch findbar, auch außerhalb der Auswahl", searchIcons("traktor").includes("fa:tractor") && searchIcons("tractor").includes("fa:tractor") && iconHTML("fa:tractor").includes("<svg"));
+  } catch (e) { check("alle Icons laden", false, e.stack || e.message); }
+  try { await uiTests(); } catch (e) { check("UI-Tests liefen durch", false, e.stack || e.message); }
+  check("keine Fehler beim Laden und Bedienen", window.__testErr.length === 0, window.__testErr.join(" | "));
+  localStorage.clear(); for (const [k, v] of Object.entries(saved)) localStorage.setItem(k, v); // Speicherstand wie vorher
+  const bad = results.filter(r => !r.ok);
+  const out = Object.assign(document.createElement("pre"), { id: "test-result" });
+  out.dataset.status = bad.length ? "FAIL" : "PASS";
+  out.textContent = `${results.length - bad.length}/${results.length} bestanden\n` + results.map(r => `${r.ok ? "ok  " : "FEHLER"} ${r.name}${r.ok ? "" : " – " + r.info}`).join("\n");
+  out.style.cssText = "position:fixed;inset:0;z-index:99999;margin:0;padding:12px;overflow:auto;background:#fff;color:#111;font:12px/1.4 monospace;white-space:pre-wrap";
+  document.body.append(out);
+  document.title = (bad.length ? "FAIL " : "PASS ") + document.title;
+})();

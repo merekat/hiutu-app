@@ -1,0 +1,330 @@
+// Detailansicht (Tipp auf einen Termin)
+// ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import { calName, CAL_COLORS, CAL_ICONS } from "cals";
+import {
+  addDays,
+  closeLayer,
+  esc,
+  EVREFS,
+  EXTRA,
+  HIDE,
+  isoDay,
+  isVideoUrl,
+  layerClosed,
+  layerOpen,
+  leads,
+  locIsLink,
+  parseDay,
+  safeUrl,
+  saveExtra,
+  saveHide,
+  saveTasks,
+  sheetIn,
+  sheetOut,
+  shortLink,
+  snap,
+  splitLinks,
+  TASKS
+} from "core";
+import { fmtMin, gridDay, SNAP, suppressClickUntil } from "dnd";
+import { $view, tabs } from "dom";
+import { iconFor, iconHTML } from "icons";
+import { monthOpen } from "month";
+import { renderSearch, resetSearchIndex, searchIndex, searchOpen } from "search";
+import {
+  closeFx,
+  locUrl,
+  NOTIFS,
+  openSheet,
+  openTaskSheet,
+  reduced,
+  repeatText,
+  sheetOpen,
+  shortAddr
+} from "sheet";
+import { show } from "shell";
+import { nextDue } from "tasks";
+import { offerUndo } from "undo";
+import { shortTitle, SPAN, T_END, T_START } from "views";
+// ---------- Detailansicht (Tipp auf einen Termin) ----------
+const $dscrim = Object.assign(document.createElement("div"), { className: "scrim", hidden: true });
+const $detail = Object.assign(document.createElement("section"), { className: "sheet detail", hidden: true });
+document.body.append($dscrim, $detail);
+export let detailOpen = false, detailEv = null, detailMode = "view";
+let groupItems = null; // Sammeltermin im Plan: seine Termine (Liste); aus ihr geöffnete Details haben einen Zurück-Knopf
+
+
+// Notiz mit anklickbaren, gekürzten Links; alles andere wird maskiert
+const linkify = text => splitLinks(text).map(p => p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(shortLink(p.url))}</a>` : esc(p.t)).join("");
+// Knopf "Beitreten" (grau wie die Zeilen der Details); als Link (href) oder als Teil einer Link-Zeile
+const joinHTML = href => `<${href ? `a href="${esc(href)}" target="_blank" rel="noopener noreferrer"` : "span"} class="dt-join"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>Beitreten</${href ? "a" : "span"}>`;
+const withLink = e => locIsLink(e) ? { ...e, link: e.loc.trim(), loc: "" } : e; // Web-Adresse unter "Ort" (core.js, locIsLink) erscheint als Link
+function detailHTML(e) {
+  e = withLink(e);
+  const date = e.day.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+  const when = e.allDay ? "Ganztägig" : e.reminder ? e.start : `${e.start} – ${e.end}`;
+  const lead = e.notify == null ? undefined : leads(e.notify).map(n => (NOTIFS.find(([v]) => v === n) || [])[1]).filter(Boolean).join(", ");
+  const url = e.link ? safeUrl(e.link) : null;
+  const note = e.task?.note || e.extra?.note || ""; // Notiz der Aufgabe bzw. Erinnerung
+  const locInfo = locUrl(e.loc);
+  const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
+  const row = (icon, inner) => `<div class="dt-row">${svg(icon)}<div>${inner}</div></div>`;
+  const rows = [
+    note ? row(`<path d="M5 7h14M5 12h14M5 17h9"/>`, `<span class="dt-notetxt">${linkify(note)}</span>`) : "", // Notiz steht über dem Done-Feld
+    e.reminder
+      ? `<button type="button" class="dt-check" aria-label="Erledigt"><span class="dt-check-t">Erledigt</span><span class="dt-circle"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>`
+      : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}<small>${when}</small>`),
+    e.repeat ? row(`<path d="M4 12a8 8 0 0113.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 01-13.7 5.6L4 15.5M4 20v-4.5h4.5"/>`, `${repeatText(e.repeat) || "Wiederkehrend"}`) : "",
+    !e.reminder && e.notify != null && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, `${lead === "Keine" ? "Keine Benachrichtigung" : "Benachrichtigung: " + lead}`) : "",
+    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${svg(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`)}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
+    e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener">${svg(`<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>`)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div></a>` : "",
+  ].join("");
+  const ico = e.reminder ? (e.icon || CAL_ICONS.Tasks) : iconFor(e);
+  return `<div class="sh-grab"></div>
+    <div class="dt-head">
+      ${groupItems && detailMode === "view" ? `<button type="button" class="dt-back" aria-label="Zurück zur Liste"><svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg></button>` : ""}
+      <span class="dt-ico${e.task?.important ? " is-imp" : ""}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}">${iconHTML(ico || "📅")}</span>
+      <div class="dt-title"><b>${esc(shortTitle(e))}</b><span><i class="${e.task?.important ? "is-imp" : ""}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}"></i>${esc(calName(e.calendar))}${e.status === "planned" ? " · unbestätigt" : ""}</span></div>
+      <button type="button" class="sh-x" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    ${detailMode === "scope" ? `<div class="dt-ask">Welche Termine ändern?</div>
+    <div class="dt-choices is-edit">
+      <button type="button" data-scope="one">Nur diesen Termin<small>${esc(parseDay(e.occ).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" }))}</small></button>
+      <button type="button" data-scope="following">Diesen und alle folgenden</button>
+      <button type="button" data-scope="all">Alle Termine</button>
+    </div>
+    <button type="button" class="dt-cancel dt-scope-cancel">Abbrechen</button>` : detailMode === "delete" ? `<div class="dt-ask">Welche Termine löschen?</div>
+    <div class="dt-choices">
+      <button type="button" data-del="one">Nur diesen Termin<small>${esc(parseDay(e.occ).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" }))}</small></button>
+      ${e.repeat ? `<button type="button" data-del="following">Diesen und alle folgenden</button>
+      <button type="button" data-del="all">Alle Termine</button>` : `<button type="button" data-del="group">Alle Termine dieser Serie<small>„${esc(shortTitle(e))}“ · ${sameEntries(e.extra).length} Einträge</small></button>`}
+    </div>
+    <button type="button" class="dt-cancel">Abbrechen</button>` : `<div class="dt-rows">${rows}</div>
+    ${e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove">${e.task ? "Entplanen" : "Entfernen"}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">Bearbeiten</button>` : ""}</div>`
+      : e.extra ? `<div class="dt-actions"><button type="button" class="dt-del">Löschen</button><button type="button" class="dt-edit">Bearbeiten</button></div>`
+      : !e.task ? `<div class="dt-actions"><button type="button" class="dt-del dt-pdel">Löschen</button><button type="button" class="dt-edit dt-pedit">Bearbeiten</button></div>` : ""}`}`;
+}
+
+// Liste eines Sammeltermins: Kopf wie in den Details, je Termin eine Zeile (Titel, Uhrzeit; mit Videocall-Link: Knopf "Beitreten", sonst Pfeil zu den Details)
+function groupHTML(items) {
+  const e0 = items[0], same = items.every(x => iconFor(x) === iconFor(e0)), end = items.reduce((m, x) => x.end > m ? x.end : m, e0.end);
+  const rows = items.map((x, k) => {
+    const url = withLink(x).link ? safeUrl(withLink(x).link) : null;
+    return `<div class="dt-row dt-gitem" data-gi="${k}" tabindex="0" role="button">${same ? "" : `<span class="dt-gico" data-cal="${x.calendar}" style="--c:${CAL_COLORS[x.calendar]}">${iconHTML(iconFor(x) || "📅")}</span>`}<div><b>${esc(shortTitle(x))}</b><small>${x.start} – ${x.end}</small></div>${isVideoUrl(url)
+      ? joinHTML(url.href)
+      : `<svg class="dt-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg>`}</div>`;
+  }).join("");
+  return `<div class="sh-grab"></div>
+    <div class="dt-head">
+      <span class="dt-ico" data-cal="${e0.calendar}" style="--c:${CAL_COLORS[e0.calendar]}">${iconHTML(iconFor(e0) || "📅")}</span>
+      <div class="dt-title"><b>${items.length} Termine</b><span><i data-cal="${e0.calendar}" style="--c:${CAL_COLORS[e0.calendar]}"></i>${esc(calName(e0.calendar))} · ${e0.start} – ${end}</span></div>
+      <button type="button" class="sh-x" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="dt-rows">${rows}</div>`;
+}
+// Wechsel zwischen Liste und Details eines Sammeltermins: alter Inhalt blendet kurz aus, dann wächst bzw. schrumpft das Blatt weich auf die neue Höhe,
+// während der neue Inhalt einblendet und leicht von oben hereingleitet (Zeiten und Kurve wie beim Seitenwechsel in den Einstellungen)
+let swapRun = 0;
+function swapDetail(html) {
+  const run = ++swapRun;
+  if (reduced()) { $detail.innerHTML = html; return; }
+  const ease = "cubic-bezier(.2, .8, .2, 1)", kids = () => [...$detail.children].filter(el => !el.classList.contains("sh-grab"));
+  const h0 = $detail.offsetHeight;
+  $detail.style.height = h0 + "px"; $detail.style.overflow = "hidden"; // Höhe halten, solange der alte Inhalt ausblendet
+  const outs = kids().map(el => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: "ease-in", fill: "forwards" }));
+  Promise.all(outs.map(a => a.finished.catch(() => {}))).then(() => {
+    if (run !== swapRun) return;
+    $detail.innerHTML = html;
+    $detail.style.height = "";
+    const h1 = $detail.offsetHeight;
+    const grow = $detail.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 300, easing: ease });
+    grow.onfinish = grow.oncancel = () => { if (run === swapRun) $detail.style.overflow = ""; };
+    kids().forEach(el => el.animate([{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { duration: 280, delay: 40, easing: ease, fill: "backwards" }));
+  });
+}
+export function openGroup(items) {
+  if (!items?.length || detailOpen) return;
+  openDetail(items[0]);
+  groupItems = items; detailEv = null;
+  $detail.innerHTML = groupHTML(items);
+}
+
+// Serie verschieben/verlängern: erst fragen, welche Termine betroffen sind; pick("one" | "following" | "all") wird nach der Wahl aufgerufen, Abbrechen ändert nichts
+let scopePick = null;
+export function askScope(e, pick) {
+  if (detailOpen) return;
+  openDetail(e);
+  detailMode = "scope"; scopePick = pick;
+  $detail.innerHTML = detailHTML(e);
+}
+document.addEventListener("contextmenu", e => { if (detailOpen && detailMode === "scope") { e.preventDefault(); scopePick = null; closeDetail(); } }); // Rechtsklick in der Rückfrage = Abbrechen
+let detailReturn = null; // Termin im Plan, der per Tastatur geöffnet wurde: bekommt beim Schließen den Fokus zurück
+export function openDetail(e) {
+  if (!e || detailOpen) return;
+  detailReturn = document.activeElement?.matches?.(".g-event, .g-chip, .a-card, .a-wide") ? document.activeElement : null;
+  detailEv = e;
+  detailMode = "view";
+  groupItems = null;
+  swapRun++; $detail.style.height = $detail.style.overflow = ""; // laufenden Wechsel (swapDetail) verwerfen
+  $detail.innerHTML = detailHTML(e);
+  $dscrim.hidden = $detail.hidden = false;
+  detailOpen = true;
+  layerOpen("detail", () => closeDetail());
+  if (!reduced()) {
+    $dscrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
+    sheetIn($detail);
+  }
+}
+function closeDetail(instant = false) {
+  if (!detailOpen) return;
+  swapRun++;
+  detailOpen = false;
+  layerClosed("detail");
+  if (searchOpen) { resetSearchIndex(); renderSearch(); } // Änderungen (Löschen/Bearbeiten) in der Trefferliste übernehmen
+  if (instant !== true && detailReturn?.isConnected) detailReturn.focus({ preventScroll: true });
+  const done = () => { if (!detailOpen) $dscrim.hidden = $detail.hidden = true; };
+  if (instant === true || reduced()) return done();
+  closeLayer($dscrim, $detail, done);
+}
+$dscrim.addEventListener("click", () => closeDetail());
+// Einzeltermine, die aus derselben Quelle stammen (z. B. eine Google-Serie, die als lauter Einzeltermine importiert wurde): gleiche Import-Kennung vor "|", sonst gleicher Titel, Kalender, Wochentag, Ort und gleiche Zeit
+const icsUid = x => (x.ics || "").split("|")[0];
+export const sameEntries = x => EXTRA.filter(y => y === x || (!y.repeat && !y.reminder && (icsUid(x) ? icsUid(y) === icsUid(x) : !y.ics && y.title === x.title && parseDay(y.date).getDay() === parseDay(x.date).getDay() && (y.loc || "") === (x.loc || "") && y.calendar === x.calendar && !!y.allDay === !!x.allDay && y.start === x.start && y.end === x.end)));
+// Löschen: "all" entfernt den Eintrag/die Serie, "group" alle gleichen Einzeltermine, "one" blendet nur diesen Termin aus, "following" beendet die Serie davor
+function deleteEntry(ev, mode, label = "Gelöscht", also) {
+  const x = ev.extra, i = EXTRA.indexOf(x), before = snap();
+  if (i < 0) return;
+  also?.(); // z. B. die Erinnerung als Aufgabe behalten (nach dem Snapshot, damit Rückgängig beides zurücknimmt)
+  if (mode === "group" && !x.repeat) { const g = new Set(sameEntries(x)); for (let k = EXTRA.length - 1; k >= 0; k--) if (g.has(EXTRA[k])) EXTRA.splice(k, 1); }
+  else if (mode === "all" || !x.repeat) EXTRA.splice(i, 1);
+  else if (mode === "one") (x.skip = x.skip || []).push(ev.occ);
+  else if (ev.occ <= x.date) EXTRA.splice(i, 1); // erster Termin: ganze Serie
+  else x.until = isoDay(addDays(parseDay(ev.occ), -1));
+  saveExtra();
+  closeDetail();
+  show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+  offerUndo(label, before);
+}
+// Erinnerung abhaken = sie verschwindet (Serie: nur dieses Vorkommen). Demo-Erinnerungen werden ausgeblendet.
+// Entfernen = nur aus dem Kalender nehmen: die Erinnerung bleibt als offene Aufgabe unter "Tasks" erhalten (Gestaltung folgt)
+function keepAsTask(ev) {
+  const t = TASKS.find(t => t.planned && !t.done && t.title === ev.title);
+  if (t) t.planned = false; else TASKS.push({ id: "t" + Date.now(), title: ev.title, done: false, planned: false });
+  saveTasks();
+}
+// Plan: der abgehakte Eintrag blendet aus (und schrumpft leicht), erst dann wird neu gezeichnet; in anderen Ansichten sofort
+function planFade(ev, then) {
+  const el = !reduced() && $view.querySelector(".gantt") ? [...$view.querySelectorAll(".g-event")].find(x => EVREFS[+x.dataset.ev] === ev) : null;
+  if (!el) return then();
+  const a = el.animate([{ opacity: getComputedStyle(el).opacity, transform: "scale(1)" }, { opacity: 0, transform: "scale(.85)" }], { duration: 240, easing: "ease-in", fill: "forwards" });
+  a.onfinish = then;
+  a.oncancel = then;
+}
+function completeReminder(ev, keep = false) {
+  const label = keep ? "Entfernt" : "Erledigt";
+  if (ev.task) { // Aufgabe im Kalender: Done = erledigt (Serie: nur dieses Vorkommen), Entfernen = nur Uhrzeit weg, bleibt in der Liste
+    const before = snap(), t = ev.task;
+    if (keep) { t.time = undefined; t.planned = false; }
+    else if (t.repeat) { if (ev.occ <= isoDay(new Date())) t.due = nextDue(t, ev.occ); else (t.skip = t.skip || []).push(ev.occ); } // heute/vergangen: nächste Fälligkeit; künftiges Vorkommen: nur dieses überspringen
+    else t.done = true;
+    saveTasks();
+    closeDetail();
+    return planFade(ev, () => { show(tabs.find(x => x.getAttribute("aria-selected") === "true").dataset.view, 0, true); offerUndo(label, before); });
+  }
+  if (ev.extra) return deleteEntry(ev, ev.repeat ? "one" : "all", label, keep ? () => keepAsTask(ev) : undefined);
+  const before = snap();
+  if (keep) keepAsTask(ev);
+  HIDE.add(`${ev.title}|${isoDay(ev.day)}|${ev.allDay ? "allday" : ev.start}`); saveHide(); // Ganztägige Platzhalter stehen im Muster mit "allday" als Zeit
+  closeDetail();
+  planFade(ev, () => { show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true); offerUndo(label, before); });
+}
+$detail.addEventListener("click", e => {
+  const t = e.target;
+  if (t.closest(".sh-x")) return closeFx(t.closest(".sh-x"), closeDetail);
+  if (groupItems && t.closest(".dt-back")) { detailEv = null; detailMode = "view"; swapDetail(groupHTML(groupItems)); return; }
+  const gi = t.closest("[data-gi]");
+  if (groupItems && gi && !t.closest("a")) { detailEv = groupItems[+gi.dataset.gi]; detailMode = "view"; swapDetail(detailHTML(detailEv)); return; }
+  const chk = t.closest(".dt-check");
+  if (detailEv && chk) { // Haken füllt sich und zeichnet sich, dann verschwindet die Erinnerung
+    if (chk.classList.contains("is-done")) return;
+    chk.classList.add("is-done");
+    const circ = chk.querySelector(".dt-circle"); // gleiche Animation wie beim Abhaken in den Listen: Feder + violetter Ring
+    if (!reduced()) {
+      circ.animate([{ transform: "scale(1)" }, { transform: "scale(1.35)", offset: .4 }, { transform: "scale(1.08)" }], { duration: 320, easing: "ease-out" });
+      circ.animate([{ boxShadow: "0 0 0 0 color-mix(in srgb, var(--seg-active) 50%, transparent)" }, { boxShadow: "0 0 0 10px color-mix(in srgb, var(--seg-active) 0%, transparent)" }], { duration: 480, easing: "ease-out" });
+    }
+    const ev = detailEv;
+    return void setTimeout(() => { if (detailEv === ev) completeReminder(ev); }, reduced() ? 0 : 520);
+  }
+  if (detailEv && t.closest(".dt-remove")) return completeReminder(detailEv, true);
+  if (detailEv?.task && t.closest(".dt-edit")) { const tk = detailEv.task; closeDetail(true); return openTaskSheet(tk); }
+  if (detailEv && !detailEv.extra && !detailEv.task && t.closest(".dt-pdel")) { // Platzhalter: ausblenden
+    const ev = detailEv, before = snap();
+    HIDE.add(`${ev.title}|${isoDay(ev.day)}|${ev.allDay ? "allday" : ev.start}`); saveHide(); // Ganztägige Platzhalter stehen im Muster mit "allday" als Zeit
+    closeDetail();
+    show(tabs.find(x => x.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+    return offerUndo("Gelöscht", before);
+  }
+  if (detailEv && !detailEv.extra && !detailEv.task && t.closest(".dt-pedit")) { // Platzhalter: als eigener Eintrag herauslösen, dann bearbeiten
+    const ev = detailEv;
+    HIDE.add(`${ev.title}|${isoDay(ev.day)}|${ev.allDay ? "allday" : ev.start}`); saveHide(); // Ganztägige Platzhalter stehen im Muster mit "allday" als Zeit
+    const x = { title: ev.title, calendar: ev.calendar, status: ev.status, icon: ev.icon, notify: ev.notify, loc: ev.loc, locLink: ev.locLink, link: ev.link, allDay: !!ev.allDay, date: isoDay(ev.day), start: ev.start, end: ev.end };
+    EXTRA.push(x); saveExtra();
+    closeDetail(true);
+    return openSheet(x);
+  }
+  if (detailMode === "scope") {
+    const sc = t.closest("[data-scope]"), pick = scopePick;
+    if (sc) { scopePick = null; closeDetail(true); if (pick) pick(sc.dataset.scope); return; }
+    if (t.closest(".dt-scope-cancel")) { scopePick = null; closeDetail(); }
+    return;
+  }
+  if (!detailEv || !detailEv.extra) return;
+  if (t.closest(".dt-edit")) { const x = detailEv.extra; closeDetail(true); return openSheet(x, null, detailEv.occ); }
+  if (t.closest(".dt-del")) {
+    if (detailEv.repeat || sameEntries(detailEv.extra).length > 1) { detailMode = "delete"; $detail.innerHTML = detailHTML(detailEv); return; } // Serie oder mehrere gleiche Einzeltermine: erst fragen
+    return deleteEntry(detailEv, "all");
+  }
+  const del = t.closest("[data-del]");
+  if (del) return deleteEntry(detailEv, del.dataset.del);
+  if (t.closest(".dt-cancel")) { detailMode = "view"; $detail.innerHTML = detailHTML(detailEv); }
+});
+$detail.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("[data-gi]")) { e.preventDefault(); e.stopPropagation(); e.target.click(); } }); // Zeile der Liste per Tastatur öffnen
+let detailDragY = null;
+$detail.addEventListener("pointerdown", e => { detailDragY = e.target.closest(".sh-grab") ? e.clientY : null; });
+document.addEventListener("pointerup", e => { if (detailDragY != null && e.clientY - detailDragY > 50) closeDetail(); detailDragY = null; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(); });
+// Plan per Tab: Termine und Chips sind fokussierbar, Enter/Leertaste öffnet die Details
+document.addEventListener("keydown", e => {
+  if (!detailOpen && (e.key === "Enter" || e.key === " ") && !e.ctrlKey && !e.metaKey && !e.altKey && e.target.matches?.(".g-event, .g-chip, .a-card, .a-chip, .a-wide, .a-un")) { e.preventDefault(); e.target.click(); }
+});
+// Tipp auf einen Termin (Gantt, Chips, Listen) öffnet die Details
+document.addEventListener("click", e => {
+  if (e.target.closest("a[href]")) return; // Link-Chip in einer Karte: nur der Link, keine Details
+  const el = e.target.closest("[data-ev]");
+  if (Date.now() < suppressClickUntil || sheetOpen || monthOpen || detailOpen) return;
+  if (el) return openDetail(EVREFS[Number(el.dataset.ev)]);
+  const grp = e.target.closest("[data-group]");
+  if (grp) return openGroup(grp.dataset.group.split(",").map(i => EVREFS[+i]).filter(Boolean)); // Sammeltermin im Plan: Liste
+  if (e.target.closest(".g-body")) newEntryAt(e.clientX, e.clientY); // leere Stelle im Raster: neuer Eintrag
+});
+
+// Neuer Eintrag am angetippten Tag, zur angetippten Uhrzeit (auf 15 Minuten gerundet, Dauer 1 Std.)
+function newEntryAt(x, y) {
+  const body = $view.querySelector(".g-body");
+  if (!body) return;
+  const b = body.getBoundingClientRect(), cols = [...body.querySelectorAll(".g-col")];
+  let i = cols.findIndex(c => { const r = c.getBoundingClientRect(); return x >= r.left && x < r.right + 2; });
+  if (i < 0) i = x < b.left + b.width / 2 ? 0 : cols.length - 1;
+  let m = T_START * 60 + Math.round(((y - b.top) / b.height * SPAN) / SNAP) * SNAP;
+  m = Math.max(T_START * 60, Math.min(m, T_END * 60 - SNAP));
+  openSheet(null, { date: isoDay(gridDay(i)), start: fmtMin(m), end: fmtMin(Math.min(m + 60, 1440)) });
+}
+
+// Task im Fenster geöffnet (Enter auf dem Eintrag): ein weiteres Enter hakt ihn ab (nicht, wenn gerade ein Knopf oder Feld den Fokus hat)
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !detailOpen || !detailEv) return;
+  if (/^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+  const chk = $detail.querySelector(".dt-check");
+  if (chk) { e.preventDefault(); chk.click(); }
+});

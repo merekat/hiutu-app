@@ -1,0 +1,9 @@
+// Das Plugin für Benachrichtigungen verlangt Java 21 (jvmToolchain); Android Studio bringt eine neuere Version mit.
+// Der Foojay-Resolver lädt die passende Java-Version beim ersten Bauen automatisch herunter.
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+include ':app'
+
+apply from: 'capacitor.settings.gradle'

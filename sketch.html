@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sketch</title>
+<style>
+  /* Skizze der Benachrichtigungen (PLAN.md, „Benachrichtigungen“). Festgelegt: Symbol der Art im kleinen Kreis in Kalenderfarbe, keine Emojis. Akzent = Aquarell. */
+  :root { --acc: #4471c4; --ink: #1d1b20; --sub: #49454f; --card: #f7f9fd; --shade: #eef1f7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.35 Roboto, "Segoe UI", system-ui, sans-serif; color: #1d1b2e; background: #e9ebf1; }
+  .pick { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 10px 20px; background: #fff; border-bottom: 1px solid #e2e1ea; }
+  .pick div { display: flex; gap: 4px; align-items: center; }
+  .pick b { font-size: 12.5px; margin-right: 4px; color: #5a5870; font-weight: 600; }
+  .pick button { min-width: 30px; height: 30px; padding: 0 8px; border: 0; border-radius: 9px; background: #f1f1f7; font: inherit; font-weight: 700; cursor: pointer; }
+  .pick button.on { background: var(--acc); color: #fff; }
+  .pick small { color: #7c7b92; }
+  main { display: flex; flex-wrap: wrap; gap: 32px; justify-content: center; padding: 16px 20px 60px; }
+  .col { width: min(400px, 100%); display: grid; gap: 12px; align-content: start; }
+  h2 { margin: 14px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #6b6a80; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+  h2 em { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 400; color: #8b8a9e; }
+  .why { font-size: 12.5px; color: #5a5870; margin: -4px 0 0; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 99px; background: #2b2940; color: #fff; font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+  /* Benachrichtigungsleiste */
+  .shade { padding: 12px 10px; border-radius: 28px; background: var(--shade); display: grid; gap: 3px; }
+  .n { --c: var(--acc); position: relative; padding: 14px 14px 12px 60px; border-radius: 6px; background: var(--card); }
+  .shade .n:first-child { border-radius: 22px 22px 6px 6px; } .shade .n:last-child { border-radius: 6px 6px 22px 22px; } .shade .n:only-child { border-radius: 22px; }
+  .si { position: absolute; left: 14px; top: 14px; width: 34px; height: 34px; border-radius: 50%; background: var(--ci, var(--c)); display: grid; place-items: center; } /* --ci: eigene, hellere Kreisfarbe (normale Tasks) */
+  .si svg { width: 17px; height: 17px; fill: #fff; }
+  .hd { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--sub); }
+  .hd b { font-weight: 500; color: var(--ink); } .hd .chev { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; background: #e2e6ef; display: grid; place-items: center; font-size: 11px; }
+  .t { margin-top: 2px; font-size: 15px; font-weight: 500; color: var(--ink); }
+  .b { color: var(--sub); }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .acts span { padding: 7px 14px; border-radius: 99px; background: var(--cb); color: var(--c); font-weight: 500; font-size: 13px; } /* Fläche und Schrift des Kalenders: nie grau-blass, damit kein Knopf deaktiviert wirkt */
+  .n.silent { background: #f3f4f7; } .n.silent .t { font-size: 14px; }
+  /* Inhalt des Überblicks: reiner Text (Plugin) oder eigenes Layout (Kotlin) */
+  .txt { margin-top: 6px; display: grid; gap: 2px; color: var(--sub); }
+  .txt .h { margin-top: 6px; font-size: 12px; color: #7c7b92; }
+  .ag { margin-top: 8px; display: grid; gap: 5px; }
+  .ag .r { display: grid; grid-template-columns: 42px 4px 1fr; gap: 8px; align-items: center; color: var(--ink); }
+  .ag .r time { font-size: 12.5px; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .ag .r i { height: 18px; border-radius: 2px; background: var(--k); }
+  .ag .r small { color: #7c7b92; margin-left: 6px; }
+  .ag .bd { display: flex; gap: 8px; align-items: center; color: var(--sub); }
+  .ag .bd svg { width: 14px; height: 14px; fill: #7a1f62; }
+  .ag hr { border: 0; border-top: 1px solid #e3e6ee; margin: 4px 0; width: 100%; }
+  .tk { display: flex; gap: 9px; align-items: center; color: var(--ink); }
+  .tk .box { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #8a93a6; flex: none; } /* rund wie die Haken in der App */
+  .tk.imp { color: #c2405a; } .tk.imp .box { border-color: #e96f86; } /* wichtige: Rosé-Rot wie im Plan, nur Schrift und Kreis */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips span { padding: 4px 9px; border-radius: 8px; background: color-mix(in srgb, var(--k) 22%, #fff); color: var(--ink); font-size: 13px; }
+  .chips span b { font-weight: 500; color: var(--sub); margin-right: 5px; font-size: 12px; }
+  /* Kanäle und Einstellungen */
+  .chan { padding: 6px 16px; border-radius: 22px; background: #fff; }
+  .chan div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee; }
+  .chan div > span:first-child { flex: 1; }
+  .chan div:last-child { border: 0; } .chan small { display: block; color: #7c7b92; }
+  .sw { width: 36px; height: 20px; border-radius: 99px; background: var(--acc); position: relative; flex: none; } .sw::after { content: ""; position: absolute; right: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+  .sw.off { background: #cfcdd8; } .sw.off::after { right: auto; left: 3px; }
+  .val { flex: none; color: var(--acc); font-weight: 600; }
+  .note { font-size: 12.5px; color: #5a5870; }
+</style>
+</head>
+<body>
+<main id="m"></main>
+<script type="module">
+import { FA_ALL as FA } from "./js/fa-all.js";
+const LOGO = `<svg viewBox="27 26 54 56"><rect x="31" y="30" width="30" height="48" rx="7" opacity=".55"/><rect x="44" y="40" width="33" height="22" rx="7"/><rect x="44" y="66" width="33" height="12" rx="6" opacity=".85"/></svg>`; // Hiutu-Logo (icons/icon.svg)
+const I = n => { if (n === "logo") return LOGO; const [w, h, d] = FA[n]; return `<svg viewBox="0 0 ${w} ${h}"><path d="${d}"/></svg>`; };
+// je Kalender aus Aquarell: c = Schriftfarbe (--calfg-*, Kreis und Knopfschrift), b = Fläche (--cal-*, Knopf), k = Punkt (--caldot-*, Balken im Überblick)
+const tint = x => ({ c: x, b: `color-mix(in srgb, ${x} 14%, #fff)` });
+const C = { work: { c: "#3d4657", b: "#e6e9ef", k: "#97a0b2" }, priv: { c: "#145e63", b: "#d3eef0", k: "#4fb3bb" }, sport: { c: "#1d437a", b: "#e3edf8", k: "#6f9be0" },
+  bday: { c: "#7a1f62", b: "#f6d6ee", k: "#d877bd" }, task: { c: "#4a5366", b: "#eceff4", i: "#848da0" }, imp: { c: "#c2405a", b: "#fde3e8" }, sys: { c: "#5a5870", b: "#eceef2" },
+  day: tint("#d9822b"), eve: tint("#2c3e78") }; // Tasks wie im Plan (--ds-task-*, wichtige --ds-task-imp-bg); Überblick morgens Sonnenaufgang-Orange, Rückblick abends Nachtblau
+// Kopfzeile nur „Hiutu“: kein Zusatz (subText), keine Uhrzeit (setShowWhen(false), Kotlin)
+const n = ({ t, b = "", body = "", sym, cal = "task", acts = [], chev = "⌃", cls = "" }) =>
+  `<div class="n ${cls}" style="--c:${C[cal].c};--cb:${C[cal].b}${C[cal].i ? `;--ci:${C[cal].i}` : ""}"><div class="si">${I(sym)}</div><div class="hd"><b>Hiutu</b><span class="chev">${chev}</span></div>
+   <div class="t">${t}</div>${b ? `<div class="b">${b}</div>` : ""}${body}${acts.length ? `<div class="acts">${acts.map(a => `<span>${a}</span>`).join("")}</div>` : ""}</div>`;
+const sec = (title, sub, why, body) => `${title ? `<h2>${title}<em>${sub}</em></h2>` : ""}${why ? `<p class="why">${why}</p>` : ""}<div class="shade">${body}</div>`;
+
+const EV = [["09:00", "Standup", "work", "30 Min"], ["12:30", "Mittag mit Kim", "priv", "1 Std"], ["15:00", "Redaktionskonferenz", "work", "1:30 Std"], ["16:45", "Crossfit", "sport", "1 Std"]];
+const TASKS = [["Steuererklärung abschicken", true], ["Geschenk für Anna besorgen", false], ["Fahrrad aufpumpen", false]];
+const bday = `<div class="bd">${I("cake-candles")}Anna hat Geburtstag</div>`;
+const taskRows = () => TASKS.map(([t, imp]) => `<div class="tk${imp ? " imp" : ""}"><i class="box"></i><span>${t}</span></div>`).join("");
+const overview = () => `<div class="ag">${bday}${EV.map(([h, t, k, d]) => `<div class="r" style="--k:${C[k].k}"><time>${h}</time><i></i><span>${t}<small>${d}</small></span></div>`).join("")}<hr>${taskRows()}</div>`;
+const evening = () => `<div class="ag">${taskRows()}</div>`;
+const kt = () => ` <span class="tag">Kotlin</span>`;
+
+document.getElementById("m").innerHTML = `
+<div class="col">
+  ${sec("1 · Termin", "zum Beginn oder früher (je Termin)", "Symbol = Icon des Termins (wie in der App), Farbe = Kalender. „Beitreten“ bei Link zu einem Videocall, „Route“ bei Ort.",
+    n({ t: "Redaktionskonferenz in 10 Min", b: "15:00–16:30", sym: "users", cal: "work", acts: ["Beitreten"] })
+    + n({ t: "Zahnarzt in 1 Std", b: "09:30–10:30 · Hauptstr. 5", sym: "tooth", cal: "priv", acts: ["Route"] }))}
+  <h2>2 · Task mit Uhrzeit</h2><p class="why">Wie bei Google: Titel = Task, darunter die Knöpfe. „Erledigt“ hakt ab, ohne die App zu öffnen (Kotlin); „Verschieben“ öffnet in der App ein Fenster mit Zeit und Tag. Wichtige: Glocke und Knöpfe in Rosé-Rot, sonst grau wie im Plan.</p>
+  <div class="shade">${n({ t: "Steuererklärung abschicken", sym: "bell", cal: "imp", acts: ["Erledigt", "Verschieben"] })
+    + n({ t: "Geschenk für Anna besorgen", sym: "bell", cal: "task", acts: ["Erledigt", "Verschieben"] })}</div>
+  <h2>3 · Tagesüberblick<em>optional, morgens</em>${kt()}</h2><p class="why">Antippen öffnet die Agenda. Der Kreis hakt den Task direkt ab.</p>
+  <div class="shade">${n({ t: "Heute", body: overview(), sym: "sun", cal: "day", chev: "⌄" })}</div>
+</div>
+<div class="col">
+  <h2>4 · Abendrückblick<em>optional, abends, nur wenn Tasks offen sind</em>${kt()}</h2>
+  <div class="shade">${n({ t: "Noch offen", body: evening(), sym: "moon", cal: "eve", chev: "⌄", acts: ["Alle auf morgen"] })}</div>
+  ${sec("5 · Teamup: Anmeldung offen", "zum Zeitpunkt, ab dem man sich anmelden kann (10 Tage vorher)", "„Anmelden“ öffnet den Kurs in der alten Teamup-App (sonst Browser).",
+    n({ t: "Freie Plätze: Crossfit", b: "Do 31.12. · 11:00 · 1/14 belegt", sym: "dumbbell", cal: "sport", acts: ["Anmelden"] }))}
+  ${sec("5b · Crossfit startet", "normale Termin-Erinnerung (Vorlage: 45 Min vorher)", "Wie Meldung 1, in der Farbe von Sport. „Route“ öffnet den Ort in Maps.",
+    n({ t: "Crossfit in 45 Min", b: "16:45–17:45 · Beispielstr. 23", sym: "dumbbell", cal: "sport", acts: ["Route"] }))}
+  ${sec("6 · Teamup: Termin entfällt", "selten", "„Aus Kalender entfernen“ löscht ohne die App zu öffnen (Kotlin). Antippen öffnet den Termin in Hiutu.",
+    n({ t: "Crossfit Mi 23.12. entfällt", b: "16:45–17:45", sym: "calendar-xmark", cal: "sport", acts: ["Aus Kalender entfernen"] }))}
+  ${sec("7 · Geburtstag", "am Vortag", "",
+    n({ t: "Morgen: Anna hat Geburtstag", b: "wird 40 · Di 22.12.", sym: "cake-candles", cal: "bday", acts: ["Morgen früh erinnern"] }))}
+  ${sec("8 · Systemhinweise", "leise, nur wenn etwas klemmt", "",
+    n({ t: "Teamup lädt nicht", b: "Seit 3 Tagen kein Abruf möglich. Anmeldungen sind evtl. veraltet.", sym: "rotate", cal: "sys", cls: "silent", acts: ["Jetzt abrufen"] })
+    + n({ t: "Abgleich mit dem Rechner gestoppt", b: "Google-Anmeldung abgelaufen. Änderungen vom Rechner kommen nicht an.", sym: "cloud-arrow-up", cal: "sys", cls: "silent", acts: ["Neu anmelden"] }))}
+</div>
+<div class="col">
+  <h2>Kanäle<em>Android-Einstellungen › Apps › Hiutu</em></h2>
+  <p class="why">Ton, Vibration und Pop-up stellt Android je Kanal ein; die App gibt nur Vorgaben.</p>
+  <div class="chan">
+    <div><span>Termine<small>Ton · Pop-up</small></span><i class="sw"></i></div>
+    <div><span>Tasks<small>Ton · Pop-up</small></span><i class="sw"></i></div>
+    <div><span>Wichtige Tasks<small>Ton · Pop-up · auch bei „Nicht stören“</small></span><i class="sw"></i></div>
+    <div><span>Sport (Teamup)<small>Ton · Pop-up</small></span><i class="sw"></i></div>
+    <div><span>Geburtstage<small>Ton</small></span><i class="sw"></i></div>
+    <div><span>Tagesüberblick<small>leise</small></span><i class="sw"></i></div>
+    <div><span>Abendrückblick<small>leise</small></span><i class="sw"></i></div>
+    <div><span>System<small>stumm</small></span><i class="sw"></i></div>
+  </div>
+  <h2>Einstellungen in der App<em>Einstellungen › Benachrichtigungen</em></h2>
+  <div class="chan">
+    <div><span>Tagesüberblick</span><span class="val">07:00</span><i class="sw off"></i></div>
+    <div><span>Abendrückblick<small>nur wenn Tasks offen sind</small></span><span class="val">20:00</span><i class="sw off"></i></div>
+    <div><span>Geburtstage<small>am Vortag</small></span><span class="val">19:00</span><i class="sw"></i></div>
+    <div><span>Teamup: Erinnerung zum Anmelden<small>Meldung 5, für deine offenen Kurse</small></span><i class="sw"></i></div>
+    <div><span>Teamup: Hinweis, wenn ein Kurs entfällt<small>Meldung 6</small></span><i class="sw"></i></div>
+  </div>
+  <p class="note">Termine aus ausgeblendeten Kalendern erinnern trotzdem.</p>
+</div>`;
+</script>
+</body>
+</html>

@@ -1,0 +1,901 @@
+// Menüs: neuer Termin/Erinnerung (Plus) und Aufgaben-Menü
+// ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import { agendaDay, agTimes } from "agenda";
+import {
+  ALLDAY_CAL,
+  calName,
+  calOrder,
+  CAL_COLORS,
+  CAL_ICONS,
+  FIXED_CAL_ICON
+} from "cals";
+import {
+  addDays,
+  buildRepeat,
+  closeLayer,
+  esc,
+  EXTRA,
+  fmtDay,
+  isoDay,
+  layerClosed,
+  layerOpen,
+  leads,
+  mins,
+  mondayOf,
+  pad2,
+  parseDay,
+  parseRepeat,
+  sameDay,
+  saveExtra,
+  saveTasks,
+  setTasks,
+  sheetIn,
+  sheetOut,
+  snap,
+  splitLinks,
+  TASKS
+} from "core";
+import { detailOpen } from "detail";
+import { fmtMin } from "dnd";
+import { tabs } from "dom";
+import {
+  DEFAULT_ICON,
+  iconFor,
+  iconHTML,
+  ICON_DB,
+  faNameOf,
+  norm,
+  searchIcons,
+  uniqueIcons
+} from "icons";
+import { closeMonth } from "month";
+import { panelOpen } from "panels";
+import { searchOpen } from "search";
+import { closeTray, show } from "shell";
+import {
+  boxState,
+  listOf,
+  META_LIST,
+  starSVG,
+  TASK_COLORS,
+  TASK_LISTS
+} from "tasks";
+import { offerUndo } from "undo";
+// ---------- Neuer Eintrag (Plus-Menü) ----------
+const PICK_ICONS = ICON_DB.slice(0, 31).map(x => x[0]);
+
+const $scrim = Object.assign(document.createElement("div"), { className: "scrim", hidden: true });
+const $sheet = Object.assign(document.createElement("section"), { className: "sheet sheet-top", hidden: true });
+document.body.append($scrim, $sheet);
+export let sheetOpen = false, draft = null;
+export const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ROW = 32; // Zeilenhöhe der Zeitwahl
+const TP_REPS = 9, TP_MID = 4; // Zeitwahl endlos: so viele Durchläufe stehen untereinander, der mittlere ist der Start
+
+// Wiederholen: ohne Auswahl = nie
+const REPEATS = [["daily", "Täglich"], ["weekly", "Wöchentlich"], ["monthly", "Monatlich"]];
+const REPEAT_LABEL = { daily: "Täglich", weekly: "Wöchentlich", monthly: "Monatlich", yearly: "Jährlich" };
+const WD_SHORT = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], WD_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const UNITS = { d: ["Tag", "Tage", "Täglich"], w: ["Woche", "Wochen", "Wöchentlich"], m: ["Monat", "Monate", "Monatlich"] };
+// Klartext einer Wiederholungsregel (Vorgaben und eigene Regeln wie "2w:13"); leer, wenn unbekannt
+export function repeatText(r) {
+  const c = parseRepeat(r);
+  if (!c) return REPEAT_LABEL[r] || "";
+  const base = c.n === 1 ? UNITS[c.unit][2] : `Alle ${c.n} ${UNITS[c.unit][1]}`;
+  return c.days ? `${base}: ${WD_ORDER.filter(k => c.days.includes(k)).map(k => WD_SHORT[k]).join(", ")}` : c.last ? `${base}: letzter Tag` : base;
+}
+const repeatLabel = v => repeatText(v) || "Nie";
+const PRESET_RULE = { daily: "1d", weekly: "1w", monthly: "1m" };
+// Klick im Wiederholen-Fenster (Vorgabe, "Eigene", Zahl, Einheit, Wochentag): ändert den Entwurf; true = war einer davon
+function rpClick(d, t) {
+  const rp = t.closest("[data-rp]");
+  if (rp) { d.repeat = d.repeat === rp.dataset.rp ? "" : rp.dataset.rp; d.panel = null; return true; }
+  const k = t.closest("[data-rpc]")?.dataset.rpc;
+  if (!k) return false;
+  const cur = parseRepeat(d.repeat), wd = parseDay(d.date).getDay();
+  if (k === "own") { d.rpView = "custom"; if (!cur) d.repeat = PRESET_RULE[d.repeat] || "1w"; return true; }
+  if (k === "back") { d.rpView = null; return true; }
+  if (!cur) return true;
+  let { n, unit, days, last } = cur;
+  if (k === "inc") n = Math.min(99, n + 1);
+  else if (k === "dec") n = Math.max(1, n - 1);
+  else if (k[0] === "u") { unit = k[1]; days = null; last = false; }
+  else if (k === "last") last = !last;
+  else if (k[0] === "w") {
+    const x = Number(k[1]), have = days || [wd];
+    days = have.includes(x) ? have.filter(y => y !== x) : [...have, x];
+    if (!days.length) days = have; // mindestens ein Tag bleibt
+  }
+  if (days && days.length === 1 && days[0] === wd) days = null; // nur der Starttag: folgt dem Datum
+  d.repeat = buildRepeat(n, unit, days, last);
+  return true;
+}
+export const NOTIFS = [["", "Keine"], [0, "Startzeit"], [5, "5 Min."], [15, "15 Min."], [30, "30 Min."], [45, "45 Min."], [60, "1 Std."], [1440, "1 Tag"], [10080, "7 Tage"], [14400, "10 Tage"]];
+export const fmtLead = n => n >= 1440 ? `${n / 1440} Tage` : n >= 60 ? `${n / 60} Std.` : `${n} Min.`;
+// Auto-Icon: ein Suchbegriff im Icon-Feld hat Vorrang vor dem Titel
+const queryIcon = () => draft.query.trim() ? searchIcons(draft.query)[0] : undefined;
+const autoIcon = () => draft.type === "reminder" || draft.type === "task" ? CAL_ICONS.Tasks : FIXED_CAL_ICON[draft.calendar] || queryIcon() || iconFor({ title: draft.title, calendar: draft.calendar });
+const fmtRange = d => {
+  if (!d.dateEnd || d.dateEnd === d.date) return fmtDate(d.date);
+  const a = parseDay(d.date), b = parseDay(d.dateEnd), mon = x => x.toLocaleDateString("de-DE", { month: "short" });
+  return a.getMonth() === b.getMonth() ? `${a.getDate()}.–${b.getDate()}. ${mon(b)}` : `${a.getDate()}. ${mon(a)} – ${b.getDate()}. ${mon(b)}`;
+};
+const fmtDate = iso => parseDay(iso).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" }).replace(".,", ",");
+
+// Eigener Datumswähler statt des Browser-Kalenders
+function dpHTML() {
+  const first = draft.calView, last = new Date(first.getFullYear(), first.getMonth() + 1, 0), today = new Date();
+  let days = "";
+  for (let mon = mondayOf(first); mon <= last; mon = addDays(mon, 7)) {
+    days += Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(mon, i), iso = isoDay(d);
+      const lo = draft.date, hi = draft.dateEnd, multi = hi && hi > lo; // hi === lo = ganztägig für einen Tag
+      const cls = ["dp-day", d.getMonth() !== first.getMonth() ? "is-other" : "", iso === lo && !multi ? "is-sel" : "",
+        multi && iso >= lo && iso <= hi ? "is-range" : "", multi && iso === lo ? "is-range-a" : "", multi && iso === hi ? "is-range-b" : "",
+        sameDay(d, today) ? "is-today" : "", [0, 6].includes(d.getDay()) ? "is-weekend" : ""].join(" ");
+      return `<button type="button" class="${cls}" data-date="${iso}" tabindex="-1">${d.getDate()}</button>`; // per Pfeiltasten gewählt, nicht per Tab
+    }).join("");
+  }
+  const wd = Array.from({ length: 7 }, (_, i) => `<span>${fmtDay(addDays(mondayOf(today), i))}</span>`).join("");
+  return `<div class="dp">
+    <div class="dp-head">
+      <button type="button" class="dp-nav" data-m="-1" tabindex="-1" aria-label="Vorheriger Monat"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <b>${first.toLocaleDateString("de-DE", { month: "long", year: "numeric" })}</b>
+      <button type="button" class="dp-nav" data-m="1" tabindex="-1" aria-label="Nächster Monat"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+    <div class="dp-wd">${wd}</div><div class="dp-grid">${days}</div></div>`;
+}
+
+// Adresse kürzen auf "Straße Nr, PLZ Ort": Zusätze wie "Aufgang 2/3. Hinterhof" fallen weg. Passt das Muster nicht, bleibt der Text unverändert.
+export const shortAddr = s => {
+  const inner = (s || "").match(/^[^(,]+\((.+)\)$/)?.[1] || s || ""; // "Hauptfläche (Adresse)": der Name davor fällt weg
+  const p = inner.split(",").map(x => x.trim()), z = p.findIndex(x => /^\d{5}$/.test(x));
+  if (z > 1 && /\d/.test(p[0])) return `${p[0]}, ${p[z]} ${p[1]}`; // "Straße Nr, Ort, Land/Bundesland, PLZ, DE" -> "Straße Nr, PLZ Ort"
+  const m = inner.match(/^(.+?\s\d+[a-z]?)(?=[\s,]|$)(?!\.)[^,]*,\s*(\d{5}\s+[^,]+)/i);
+  return m ? `${m[1]}, ${m[2].trim()}` : s;
+};
+// Der Ort darf auch ein eingefügter (Maps-)Link sein: Anzeige gekürzt, Tipp ruft ihn direkt auf
+export function locUrl(text) {
+  const s = (text || "").trim();
+  if (!/^(https?:\/\/\S+|(www\.)?(google\.[a-z.]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)\S*)$/i.test(s)) return null;
+  try {
+    const u = new URL(/^https?:/i.test(s) ? s : "https://" + s);
+    if (!/^https?:$/.test(u.protocol)) return null;
+    let label = "";
+    const place = u.pathname.match(/\/maps\/place\/([^/]+)/);
+    if (place) label = decodeURIComponent(place[1].replace(/\+/g, " ")).replace(/-Bezirk\s+\S+/g, ""); // "Berlin-Bezirk Friedrichshain-Kreuzberg" -> "Berlin"
+    else if (u.searchParams.get("q")) label = u.searchParams.get("q");
+    if (!label) label = /^(www\.)?google\.[a-z.]+$/i.test(u.host) && u.pathname.startsWith("/maps") ? "google.com/maps" : u.host.replace(/^www\./, ""); // ohne Ortsnamen: gekürzter Link
+    return { url: u.href, label };
+  } catch { return null; }
+}
+
+// Kleines Fenster für Ort bzw. Link (überlagert das Menü; das Icon wird eingefärbt, sobald etwas drinsteht)
+const ipHTML = k => `<div class="ip">
+  <div class="ip-lbl">${k === "loc" ? "Ort" : "Link"}</div>
+  <div class="ip-row"><input class="ip-in" data-k="${k}" placeholder="${k === "loc" ? "z. B. Hauptstraße 12, Düsseldorf" : "https://…"}" value="${esc(draft[k])}" maxlength="${k === "loc" ? 120 : 300}" autocomplete="off"${k === "link" ? " inputmode=\"url\"" : ""}><button type="button" class="ip-ok">Fertig</button></div>
+</div>`;
+
+// Kleines Fenster für die Wiederholung (nichts vorausgewählt; die gewählte Option erneut antippen = nie)
+const rpHTML = () => {
+  const c = parseRepeat(draft.repeat), wd = draft.date ? parseDay(draft.date).getDay() : 1;
+  if (c && draft.rpView === "custom") return `<div class="rp is-custom"><div class="rc-head"><button type="button" class="st-back" data-rpc="back" tabindex="-1" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>Custom</b></div>
+    <div class="rc">
+      <div class="rc-n"><span>Alle</span><button type="button" data-rpc="dec" tabindex="-1" aria-label="Weniger">−</button><b>${c.n}</b><button type="button" data-rpc="inc" tabindex="-1" aria-label="Mehr">+</button></div>
+      <div class="rc-u">${Object.entries(UNITS).map(([u, l]) => `<button type="button" class="rc-chip${c.unit === u ? " is-on" : ""}" data-rpc="u${u}" tabindex="-1">${l[c.n === 1 ? 0 : 1]}</button>`).join("")}</div>
+      ${c.unit === "m" ? `<div class="rc-d"><button type="button" class="rc-chip${c.last ? " is-on" : ""}" data-rpc="last" tabindex="-1">Letzter Tag des Monats</button></div>` : ""}
+      ${c.unit === "w" ? `<div class="rc-d">${WD_ORDER.map(k => `<button type="button" class="rc-chip${(c.days || [wd]).includes(k) ? " is-on" : ""}" data-rpc="w${k}" tabindex="-1">${WD_SHORT[k]}</button>`).join("")}</div>` : ""}
+    </div></div>`;
+  return `<div class="rp">${REPEATS.map(([v, l]) => `<button type="button" class="rp-i${draft.repeat === v ? " is-on" : ""}" data-rp="${v}" tabindex="-1">${l}</button>`).join("")}<button type="button" class="rp-i${c ? " is-on" : ""}" data-rpc="own" tabindex="-1">Custom</button></div>`;
+};
+
+// Eigene Uhrzeitwahl (Rädchen) statt des Browser-Pickers
+function tpHTML(which) {
+  const [h, m] = draft[which].split(":").map(Number);
+  // Endlos: die Werte stehen TP_REPS-mal hintereinander, die mittlere Runde ist die Ausgangslage (commitTime springt nach dem Loslassen dorthin zurück)
+  const wheel = (len, step, cur) => Array.from({ length: len * TP_REPS }, (_, n) => { const v = (n % len) * step; return `<div class="tp-i${n === TP_MID * len + cur / step ? " is-sel" : ""}" data-v="${v}">${pad2(v)}</div>`; }).join("");
+  const mi = Math.round(m / 5) % 12;
+  return `<div class="tp">
+    <div class="tp-wheel"><div class="tp-band"></div>
+      <div class="tp-col" data-k="h" data-idx="${TP_MID * 24 + h}">${wheel(24, 1, h)}</div><b class="tp-colon">:</b><div class="tp-col" data-k="m" data-idx="${TP_MID * 12 + mi}">${wheel(12, 5, mi * 5)}</div>
+    </div>
+    <button type="button" class="tp-ok">Fertig</button></div>`;
+}
+
+
+// Passende Icons zum getippten Titel (je Wort), ohne das Auto-Icon selbst
+function titleIcons() {
+  const auto = autoIcon(), out = new Set();
+  draft.title.split(/\s+/).filter(w => w.length >= 3).forEach(w => searchIcons(w).slice(0, 8).forEach(i => out.add(i)));
+  out.delete(auto);
+  return [...out].slice(0, 12);
+}
+// Je Kalender hochgerankte Icons in der Auswahl (das Standard-Icon des Kalenders steckt schon im Auto-Knopf)
+const CAL_PICKS = { Reisen: ["✈️", "🚗"] };
+function stripHTML() {
+  const q = draft.query.trim();
+  let list = q ? searchIcons(q) : [...new Set([...(CAL_PICKS[draft.calendar] || []), ...titleIcons(), ...PICK_ICONS])];
+  list = uniqueIcons(list); // gleiche Bilder (Emoji und Font-Awesome-Name) nur einmal
+  if (q || draft.title.trim()) list = list.filter(i => (faNameOf(i) || i) !== (faNameOf(autoIcon()) || autoIcon()) || i === draft.icon); // steckt schon im Auto-Knopf
+  if (draft.icon && !list.includes(draft.icon)) list = [draft.icon, ...list];
+  const auto = `<button type="button" class="sh-ic sh-auto${draft.icon ? "" : " is-on"}${autoIcon() ? "" : " is-empty"}" data-icon="" tabindex="${draft.icon ? -1 : 0}"><svg class="sh-auto-frame" aria-hidden="true"><rect/></svg><span class="sh-auto-i">${iconHTML(autoIcon())}</span><small>Auto</small></button>`; // sh-auto-frame: gestrichelter Rand ohne Symbol (lange Striche, CSS-dashed wäre zu fein)
+  if (!list.length) list = [DEFAULT_ICON]; // ohne Treffer bleibt immer das Standard-Icon wählbar
+  const items = list.map(i => `<button type="button" class="sh-ic${draft.icon === i ? " is-on" : ""}" data-icon="${i}" tabindex="${draft.icon === i ? 0 : -1}">${iconHTML(i)}</button>`).join(""); // ein Tab-Stopp für die ganze Leiste (das gewählte Icon), Pfeiltasten wandern, Enter/Leertaste wählt
+  return auto + items;
+}
+function markIcon(ic) { $sheet.querySelectorAll(".sh-ic").forEach(c => { c.classList.toggle("is-on", c === ic); c.tabIndex = c === ic ? 0 : -1; }); }
+
+// ---------- Aufgabe bearbeiten (Tipp auf den Titel einer Aufgabe): gleiches Menü wie bei Terminen und Erinnerungen ----------
+export const xSVG = `<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+// Notizfeld (Aufgaben und Erinnerungen): wächst mit dem Text
+// Ein Textfeld kann einzelne Wörter nicht einfärben: hinter dem (durchsichtigen) Textfeld liegt ein Spiegel mit gleichem Text, in dem Links lila sind.
+const noteMirror = text => splitLinks(text || "").map(p => p.url ? `<span class="nl">${esc(p.t)}</span>` : esc(p.t)).join("") + (/\n$/.test(text || "") ? "\u200b" : "");
+const noteHTML = d => `<div class="tk-notebox"><div class="tk-note-mirror" aria-hidden="true">${noteMirror(d.note)}</div><textarea class="tk-note" placeholder="Notiz" rows="2" maxlength="600">${esc(d.note || "")}</textarea></div>`;
+const NOTE_H = 58; // leeres Notizfeld = gleiche Höhe wie der Block "Benachrichtigung" im Termin-Menü (beide Menüs gleich hoch)
+function fitNote(ta) { // Höhe wächst mit dem Text (bis 160 px, danach scrollt das Feld ohne sichtbaren Balken); Spiegel läuft mit
+  ta.style.height = "auto";
+  ta.style.height = Math.max(NOTE_H, Math.min(ta.scrollHeight + 2, 160)) + "px";
+  const m = ta.previousElementSibling;
+  if (m) m.scrollTop = ta.scrollTop;
+}
+function taskSheetHTML() {
+  const d = draft;
+  const bad = d.showErr && d.noDate && !d.noTime; // Uhrzeit ohne Datum (erst nach einem Speichern-Versuch sichtbar)
+  const chip = l => `<button type="button" class="sh-chip${d.list === l ? " is-on" : ""}" data-tlist="${l}"><i style="--c:${TASK_COLORS[l]}"></i>${l}</button>`;
+  return `<div class="sh-grab"></div>
+    <div class="tk-top"><div class="sh-anchor"><div class="sh-titlebox"><input class="sh-title tk-title" placeholder="Titel" value="${esc(d.title)}" maxlength="80" autocomplete="off"><button type="button" class="tk-star${d.important ? " is-on" : ""}${d.inCal ? "" : " is-locked"}" data-timp aria-label="Wichtig" aria-pressed="${d.important}">${starSVG}</button></div></div><button type="button" class="sh-x" tabindex="-1" aria-label="Schließen">${xSVG}</button></div>
+    <div class="sh-cals">${TASK_LISTS.map(chip).join("")}</div>
+    <div class="sh-anchor"><div class="sh-times">
+      <button type="button" class="sh-fbtn${d.panel === "date" ? " is-open" : ""}${bad && d.noDate ? " is-bad" : ""}" data-panel="date"><span>Fällig</span><b>${d.noDate ? "Kein Datum" : fmtRange(d)}</b></button>
+      <button type="button" class="sh-fbtn${d.panel === "repeat" ? " is-open" : ""}" data-panel="repeat"><span>Wiederholen</span><b>${repeatLabel(d.repeat)}</b></button>
+    </div>${d.panel === "date" ? dpHTML() + (d.noDate ? "" : `<button type="button" class="tk-nodate" data-tclear>Kein Datum</button>`) : d.panel === "repeat" ? rpHTML() : ""}</div>
+    <div class="sh-anchor"><div class="sh-times"><button type="button" class="sh-fbtn${d.panel === "start" ? " is-open" : ""}" data-panel="start"><span>Uhrzeit</span><b>${d.noTime ? "Keine" : d.start}</b></button>${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : ""}</div>
+    ${bad ? `<div class="tk-err">Zur Uhrzeit fehlt das Datum.</div>` : ""}
+    ${d.noDate && d.noTime ? "" : `<div class="tk-clears">${d.noDate ? "" : `<button type="button" class="tk-clear" data-tclear>Datum entfernen</button>`}${d.noTime ? "" : `<button type="button" class="tk-clear" data-tclear-time>Uhrzeit entfernen</button>`}</div>`}
+    ${noteHTML(d)}
+    <label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" placeholder="Icon suchen" value="${esc(d.query)}" autocomplete="off"></label>
+    <div class="sh-strip">${stripHTML()}</div>
+    <button type="button" class="sh-save">Speichern</button>
+    ${d.isNew ? "" : `<button type="button" class="dt-del tk-del" data-tdel>Aufgabe löschen</button>`}`;
+}
+export function openTaskSheet(t, isNew = false) {
+  if (sheetOpen) return;
+  closeMonth(true);
+  closeTray();
+  draft = { type: "task", task: t, isNew, editing: null, title: t.title, list: listOf(t), important: !!t.important, date: t.due || isoDay(new Date()), noDate: !t.due, dateEnd: null,
+    inCal: t.inCal !== false, note: t.note || "", panel: null, calView: null, query: "", calendar: "Privat", start: t.time || "09:00", noTime: !t.time, end: "10:00", icon: t.icon || null, repeat: t.repeat || "", notify: null, loc: "", link: "" };
+  renderSheet();
+  $scrim.hidden = $sheet.hidden = false;
+  sheetOpen = true;
+  layerOpen("sheet", () => closeSheet());
+  if (!reduced()) {
+    $scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
+    sheetIn($sheet);
+  }
+  if (isNew || matchMedia("(pointer: fine)").matches) { // neue Aufgabe: gleich tippen; mit Maus/Tastatur auch beim Bearbeiten (am Handy würde sonst die Bildschirmtastatur aufpoppen)
+    const inp = $sheet.querySelector(".sh-title");
+    if (inp) { inp.focus({ preventScroll: true }); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  }
+}
+function saveTask() {
+  syncDraft();
+  const d = draft, t = d.task, inp = $sheet.querySelector(".sh-title");
+  if (!d.title.trim()) { inp.focus(); inp.classList.add("is-bad"); return; }
+  if (d.noDate && !d.noTime) { // eine Uhrzeit braucht ein Datum (ein Datum allein ist in Ordnung)
+    d.showErr = true; d.panel = null;
+    renderSheet(true); // Höhe gleitet, Fehlertext blendet ein
+    $sheet.querySelector(".sh-fbtn.is-bad")?.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  t.title = d.title.trim(); t.list = d.list; t.important = d.inCal ? d.important : false; t.time = d.noTime ? undefined : d.start; t.planned = !!t.time; t.inCal = d.inCal ? undefined : false; t.icon = d.icon || undefined; t.repeat = d.repeat || undefined;
+  const newDue = d.noDate ? undefined : d.date;
+  if (newDue !== t.due) t.carried = undefined; // selbst neu terminiert: keine Altlast mehr
+  t.due = newDue; t.note = d.note.trim() || undefined;
+  if (d.isNew) TASKS.unshift(t);
+  saveTasks();
+  closeSheet();
+  show(tabs.find(x => x.getAttribute("aria-selected") === "true").dataset.view, 0, true); // in der gerade gezeigten Ansicht bleiben
+}
+function taskSheetClick(e) {
+  const t = e.target, d = draft;
+  if (t.closest(".sh-x")) return closeFx(t.closest(".sh-x"), closeSheet);
+  if (t.closest(".sh-save")) return saveTask();
+  const hadErr = !!d.showErr; d.showErr = false; // der Fehler gehört zum Speichern-Versuch: jede weitere Eingabe blendet ihn aus, bis wieder gespeichert wird
+  if (t.closest("[data-tdel]")) {
+    const before = snap();
+    setTasks(TASKS.filter(x => x !== d.task));
+    saveTasks(); closeSheet(); show(tabs.find(x => x.getAttribute("aria-selected") === "true").dataset.view, 0, true); offerUndo("Gelöscht", before);
+    return;
+  }
+  const rerender = () => { syncDraft(); renderSheet(hadErr); };
+  const ic0 = t.closest("[data-incal]");
+  if (ic0) return toggleInCal(ic0);
+  const ic = t.closest(".sh-ic");
+  if (ic) { d.icon = ic.dataset.icon || null; markIcon(ic); return; }
+  const l = t.closest("[data-tlist]");
+  if (l) { d.list = l.dataset.tlist; $sheet.querySelectorAll("[data-tlist]").forEach(c => c.classList.toggle("is-on", c === l)); return; }
+  const star = t.closest("[data-timp]");
+  if (star && !d.inCal) return;
+  if (star) { d.important = !d.important; star.classList.toggle("is-on", d.important); star.setAttribute("aria-pressed", String(d.important)); return; }
+  if (t.closest("[data-tclear-time]")) { d.noTime = true; d.panel = null; return rerender(); }
+  const tpi = t.closest(".tp-i");
+  if (tpi) { const col = tpi.parentElement; col.scrollTo({ top: [...col.children].indexOf(tpi) * ROW, behavior: "smooth" }); return; }
+  if (t.closest(".tp-ok")) { syncDraft(); d.panel = null; return renderSheet(hadErr); }
+  if (t.closest("[data-tclear]")) { d.noDate = true; d.panel = null; return rerender(); }
+  const fb = t.closest(".sh-fbtn[data-panel]");
+  if (fb) {
+    syncDraft();
+    const p = fb.dataset.panel;
+    d.panel = d.panel === p ? null : p;
+    if (d.panel === "date") { const x = parseDay(d.date); d.calView = new Date(x.getFullYear(), x.getMonth(), 1); }
+    return renderSheet(hadErr);
+  }
+  if (rpClick(d, t)) { syncDraft(); return renderSheet(hadErr); }
+  const nav = t.closest(".dp-nav");
+  if (nav) { d.calView = new Date(d.calView.getFullYear(), d.calView.getMonth() + Number(nav.dataset.m), 1); return refreshDp(); }
+  const day = t.closest(".dp-day");
+  if (day && !e.detail) { syncDraft(); d.date = day.dataset.date; d.noDate = false; d.dateEnd = null; d.panel = null; renderSheet(hadErr); }
+}
+
+// "Im Kalender": ob eine Erinnerung bzw. Aufgabe mit Uhrzeit im Kalender erscheint (aus = nur in den Tasks-Listen)
+const calBtn = d => `<button type="button" class="sh-fbtn tk-cal${d.inCal ? "" : " is-off"}" data-incal><span>Im Kalender</span><b>${d.inCal ? "Ja" : "Nein"}</b></button>`;
+function toggleInCal(btn) {
+  draft.inCal = !draft.inCal;
+  if (!draft.inCal) draft.important = false; // ausgeblendet = nicht wichtig
+  const star = $sheet.querySelector(".tk-star");
+  if (star) { star.classList.toggle("is-locked", !draft.inCal); star.classList.toggle("is-on", !!draft.important); star.setAttribute("aria-pressed", String(!!draft.important)); }
+  btn.classList.toggle("is-off", !draft.inCal);
+  btn.querySelector("b").textContent = draft.inCal ? "Ja" : "Nein";
+}
+function sheetHTML() {
+  if (draft.panel !== "repeat") draft.rpView = null; // Custom-Ansicht gilt nur, solange das Wiederholen-Fenster offen ist
+  if (draft.type === "task") return taskSheetHTML();
+  const d = draft, rem = d.type === "reminder";
+  if (d.ask) return `<div class="sh-grab"></div>
+    <div class="dt-ask">Welche Termine ändern?</div>
+    <div class="dt-choices is-edit">
+      <button type="button" data-scope="one">Nur diesen Termin<small>${esc(parseDay(d.occ || d.editing.date).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" }))}</small></button>
+      <button type="button" data-scope="following">Diesen und alle folgenden</button>
+      <button type="button" data-scope="all">Alle Termine</button>
+    </div>
+    <button type="button" class="dt-cancel">Zurück</button>`;
+  const chip = c => `<button type="button" class="sh-chip is-cal${d.calendar === c ? " is-on" : ""}" data-pick="${c}" data-cal="${c}" style="--c:${CAL_COLORS[c]}">${esc(calName(c))}</button>`; // ganzer Chip in der Kalenderfarbe
+  const fbtn = (panel, label, val) => `<button type="button" class="sh-fbtn${d.panel === panel ? " is-open" : ""}" data-panel="${panel}"><span>${label}</span><b>${val}</b></button>`;
+  const timeBlock = rem
+    ? `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Uhrzeit", d.start)}${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : ""}</div>`
+    : (d.dateEnd ? `<div class="sh-note">Ganztägig${d.dateEnd > d.date ? ` · ${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} Tage` : ""}</div>` : `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Von", d.start)}${fbtn("end", "Bis", d.end)}</div>${d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>`);
+  return `<div class="sh-grab"></div>
+    <div class="sh-head">
+      <div class="sh-seg">
+        <button type="button" data-type="event" class="${rem ? "" : "is-on"}">Termin</button>
+        <button type="button" data-type="reminder" class="${rem ? "is-on" : ""}">Tasks</button>
+      </div>
+      <button type="button" class="sh-x" tabindex="-1" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="sh-anchor"><div class="sh-titlebox${rem ? " no-tools has-star" : ""}">
+      <input class="sh-title" placeholder="Titel" value="${esc(d.title)}" maxlength="60" autocomplete="off">
+      ${rem ? `<button type="button" class="tk-star${d.important ? " is-on" : ""}${d.inCal ? "" : " is-locked"}" data-rimp aria-label="Wichtig" aria-pressed="${!!d.important}">${starSVG}</button>` : `<div class="sh-tools">
+        <button type="button" class="sh-tool${d.panel === "loc" ? " is-open" : ""}${d.loc.trim() ? " is-set" : ""}" data-more="loc" aria-label="Ort"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
+        <button type="button" class="sh-tool${d.panel === "link" ? " is-open" : ""}${d.link.trim() ? " is-set" : ""}" data-more="link" aria-label="Link"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/></svg></button>
+      </div>`}
+    </div>${!rem && (d.panel === "loc" || d.panel === "link") ? ipHTML(d.panel) : ""}</div>
+    ${rem ? `<div class="sh-cals">${TASK_LISTS.map(l => `<button type="button" class="sh-chip${d.list === l ? " is-on" : ""}" data-tlist="${l}"><i style="--c:${TASK_COLORS[l]}"></i>${l}</button>`).join("")}</div>` : `<div class="sh-cals">${calOrder().filter(c => c !== "Tasks").map(chip).join("")}</div>`}
+    <div class="sh-anchor"><div class="sh-times">${fbtn("date", "Datum", fmtRange(d))}${fbtn("repeat", "Wiederholen", repeatLabel(d.calendar === ALLDAY_CAL ? "yearly" : d.repeat))}</div>${d.panel === "date" ? dpHTML() : d.panel === "repeat" && d.calendar !== ALLDAY_CAL ? rpHTML() : ""}</div>
+    ${timeBlock}
+    ${rem ? "" : `<div class="sh-notify-block"><div class="sh-lbl">Benachrichtigung</div>
+    <div class="sh-cals sh-opts">${NOTIFS.map(([v, l]) => `<button type="button" class="sh-chip${(v === "" ? d.notify == null : leads(d.notify).includes(v)) ? " is-on" : ""}" data-notify="${v}">${l}</button>`).join("")}</div></div>`}
+    ${rem ? noteHTML(d) : ""}
+    <label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" placeholder="Icon suchen" value="${esc(d.query)}" autocomplete="off"></label>
+    <div class="sh-strip">${stripHTML()}</div>
+    <button type="button" class="sh-save">Speichern</button>`;
+}
+
+// Zeichnet neu; bei animate gleitet die Höhe des Menüs weich zur neuen Größe
+// Fokus über das Neuzeichnen retten (sonst springt Tab danach wieder zum Titel): in einem Auswahlfenster gewesen → zurück auf dessen Knopf, sonst dasselbe Feld
+let renderedPanel = null, sheetFresh = [];
+const focusables = () => [...$sheet.querySelectorAll("button, input, textarea")];
+const panelOwner = p => $sheet.querySelector(`.sh-fbtn[data-panel="${p}"], [data-more="${p}"]`);
+function renderSheet(animate = false) {
+  const h0 = $sheet.offsetHeight, calScroll = $sheet.querySelector(".sh-cals")?.scrollLeft;
+  const a = document.activeElement, spot = a && a !== $sheet && $sheet.contains(a) ? (a.closest(".dp, .rp, .tp, .ip") ? { panel: renderedPanel } : { i: focusables().indexOf(a) }) : null;
+  renderedPanel = draft.panel;
+  const before = new Set([...$sheet.children].map(c => c.outerHTML));
+  $sheet.innerHTML = sheetHTML();
+  fitDashes();
+  // Neu oder verändert = animiert; Gleichgebliebenes (und Kopf, Icon-Suche, Icon-Leiste, Speichern-Knopf) bleibt ruhig. Im Titel-Block nur Werkzeuge bzw. Stern.
+  sheetFresh = [...$sheet.children].slice(1).filter(el => !before.has(el.outerHTML) && !el.matches(".sh-head, .sh-search, .sh-strip, .sh-save"))
+    .flatMap(el => el.querySelector(".sh-title") ? [...el.querySelectorAll(".sh-tools, .tk-star")] : [el]);
+  rovingChips();
+  if (spot) (spot.panel ? panelOwner(spot.panel) : focusables()[spot.i])?.focus({ preventScroll: true });
+  const note = $sheet.querySelector(".tk-note"); if (note) fitNote(note);
+  const cals = $sheet.querySelector(".sh-cals"); // Kalender-Chips bleiben, wo sie waren; beim ersten Öffnen scrollt der gewählte ins Bild
+  if (cals) { if (calScroll != null) cals.scrollLeft = calScroll; else cals.querySelector(".is-on")?.scrollIntoView({ inline: "nearest", block: "nearest" }); }
+  $sheet.querySelectorAll(".tp-col").forEach(col => {
+    col.scrollTop = Number(col.dataset.idx) * ROW;
+    col.addEventListener("scroll", () => { clearTimeout(col._t); col._t = setTimeout(() => commitTime(col), 80); }, { passive: true });
+  });
+  markTimeCol();
+  if (!animate || reduced()) return;
+  const h1 = $sheet.offsetHeight;
+  if (Math.abs(h1 - h0) >= 2) $sheet.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 380, easing: "cubic-bezier(.2, .9, .25, 1)" });
+  sheetFresh.forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-out" }));
+}
+
+function commitTime(col) {
+  if (!draft.panel) return;
+  const len = col.children.length / TP_REPS, idx = Math.max(0, Math.min(col.children.length - 1, Math.round(col.scrollTop / ROW)));
+  applyTime(col, idx);
+  if (idx < 3 * len || idx >= 6 * len) { // zu weit vom Mittelpunkt: unsichtbar in die mittlere Runde springen
+    const to = TP_MID * len + idx % len;
+    col.scrollTop = to * ROW;
+    [...col.children].forEach((c, i) => c.classList.toggle("is-sel", i === to));
+  }
+}
+function applyTime(col, idx) {
+  const which = draft.panel;
+  const v = Number(col.children[idx].dataset.v);
+  let [h, m] = draft[which].split(":").map(Number);
+  if (col.dataset.k === "h") h = v; else m = v;
+  const prev = draft[which];
+  draft[which] = `${pad2(h)}:${pad2(m)}`;
+  draft.noTime = false;
+  if (which === "start" && draft.type === "event") { // Start ändern: die Dauer bleibt, das Ende wandert mit (Ende ändern verschiebt den Start nicht)
+    const dur = mins(draft.end) - mins(prev);
+    if (dur > 0) draft.end = fmtMin(Math.min(1439, mins(draft.start) + dur));
+    else if (draft.end <= draft.start) draft.end = `${pad2(Math.min(h + 1, 23))}:${pad2(m)}`;
+  }
+  [...col.children].forEach((c, i) => c.classList.toggle("is-sel", i === idx));
+  ["start", "end"].forEach(k => { const b = $sheet.querySelector(`.sh-fbtn[data-panel="${k}"] b`); if (b) b.textContent = draft[k]; });
+}
+
+function syncDraft() { const t = $sheet.querySelector(".sh-title"); if (t) draft.title = t.value; }
+
+// x = vorhandener Eintrag zum Bearbeiten, sonst neuer Eintrag
+// pre = Vorbelegung für einen neuen Eintrag (z. B. angetippter Tag und Uhrzeit)
+// occ = angetippter Tag einer Serie (Bearbeiten betrifft dann dieses Vorkommen, die Rückfrage klärt den Umfang)
+export function openSheet(x = null, pre = null, occ = null) {
+  if (sheetOpen) return;
+  closeMonth(true);
+  closeTray(); // neuer Eintrag: Vorlagen-/Aufgabenleiste schließt
+  draft = { type: "event", title: "", calendar: "Privat", date: isoDay(new Date()), allDay: false, start: "09:00", end: "10:00", icon: null, panel: null, calView: null, query: "", dateEnd: null, repeat: "", notify: 0, inCal: true, note: "", list: TASK_LISTS[0], loc: "", link: "", showLoc: false, showLink: false, editing: null };
+  if (x) Object.assign(draft, {
+    editing: x, type: x.reminder ? "reminder" : "event", title: x.title, calendar: x.reminder ? "Privat" : x.calendar, date: x.date, dateEnd: x.dateEnd || null,
+    start: x.start || "09:00", end: x.end || "10:00", icon: x.icon || null, repeat: x.repeat || "", notify: x.notify ?? null,
+    loc: x.loc || "", link: x.link || "", showLoc: !!x.loc, showLink: !!x.link, important: !!x.important, inCal: x.inCal !== false, note: x.note || "", list: TASK_LISTS.includes(x.list) ? x.list : TASK_LISTS[0],
+  });
+  if (x?.repeat && occ && occ !== x.date) { // Serie: das angetippte Vorkommen zeigen, nicht den Starttag der Serie
+    const span = x.dateEnd ? Math.round((parseDay(x.dateEnd) - parseDay(x.date)) / 864e5) : 0;
+    Object.assign(draft, { occ, date: occ, dateEnd: x.dateEnd ? isoDay(addDays(parseDay(occ), span)) : null });
+  }
+  if (pre) Object.assign(draft, pre);
+  if (draft.calendar === ALLDAY_CAL && draft.type === "event" && !draft.dateEnd) { draft.dateEnd = draft.date; draft.autoAllDay = true; }
+  renderSheet();
+  $scrim.hidden = $sheet.hidden = false;
+  $sheet.querySelector(".sh-cals .is-on")?.scrollIntoView({ inline: "nearest", block: "nearest" }); // gewählten Kalender-Chip ins Bild holen
+  sheetOpen = true;
+  layerOpen("sheet", () => closeSheet());
+  if (!reduced()) {
+    $scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
+    sheetIn($sheet);
+  }
+  const fine = matchMedia("(pointer: fine)").matches;
+  if (!x || fine) { // neuer Eintrag: gleich tippen; mit Maus/Tastatur auch beim Bearbeiten (wie im Aufgaben-Menü)
+    const focus = () => {
+      const inp = sheetOpen && $sheet.querySelector(".sh-title");
+      if (inp) { inp.focus({ preventScroll: true }); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    };
+    if (fine || reduced()) focus(); else setTimeout(focus, 400); // Handy: Tastatur erst nach dem Einfahren des Menüs (sonst ruckelt beides gleichzeitig)
+  }
+}
+
+function closeSheet() {
+  if (!sheetOpen) return;
+  sheetOpen = false;
+  layerClosed("sheet");
+  $sheet.style.bottom = $sheet.style.maxHeight = ""; // Tastatur-Anpassung zurücksetzen
+  const done = () => { if (!sheetOpen) $scrim.hidden = $sheet.hidden = true; };
+  if (reduced()) return done();
+  closeLayer($scrim, $sheet, done);
+}
+
+function saveDraft() {
+  if (draft.type === "task") return saveTask();
+  syncDraft();
+  const d = draft, rem = d.type === "reminder", title = $sheet.querySelector(".sh-title");
+  if (!d.title.trim()) { title.focus(); title.classList.add("is-bad"); return; }
+  if (rem) { // "Tasks" im Plus-Menü: wird eine Aufgabe mit Datum und Uhrzeit (Erinnerungen gibt es nicht mehr)
+    if (d.editing) { const i = EXTRA.indexOf(d.editing); if (i >= 0) { EXTRA.splice(i, 1); saveExtra(); } }
+    TASKS.unshift({ id: "t" + Date.now(), title: d.title.trim(), done: false, planned: true, list: d.list, important: d.important && d.inCal ? true : undefined,
+      inCal: d.inCal ? undefined : false, note: d.note.trim() || undefined, icon: d.icon || undefined, repeat: d.repeat || undefined, due: d.date, time: d.start });
+    saveTasks();
+    if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+    closeSheet();
+    return show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+  }
+  const ex = d.editing;
+  if (ex?.repeat && !d.scope && EXTRA.includes(ex)) { d.ask = true; return renderSheet(); } // Serie: erst fragen, welche Termine
+  const entry = { title: d.title.trim(), calendar: rem ? "Erinnerungen" : d.calendar, date: d.date, dateEnd: rem ? undefined : d.dateEnd || undefined, repeat: !rem && d.calendar === ALLDAY_CAL ? "yearly" : d.repeat || undefined, notify: rem ? 0 : d.notify ?? undefined, loc: rem ? undefined : d.loc.trim() || undefined, locLink: !rem && d.editing?.locLink && d.editing.loc === d.loc.trim() ? d.editing.locLink : undefined, link: rem ? undefined : d.link.trim() || undefined, allDay: !rem && !!d.dateEnd, reminder: rem, list: rem ? d.list : undefined, important: rem && d.important && d.inCal ? true : undefined, note: rem ? d.note.trim() || undefined : undefined, inCal: rem && !d.inCal ? false : undefined, start: d.start, end: d.end, icon: d.icon || (rem || FIXED_CAL_ICON[d.calendar] ? undefined : queryIcon()) || undefined };
+  const at = d.editing ? EXTRA.indexOf(d.editing) : -1;
+  const occ = d.occ || ex?.date;
+  if (at >= 0 && ex.repeat && d.scope === "one") { // nur dieses Vorkommen: aus der Serie nehmen, als eigener Eintrag ablegen
+    (ex.skip = ex.skip || []).push(occ);
+    EXTRA.push({ ...entry, repeat: undefined });
+  } else if (at >= 0 && ex.repeat && d.scope === "following" && occ > ex.date) { // Serie endet davor, ab hier eine neue
+    const oldUntil = ex.until;
+    ex.until = isoDay(addDays(parseDay(occ), -1));
+    EXTRA.push({ ...entry, skip: ex.skip?.filter(s => s >= occ), until: entry.repeat ? oldUntil : undefined });
+    if (ex.skip) ex.skip = ex.skip.filter(s => s < occ);
+  } else if (at >= 0) { // ganze Serie (oder Einzeltermin): wurde ein späteres Vorkommen verschoben, wandert der Start um dieselbe Zeit
+    if (ex.repeat && occ !== ex.date) {
+      const shift = Math.round((parseDay(d.date) - parseDay(occ)) / 864e5), span = d.dateEnd ? Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) : 0;
+      entry.date = isoDay(addDays(parseDay(ex.date), shift));
+      if (d.dateEnd) entry.dateEnd = isoDay(addDays(parseDay(entry.date), span));
+    }
+    EXTRA[at] = { ...entry, skip: ex.skip, until: ex.until };
+  } else EXTRA.push(entry);
+  saveExtra();
+  if ((rem || d.notify != null) && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+  closeSheet();
+  show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+}
+
+// Icon-Leiste neu aufbauen (Auto-Icon und Vorschläge)
+// Gestrichelter Rahmen des Auto-Knopfs: Strichmuster passt genau in den Umfang, sonst laufen erster und letzter Strich zusammen
+const dashFit = new ResizeObserver(es => es.forEach(({ target }) => {
+  if (!target.isConnected || !target.getClientRects().length) return; // ausgeblendet oder schon ersetzt: nichts zu messen
+  const r = target.querySelector("rect"), len = r?.getTotalLength() || 0;
+  if (len) r.setAttribute("pathLength", Math.max(1, Math.round(len / 10)) * 10); // ein Muster (6 Strich + 4 Lücke) = 10
+}));
+const fitDashes = () => $sheet.querySelectorAll(".sh-auto-frame").forEach(f => dashFit.observe(f));
+function refreshStrip() {
+  const strip = $sheet.querySelector(".sh-strip");
+  if (!strip) return;
+  const oldAuto = strip.querySelector(".sh-auto-i")?.innerHTML, oldList = [...strip.querySelectorAll(".sh-ic:not(.sh-auto)")].map(b => b.dataset.icon).join("|");
+  strip.innerHTML = stripHTML();
+  strip.scrollLeft = 0;
+  fitDashes();
+  if (reduced()) return;
+  const fade = el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" }); // nur Überblenden, was sich ändert
+  const auto = strip.querySelector(".sh-auto-i");
+  if (auto && oldAuto != null && auto.innerHTML !== oldAuto) fade(auto);
+  const items = [...strip.querySelectorAll(".sh-ic:not(.sh-auto)")];
+  if (items.map(b => b.dataset.icon).join("|") !== oldList) items.forEach(fade);
+}
+$sheet.addEventListener("scroll", e => { if (e.target.matches?.(".tk-note")) e.target.previousElementSibling.scrollTop = e.target.scrollTop; }, true); // Spiegel scrollt mit
+$sheet.addEventListener("input", e => {
+  if (e.target.matches(".tk-note")) { // Notizfeld: Text merken und Höhe anpassen
+    draft.note = e.target.value;
+    e.target.previousElementSibling.innerHTML = noteMirror(e.target.value);
+    fitNote(e.target);
+    return;
+  }
+  if (e.target.matches(".sh-title")) {
+    draft.title = e.target.value;
+    e.target.classList.remove("is-bad");
+    if (!draft.query.trim()) refreshStrip(); // Vorschläge passend zum Titel direkt neben "Auto"
+    else { const ai = $sheet.querySelector(".sh-auto-i"); if (ai) { ai.innerHTML = iconHTML(autoIcon()); ai.parentElement.classList.toggle("is-empty", !autoIcon()); } }
+  } else if (e.target.matches(".ip-in")) {
+    const k = e.target.dataset.k;
+    draft[k] = e.target.value;
+    $sheet.querySelector(`[data-more="${k}"]`)?.classList.toggle("is-set", !!e.target.value.trim()); // Icon sofort einfärben
+
+  } else if (e.target.matches(".sh-q")) {
+    draft.query = e.target.value;
+    refreshStrip();
+  }
+});
+// Tab bleibt im Menü (springt vom letzten Feld wieder zum ersten, nie in die Seite dahinter)
+function trapTab(e) {
+  const els = [...$sheet.querySelectorAll("button, input, textarea")].filter(el => !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null);
+  if (!els.length) return;
+  const a = document.activeElement, out = !$sheet.contains(a);
+  if (e.shiftKey && (out || a === els[0])) { e.preventDefault(); els.at(-1).focus(); }
+  else if (!e.shiftKey && (out || a === els.at(-1))) { e.preventDefault(); els[0].focus(); }
+}
+// Chip-Reihen (Kalender, Listen, Benachrichtigung): ein Tab-Stopp je Reihe (zuletzt fokussierter bzw. gewählter Chip), Pfeile wandern, Enter/Leertaste wählt
+function rovingChips() {
+  $sheet.querySelectorAll(".sh-cals").forEach(row => {
+    const chips = [...row.querySelectorAll(".sh-chip")], stop = chips.find(c => c.classList.contains("is-on")) || chips[0];
+    chips.forEach(c => { c.tabIndex = c === stop ? 0 : -1; });
+  });
+}
+$sheet.addEventListener("focusin", e => {
+  const chip = e.target.closest?.(".sh-cals .sh-chip");
+  if (chip) chip.parentElement.querySelectorAll(".sh-chip").forEach(c => { c.tabIndex = c === chip ? 0 : -1; });
+});
+$sheet.addEventListener("keydown", e => {
+  if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.altKey && e.target.matches?.(".sh-cals .sh-chip")) {
+    const chips = [...e.target.parentElement.querySelectorAll(".sh-chip")], i = chips.indexOf(e.target) + (e.key === "ArrowRight" ? 1 : -1);
+    e.preventDefault(); e.stopPropagation();
+    return chips[Math.max(0, Math.min(chips.length - 1, i))].focus();
+  }
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && draft) { e.preventDefault(); return draft.type === "task" ? saveTask() : saveDraft(); } // Strg+Enter speichert aus jedem Feld
+  if (e.key === "Tab") return trapTab(e);
+  if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && e.target.matches(".sh-ic")) { // Icon-Leiste: Pfeile wandern, Enter/Leertaste wählt
+    const all = [...$sheet.querySelectorAll(".sh-ic")], i = all.indexOf(e.target) + (e.key === "ArrowRight" ? 1 : -1);
+    e.preventDefault(); e.stopPropagation();
+    return all[Math.max(0, Math.min(all.length - 1, i))].focus();
+  }
+  if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && draft && draft.type !== "task" && !draft.panel && !e.ctrlKey && !e.metaKey && !e.shiftKey) { // Plus-Menü: Pfeil links = Termin, rechts = Tasks (wie das Wischen)
+    const t = e.target, typing = t.matches("input, textarea") && !(t.matches(".sh-title") && !t.value); // im Titel nur bei leerem Feld (sonst bewegen die Pfeile den Cursor); mit Alt immer
+    if (!typing || e.altKey) {
+      e.preventDefault(); e.stopPropagation();
+      const onSeg = !!t.closest(".sh-seg"), right = e.key === "ArrowRight";
+      setSheetType(right ? "reminder" : "event", right ? 1 : -1);
+      if (onSeg) $sheet.querySelector(`.sh-seg [data-type="${draft.type}"]`)?.focus({ preventScroll: true }); // Fokus bleibt auf dem Umschalter
+      return;
+    }
+  }
+  if (e.key !== "Enter" || e.isComposing) return;
+  const t = e.target;
+  if (draft?.type !== "task" && t.matches(".ip-in")) { draft.panel = null; renderSheet(); return; } // Ort/Link: Enter schließt nur das Feld
+  // Sonst speichert Enter aus jedem Feld den Eintrag, wie er eingegeben ist. Ausnahmen: Notiz (Zeilenumbruch), offenes Auswahlfenster (Enter = fertig) und Knöpfe mit eigener Aufgabe (Speichern, Schließen, Datum, …); Chips zählen nicht dazu.
+  if (!draft || draft.panel || t.matches("textarea") || (t.closest("button") && !t.closest(".sh-chip, .sh-ic, .sh-seg"))) return;
+  e.preventDefault();
+  return draft.type === "task" ? saveTask() : saveDraft();
+});
+// Schließen-Knopf: füllt sich violett, federt, Ring pulsiert – dann schließt das Menü
+export function closeFx(btn, fn) {
+  if (reduced()) return fn();
+  btn.classList.add("is-fx");
+  btn.animate([{ transform: "scale(1)" }, { transform: "scale(.82)", offset: .35 }, { transform: "scale(1.1)", offset: .7 }, { transform: "scale(1)" }], { duration: 320, easing: "ease-out" });
+  btn.animate([{ boxShadow: "0 0 0 0 rgba(142, 42, 115, .45)" }, { boxShadow: "0 0 0 12px rgba(142, 42, 115, 0)" }], { duration: 380, easing: "ease-out" });
+  setTimeout(() => { fn(); btn.classList.remove("is-fx"); }, 190);
+}
+export const SPRING_TOGGLE = "linear(0, .4 8%, .88 16%, 1.04 24%, 1.06 30%, 1.03 38%, .99 48%, .99 56%, 1.005 68%, 1)";
+// Termin <-> Erinnerung; dir = Wischrichtung (0 = Tipp auf den Schalter)
+function setSheetType(type, dir) {
+  if (draft.type === type) return;
+  const from = draft.type === "reminder" ? 1 : 0, to = type === "reminder" ? 1 : 0;
+  syncDraft(); draft.type = type; draft.panel = null;
+  if (type === "reminder") draft.dateEnd = null;
+  renderSheet(true); // Höhe gleitet, Neues blendet ein; die Pille federt
+  if (!reduced()) { // Pille federt wie beim Toggle oben
+    const pill = { pseudoElement: "::before" };
+    $sheet.querySelector(".sh-seg").animate([{ transform: `translateX(${from * 100}%)` }, { transform: `translateX(${to * 100}%)` }], { ...pill, duration: 700, easing: SPRING_TOGGLE });
+    $sheet.querySelector(".sh-seg").animate([{ scale: "1 1" }, { scale: "1.2 .88", offset: .25 }, { scale: ".95 1.06", offset: .6 }, { scale: "1 1" }], { ...pill, duration: 550, easing: "ease-out" });
+  }
+  $sheet.querySelector(".sh-title")?.focus({ preventScroll: true });
+}
+// Wischen im Menü: nach links = Erinnerung, nach rechts = Termin
+let shX = null, shY = 0;
+$sheet.addEventListener("touchstart", e => {
+  const t = e.touches[0];
+  shX = e.target.closest(".sh-strip, .sh-cals, .tp, .dp, .rp, .ip, input, textarea") ? null : t.clientX;
+  shY = t.clientY;
+}, { passive: true });
+$sheet.addEventListener("touchend", e => {
+  if (shX == null || draft?.type === "task") return; // Wischen Termin <-> Erinnerung gilt nicht für Aufgaben
+  const t = e.changedTouches[0], dx = t.clientX - shX, dy = t.clientY - shY;
+  shX = null;
+  if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx) * .6) return;
+  setSheetType(dx < 0 ? "reminder" : "event", dx < 0 ? 1 : -1);
+}, { passive: true });
+$sheet.addEventListener("click", e => {
+  const t = e.target;
+  if (draft.panel && !t.closest(".dp, .tp, .rp, .ip, .sh-fbtn, .sh-tool, .tk-nodate, .tk-clear")) { syncDraft(); draft.panel = null; renderSheet(); if (!t.closest(".sh-x")) return; }
+  if (draft.type === "task") return taskSheetClick(e);
+  if (t.closest(".sh-x")) return closeFx(t.closest(".sh-x"), closeSheet);
+  if (t.closest(".sh-save")) return saveDraft();
+  const sc = t.closest("[data-scope]");
+  if (sc) { draft.scope = sc.dataset.scope; draft.ask = false; return saveDraft(); }
+  if (t.closest(".dt-cancel")) { draft.ask = false; return renderSheet(); }
+  const seg = t.closest("[data-type]");
+  if (seg) return setSheetType(seg.dataset.type, 0);
+  const more = t.closest("[data-more]");
+  if (more) { // Icon neben dem Titel: Subfenster für Ort bzw. Link öffnen/schließen
+    syncDraft();
+    const k = more.dataset.more;
+    draft.panel = draft.panel === k ? null : k;
+    renderSheet();
+    if (draft.panel) $sheet.querySelector(".ip-in")?.focus();
+    return;
+  }
+  if (t.closest(".ip-ok")) { draft.panel = null; return renderSheet(); }
+  if (rpClick(draft, t)) return renderSheet();
+  const nt = t.closest("[data-notify]");
+  if (nt) { // mehrere Vorlaufzeiten wählbar; "Keine" setzt zurück
+    const v = nt.dataset.notify === "" ? null : Number(nt.dataset.notify), cur = leads(draft.notify);
+    const next = v == null ? [] : cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v].sort((a, b) => a - b);
+    draft.notify = next.length ? (next.length === 1 ? next[0] : next) : null;
+    $sheet.querySelectorAll("[data-notify]").forEach(c => c.classList.toggle("is-on", c.dataset.notify === "" ? draft.notify == null : leads(draft.notify).includes(Number(c.dataset.notify))));
+    return;
+  }
+  const ic0 = t.closest("[data-incal]");
+  if (ic0) return toggleInCal(ic0);
+  const rs = t.closest("[data-rimp]");
+  if (rs && !draft.inCal) return;
+  if (rs) { draft.important = !draft.important; rs.classList.toggle("is-on", draft.important); rs.setAttribute("aria-pressed", String(draft.important)); return; }
+  const tl = t.closest("[data-tlist]");
+  if (tl) { draft.list = tl.dataset.tlist; $sheet.querySelectorAll("[data-tlist]").forEach(c => c.classList.toggle("is-on", c === tl)); return; }
+  const cal = t.closest(".sh-chip");
+  if (cal) {
+    draft.calendar = cal.dataset.pick;
+    $sheet.querySelectorAll(".sh-chip").forEach(c => c.classList.toggle("is-on", c === cal));
+    // Geburtstage sind immer ganztägig: Uhrzeiten entfallen; beim Wechsel zurück kommen sie wieder
+    if (draft.calendar === ALLDAY_CAL && !draft.dateEnd) { draft.dateEnd = draft.date; draft.autoAllDay = true; syncDraft(); draft.panel = null; renderSheet(true); }
+    else if (draft.calendar !== ALLDAY_CAL && draft.autoAllDay) { draft.dateEnd = null; draft.autoAllDay = false; syncDraft(); draft.panel = null; renderSheet(true); }
+    refreshStrip(); // Auto-Icon und Vorschläge folgen dem Kalender
+    return;
+  }
+  const ic = t.closest(".sh-ic");
+  if (ic) {
+    draft.icon = ic.dataset.icon || null;
+    markIcon(ic);
+    return;
+  }
+  const fb = t.closest(".sh-fbtn");
+  if (fb) {
+    syncDraft();
+    const p = fb.dataset.panel;
+    if (p === "repeat" && draft.calendar === ALLDAY_CAL) return; // Geburtstage: immer jährlich, nichts zu wählen
+    draft.panel = draft.panel === p ? null : p;
+    if (p === "date") { const d = parseDay(draft.date); draft.calView = new Date(d.getFullYear(), d.getMonth(), 1); }
+    return renderSheet();
+  }
+  const nav = t.closest(".dp-nav");
+  if (nav) {
+    draft.calView = new Date(draft.calView.getFullYear(), draft.calView.getMonth() + Number(nav.dataset.m), 1);
+    refreshDp();
+    return;
+  }
+  const day = t.closest(".dp-day");
+  if (day) { // Tastatur-Auswahl; Maus/Touch laufen über die Zieh-Auswahl unten
+    if (e.detail) return;
+    syncDraft(); draft.date = day.dataset.date; draft.dateEnd = null; draft.panel = null; return renderSheet();
+  }
+  const item = t.closest(".tp-i");
+  if (item) { const col = item.parentElement; col.scrollTo({ top: [...col.children].indexOf(item) * ROW, behavior: "smooth" }); return; }
+  if (t.closest(".tp-ok")) { syncDraft(); draft.panel = null; return renderSheet(); }
+});
+// Aufgaben-Menü: Rechtsklick auf Fällig, Uhrzeit oder Wiederholen leert das jeweilige Feld
+$sheet.addEventListener("contextmenu", e => {
+  if (draft?.type !== "task") return;
+  const fb = e.target.closest(".sh-fbtn[data-panel]");
+  if (!fb) return;
+  e.preventDefault();
+  syncDraft();
+  const p = fb.dataset.panel, hadErr = !!draft.showErr;
+  draft.showErr = false;
+  if (p === "date") draft.noDate = true; else if (p === "start") draft.noTime = true; else if (p === "repeat") draft.repeat = "";
+  draft.panel = null;
+  renderSheet(hadErr);
+});
+$scrim.addEventListener("click", closeSheet);
+// Taste „+“ überall: öffnet das Plus-Menü wie der Plus-Knopf (auf Tasks mit offener Liste übernimmt tasks.js und wählt die Liste vor)
+document.addEventListener("keydown", e => {
+  if (e.key !== "+" || e.altKey || e.ctrlKey || e.metaKey || sheetOpen || detailOpen || panelOpen || searchOpen || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  e.preventDefault();
+  document.querySelector(".bar-add").click();
+});
+// Neue Aufgabe im vollen Menü; box = Name der offenen Liste (bei „Wichtig“: erste Liste, mit Stern)
+export const newTaskSheet = box => openTaskSheet({ id: "t" + Date.now(), title: "", done: false, planned: false, list: TASK_LISTS.includes(box) ? box : TASK_LISTS[0], important: box === META_LIST || undefined }, true);
+document.querySelector(".bar-add").addEventListener("click", () => {
+  if (tabs.findIndex(x => x.getAttribute("aria-selected") === "true") === 2) newTaskSheet(TASK_LISTS.find(l => boxState()[l])); // auf Tasks: neue Aufgabe
+  else if (tabs[0].getAttribute("aria-selected") === "true") { // Agenda: neuer Eintrag am gezeigten Tag, Uhrzeit in der ersten freien Lücke (heute: in der nächsten freien ab jetzt)
+    const day = agendaDay(), pre = { date: isoDay(day) }, free = agTimes(day, 1)[0];
+    if (free != null) { pre.start = fmtMin(free); pre.end = fmtMin(Math.min(free + 60, 1439)); }
+    openSheet(null, pre);
+  } else openSheet(null, null);
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (sheetOpen && draft?.panel) { // offenes Auswahlfenster (Datum, Uhrzeit, Wiederholen …) zuerst schließen, das Menü bleibt
+    const p = draft.panel;
+    syncDraft(); draft.panel = null; renderSheet(true);
+    panelOwner(p)?.focus({ preventScroll: true });
+    return;
+  }
+  closeSheet();
+});
+
+// Tastatur (Handy): Das Menü rückt über die Tastatur und ist so hoch wie der sichtbare Bereich (es scrollt dann in sich), egal in welches Feld getippt wird.
+// Im Icon-Suchfeld und in der Notiz scrollt es zusätzlich so, dass Speichern sichtbar bleibt; im Titelfeld bleibt der Anfang des Menüs oben stehen.
+const vv = window.visualViewport;
+function fitSheetToKeyboard() {
+  if (!sheetOpen || !vv || !document.activeElement?.matches("input, textarea")) { $sheet.style.bottom = $sheet.style.maxHeight = ""; return; }
+  const kb = Math.max(0, innerHeight - vv.height - vv.offsetTop);
+  if (kb < 80) { $sheet.style.bottom = $sheet.style.maxHeight = ""; return; } // keine Bildschirmtastatur
+  $sheet.style.maxHeight = Math.floor(vv.height - 12) + "px"; // oben angehängt: nur die Höhe begrenzen, die Tastatur deckt den unteren Rand
+  if (document.activeElement.matches(".sh-q, .tk-note")) $sheet.querySelector(".sh-save")?.scrollIntoView({ block: "end" });
+  else document.activeElement.scrollIntoView({ block: "nearest" });
+}
+vv?.addEventListener("resize", fitSheetToKeyboard);
+vv?.addEventListener("scroll", fitSheetToKeyboard);
+$sheet.addEventListener("focusin", e => { if (e.target.matches("input, textarea")) setTimeout(fitSheetToKeyboard, 60); }); // kurz warten, bis die Tastatur da ist
+$sheet.addEventListener("focusout", () => setTimeout(fitSheetToKeyboard, 0));
+
+// Pfeiltasten in den Fenstern für Uhrzeit, Datum und Wiederholung (Eingabe = fertig)
+// Monatswechsel: nur den Inhalt austauschen, das Fenster selbst bleibt stehen (sonst spielt seine Einblend-Animation erneut)
+function refreshDp() {
+  const dp = $sheet.querySelector(".dp"), t = document.createElement("div");
+  t.innerHTML = dpHTML();
+  dp.replaceChildren(...t.firstElementChild.childNodes);
+}
+const setFbtn =(panel, text) => { const b = $sheet.querySelector(`.sh-fbtn[data-panel="${panel}"] b`); if (b) b.textContent = text; };
+function markTimeCol() { $sheet.querySelectorAll(".tp-col").forEach(c => c.classList.toggle("is-active", c.dataset.k === (draft.tpCol || "h"))); }
+document.addEventListener("keydown", e => {
+  if (!sheetOpen || !draft || !["start", "end", "date", "repeat"].includes(draft.panel)) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.matches("input, textarea")) return;
+  const k = e.key, arrow = k.startsWith("Arrow");
+  if (!arrow && k !== "Enter") return;
+  if (k === "Enter" && e.target.closest?.("button") && !e.target.closest(".sh-fbtn")) return; // Enter auf „Fertig“, „Kein Datum“ usw. führt den Knopf aus
+  e.preventDefault(); e.stopPropagation();
+  const p = draft.panel;
+  if (k === "Enter") { syncDraft(); draft.panel = null; return renderSheet(); }
+  if (p === "start" || p === "end") {
+    if (k === "ArrowLeft" || k === "ArrowRight") { draft.tpCol = k === "ArrowLeft" ? "h" : "m"; return markTimeCol(); }
+    const col = $sheet.querySelector(`.tp-col[data-k="${draft.tpCol || "h"}"]`);
+    if (!col) return;
+    const idx = Math.max(0, Math.min(col.children.length - 1, Math.round(col.scrollTop / ROW) + (k === "ArrowDown" ? 1 : k === "ArrowUp" ? -1 : 0)));
+    applyTime(col, idx);
+    col.scrollTo({ top: idx * ROW, behavior: reduced() ? "auto" : "smooth" });
+  } else if (p === "date") {
+    const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[k];
+    const d = addDays(parseDay(draft.date), n);
+    const sameMonth = d.getMonth() === draft.calView.getMonth() && d.getFullYear() === draft.calView.getFullYear();
+    draft.date = isoDay(d); draft.dateEnd = null; draft.noDate = false;
+    if (sameMonth) paintRange(draft.date, draft.date); // nur die Markierung wandert, nichts wird neu aufgebaut
+    else { draft.calView = new Date(d.getFullYear(), d.getMonth(), 1); refreshDp(); }
+    setFbtn("date", fmtRange(draft));
+  } else if (k === "ArrowUp" || k === "ArrowDown") {
+    const vals = ["", ...REPEATS.map(r => r[0])], i = Math.max(0, vals.indexOf(draft.repeat));
+    draft.repeat = vals[Math.max(0, Math.min(vals.length - 1, i + (k === "ArrowDown" ? 1 : -1)))];
+    $sheet.querySelectorAll(".rp-i").forEach(b => b.classList.toggle("is-on", b.dataset.rp === draft.repeat));
+    setFbtn("repeat", repeatLabel(draft.repeat));
+  }
+}, true);
+
+
+// Datum per Ziehen über mehrere Tage wählen (Eintrag wird dann ganztägig)
+let rangeDrag = null;
+const paintRange = (a, b) => {
+  const [lo, hi] = a <= b ? [a, b] : [b, a], single = lo === hi;
+  $sheet.querySelectorAll(".dp-day").forEach(el => {
+    const iso = el.dataset.date;
+    el.classList.toggle("is-sel", single && iso === lo);
+    el.classList.toggle("is-range", !single && iso >= lo && iso <= hi);
+    el.classList.toggle("is-range-a", !single && iso === lo);
+    el.classList.toggle("is-range-b", !single && iso === hi);
+  });
+};
+$sheet.addEventListener("pointerdown", e => {
+  const day = e.target.closest(".dp-day");
+  if (!day) return;
+  rangeDrag = { a: day.dataset.date, b: day.dataset.date };
+  paintRange(rangeDrag.a, rangeDrag.b);
+});
+document.addEventListener("pointermove", e => {
+  if (!rangeDrag) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest(".dp-day");
+  if (!el || el.dataset.date === rangeDrag.b) return;
+  rangeDrag.b = el.dataset.date;
+  paintRange(rangeDrag.a, rangeDrag.b);
+});
+document.addEventListener("pointercancel", () => { rangeDrag = null; });
+let lastTap = { iso: null, t: 0 }, tapTimer = null;
+document.addEventListener("pointerup", () => {
+  if (!rangeDrag) return;
+  const { a, b } = rangeDrag;
+  rangeDrag = null;
+  const [lo, hi] = a <= b ? [a, b] : [b, a];
+  syncDraft();
+  if (draft.type === "task") { draft.date = lo; draft.dateEnd = null; draft.noDate = false; draft.panel = null; return renderSheet(true); } // Aufgaben: ein Tag, kein Zeitraum
+  clearTimeout(tapTimer);
+  const finish = () => { draft.panel = null; renderSheet(true); };
+  if (lo !== hi) { draft.date = lo; draft.dateEnd = hi; lastTap = { iso: null, t: 0 }; return finish(); } // Ziehen: mehrere Tage
+  const double = lastTap.iso === lo && Date.now() - lastTap.t < 350;
+  draft.date = lo;
+  if (double) { draft.dateEnd = lo; lastTap = { iso: null, t: 0 }; return finish(); } // Doppeltippen: ganztägig, ein Tag
+  draft.dateEnd = null;
+  lastTap = { iso: lo, t: Date.now() };
+  tapTimer = setTimeout(finish, 320); // kurz warten, ob ein zweiter Tipp folgt
+});
+// Griff nach unten ziehen schließt das Menü
+let sheetDragY = null;
+$sheet.addEventListener("pointerdown", e => { sheetDragY = e.target.closest(".sh-grab") ? e.clientY : null; });
+document.addEventListener("pointerup", e => {
+  if (sheetDragY == null) return;
+  if (matchMedia("(min-width: 700px)").matches ? e.clientY - sheetDragY > 50 : sheetDragY - e.clientY > 50) closeSheet(); // schmal hängt das Menü oben: nach oben wegwischen
+  sheetDragY = null;
+});

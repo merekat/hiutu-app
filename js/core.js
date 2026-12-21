@@ -1,0 +1,236 @@
+// Grundlagen: Datums-Helfer, Daten (Platzhalter, eigene Einträge, Aufgaben), Zurück-Geste, Links, Einträge einer Woche
+// Unten in der Abhängigkeitskette: importiert nur store, cals, icons und templates (keine Oberfläche). Rückgängig steht in undo.js.
+// ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import { ALLDAY_CAL, calHidden, calName, calOrder, CAL_COLORS } from "cals";
+import { titleIcon } from "icons";
+import { bumpData, getSetting, saveLocal } from "store";
+import { FEED_CAL, feedActive, feedTuples } from "teamup";
+import { buildTemplates, TEMPLATES } from "templates";
+// Visual-first Mockup: Daten sind erfunden und später durch die Google Calendar API ersetzbar.
+// Struktur bewusst nah an Google: { title, calendar, day, start, end, allDay }
+
+export const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+// Wochenanfang (Einstellung "weekStart": 1 = Montag, 0 = Sonntag); der Name bleibt, weil er überall im Code so heißt
+export const mondayOf = d => { const x = startOfDay(d), ws = getSetting("weekStart", 1); x.setDate(x.getDate() - ((x.getDay() - ws + 7) % 7)); return x; };
+export const sameDay = (a, b) => startOfDay(a).getTime() === startOfDay(b).getTime();
+export const mins = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+
+// Wochenmuster (Index 0 = Montag): [start, end | "allday", titel, kalender, status]
+// 6. Feld (optional): eigenes Icon, schlägt die Icon-Regeln.
+// status "planned" = selbst eingetragen, noch nicht im Crossfit-System bestätigt. Ohne Angabe = normaler Termin.
+// Platzhalter, bis die Google Calendar API angebunden ist. Kalender: "Sport", "Arbeit", "Privat". Termine über Mitternacht sind je Tag aufgeteilt (bis "24:00" / ab "00:00").
+let PATTERN = Array.from({ length: 7 }, () => []); // Wochenmuster: die App startet leer (früher Platzhalter-Termine); Eintrag je Wochentag, Index 0 = Montag
+export const setPattern = p => { PATTERN = p; }; // nur für den Selbsttest (js/tests.js)
+// Erinnerungen (Google): [uhrzeit, titel] je Wochentag, Index 0 = Montag
+// (Die früheren Platzhalter-Erinnerungen und -Aufgaben sind entfernt; Aufgaben stehen in TASKS.)
+const REMINDERS = [[], [], [], [], [], [], []];
+// Demo-Tag mit eigenem Plan (ersetzt für dieses Datum das Wochenmuster): Termine wie PATTERN, Erinnerungen [uhrzeit, titel]
+const DAY_DEMO = {};
+
+// Zeitfenster der Task-Vorschläge und geschätzte Dauern (Einstellungen > Automatismen)
+export const LIST_WINDOWS_DEFAULT = { Arbeit: { from: 9 * 60, to: 17 * 60, weekdays: true }, Shopping: { from: 10 * 60, to: 20 * 60 } };
+export const listWindows = () => { const w = { ...LIST_WINDOWS_DEFAULT, ...getSetting("windows", {}) }; w.Arbeit = { ...w.Arbeit, weekdays: getSetting("workdaysOnly", true) }; return w; };
+export const SUGGEST_OFF_DEFAULT = ["Geschenke"]; // Listen, aus denen die Agenda standardmäßig nichts vorschlägt
+export const suggestsList = l => getSetting("suggest-" + l, !SUGGEST_OFF_DEFAULT.includes(l));
+export const DURS_DEFAULT = { short: 15, normal: 30, long: 60 };
+export const taskDurs = () => ({ ...DURS_DEFAULT, ...getSetting("durs", {}) });
+// Selbst angelegte Einträge (über das Plus-Menü), lokal gespeichert
+export let EXTRA = [];
+try { EXTRA = JSON.parse(localStorage.getItem("extra-entries") || "[]"); } catch {}
+// Ausgeblendete Vorkommen der Platzhalter-Daten (wenn sie verschoben wurden): "titel|tag|start"
+export let HIDE = new Set();
+try { HIDE = new Set(JSON.parse(localStorage.getItem("hide-dummy") || "[]")); } catch {}
+export const saveHide = () => { bumpData(); try { saveLocal("hide-dummy", JSON.stringify([...HIDE])); } catch {} };
+export const saveExtra = () => { bumpData(); try { saveLocal("extra-entries", JSON.stringify(EXTRA)); } catch {} };
+// Aufgaben (Seite 3 / Wochenplanung). planned = schon als Termin in die Woche gezogen
+export let TASKS = null;
+export const setTasks = v => { TASKS = v; }; // eine importierte Variable darf nur ihre eigene Datei zuweisen: andere nutzen diese Funktion
+try { TASKS = JSON.parse(localStorage.getItem("tasks-v2")); } catch {}
+if (!Array.isArray(TASKS)) TASKS = [];
+TASKS.forEach(t => { if (t.done && t.doneAt == null) t.doneAt = 0; }); // vor dem Erledigt-Archiv abgehakt: Zeitpunkt unbekannt
+// Speichern stempelt neu Abgehakte mit dem Zeitpunkt (für das Erledigt-Archiv) und entfernt ihn beim Zurückholen
+export const saveTasks = () => { const now = Date.now(); TASKS.forEach(t => { if (t.done && t.doneAt == null) t.doneAt = now; else if (!t.done && t.doneAt != null) delete t.doneAt; }); bumpData(); try { saveLocal("tasks-v2", JSON.stringify(TASKS)); } catch {} };
+// Zurück-Geste (Android): schließt das oberste Menü statt die App. Jedes offene Menü belegt einen Verlaufseintrag.
+const layers = [];
+let layerViaPop = false, layerSkip = 0, layerBack = null;
+export function layerOpen(id, close) {
+  try {
+    if (layerBack) { clearTimeout(layerBack); layerBack = null; history.replaceState({ layer: id }, ""); } // Menüwechsel: Eintrag wiederverwenden
+    else history.pushState({ layer: id }, "");
+  } catch {}
+  layers.push({ id, close });
+}
+export function layerClosed(id) {
+  const i = layers.findIndex(l => l.id === id);
+  if (i < 0) return;
+  layers.splice(i, 1);
+  if (layerViaPop) return;
+  layerBack = setTimeout(() => { layerBack = null; layerSkip++; history.back(); }, 0);
+}
+addEventListener("popstate", () => {
+  if (layerSkip) { layerSkip--; return; }
+  const top = layers[layers.length - 1];
+  if (!top) return;
+  layerViaPop = true;
+  try { top.close(); } finally { layerViaPop = false; }
+  const i = layers.indexOf(top); if (i >= 0) layers.splice(i, 1);
+});
+// Touch: so lange (ms) muss man auf einem Eintrag, einer Aufgabe oder einer leeren Stelle halten, bevor Ziehen beginnt (davor bewegt sich nichts)
+export const HOLD_MS = 400;
+// Gemeinsame Bewegung beim Wechsel von Tag (Agenda) und Woche (Plan): Inhalt blendet von unten ein
+export const FLOW = { ms: 420, ease: "cubic-bezier(.2, .8, .2, 1)", dy: 14, pillMs: 480 };
+// Ein-/Ausblend-Animation der Menüs: schmal gleiten sie von unten, breit (dort stehen sie mittig) blenden sie auf
+export const sheetIn = el => el.animate(matchMedia("(min-width: 700px)").matches ? [{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }] : [{ transform: "translateY(" + (el.classList.contains("sheet-top") ? "-100%" : "100%") + ")" }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.2, .9, .25, 1)" });
+export const sheetOut = el => el.animate(matchMedia("(min-width: 700px)").matches ? [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.96)" }] : [{ transform: "none" }, { transform: "translateY(" + (el.classList.contains("sheet-top") ? "-100%" : "100%") + ")" }], { duration: 240, easing: "ease-in" });
+// Menü samt abgedunkeltem Hintergrund ausblenden. Beide halten ihren Endzustand, bis beide fertig sind: sonst ist der Hintergrund nach 200 ms schon aus, das Menü braucht aber 240 ms, und er blitzt kurz wieder auf.
+export function closeLayer(scrim, el, done) {
+  const a = scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: "forwards" }), b = sheetOut(el);
+  b.effect.updateTiming({ fill: "forwards" });
+  b.onfinish = () => { done(); a.cancel(); b.cancel(); };
+}
+// Zustand für "Rückgängig" (undo.js): Termine, ausgeblendete Platzhalter, Aufgaben
+export const snap = () => JSON.stringify([EXTRA, [...HIDE], TASKS]);
+export function restoreSnap(s) { const [ex, hi, ts] = JSON.parse(s); EXTRA = ex; HIDE = new Set(hi); TASKS = ts; saveExtra(); saveHide(); saveTasks(); }
+// Nur http(s)-Links zulassen
+export function safeUrl(s) {
+  try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : "https://" + s); return /^https?:$/.test(u.protocol) ? u : null; } catch { return null; }
+}
+// Link eines Termins: das Feld Link, sonst eine Web-Adresse unter "Ort" (Google legt Zoom-/Teams-Links oft dort ab; Karten-Links bleiben Ort)
+export const isMapsUrl = s => /^(https?:\/\/)?((www\.)?google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps|maps\.apple\.com)/i.test(s);
+export const isWebUrl = s => /^https?:\/\/\S+$/i.test(s);
+export const locIsLink = e => { const l = (e.loc || "").trim(); return !e.link && isWebUrl(l) && !isMapsUrl(l); };
+export const eventLink = e => { const l = e.link || (locIsLink(e) ? e.loc.trim() : ""); return l ? safeUrl(l) : null; };
+// Videocall-Link (Zoom, Teams, Meet, Webex …): bekommt den Knopf "Beitreten"
+export const isVideoUrl = url => !!url && /(^|\.)(zoom\.us|zoom\.com|teams\.microsoft\.com|teams\.live\.com|meet\.google\.com|webex\.com|whereby\.com|meet\.jit\.si|gotomeeting\.com|meet\.goto\.com|join\.skype\.com)$/i.test(url.hostname);
+// Benachrichtigung: eine Vorlaufzeit (Zahl, Minuten) oder mehrere (Liste)
+export const leads = n => n == null ? [] : Array.isArray(n) ? n : [n];
+// Links in Freitext (Notizen): http(s)://, www. und einfache Domains wie google.com (nur gängige Endungen, damit "z.B." kein Link wird; E-Mail-Adressen nicht)
+const LINK_RE = /((?:https?:\/\/|www\.)[^\s<>"]+|(?<![@\w.\/-])(?:[a-z0-9-]+\.)+(?:com|de|org|net|io|eu|info|app|dev|co|uk|at|ch|fr|nl|it|es|me|tv|ai|edu|gov|biz|shop|news|online|berlin)(?![\w-])(?:\/[^\s<>"]*)?)/gi;
+// Zerlegt Text in Stücke { t: Text, url?: Adresse }; Satzzeichen am Ende gehören nicht zum Link
+export function splitLinks(text) {
+  return text.split(LINK_RE).flatMap((part, i) => {
+    if (i % 2 === 0) return part ? [{ t: part }] : [];
+    const m = part.match(/^(.*?)([.,;:!?)\]]*)$/), url = safeUrl(m[1]);
+    return url ? [{ t: m[1], url: url.href }, ...(m[2] ? [{ t: m[2] }] : [])] : [{ t: part }];
+  });
+}
+// Kurzform für die Anzeige: nur der Host (ohne www.), "/…" wenn es mehr Pfad gibt
+export function shortLink(href) {
+  try { const u = new URL(href); return u.host.replace(/^www\./, "") + (u.pathname.length > 1 || u.search || u.hash ? "/…" : ""); } catch { return href; }
+}
+export const pad2 = n => String(n).padStart(2, "0");
+export const isoDay = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+export const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+
+export const isDemoTask = t => /^[ds]\d+$/.test(t.id); // frühere Beispiel-Aufgaben hatten die Kennungen d0…, s0…; selbst angelegte beginnen mit "t"
+// Einmalig: die früheren Beispiel-Aufgaben entfernen. Neue Geräte starten leer.
+try {
+  if (localStorage.getItem("demo-cleaned") !== "1") {
+    const n = TASKS.length;
+    TASKS = TASKS.filter(t => !/^[ds]\d+$/.test(t.id));
+    if (TASKS.length !== n) saveTasks();
+    localStorage.setItem("demo-cleaned", "1"); localStorage.removeItem("tasks-seed");
+  }
+} catch {}
+// Beginnt ein Eintrag mit Wiederholungsregel am Tag s? (daily/weekly/monthly/yearly; ohne Regel nur am Starttag)
+// x.skip = einzeln gelöschte Termine (ISO-Tage), x.until = letzter Starttag der Serie
+// Eigene Wiederholung steht als Text in repeat: Zahl + d/w/m (Tage/Wochen/Monate), bei Wochen optional ":" + Wochentage (0 = So … 6 = Sa), z. B. "2w" (alle 2 Wochen), "1w:135" (jede Woche Mo, Mi, Fr)
+export const parseRepeat = r => { const m = /^(\d+)([dwm])(?::([0-6]+|L))?$/.exec(r || ""); return m && +m[1] > 0 && !(m[3] === "L" && m[2] !== "m") ? { n: +m[1], unit: m[2], last: m[3] === "L", days: m[3] && m[3] !== "L" ? [...new Set([...m[3]].map(Number))] : null } : null; }; // "…m:L" = jeweils am letzten Tag des Monats
+export const buildRepeat = (n, unit, days, last) => `${n}${unit}${unit === "w" && days?.length ? ":" + [...days].sort().join("") : unit === "m" && last ? ":L" : ""}`;
+const mondayIdx = d => Math.round(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime() / 864e5); // Tagesnummer des Montags der Woche (unabhängig von der Wochenstart-Einstellung)
+const customHits = (c, first, s) => c.unit === "d" ? Math.round((s - first) / 864e5) % c.n === 0
+  : c.unit === "w" ? ((mondayIdx(s) - mondayIdx(first)) / 7) % c.n === 0 && (c.days || [first.getDay()]).includes(s.getDay())
+  : ((s.getFullYear() - first.getFullYear()) * 12 + s.getMonth() - first.getMonth()) % c.n === 0 && (c.last ? s.getDate() === new Date(s.getFullYear(), s.getMonth() + 1, 0).getDate() : s.getDate() === first.getDate());
+// Trifft die Wiederholungsregel (ohne Ende/Ausnahmen) am Tag s, wenn die Serie am Tag first beginnt? Nur für Tage ab first sinnvoll.
+export const repeatHits = (repeat, first, s) => {
+  const c = parseRepeat(repeat);
+  return !repeat ? sameDay(s, first)
+    : c ? customHits(c, first, s)
+    : repeat === "daily" ? true
+    : repeat === "weekly" ? s.getDay() === first.getDay()
+    : repeat === "monthly" ? s.getDate() === first.getDate()
+    : s.getMonth() === first.getMonth() && s.getDate() === first.getDate();
+};
+const startsOn = (x, first, s) => s >= first && (!x.until || isoDay(s) <= x.until) && !(x.skip && x.skip.includes(isoDay(s))) && repeatHits(x.repeat, first, s);
+// Startet an oder vor Tag d ein Vorkommen, das d noch belegt (mehrtägige Einträge belegen span+1 Tage)? Liefert dessen Starttag.
+export const occurrenceStart = (x, first, span, d) => { for (let k = 0; k <= span; k++) { const s = addDays(d, -k); if (startsOn(x, first, s)) return s; } return null; };
+
+// Kalender der Teamup-Einträge (Einstellung "teamupCal": Name oder Kennung), sonst Sport
+const feedCal = () => { const n = String(getSetting("teamupCal", FEED_CAL)).trim().toLowerCase(); return calOrder().find(id => id.toLowerCase() === n || calName(id).toLowerCase() === n) || FEED_CAL; };
+
+export function eventsForWeek(monday) {
+  const out = [];
+  Array.from({ length: 7 }, (_, k) => addDays(monday, k)).forEach(day => { // Wochenmuster nach echtem Wochentag (egal, wo die Woche beginnt)
+    // Mit Teamup-Adresse ersetzen die echten Anmeldungen die Platzhalter, die Teamup nachstellen (Einträge mit Ort); die eigenen Platzhalter-Termine bleiben
+    const list = [...PATTERN[(day.getDay() + 6) % 7].filter(x => !(feedActive() && x[6])), ...feedTuples(day).map(t => [t[0], t[1], t[2], feedCal(), ...t.slice(4)])];
+    (DAY_DEMO[isoDay(day)]?.events || list).forEach(([s, e, title, calendar, status, icon, loc, feedLink]) => {
+      if (HIDE.has(`${title}|${isoDay(day)}|${s}`)) return;
+      buildTemplates();
+      const t = (getSetting("tplApply", true) && TEMPLATES.find(t => t.title === title)) || {}; // Demo-Termine übernehmen Ort, Link und Benachrichtigung ihrer Vorlage (abschaltbar)
+      icon = icon || t.icon || (t.title ? titleIcon(title) : undefined); // Vorlagen-Termine behalten ihr Titel-Icon, auch wenn der Kalender ein eigenes hat
+      out.push({ title, calendar, status, icon, repeat: calendar === ALLDAY_CAL ? "yearly" : undefined, notify: t.notify, loc: loc || t.loc, locLink: loc ? undefined : t.locLink, link: feedLink || t.link, day, allDay: s === "allday" || calendar === ALLDAY_CAL, start: s === "allday" || calendar === ALLDAY_CAL ? null : s, end: e });
+    });
+  });
+  EXTRA.forEach(x0 => {
+    if (x0.done) return; // in Google abgehakte Erinnerungen zeigen wir nicht an
+    const x =x0.calendar === ALLDAY_CAL ? { ...x0, repeat: "yearly" } : x0; // Geburtstage wiederholen sich immer jährlich
+    const first = parseDay(x.date), span = x.dateEnd ? Math.round((parseDay(x.dateEnd) - first) / 864e5) : 0;
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(monday, i);
+      const occ = occurrenceStart(x, first, span, d);
+      if (!occ) continue;
+      out.push({ title: x.title, calendar: x.calendar, status: x.status, icon: x.icon, repeat: x.repeat, notify: x.reminder ? 0 : x.notify, loc: x.loc, locLink: x.locLink, link: x.link, extra: x0, hideInWeek: x0.inCal === false, occ: isoDay(occ), day: d, allDay: !!x.allDay || x.calendar === ALLDAY_CAL, reminder: !!x.reminder,
+        start: x.allDay || x.calendar === ALLDAY_CAL ? null : x.start, end: x.reminder ? x.start : (x.end > x.start ? x.end : "24:00") });
+    }
+  });
+  // Aufgaben mit Datum und Uhrzeit sind wie Erinnerungen terminiert. hideInWeek ("Im Kalender" = Nein): nur die Wochenansicht blendet sie aus, sonst bleiben sie normale Einträge (Sync mit Google unabhängig davon)
+  TASKS.forEach(t => {
+    if (t.done || !t.due || !t.time) return;
+    const first = parseDay(t.due), x = { repeat: t.repeat, skip: t.skip, until: t.until };
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(monday, i);
+      if (occurrenceStart(x, first, 0, d)) out.push({ title: t.title, calendar: "Tasks", reminder: true, icon: t.icon, notify: 0, task: t, repeat: t.repeat, occ: isoDay(d), hideInWeek: t.inCal === false, day: d, allDay: false, start: t.time, end: t.time });
+    }
+  });
+  Array.from({ length: 7 }, (_, k) => addDays(monday, k)).forEach(day => {
+    const list = REMINDERS[(day.getDay() + 6) % 7];
+    (DAY_DEMO[isoDay(day)]?.reminders || list).forEach(([start, title]) => { if (!HIDE.has(`${title}|${isoDay(day)}|${start}`)) out.push({ title, calendar: "Tasks", reminder: true, notify: 0, day, allDay: false, start, end: start }); });
+  });
+  if (getSetting("teamup", true)) { // Teamup-Zusammenführung (in den Einstellungen abschaltbar)
+    // Trägt Teamup einen WOD- bzw. Endurance-WOD-Termin ein, bestätigt er den eigenen Termin zur selben Zeit: ein Eintrag, nicht mehr "offen" (transparent)
+    const wodWords = getSetting("teamupWords", "WOD").split(/[,;]+/).map(s => s.trim()).filter(Boolean).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const wodRe = new RegExp(`\\b(?:${wodWords.join("|") || "wod"})\\b`, "i");
+    const isWod = e => wodRe.test(e.title);
+    const own = new Set(getSetting("teamupOwn", "Crossfit, Endurance, Yoga").split(/[,;]+/).map(s => s.trim().toLowerCase()).filter(Boolean));
+    // Importierte Termine mit diesen Titeln (Einstellung "teamupOwn", z. B. aus Google) sind erst einmal offen (transparent): bestätigt sind nur die, zu denen eine Anmeldung im Feed passt (Teamup öffnet sie etwa zehn Tage vorher). Vergangene bleiben, wie sie sind.
+    if (feedActive()) { const t0 = startOfDay(new Date()); out.forEach(e => { if (e.extra?.ics && e.calendar === feedCal() && own.has(e.title.trim().toLowerCase()) && !e.reminder && !e.allDay && e.start && e.status === undefined && e.day >= t0) e.status = "planned"; }); }
+    out.filter(w => isWod(w) && !w.reminder && !w.allDay).forEach(w => {
+      const mine = out.find(e => e !== w && !isWod(e) && !e.reminder && !e.allDay && e.calendar === w.calendar && sameDay(e.day, w.day) && e.start === w.start);
+      if (!mine) return;
+      mine.status = undefined; mine.loc = mine.loc || w.loc; mine.link = w.link || mine.link; // der Teamup-Link gehört zum bestätigten Termin
+      out.splice(out.indexOf(w), 1);
+    });
+    // Gleicher Titel, gleicher Beginn, gleicher Kalender (z. B. Yoga von Teamup neben dem eigenen): ein Eintrag, bestätigt
+    const seen = new Map();
+    for (const e of [...out]) {
+      if (e.reminder || e.allDay || !e.start) continue;
+      const k = `${e.title}|${isoDay(e.day)}|${e.start}|${e.calendar}`, first = seen.get(k);
+      if (!first) { seen.set(k, e); continue; }
+      first.status = undefined; first.loc = first.loc || e.loc; first.link = e.link || first.link;
+      out.splice(out.indexOf(e), 1);
+    }
+  }
+  const hid = calHidden(); // ausgeblendete und gelöschte Kalender
+  return out.filter(e => !hid.has(e.calendar) && e.calendar in CAL_COLORS).sort((a, b) => a.day - b.day || (a.start || "").localeCompare(b.start || ""));
+}
+
+export const fmtDay = d => d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
+const fmtLong = d => d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+export const fmtShort = d => d.toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+// Jedes gezeichnete Ereignis bekommt eine Nummer, damit ein Tipp darauf die Details öffnen kann
+export let EVREFS = [];
+export const resetEvrefs = () => { EVREFS = []; };
+export const ref = e => EVREFS.push(e) - 1;
+export const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+

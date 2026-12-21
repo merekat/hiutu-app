@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hiutu · Alarm-Test</title>
+<!-- Phase 1 (PLAN.md): prüft auf dem Handy, ob lokale Alarme bei geschlossener App, nach Neustart und im Energiesparmodus kommen.
+     Läuft nur in der Android-Hülle (Capacitor); im Browser zeigt die Seite nur einen Hinweis. -->
+<style>
+  body { margin: 0; padding: calc(16px + env(safe-area-inset-top)) 16px 32px; font: 15px/1.45 system-ui, sans-serif; color: #1d1b2e; background: #fff; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: #7c7b92; margin: 22px 0 8px; }
+  .st { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 12px; border-radius: 12px; background: #f7f7fb; }
+  .st b { font-weight: 600; } .ok { color: #1f8a4c; } .bad { color: #c8304d; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { padding: 10px 14px; border: 0; border-radius: 12px; font: inherit; font-weight: 600; background: #fdecef; color: #c8304d; }
+  button.main { background: #e2506a; color: #fff; }
+  input { padding: 9px 10px; border: 1.5px solid #ebebf2; border-radius: 10px; font: inherit; }
+  ol { margin: 0; padding-left: 20px; } li { margin-bottom: 6px; }
+  #log { font: 12.5px/1.5 ui-monospace, monospace; white-space: pre-wrap; padding: 10px; border-radius: 10px; background: #f7f7fb; max-height: 260px; overflow: auto; }
+  a { color: #c8304d; }
+</style>
+</head>
+<body>
+<h1>Alarm-Test</h1>
+<div><a href="app.html">Zur App</a></div>
+
+<h2>Status</h2>
+<div class="st" id="st">wird geprüft …</div>
+<div class="btns" style="margin-top:10px">
+  <button id="perm">Benachrichtigungen erlauben</button>
+  <button id="exact">Exakte Alarme (Einstellung)</button>
+</div>
+
+<h2>Alarm planen</h2>
+<div class="btns">
+  <button class="main" data-min="1">in 1 Min</button>
+  <button class="main" data-min="5">in 5 Min</button>
+  <button class="main" data-min="15">in 15 Min</button>
+  <button class="main" data-min="60">in 1 Std</button>
+</div>
+<div class="btns" style="margin-top:8px; align-items:center">
+  <input type="time" id="at"> <button id="atBtn">um diese Uhrzeit</button>
+</div>
+<div class="btns" style="margin-top:8px">
+  <button id="pending">Geplante anzeigen</button>
+  <button id="cancel">Alle löschen</button>
+</div>
+
+<h2>Prüfliste</h2>
+<ol>
+  <li>App offen: Alarm in 1 Min, warten.</li>
+  <li>App geschlossen (aus der Übersicht wischen): Alarm in 5 Min, Handy sperren.</li>
+  <li>Neustart: Alarm in 15 Min, Handy neu starten, nicht öffnen.</li>
+  <li>Energiesparmodus an, Alarm in 5 Min, Handy sperren, Doze per adb erzwingen (deviceidle force-idle).</li>
+  <li>Exakte Alarme in den Einstellungen entziehen, dann Alarm in 5 Min: kommt er, und wie spät?</li>
+</ol>
+<p>Jede Benachrichtigung nennt die geplante Uhrzeit, die Android-Zeit daneben zeigt die Abweichung.</p>
+
+<h2>Protokoll</h2>
+<div id="log"></div>
+
+<script>
+const LN = window.Capacitor?.Plugins?.LocalNotifications;
+const $ = id => document.getElementById(id);
+const hms = d => d.toLocaleTimeString("de-DE");
+const LOG_KEY = "alarmtest-log";
+const log = msg => {
+  const lines = JSON.parse(localStorage.getItem(LOG_KEY) || "[]");
+  lines.unshift(`${new Date().toLocaleString("de-DE")}  ${msg}`);
+  localStorage.setItem(LOG_KEY, JSON.stringify(lines.slice(0, 100)));
+  $("log").textContent = lines.slice(0, 100).join("\n");
+};
+$("log").textContent = JSON.parse(localStorage.getItem(LOG_KEY) || "[]").join("\n");
+
+async function status() {
+  if (!LN) { $("st").innerHTML = `<span class="bad">Nur in der Android-App verfügbar.</span>`; return; }
+  const p = await LN.checkPermissions();
+  let ex = "–";
+  try { ex = (await LN.checkExactNotificationSetting()).exact_alarm; } catch {}
+  const row = (k, v, good) => `<b>${k}</b><span class="${good ? "ok" : "bad"}">${v}</span>`;
+  $("st").innerHTML = row("Benachrichtigungen", p.display, p.display === "granted") + row("Exakte Alarme", ex, ex === "granted");
+}
+
+async function schedule(at) {
+  if (!LN) return;
+  if ((await LN.checkPermissions()).display !== "granted") await LN.requestPermissions();
+  const id = Math.floor(Date.now() / 1000) % 2147483647;
+  await LN.schedule({ notifications: [{
+    id, title: "Hiutu Alarm-Test", body: `Geplant für ${hms(at)}`,
+    schedule: { at, allowWhileIdle: true }, // allowWhileIdle: auch im Ruhezustand (Doze) pünktlich
+  }] });
+  log(`geplant #${id} für ${hms(at)}`);
+}
+
+document.querySelectorAll("[data-min]").forEach(b => b.onclick = () => schedule(new Date(Date.now() + b.dataset.min * 60000)));
+$("atBtn").onclick = () => {
+  const [h, m] = ($("at").value || "").split(":").map(Number);
+  if (isNaN(h)) return;
+  const d = new Date(); d.setHours(h, m, 0, 0);
+  if (d <= new Date()) d.setDate(d.getDate() + 1);
+  schedule(d);
+};
+$("perm").onclick = async () => { await LN?.requestPermissions(); status(); };
+$("exact").onclick = async () => { try { await LN?.changeExactNotificationSetting(); } catch (e) { log("Einstellung: " + e.message); } status(); };
+$("pending").onclick = async () => { const r = await LN?.getPending(); log(`geplant: ${r?.notifications.length ?? 0}` + (r?.notifications || []).map(n => `\n  #${n.id} ${n.body}`).join("")); };
+$("cancel").onclick = async () => { const r = await LN?.getPending(); if (r?.notifications.length) await LN.cancel({ notifications: r.notifications.map(n => ({ id: n.id })) }); log("alle gelöscht"); };
+
+LN?.addListener("localNotificationReceived", n => log(`angekommen (App offen) #${n.id}: ${n.body}`));
+LN?.addListener("localNotificationActionPerformed", a => log(`angetippt #${a.notification.id}: ${a.notification.body}`));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) status(); });
+status();
+</script>
+</body>
+</html>

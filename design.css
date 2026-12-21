@@ -1,0 +1,209 @@
+/* Designs: Farben, Formen und Schrift. Lädt nach style.css (index.html). Gewählt in Einstellungen > Farbschema (settings.js: DESIGNS),
+   gesetzt als html[data-design], gespeichert in localStorage "design".
+   Aufbau:
+   1. :root = Basis-Design "koralle". Jede Variable der App steht hier. Standard beim ersten Start ist "pastell" (index.html, DESIGNS[0]).
+   2. Je weiteres Design ein Block html[data-design="…"], der nur Variablen überschreibt.
+   3. Gemeinsame Regeln, die nur diese Variablen lesen.
+   4. Form des Standard-Designs (flach, Nunito, --ds-*). Sonnenaufgang ist davon ausgenommen und behält die Glas-Form aus style.css.
+   Neues Design: Block unter 2. anlegen und in DESIGNS eintragen. */
+
+/* ---------- 1. Koralle (Standard): weiß, Rosé-Koralle als Aktionsfarbe, Reiter als gefüllte Pille mit farbigem Schatten ---------- */
+:root {
+  --bw: 1.5px; /* Rahmenstärke von Feldern und Chips; start.js rundet sie auf ganze Bildschirmpixel, sonst wirkt sie unscharf und ungleich dick */
+  color-scheme: light;
+  --bg: #ffffff; --fg: #1d1b2e; --muted: #7c7b92; --line: #ebebf2;
+  --seg-track: #fdf0f2; --seg-active: #e2506a; --seg-text: #7c7b92;
+  --today: #e8467c; --today-soft: #fde6ee; --today-num: #e2506a;
+  --g1: var(--bg); --g2: var(--bg); --g3: var(--bg);
+  --acc1: #5b3fd9; --acc2: #5b3fd9; --acc-glow: transparent;
+  --warm1: #5b3fd9; --warm2: #5b3fd9; --warm-glow: transparent;
+  --bar-ic: #7c7b92; --bar-act-bg: #fdecef; --bar-act-fg: #e2506a;
+  --page: #ffffff; --page-today: #fdf3f5; --page-we: #f8f8fc; --we-tint: rgba(29, 27, 46, .025);
+  --surface: #f7f7fb; --sheet: #ffffff; --rim: #ebebf2;
+  --ink: #2b2940; --ink-we: #9a99ad; --ink-done: #b9b8c8; --ink-faint: #cfcedb;
+  /* Kalender: weiche Mitteltöne mit dunkler Schrift, Privat dunkel */
+  --cal-sport: #8fa8ee; --calfg-sport: #2b0b3a; --cal-arbeit: #d9c7cf; --calfg-arbeit: #2b0b3a;
+  --cal-privat: #4a3a63; --calfg-privat: #ffffff;
+  --cal-seminare: #bba4af; --calfg-seminare: #2b0b3a; --cal-reisen: #f2c35b; --calfg-reisen: #2b0b3a;
+  --cal-geburtstage: #f7c52d; --calfg-geburtstage: #2b0b3a; --cal-tasks: #e2506a; --calfg-tasks: #ffffff;
+  --ds-font: "Nunito", "Segoe UI", system-ui, sans-serif;
+  --ds-num-size: 18px; --ds-num-weight: 700; --ds-time-size: 12.5px; --ds-time-weight: 600;
+  --ds-head-size: 16px; --ds-head-weight: 700; --ds-card-weight: 700;
+  --ds-r-ui: 16px; --ds-r-card: 12px; --ds-r-task: 8px; --ds-r-event: 8px; --ds-r-box: 18px; --ds-r-bar: 22px; --ds-r-fab: 21px; --ds-r-day: 14px;
+  --ds-ui-ring: none; --ds-card-shadow: none; --ds-box-shadow: none;
+  --ds-sel-bg: #e2506a; --ds-sel-fg: #ffffff; --ds-sel-shadow: 0 6px 14px rgba(226, 80, 106, .3);
+  --ds-day-bg: #e2506a; --ds-day-fg: #ffffff; --ds-day-soft: rgba(255, 255, 255, .75); --ds-day-shadow: 0 6px 14px rgba(226, 80, 106, .32);
+  --ds-bar-bg: #ffffff; --ds-bar-shadow: 0 12px 32px rgba(30, 27, 60, .09);
+  --ds-fab-bg: #e2506a; --ds-fab-fg: #ffffff; --ds-fab-shadow: 0 10px 22px rgba(226, 80, 106, .35);
+  --ds-now: #e2506a; --ds-task-fg: #ffffff;
+  --ds-pad-card: 12px; --ds-pad-task: 8px; --ds-pad-box: 16px; /* Innenabstand links/rechts: Terminkarten, Tasks in der Agenda, Listen in Tasks */
+  --ds-plan-tint: 18%; --ds-plan-atint: 10%; --ds-plan-ring: 1.5px; --ds-plan-cfg: 0%; --ds-plan-op: .75; /* offene Termine: Anteil der Kalenderfarbe an der Fläche (Plan, Agenda), Randstärke, Anteil der Kalender-Schriftfarbe statt --fg, Deckkraft des Inhalts im Plan */
+  --ds-tint: 100%; --ds-tint2: 100%; --ds-tint-ev: 100%; --ds-glow: 0%; /* Termine: Anteil der Kalenderfarbe an der Fläche und Stärke des farbigen Schimmers darunter */
+}
+
+/* ---------- 2. Sonnenaufgang: Creme-Verlauf, Pflaume und warmes Orange, Glas-Flächen ---------- */
+html[data-design="sonnenaufgang"] {
+  --bg: #fff4ec;
+  --fg: #2b0b3a;
+  --undo-act: #ffb673; /* Knopf in dunklen Hinweisen (style.css .undo, .pick-hint) */
+  --muted: #a98e9a;
+  --line: #f3dccf;
+  --seg-track: #fbdfcf;
+  --seg-active: #8e2a73;
+  --seg-text: #b58c96;
+  --today: #f28b3c;
+  --today-soft: #ffe2cc;
+  --today-num: #e8742c;
+  --g1: #ffe4d3; --g2: #fff4ec; --g3: #fffaf6;       /* Seitenverlauf oben / Mitte / unten */
+  --acc1: #a23482; --acc2: #6d1f5c;                   /* Akzentverlauf (Reiter-Pille, ausgewählter Tag) */
+  --acc-glow: rgba(110, 30, 90, .25);
+  --warm1: #ffb26b; --warm2: #f0704a;                 /* Plus-Knopf und Speichern */
+  --warm-glow: rgba(240, 112, 74, .35);
+  --bar-ic: #b58c96; --bar-act-bg: #fbdfcf; --bar-act-fg: #8e2a73;
+  --page: #fff0e6; --page-today: #f8e1de; --page-we: #f3e6e2;   /* Seitenfarbe, die vergangene Termine unterlegen */
+  --we-tint: rgba(122, 40, 100, .07);
+  --surface: #fff; --sheet: #fff9f4;                  /* Karten, Felder, Chips / Hintergrund der Menüs */
+  --rim: rgba(255, 255, 255, .85);                    /* heller Haarrand um Karten (Glas-Effekt) */
+  --ink: #4b4b52; --ink-we: #8e8e96; --ink-done: #b9b9c1; --ink-faint: #c4c4cc; /* Tageszahlen, Wochenende, Erledigt-Haken, Sterne */
+  --cal-sport: #8fa8ee; --calfg-sport: #2b0b3a; --cal-arbeit: #d9c7cf; --calfg-arbeit: #2b0b3a; --cal-privat: #4a3a63; --calfg-privat: #fff; --cal-seminare: #bba4af; --calfg-seminare: #2b0b3a; --cal-reisen: #f2c35b; --calfg-reisen: #2b0b3a; --cal-geburtstage: #f7c52d; --calfg-geburtstage: #2b0b3a; --cal-tasks: #e9566e; --calfg-tasks: #fff;
+}
+
+/* ---------- Pastell: helles Blaugrau, Blau als Aktionsfarbe; Kalender als helle Fläche mit dunkler Schrift im selben Ton (Vorlage image/2.jpeg) ---------- */
+html[data-design="pastell"] {
+  --bg: #f8fafd; --fg: #1d2b45; --muted: #7a8699; --line: #e6ebf2;
+  --seg-track: #edf2fa; --seg-active: #4471c4; --seg-text: #5d6b82;
+  --today: #4471c4; --today-soft: #e3edf8; --today-num: #4471c4;
+  --bar-ic: #6f7c91; --bar-act-bg: #e3edf8; --bar-act-fg: #4471c4;
+  --page: #ffffff; --page-today: #f1f5fb; --page-we: #f8fafd; --we-tint: rgba(29, 67, 122, .025);
+  --surface: #f1f4f9; --sheet: #ffffff; --rim: #e6ebf2;
+  --ink: #1d2b45; --ink-we: #9aa6b8; --ink-done: #b8c1ce; --ink-faint: #cdd4de;
+  /* Kalender: Fläche / Schrift und Symbole */
+  --cal-arbeit: #e6e9ef; --calfg-arbeit: #3d4657;           /* Grau */
+  --cal-sport: #e3edf8; --calfg-sport: #1d437a;             /* Sport (offen: Schrift blasser, siehe --ds-plan-op) */
+  --cal-privat: #d3eef0; --calfg-privat: #145e63;           /* Petrol */
+  --cal-reisen: #feebb9; --calfg-reisen: #6e4800;           /* Goldgelb, pastellig */
+  --cal-geburtstage: #f6d6ee; --calfg-geburtstage: #7a1f62; /* Fuchsia (Vorschlag) */
+  --cal-seminare: #fad6db; --calfg-seminare: #822c3a;       /* Calling Services (vorläufig) */
+  --cal-tasks: #fad6db; --calfg-tasks: #822c3a;             /* Alerted Events, im Ton von Calling Services */
+  /* Kalenderpunkte (Plus-Menü, Detailansicht): kräftiger Mittelton je Kalender, die Pastellfläche wäre auf Weiß kaum zu sehen */
+  --caldot-arbeit: #97a0b2; --caldot-sport: #6f9be0; --caldot-privat: #4fb3bb; --caldot-reisen: #e8b43a; --caldot-geburtstage: #d877bd; --caldot-seminare: #e57f8d;
+  --ds-sel-bg: #4471c4; --ds-sel-shadow: 0 6px 14px rgba(68, 113, 196, .3);
+  --ds-day-bg: #4471c4; --ds-day-shadow: none; /* gewählter Tag ohne Schatten: der Streifen der Agenda schneidet ihn ab */
+  --ds-fab-bg: #4471c4; --ds-fab-shadow: 0 10px 22px rgba(68, 113, 196, .35);
+  --ds-now: #4471c4;
+  --ds-font: "Inter", -apple-system, "SF Pro Text", Roboto, "Segoe UI", system-ui, sans-serif; /* Inter, sonst die Systemschrift; kräftige Uhrzeiten wie image/4.jpeg, Tageszahlen zurückhaltender */
+  --ds-num-size: 17px; --ds-num-weight: 700; --ds-time-size: 13px; --ds-time-weight: 700;
+  --acc1: #4471c4; --acc2: #4471c4; --acc-glow: rgba(68, 113, 196, .25); --warm1: #4471c4; --warm2: #4471c4; --warm-glow: rgba(68, 113, 196, .3); /* Menüs: Reiter Termin/Tasks und Speichern im gleichen Blau */
+  --ds-task-bg: #eceff4; --ds-task-fg: #2a3447; --ds-task-check: #2a3447; --ds-task-imp-bg: #e96f86; --ds-task-imp-fg: #ffffff; --ds-task-imp-check: rgba(255, 255, 255, .85); --star: #e96f86; /* Tasks: wichtige (Stern) Rosé-Rot, übrige grau wie in image/4.jpeg */
+  --ds-plan-tint: 0%; --ds-plan-atint: 0%; --ds-plan-ring: 0px; --ds-plan-cfg: 100%; --ds-plan-op: .65; /* offen (noch nicht bestätigt): Fläche wie der Tag, heller gestrichelter Rand (unten), blassere Schrift */
+}
+
+/* ---------- 3. Gemeinsame Regeln ---------- */
+html { background: var(--bg); }
+body { background: linear-gradient(180deg, var(--g1) 0%, var(--g2) 42%, var(--g3) 100%); }
+.top { background: transparent; }
+
+/* Toggle */
+.toggle button[aria-selected="true"] { color: #fff; }
+.toggle::before { background: linear-gradient(135deg, var(--acc1), var(--acc2)); box-shadow: 0 4px 12px var(--acc-glow); }
+
+/* Gantt */
+.g-head.is-today b { color: #fff; }
+.g-col.is-weekend:not(.is-today)::before { background-color: var(--we-tint); }
+.g-event { color: #2b0b3a; }
+.g-event.is-reminder { color: #fff; }
+
+/* Kalenderfarben (überschreiben die Inline-Farben; --cfg = Schriftfarbe auf der Kalenderfläche): Standard je Design (--cal-… und --calfg-… oben), in den Einstellungen je Kalender überschreibbar */
+[data-cal="Sport"] { --c: var(--cal-sport) !important; --cdot: var(--caldot-sport, var(--cal-sport)); --cfg: var(--calfg-sport); color: var(--calfg-sport); }
+[data-cal="Arbeit"] { --c: var(--cal-arbeit) !important; --cdot: var(--caldot-arbeit, var(--cal-arbeit)); --cfg: var(--calfg-arbeit); color: var(--calfg-arbeit); }
+[data-cal="Privat"] { --c: var(--cal-privat) !important; --cdot: var(--caldot-privat, var(--cal-privat)); --cfg: var(--calfg-privat); color: var(--calfg-privat); }
+.task-chip[data-cal] { color: var(--fg); }
+[data-cal="Seminare"] { --c: var(--cal-seminare) !important; --cdot: var(--caldot-seminare, var(--cal-seminare)); --cfg: var(--calfg-seminare); color: var(--calfg-seminare); }
+[data-cal="Reisen"] { --c: var(--cal-reisen) !important; --cdot: var(--caldot-reisen, var(--cal-reisen)); --cfg: var(--calfg-reisen); color: var(--calfg-reisen); }
+[data-cal="Geburtstage"] { --c: var(--cal-geburtstage) !important; --cdot: var(--caldot-geburtstage, var(--cal-geburtstage)); --cfg: var(--calfg-geburtstage); color: var(--calfg-geburtstage); }
+[data-cal="Tasks"] { --c: var(--cal-tasks) !important; --cfg: var(--calfg-tasks); }
+/* Navigationsleiste */
+.bar { background: rgba(255, 255, 255, .72); backdrop-filter: blur(14px); box-shadow: 0 8px 26px rgba(120, 50, 70, .12); }
+.bar-btn { color: var(--bar-ic); }
+.bar-btn.is-active { background: var(--bar-act-bg); color: var(--bar-act-fg); }
+.bar-add { background: linear-gradient(145deg, var(--warm1), var(--warm2)); box-shadow: 0 8px 18px var(--warm-glow), 0 6px 14px rgba(70, 25, 45, .28), 0 2px 4px rgba(70, 25, 45, .2); } /* ohne hellen Ring, mit Schlagschatten */
+
+/* Menü Neuer Eintrag */
+.sh-save { background: linear-gradient(145deg, var(--warm1), var(--warm2)); box-shadow: 0 8px 18px var(--warm-glow); }
+.sh-seg::before { background: linear-gradient(135deg, var(--acc1), var(--acc2)); box-shadow: 0 4px 12px var(--acc-glow); }
+
+/* ---------- 4. Form des Standard-Designs (nicht Sonnenaufgang) ---------- */
+html:not([data-design="sonnenaufgang"]) body { background: var(--bg); color: var(--fg); font-family: var(--ds-font); font-feature-settings: "tnum" 1; }
+html:not([data-design="sonnenaufgang"]) .top { background: var(--bg); }
+
+
+/* Reiter */
+html:not([data-design="sonnenaufgang"]) .toggle { border-radius: var(--ds-r-ui); background: var(--seg-track); box-shadow: var(--ds-ui-ring); }
+html:not([data-design="sonnenaufgang"]) .toggle::before { border-radius: calc(var(--ds-r-ui) - 3px); background: var(--ds-sel-bg); box-shadow: var(--ds-sel-shadow); }
+html:not([data-design="sonnenaufgang"]) .toggle button { border-radius: calc(var(--ds-r-ui) - 3px); font-weight: 500; }
+html:not([data-design="sonnenaufgang"]) .toggle button[aria-selected="true"] { color: var(--ds-sel-fg); font-weight: 700; }
+
+/* Tagesleiste (Agenda) und Kopfzeile (Plan) */
+html:not([data-design="sonnenaufgang"]) .a-day, html:not([data-design="sonnenaufgang"]) .g-head { font-weight: 600; font-size: 10.5px; }
+html:not([data-design="sonnenaufgang"]) .a-day b, html:not([data-design="sonnenaufgang"]) .g-head b { font-size: var(--ds-num-size); font-weight: var(--ds-num-weight); line-height: 24px; }
+html:not([data-design="sonnenaufgang"]) .a-day.is-sel, html:not([data-design="sonnenaufgang"]) .g-head.is-today { background: var(--ds-day-bg); color: var(--ds-day-soft); border-radius: var(--ds-r-day); box-shadow: var(--ds-day-shadow); }
+html:not([data-design="sonnenaufgang"]) .a-day.is-sel b, html:not([data-design="sonnenaufgang"]) .g-head.is-today b, html:not([data-design="sonnenaufgang"]) .g-head.is-today .month-handle { color: var(--ds-day-fg); }
+html:not([data-design="sonnenaufgang"]) .a-day.is-today:not(.is-sel) b { color: var(--today-num); }
+
+/* Agenda: Termine als Flächen in der Kalenderfarbe */
+html:not([data-design="sonnenaufgang"]) .a-card:not(.is-task):not(.is-planned), html:not([data-design="sonnenaufgang"]) .a-chip:not(.is-task) {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c) var(--ds-tint), #ffffff), color-mix(in srgb, var(--c) var(--ds-tint2), #ffffff)); color: var(--ds-card-fg, var(--cfg, var(--fg)));
+  border-radius: var(--ds-r-card); box-shadow: 0 6px 14px color-mix(in srgb, var(--c) var(--ds-glow), transparent), var(--ds-card-shadow);
+  padding-left: var(--ds-pad-card); padding-right: var(--ds-pad-card);
+}
+html:not([data-design="sonnenaufgang"]) .a-card:not(.is-task) .a-txt b, html:not([data-design="sonnenaufgang"]) .a-chip:not(.is-task) span { font-weight: var(--ds-card-weight); }
+html:not([data-design="sonnenaufgang"]) .a-item.is-next .a-tag, html:not([data-design="sonnenaufgang"]) .a-item.is-live .a-tag { color: inherit; opacity: .85; } /* auf der Kalenderfläche in deren Schriftfarbe */
+html:not([data-design="sonnenaufgang"]) .a-card.is-task, html:not([data-design="sonnenaufgang"]) .a-chip.is-task { background: var(--ds-task-bg, var(--c)); color: var(--ds-task-fg); border-radius: var(--ds-r-task); box-shadow: none; padding-left: var(--ds-pad-task); padding-right: var(--ds-pad-task); }
+html:not([data-design="sonnenaufgang"]) .a-card.is-planned { color: color-mix(in srgb, var(--cfg, var(--fg)) var(--ds-plan-cfg), var(--fg)); background: color-mix(in srgb, var(--c) var(--ds-plan-atint), #ffffff); box-shadow: inset 0 0 0 var(--ds-plan-ring) var(--c); backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: var(--ds-r-card); }
+html:not([data-design="sonnenaufgang"]) .a-card:focus-visible, html:not([data-design="sonnenaufgang"]) .a-chip:focus-visible { outline-color: var(--seg-active); }
+html:not([data-design="sonnenaufgang"]) .a-ico { display: none; } /* Agenda ohne Symbole (Plan und Tasks behalten sie) */
+html:not([data-design="sonnenaufgang"]) .a-chip[data-cal="Geburtstage"] .a-ico { display: grid; } /* Ausnahme: Geburtstage tragen nur den Namen, das Tortensymbol sagt, worum es geht */
+html:not([data-design="sonnenaufgang"]) .a-time b { font-size: var(--ds-time-size); font-weight: var(--ds-time-weight); white-space: nowrap; }
+
+/* Jetzt-Linie (Agenda und Plan) */
+html:not([data-design="sonnenaufgang"]) .a-now { --today: var(--ds-now); }
+html:not([data-design="sonnenaufgang"]) .a-now i { height: 1.5px; box-shadow: none; }
+html:not([data-design="sonnenaufgang"]) .a-now i::before, html:not([data-design="sonnenaufgang"]) .a-now i::after, html:not([data-design="sonnenaufgang"]) .g-now::before, html:not([data-design="sonnenaufgang"]) .g-now::after { border-color: transparent; }
+html:not([data-design="sonnenaufgang"]) .g-now { --today: var(--ds-now); height: 1.5px; box-shadow: none; }
+
+/* Plan */
+html:not([data-design="sonnenaufgang"]) .g-event, html:not([data-design="sonnenaufgang"]) .g-chip { border-radius: var(--ds-r-event); }
+html:not([data-design="sonnenaufgang"]) .g-event.is-over[data-cal]:not(.is-reminder):not(.is-planned):not(.is-past) { background: var(--bg); box-shadow: none; } /* über einem Termin desselben Kalenders: weiß (views.js, is-over) */
+html:not([data-design="sonnenaufgang"]) .g-event[data-cal]:not(.is-reminder):not(.is-planned):not(.is-past), html:not([data-design="sonnenaufgang"]) .g-chip[data-cal]:not(.is-past) { /* Vergangenes behält die blasse Mischung aus style.css */
+  background: color-mix(in srgb, var(--c) var(--ds-tint-ev), #ffffff); color: var(--ds-card-fg, var(--cfg, var(--fg))); box-shadow: 0 4px 10px color-mix(in srgb, var(--c) var(--ds-glow), transparent);
+}
+html:not([data-design="sonnenaufgang"]) .g-event.is-ringed[data-cal]:not(.is-reminder):not(.is-past) { box-shadow: 0 0 0 3px var(--bg); } /* auf anderem Kalender oder über das Ende hinaus: Rand in Hintergrundfarbe statt Schatten (views.js) */
+html:not([data-design="sonnenaufgang"]) .g-event.is-reminder { background: var(--ds-task-bg, var(--c)); color: var(--ds-task-fg); }
+html:not([data-design="sonnenaufgang"]) .dt-ico[data-cal="Tasks"], html:not([data-design="sonnenaufgang"]) .dt-title i[data-cal="Tasks"] { background: var(--ds-task-bg, var(--c)); color: var(--ds-task-fg); } /* Details einer Task: Farbe wie im Plan (unwichtig grau, wichtig rot) */
+html:not([data-design="sonnenaufgang"]) .dt-ico.is-imp[data-cal="Tasks"], html:not([data-design="sonnenaufgang"]) .dt-title i.is-imp[data-cal="Tasks"] { background: var(--ds-task-imp-bg, var(--c)); color: var(--ds-task-imp-fg); }
+/* Wichtige Tasks: eigene Fläche und Schrift (ohne Angabe wie die übrigen Tasks); der Erledigt-Kreis folgt der Schriftfarbe */
+html:not([data-design="sonnenaufgang"]) .a-card.is-task.is-imp, html:not([data-design="sonnenaufgang"]) .a-chip.is-task.is-imp, html:not([data-design="sonnenaufgang"]) .g-event.is-reminder.is-imp, html:not([data-design="sonnenaufgang"]) .task-chip.is-imp { background: var(--ds-task-imp-bg, var(--ds-task-bg, var(--c))); color: var(--ds-task-imp-fg, var(--ds-task-fg)); }
+html:not([data-design="sonnenaufgang"]) .a-card.is-task .a-check, html:not([data-design="sonnenaufgang"]) .a-chip.is-task .a-check { border-color: var(--ds-task-check, rgba(255, 255, 255, .85)); }
+html:not([data-design="sonnenaufgang"]) .a-card.is-task.is-imp .a-check, html:not([data-design="sonnenaufgang"]) .a-chip.is-task.is-imp .a-check { border-color: var(--ds-task-imp-check, rgba(255, 255, 255, .85)); }
+html:not([data-design="sonnenaufgang"]) .g-event.is-planned:not(.is-past) { background: color-mix(in srgb, var(--c) var(--ds-plan-tint), #ffffff); color: color-mix(in srgb, var(--cfg, var(--fg)) var(--ds-plan-cfg), var(--fg)); box-shadow: inset 0 0 0 var(--ds-plan-ring) color-mix(in srgb, var(--c) 55%, #ffffff); backdrop-filter: none; -webkit-backdrop-filter: none; } /* offen: deckende helle Fläche mit Rand statt Unschärfe, damit sich überlagernde Termine sauber lesen */
+html:not([data-design="sonnenaufgang"]) .g-event.is-planned:not(.is-past) > * { opacity: var(--ds-plan-op); }
+html[data-design="pastell"] .g-event.is-planned:not(.is-past), html[data-design="pastell"] .a-card.is-planned { background: var(--bg); outline: 2px dashed color-mix(in srgb, var(--cdot, var(--cfg)) 60%, var(--bg)); outline-offset: -2px; } /* offene Termine: Fläche in der Farbe des Tages (Raster scheint nicht durch), heller gestrichelter Rand im Mittelton des Kalenders */
+html[data-design="pastell"] .g-col.is-weekend:not(.is-today) .g-event.is-planned:not(.is-past) { background: linear-gradient(var(--we-tint), var(--we-tint)), var(--bg); } /* am Wochenende mit derselben Tönung wie die Spalte */
+html:not([data-design="sonnenaufgang"]) .g-event.is-past:not(.is-reminder), html:not([data-design="sonnenaufgang"]) .g-chip.is-past { color: var(--fg); } /* blasse Fläche: dunkle Schrift */
+html:not([data-design="sonnenaufgang"]) .g-col { border-radius: var(--ds-r-event); }
+html:not([data-design="sonnenaufgang"]) .g-col.is-today { --colbg: var(--page-today); background-color: transparent; }
+
+/* Tasks */
+html:not([data-design="sonnenaufgang"]) .tasks .task-card, html:not([data-design="sonnenaufgang"]) .task-card { padding-left: var(--ds-pad-box); padding-right: var(--ds-pad-box); border-radius: var(--ds-r-box); background: var(--surface); box-shadow: var(--ds-box-shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html:not([data-design="sonnenaufgang"]) .imp-head { font-size: var(--ds-head-size); font-weight: var(--ds-head-weight); }
+html:not([data-design="sonnenaufgang"]) .imp-box.is-locked, html:not([data-design="sonnenaufgang"]) .imp-box.is-drop { box-shadow: inset 0 0 0 2px var(--seg-active); }
+
+/* Leiste, Plus-Knopf, Ablage */
+html:not([data-design="sonnenaufgang"]) .bar { background: var(--ds-bar-bg); box-shadow: var(--ds-bar-shadow); border-radius: var(--ds-r-bar); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html:not([data-design="sonnenaufgang"]) .bar-btn { border-radius: min(calc(var(--ds-r-bar) - 6px), 14px); }
+html:not([data-design="sonnenaufgang"]) .bar-add { background: var(--ds-fab-bg); color: var(--ds-fab-fg); box-shadow: var(--ds-fab-shadow); border-radius: var(--ds-r-fab); }
+html:not([data-design="sonnenaufgang"]) .task-chip { border-radius: var(--ds-r-task); box-shadow: inset 0 0 0 1px var(--line); }
+
+.dt-title i[data-cal] { background: var(--cdot, var(--c)); } /* Kalenderpunkt der Detailansicht: Mittelton (--caldot-…), wo das Design einen hat */
+.g-drop[data-cal] { --drop: var(--c); } /* Ablage beim Verschieben in der Farbe des Kalenders (dnd.js) */
+html[data-design="pastell"] .g-drop[data-cal] { --drop: var(--cfg); } /* Pastell: die Fläche wäre als Linie zu blass, daher die dunkle Schriftfarbe */

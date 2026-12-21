@@ -1,0 +1,27 @@
+# Arbeitsdokumente (nur lokal)
+CLAUDE.md
+PLAN.md
+HANDOFF.md
+MOONSHOT.md
+PRODUCT.md
+
+# Testläufe und Hilfsdateien
+*.err
+kalender-test-*
+node_modules/
+
+# Signierschlüssel und Zugangsdaten (nie ins Repo)
+*.jks
+*.keystore
+google-services.json
+.env
+*.local
+
+# Editor / System
+.vscode/
+Thumbs.db
+.DS_Store
+.playwright-cli/
+
+# Android-Hülle: www/ wird aus der Web-App gebaut (npm run sync)
+www/

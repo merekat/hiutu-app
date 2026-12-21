@@ -1,0 +1,472 @@
+// Drag & Drop in der Woche (verschieben, verlängern, aus der Ablage einplanen, neuer Eintrag per Ziehen)
+// ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import { agendaDay, tp } from "agenda";
+import { CAL_ICONS } from "cals";
+import {
+  addDays,
+  esc,
+  EVREFS,
+  EXTRA,
+  HIDE,
+  HOLD_MS,
+  isoDay,
+  mins,
+  mondayOf,
+  pad2,
+  parseDay,
+  sameDay,
+  saveExtra,
+  saveHide,
+  saveTasks,
+  snap,
+  TASKS
+} from "core";
+import { askScope, detailOpen } from "detail";
+import { $view, tabs } from "dom";
+import { helpOpen } from "help";
+import { iconHTML } from "icons";
+import { monthOpen } from "month";
+import { panelOpen } from "panels";
+import { searchOpen } from "search";
+import { settingsOpen } from "settings";
+import { openSheet, reduced, sheetOpen } from "sheet";
+import {
+  glideEvent,
+  hideCoveredHours,
+  planTask,
+  planTemplate,
+  shiftWeek,
+  show
+} from "shell";
+import { TEMPLATES } from "templates";
+import { offerUndo } from "undo";
+import { pct, SPAN, T_END, T_START, weekOffset } from "views";
+// ---------- Verschieben per Drag & Drop (Termine und Erinnerungen) ----------
+// Touch: gedrückt halten, dann ziehen. Maus: einfach ziehen. Am Rand kurz verweilen = Woche wechseln.
+export const SNAP = 15;
+export const fmtMin = m => m >= 1440 ? "24:00" : `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
+export const shownMonday = () => addDays(mondayOf(new Date()), weekOffset * 7);
+export const gridDay = i => $view.querySelector(".agenda") ? agendaDay() : addDays(shownMonday(), i); // Tag einer Rasterspalte: im Tagesplan der Agenda der gezeigte Tag
+export let dnd = null, suppressClickUntil = 0, lastDragEnd = 0;
+export const blockClicks = ms => { suppressClickUntil = Date.now() + ms; }; // kurz keine Klicks auswerten (nach einem Ziehen oder Wischen)
+export const markDragEnd = (clickGap = 400) => { lastDragEnd = Date.now(); suppressClickUntil = Date.now() + clickGap; }; // das Loslassen zählt weder als Seitenwechsel-Wisch noch als Klick
+
+function dragTarget(x, y) {
+  const body = $view.querySelector(".g-body");
+  if (!body) return null;
+  const b = body.getBoundingClientRect();
+  if (y < b.top - 80 || y > b.bottom + 24 || x < b.left - 24 || x > b.right + 24) return null; // außerhalb = abbrechen (oben mehr Spielraum: über den Rand ziehen = vor 8 Uhr)
+  const cols = [...body.querySelectorAll(".g-col")];
+  let i = cols.findIndex(c => { const r = c.getBoundingClientRect(); return x >= r.left && x < r.right + 2; });
+  if (i < 0) i = x < b.left + b.width / 2 ? 0 : cols.length - 1;
+  let start = T_START * 60 + Math.round(((y - dnd.grabDy - b.top) / b.height * SPAN) / SNAP) * SNAP;
+  start -= dnd.early || 0; // am oberen Rand gehalten: läuft weiter in die Nacht (siehe dragMove)
+  start = Math.max(0, Math.min(start, T_END * 60 - SNAP)); // auch vor Beginn des Rasters (8 Uhr), bis Mitternacht // auch lange Termine dürfen spät beginnen: das Ende wird bei Mitternacht gekappt
+  return { i, start, col: cols[i] };
+}
+
+function startDrag() {
+  if (!dnd || dnd.active) return;
+  clearTimeout(dnd.timer);
+  dnd.active = true;
+  navigator.vibrate?.(12);
+  if (dnd.resize) { // Unterkante ziehen: Termin verlängern/verkürzen
+    dnd.tip = Object.assign(document.createElement("div"), { className: "g-tip" });
+    document.body.appendChild(dnd.tip);
+    document.body.classList.add("is-dnd");
+    const x = dnd.x ?? dnd.x0, y = dnd.y ?? dnd.y0; // Hinweis gleich mit dem bisherigen Ende am Finger (sonst stünde er leer oben links, bis sich der Finger bewegt)
+    dnd.tip.textContent = dnd.ev.end; dnd.tip.style.transform = `translate(${x}px, ${Math.max(4, y - 36)}px) translateX(-50%)`;
+    return;
+  }
+  const g = dnd.el.cloneNode(true);
+  g.classList.add("g-ghost");
+  g.removeAttribute("data-ev");
+  Object.assign(g.style, { position: "fixed", left: "0", top: "0", right: "auto", bottom: "auto", width: dnd.w + "px", height: dnd.h + "px" });
+  dnd.ghost = g;
+  dnd.tip = Object.assign(document.createElement("div"), { className: "g-tip" });
+  dnd.drop = Object.assign(document.createElement("div"), { className: "g-drop" }); // ohne helle Ebene (.dl): die Kante trägt eigene Streifen in Hintergrundfarbe (style.css)
+  if (dnd.el.dataset.cal) dnd.drop.dataset.cal = dnd.el.dataset.cal; // Ablage-Linie in der Farbe des Kalenders (design.css, --drop)
+  document.body.append(g, dnd.tip);
+  dnd.el.classList.add("is-dragging-src");
+  document.body.classList.add("is-dnd");
+  if (!dnd.sticky) dragMove(dnd.x0, dnd.y0); // Start durch langes Drücken (Touch): der Chip sitzt gleich unter dem Finger, nicht in der Bildschirmecke, bis die erste Bewegung kommt
+}
+
+function resizeMove(x, y) {
+  const body = $view.querySelector(".g-body");
+  if (!body) return;
+  const b = body.getBoundingClientRect(), startM = mins(dnd.ev.start);
+  let end = T_START * 60 + Math.round(((y - b.top) / b.height * SPAN) / SNAP) * SNAP;
+  end = dnd.end = Math.max(startM + SNAP, Math.min(end, T_END * 60));
+  dnd.el.style.height = Math.max(8, Math.round(b.top + pct(end) / 100 * b.height - dnd.top - 2)) + "px";
+  dnd.tip.textContent = fmtMin(end);
+  dnd.tip.style.transform = `translate(${x}px, ${Math.max(4, y - 36)}px) translateX(-50%)`;
+}
+
+// Ablage-Markierung über dunklen Terminen: nur die Teile, die wirklich vor einem dunklen Termin liegen, werden hell (Ebene .dl, per clip-path auf diese Stellen beschnitten)
+export function markDark(drop, scope) {
+  const dl = drop.querySelector(".dl");
+  if (!dl) return;
+  const lum = c => { const m = c.match(/[\d.]+/g) || []; return m.length < 3 ? 1 : (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+  const alpha = c => { const m = c.match(/[\d.]+/g) || []; return m.length > 3 ? +m[3] : 1; };
+  const dr = drop.getBoundingClientRect(), isLine = !drop.classList.contains("is-block"), parts = [];
+  scope.querySelectorAll(".g-event:not(.is-reminder):not(.is-origin):not(.is-dragging-src)").forEach(el => {
+    const bg = getComputedStyle(el).backgroundColor;
+    if (alpha(bg) <= .6 || lum(bg) >= .42) return;
+    const r = el.getBoundingClientRect(), x0 = Math.max(r.left, dr.left), x1 = Math.min(r.right, dr.right);
+    if (x1 <= x0) return;
+    let y0, y1;
+    if (isLine) { if (dr.top < r.top || dr.top > r.bottom) return; y0 = -14; y1 = 16; } // Linie: Streifen samt Punkten
+    else { y0 = Math.max(r.top, dr.top) - dr.top; y1 = Math.min(r.bottom, dr.bottom) - dr.top; if (y1 <= y0) return; }
+    let a = x0 - dr.left, b = x1 - dr.left;
+    if (isLine) { if (a <= 12) a = -14; if (dr.right - x1 <= 12) b = dr.width + 14; } // reicht der Termin fast bis zum Linienende, wird auch der Endpunkt hell
+    parts.push(`M${a.toFixed(1)} ${y0.toFixed(1)}h${(b - a).toFixed(1)}v${(y1 - y0).toFixed(1)}h${(a - b).toFixed(1)}z`);
+  });
+  dl.style.clipPath = parts.length ? `path("${parts.join("")}")` : "";
+  dl.classList.toggle("on", parts.length > 0);
+}
+// Neigung des gezogenen Chips richtet sich nach der Mausposition in der Spalte des Tages: links in der Spalte nach rechts, rechts nach links (bis ±4°). Ohne Spalte: Mitte des Bildschirms.
+export const dragTilt = (x, r) => (Math.max(0, Math.min(1, (x - (r ? r.left : 0)) / (r ? r.width : innerWidth))) * 2 - 1) * -4;
+// Der Chip folgt der Maus sofort, seine Neigung gleitet weich zum Zielwinkel (wechselt man die Spalte, springt sie nicht)
+export function applyGhost(o, base, tilt) {
+  o.gBase = base; o.gTarget = tilt;
+  if (o.gTilt == null || reduced()) o.gTilt = tilt;
+  if (o.gRaf) return;
+  const step = () => {
+    o.gRaf = 0;
+    if (!o.ghost?.isConnected) return;
+    o.gTilt += (o.gTarget - o.gTilt) * .2;
+    if (Math.abs(o.gTarget - o.gTilt) < .05) o.gTilt = o.gTarget; else o.gRaf = requestAnimationFrame(step);
+    o.ghost.style.transform = `${o.gBase} rotate(${o.gTilt}deg)`;
+  };
+  step();
+}
+function dragMove(x, y) {
+  if (dnd.resize) return resizeMove(x, y);
+  dnd.x = x; dnd.y = y;
+  const top = $view.querySelector(".g-body")?.getBoundingClientRect().top;
+  if (dnd.early && top != null && y > top + 40) dnd.early = 0; // wieder ins Raster gezogen: Zeit folgt wieder dem Finger
+  const lift = 25; // der gezogene Chip (Ablage, Termin, Erinnerung) hängt unter dem Zielpunkt, damit er die Markierung im Kalender nicht verdeckt
+  const t = dnd.target = dragTarget(x, y);
+  if (t && dnd.firstStart == null) dnd.firstStart = t.start; // Ausgangslage (bei Terminen vor 8 Uhr nicht der echte Start): dort loslassen = nichts ändern
+  applyGhost(dnd, `translate(${x - dnd.grabDx}px, ${y - dnd.grabDy + lift}px) scale(1.05)`, dragTilt(x, t?.col.getBoundingClientRect()));
+  if (!t) { dnd.drop.remove(); dnd.tip.hidden = true; }
+  else {
+    if (dnd.drop.parentNode !== t.col) t.col.appendChild(dnd.drop);
+    const vs = Math.max(t.start, T_START * 60), ve = Math.min(t.start + dnd.dur, 1440, T_END * 60), block = ve > vs; // sichtbarer Teil im Raster (vor 8 Uhr: oben abgeschnitten, ganz davor: nur eine Linie am oberen Rand)
+    dnd.drop.classList.toggle("is-line", !block); // ohne Dauer (Task, Erinnerung): nur eine Linie statt eines Blocks
+    Object.assign(dnd.drop.style, { top: pct(vs) + "%", height: block ? (ve - vs) / SPAN * 100 + "%" : "" });
+    dnd.drop.classList.toggle("is-block", block);
+    markDark(dnd.drop, $view); // vor dunklen Terminen: helles Violett
+    dnd.tip.hidden = false;
+    dnd.tip.textContent = fmtMin(t.start); // nur der Start, kein Wochentag, kein Ende
+    const dr = dnd.drop.getBoundingClientRect(), r = t.col.getBoundingClientRect(), th = dnd.tip.offsetHeight || 22, hw = (dnd.tip.offsetWidth || 50) / 2;
+    const cx = Math.max(hw + 4, Math.min(innerWidth - hw - 4, r.left + r.width / 2)); // immer mittig im Tag (nicht an der Mausposition), am Bildschirmrand begrenzt
+    dnd.tip.style.transform = `translate(${cx}px, ${Math.max(4, dr.top - th - 15)}px) translateX(-50%)`; // ein Stück über dem Start
+  }
+  if (t && top != null && y < top) { // oberen Rand des Rasters halten: Startzeit läuft in 15-Minuten-Schritten früher (bis 0 Uhr), ohne dass der Finger über die Leiste muss
+    if (!dnd.earlyTimer) { const creep = () => { if (!dnd?.target || dnd.target.start <= 0) { if (dnd) dnd.earlyTimer = 0; return; } dnd.early = (dnd.early || 0) + SNAP; dragMove(dnd.x, dnd.y); dnd.earlyTimer = setTimeout(creep, 160); }; dnd.earlyTimer = setTimeout(creep, 300); }
+  } else if (dnd.earlyTimer) { clearTimeout(dnd.earlyTimer); dnd.earlyTimer = 0; }
+  const dir = x < 16 ? -1 : x > innerWidth - 16 ? 1 : 0; // Rand halten = Woche wechseln
+  if (!dir) { dnd.edgeDir = 0; clearTimeout(dnd.edgeTimer); }
+  else if (dnd.edgeDir !== dir) {
+    dnd.edgeDir = dir;
+    clearTimeout(dnd.edgeTimer);
+    const hop = () => { if (!dnd) return; shiftWeek(dir); dragMove(dnd.x, dnd.y); dnd.edgeTimer = setTimeout(hop, 900); };
+    dnd.edgeTimer = setTimeout(hop, 650);
+  }
+}
+
+function endDrag(drop) {
+  if (!dnd) return;
+  const d = dnd;
+  dnd = null;
+  clearTimeout(d.timer);
+  clearTimeout(d.edgeTimer); clearTimeout(d.earlyTimer);
+  if (!d.active) return;
+  const gr = d.ghost?.getBoundingClientRect(); // Ort, an dem der Chip losgelassen wurde: von dort gleitet der Eintrag an seinen Platz
+  d.ghost?.remove(); d.tip.remove(); d.drop?.remove();
+  d.el.classList.remove("is-dragging-src");
+  if (d.sticky) { d.el.remove(); d.hint?.remove(); }
+  document.body.classList.remove("is-dnd");
+  lastDragEnd = Date.now();
+  suppressClickUntil = Date.now() + 400;
+  if (d.sticky && !(drop && d.target)) return d.onCancel?.(); // aufgenommen, aber abgebrochen
+  if (d.resize) {
+    if (!drop || d.end == null || d.end === mins(d.ev.end)) { d.el.style.height = d.h0; return; }
+    return moveEvent(d.ev, d.ev.day, mins(d.ev.start), d.end);
+  }
+  const t = drop && d.target;
+  if (!t) return;
+  const day = gridDay(t.i), title = (d.task || d.tpl || d.ev).title;
+  if (d.task) planTask(d.task, day, t.start);
+  else if (d.tpl) planTemplate(d.tpl, day, t.start);
+  else if (isoDay(day) === isoDay(d.ev.day) && (t.start === mins(d.ev.start) || t.start === d.firstStart)) { if (gr && d.el.isConnected && !reduced()) glideEvent(d.el, gr, 300); return; } // keine Änderung: zurück an den Platz
+  else moveEvent(d.ev, day, t.start, d.dur && t.start + d.dur > 1440 ? 1440 : undefined); // über Mitternacht hinaus: Ende bei 24:00
+  landAt(title, day, t.start, gr);
+}
+// Nach dem Ablegen: der Eintrag gleitet vom Loslass-Ort an seinen neuen Platz (wie beim Rückgängigmachen)
+function landAt(title, day, start, from) {
+  if (!from || reduced()) return;
+  const el = [...$view.querySelectorAll(".g-event")].find(x => { const e = EVREFS[+x.dataset.ev]; return e && e.title === title && sameDay(e.day, day) && e.start && mins(e.start) === start; });
+  if (!el) return;
+  glideEvent(el, from, 340);
+  hideCoveredHours([from]);
+}
+
+// Eigene Einträge ohne Wiederholung werden direkt verschoben. Bei Serien und Platzhaltern wird nur dieses
+// Vorkommen herausgelöst: das Original verschwindet, an der neuen Stelle entsteht ein einzelner Eintrag.
+export function moveEvent(ev, day, startMin, endMin) {
+  if (ev.task) { // Aufgabe im Kalender: Datum und Uhrzeit der Aufgabe ändern
+    const before = snap();
+    ev.task.due = isoDay(day); ev.task.time = fmtMin(startMin);
+    saveTasks();
+    show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+    return offerUndo("Verschoben", before);
+  }
+  if (ev.extra?.repeat) return askScope(ev, scope => applyMove(ev, day, startMin, endMin, scope)); // Serie: erst fragen, welche Termine
+  applyMove(ev, day, startMin, endMin, "one");
+}
+// scope: "one" = nur dieses Vorkommen herauslösen, "following" = dieses und alle folgenden, "all" = die ganze Serie (nur bei Serien)
+function applyMove(ev, day, startMin, endMin, scope) {
+  const before = snap(), dur = ev.reminder ? 0 : mins(ev.end) - mins(ev.start);
+  const date = isoDay(day), start = fmtMin(startMin), end = endMin != null ? fmtMin(endMin) : ev.reminder ? start : fmtMin(startMin + dur), x = ev.extra;
+  if (x && !x.repeat && !x.dateEnd) Object.assign(x, { date, start, end });
+  else if (x?.repeat && (scope === "all" || (scope === "following" && ev.occ <= x.date))) { // ganze Serie: der Start wandert um dieselbe Zahl Tage wie das Vorkommen
+    const shift = Math.round((parseDay(date) - parseDay(ev.occ)) / 864e5);
+    x.date = isoDay(addDays(parseDay(x.date), shift));
+    if (x.dateEnd) x.dateEnd = isoDay(addDays(parseDay(x.dateEnd), shift));
+    Object.assign(x, { start, end });
+  } else if (x?.repeat && scope === "following") { // alte Serie endet am Vortag, ab hier läuft eine neue
+    const oldUntil = x.until, skip = x.skip;
+    x.until = isoDay(addDays(parseDay(ev.occ), -1));
+    if (skip) x.skip = skip.filter(s => s < ev.occ);
+    EXTRA.push({ ...x, ics: undefined, date, start, end, until: oldUntil, skip: skip?.filter(s => s >= ev.occ) });
+  } else {
+    if (x) (x.skip = x.skip || []).push(ev.occ);
+    else { HIDE.add(`${ev.title}|${isoDay(ev.day)}|${ev.start}`); saveHide(); }
+    EXTRA.push({ title: ev.title, calendar: ev.calendar, status: ev.status, icon: ev.icon, notify: ev.reminder ? 0 : ev.notify, loc: ev.loc, locLink: ev.locLink, link: ev.link, reminder: !!ev.reminder, allDay: false, date, start, end });
+  }
+  saveExtra();
+  show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+  offerUndo(endMin != null ? "Dauer geändert" : "Verschoben", before);
+}
+
+// Maus: waagerechte Chip-Leisten im Termin-Sheet (Kalender, Benachrichtigung, …) per Ziehen scrollen, wie per Wisch am Handy
+let rowDrag = null;
+document.addEventListener("pointerdown", e => {
+  // Leiste: auch der Zwischenraum zwischen den Chips (und der Rand der Ablage) scrollt per Ziehen; Chips selbst ziehen/scrollen über das Drag & Drop
+  const inTray = e.target.closest(".tray") && !e.target.closest(".task-chip") ? e.target.closest(".tray").querySelector(".tray-row") : null;
+  const row = e.pointerType === "mouse" && e.button === 0 && (inTray || e.target.closest(".sh-cals, .sh-strip"));
+  if (row && row.scrollWidth > row.clientWidth) rowDrag = { row, x0: e.clientX, sl0: row.scrollLeft, moved: false };
+});
+document.addEventListener("pointermove", e => {
+  if (!rowDrag) return;
+  const dx = e.clientX - rowDrag.x0;
+  if (!rowDrag.moved && Math.abs(dx) < 5) return;
+  rowDrag.moved = true;
+  rowDrag.row.scrollLeft = rowDrag.sl0 - dx;
+});
+const endRowDrag = () => { if (rowDrag?.moved) { const r = rowDrag; setTimeout(() => { if (rowDrag === r) rowDrag = null; }, 0); } else rowDrag = null; };
+document.addEventListener("pointerup", endRowDrag);
+document.addEventListener("pointercancel", endRowDrag);
+document.addEventListener("click", e => { if (rowDrag?.moved) { e.stopPropagation(); e.preventDefault(); rowDrag = null; } }, true); // Ziehen löst keinen Klick auf den Chip aus
+document.addEventListener("pointerdown", e => {
+  if (e.button > 0 || sheetOpen || monthOpen || detailOpen) return;
+  const chip = e.target.closest(".task-chip");
+  if (chip) { // Aufgabe aus der Ablage greifen: Finger sitzt am oberen Rand des 1-Std.-Blocks
+    const r = chip.getBoundingClientRect(), task = TASKS.find(t => t.id === chip.dataset.task), tpl = TEMPLATES[chip.dataset.tpl];
+    if (!task && !tpl) return;
+    dnd = { task, tpl, el: chip, x0: e.clientX, y0: e.clientY, grabDx: e.clientX - r.left, grabDy: 0, w: r.width, h: r.height, dur: tpl ? tpl.dur : 0, active: false, touch: e.pointerType === "touch" };
+    if (dnd.touch) dnd.timer = setTimeout(startDrag, HOLD_MS);
+    return;
+  }
+  const el = e.target.closest(".g-event");
+  const ev = el && EVREFS[Number(el.dataset.ev)];
+  if (!ev || ev.allDay) return;
+  const r = el.getBoundingClientRect(), vTop = Math.max(r.top, $view.querySelector(".g-body")?.getBoundingClientRect().top ?? r.top); // beginnt der Termin vor 8 Uhr, zählt nur der sichtbare Teil: gegriffen wird dort, sonst lägen Start und Finger Stunden auseinander
+  const resize = !ev.reminder && e.clientY > r.bottom - Math.min(14, r.height / 3); // Unterkante greifen
+  dnd = { ev, el, x0: e.clientX, y0: e.clientY, grabDx: e.clientX - r.left, grabDy: e.clientY - vTop, w: r.width, h: r.bottom - vTop,
+    dur: ev.reminder ? 0 : mins(ev.end) - mins(ev.start), active: false, touch: e.pointerType === "touch",
+    resize, top: r.top, h0: el.style.height };
+  if (dnd.touch) dnd.timer = setTimeout(startDrag, HOLD_MS); // Touch: erst nach langem Drücken
+});
+document.addEventListener("pointermove", e => {
+  if (!dnd) return;
+  if (!dnd.active) {
+    const dx = e.clientX - dnd.x0, dy = e.clientY - dnd.y0, moved = Math.hypot(dx, dy);
+    // Touch: Ziehen beginnt erst nach dem Halten (HOLD_MS, Timer in pointerdown). Wer sich davor bewegt, wischt oder scrollt: dann wird nichts gezogen.
+    // Chips der Ablage: etwas mehr Toleranz, damit leichtes Abdriften beim Halten das Ziehen nicht abbricht
+    const tray = !!(dnd.task || dnd.tpl);
+    if (dnd.touch) { if (moved > (tray ? 14 : 10)) { clearTimeout(dnd.timer); dnd = null; } return; }
+    else {
+      if (dnd.scroll == null && moved < 6) return;
+      // Maus auf einem Chip der Ablage: überwiegend seitlich ziehen scrollt die Leiste, überwiegend senkrecht zieht den Chip
+      if ((dnd.task || dnd.tpl) && dnd.scroll == null) {
+        if (moved < 10) return; // erst nach ein paar Pixeln entscheiden
+        dnd.scroll = Math.abs(dy) < Math.abs(dx) * 1.2; // etwas Toleranz: bis ca. 50° zur Waagerechten scrollt die Leiste, steiler zieht den Chip
+        if (dnd.scroll) { dnd.row = dnd.el.closest(".tray-row"); dnd.sl0 = dnd.row.scrollLeft; }
+      }
+      if (dnd.scroll) { dnd.row.scrollLeft = dnd.sl0 - dx; return; }
+      startDrag();
+    }
+  }
+  dragMove(e.clientX, e.clientY);
+});
+document.addEventListener("pointerup", e => { if (e.button === 2) { rightCancel(); return; } if (dnd?.sticky && !dnd.armed) return; endDrag(true); }); // die zweite Taste legt nie ab, sie bricht nur ab // aufgenommener Chip: erst der Klick in den Kalender legt ab
+document.addEventListener("pointercancel", () => endDrag(false));
+// Rechtsklick während des Ziehens bricht ab: der Chip fällt an seinen Ursprungsort zurück, nichts wird verändert
+export let noContextUntil = 0;
+export const blockContext = (ms = 800) => { noContextUntil = Date.now() + ms; };
+function cancelDrag() {
+  const d = dnd;
+  if (!d?.active) return;
+  dnd = null;
+  clearTimeout(d.timer); clearTimeout(d.edgeTimer);
+  d.tip.remove(); d.drop?.remove();
+  document.body.classList.remove("is-dnd");
+  lastDragEnd = Date.now(); suppressClickUntil = Date.now() + 400;
+  if (d.resize) { d.el.style.height = d.h0; return; }
+  if (d.sticky) { d.ghost?.remove(); d.el.remove(); d.hint?.remove(); return d.onCancel?.(); } // aufgenommen: Rechtsklick führt zurück
+  const g = d.ghost, done = () => { g?.remove(); d.el.classList.remove("is-dragging-src"); };
+  if (!g || reduced()) return done();
+  if (!d.el.isConnected) { // Woche wurde währenddessen gewechselt: Ursprung existiert nicht mehr, Chip blendet nur aus
+    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: "forwards" }).onfinish = done;
+    return;
+  }
+  const r = d.el.getBoundingClientRect();
+  const sh = getComputedStyle(g).boxShadow; // der Schatten klingt beim Zurückgleiten mit ab
+  g.animate([{ transform: g.style.transform, boxShadow: sh }, { transform: `translate(${r.left}px, ${r.top}px) scale(1) rotate(0deg)`, boxShadow: "0 0 0 rgba(40, 10, 60, 0)" }],
+    { duration: 300, easing: "cubic-bezier(.3, 1.4, .5, 1)", fill: "forwards" }).onfinish = done;
+}
+// Eine zweite Maustaste bei gehaltener linker erzeugt kein pointerdown, sondern ein pointermove mit geänderten buttons (außerdem mousedown/contextmenu): alle drei fangen den Rechtsklick ab
+const rightCancel = () => { if (dnd?.active) { noContextUntil = Date.now() + 800; cancelDrag(); return true; } if (mk?.active) { noContextUntil = Date.now() + 800; endMk(false); return true; } return false; }; // auch das Markieren einer neuen Zeitspanne
+document.addEventListener("pointerdown", e => { if (e.button === 2) rightCancel(); }, true);
+document.addEventListener("pointermove", e => { if (e.buttons & 2) rightCancel(); }, true);
+document.addEventListener("pointerrawupdate", e => { if (e.buttons & 2) rightCancel(); }, true); // Chrome meldet damit Tastenwechsel auch ohne Mausbewegung
+document.addEventListener("mousedown", e => { if (e.button === 2) rightCancel(); }, true);
+document.addEventListener("mouseup", e => { if (e.button === 2) rightCancel(); }, true); // falls das Drücken der zweiten Taste nicht ankam: spätestens das Loslassen bricht ab, statt abzulegen
+document.addEventListener("contextmenu", e => { if (!dnd?.touch) rightCancel(); if (dnd || mk?.active || Date.now() < noContextUntil) e.preventDefault(); }); // langes Drücken am Handy löst auch contextmenu aus: das bricht ein Touch-Ziehen nicht ab
+
+// Neuer Eintrag per Ziehen: auf eine leere Stelle drücken (Touch: kurz halten), über die gewünschte Zeitspanne ziehen, loslassen.
+// Das Menü öffnet sich dann mit Tag, Start- und Endzeit der markierten Spanne.
+let mk = null;
+const mkClamp = (y, b) => Math.max(T_START * 60, Math.min(T_END * 60, T_START * 60 + Math.round(((y - b.top) / b.height * SPAN) / SNAP) * SNAP));
+function mkRange(y, m = mk) {
+  const m1 = mkClamp(y, m.b);
+  let lo = Math.min(m.m0, m1), hi = Math.max(m.m0, m1);
+  if (hi - lo < SNAP) { lo = Math.min(lo, T_END * 60 - SNAP); hi = lo + SNAP; }
+  return [lo, hi];
+}
+function startMk() {
+  if (!mk || mk.active) return;
+  clearTimeout(mk.timer);
+  mk.active = true;
+  navigator.vibrate?.(12);
+  mk.drop = Object.assign(document.createElement("div"), { className: "g-drop" });
+  mk.tip = Object.assign(document.createElement("div"), { className: "g-tip" });
+  mk.col.appendChild(mk.drop); document.body.appendChild(mk.tip);
+  mkMove(mk.y0);
+}
+function mkMove(y, x = mk.x0) {
+  const [lo, hi] = mkRange(y);
+  Object.assign(mk.drop.style, { top: pct(lo) + "%", height: (hi - lo) / SPAN * 100 + "%" });
+  mk.tip.textContent = `${fmtMin(lo)} – ${fmtMin(hi)}`;
+  mk.tip.style.transform = `translate(${x}px, ${Math.max(4, y - 36)}px) translateX(-50%)`;
+  mk.y = y;
+}
+function endMk(open) {
+  if (!mk) return;
+  const m = mk;
+  mk = null;
+  clearTimeout(m.timer);
+  if (!m.active) return;
+  m.drop.remove(); m.tip.remove();
+  lastDragEnd = Date.now(); suppressClickUntil = Date.now() + 400;
+  if (!open) return;
+  const [lo, hi] = mkRange(m.y, m);
+  openSheet(null, { date: isoDay(gridDay(m.i)), start: fmtMin(lo), end: fmtMin(hi) });
+}
+document.addEventListener("pointerdown", e => {
+  if (e.button > 0 || sheetOpen || monthOpen || detailOpen || dnd || searchOpen) return;
+  if (e.target.closest(".g-event, .g-chip, .g-head, .tray, .bar")) return;
+  const body = e.target.closest(".g-body"), col = e.target.closest(".g-col");
+  if (!body || !col) return;
+  const b = body.getBoundingClientRect();
+  mk = { b, col, i: [...body.querySelectorAll(".g-col")].indexOf(col), x0: e.clientX, y0: e.clientY, m0: mkClamp(e.clientY, b), touch: e.pointerType === "touch", active: false };
+  if (mk.touch) mk.timer = setTimeout(startMk, HOLD_MS); // Touch: erst nach kurzem Halten, sonst wird gescrollt/gewischt
+});
+document.addEventListener("pointermove", e => {
+  if (!mk) return;
+  if (!mk.active) {
+    const moved = Math.hypot(e.clientX - mk.x0, e.clientY - mk.y0);
+    if (mk.touch) { if (moved > 10) { clearTimeout(mk.timer); mk = null; } return; } // Wischen statt Markieren
+    if (moved < 6) return;
+    startMk();
+  }
+  mkMove(e.clientY, e.clientX);
+});
+document.addEventListener("pointerup", e => { if (e.button === 2) rightCancel(); else endMk(true); });
+document.addEventListener("pointercancel", () => endMk(false));
+// Läuft ein Drag, darf der Browser nicht scrollen (sonst bricht er den Drag mit pointercancel ab, z. B. in der Aufgaben-Ablage)
+document.addEventListener("touchmove", e => { if (dnd?.active || mk?.active) e.preventDefault(); }, { passive: false });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { endDrag(false); endMk(false); } });
+document.addEventListener("dragstart", e => { if (dnd || mk) e.preventDefault(); }); // kein eigenes Ziehen des Browsers (Bild, Text) neben unserem
+
+// ---------- Aufnehmen (aus "Altlasten" → Planen) ----------
+// Der Chip einer Aufgabe hängt am Mauszeiger in der Woche, ohne dass eine Taste gehalten wird. Linksklick in den Kalender legt ihn ab,
+// Rechtsklick, Esc oder "Abbrechen" brechen ab (onCancel). Touch: Tipp in den Kalender legt ab.
+let lastPtr = null;
+document.addEventListener("pointermove", e => { lastPtr = [e.clientX, e.clientY]; }, true);
+export function pickupTask(task, onCancel) {
+  if (dnd) return;
+  show("week");
+  const chip = document.createElement("button");
+  chip.type = "button"; chip.className = "task-chip";
+  chip.innerHTML = `<i>${iconHTML(task.icon || CAL_ICONS.Tasks)}</i>${esc(task.title)}`;
+  Object.assign(chip.style, { position: "fixed", left: "-9999px", top: "0" });
+  document.body.appendChild(chip);
+  const r = chip.getBoundingClientRect();
+  const hint = document.createElement("div");
+  hint.className = "pick-hint";
+  hint.innerHTML = `<span>Wann?</span><button type="button">Abbrechen</button>`; // kurz: der Titel steht schon auf dem Chip
+  document.body.appendChild(hint);
+  if (!reduced()) hint.animate([{ opacity: 0, transform: "translate(-50%, -8px)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 220, easing: "ease-out" });
+  dnd = { task, el: chip, x0: 0, y0: 0, grabDx: r.width / 2, grabDy: 0, w: r.width, h: r.height, dur: 0, active: false, sticky: true, onCancel, hint };
+  startDrag();
+  const b = $view.querySelector(".g-body")?.getBoundingClientRect();
+  const [x, y] = lastPtr || (b ? [b.left + b.width / 2, b.top + b.height / 3] : [innerWidth / 2, innerHeight / 2]);
+  dragMove(x, y);
+}
+// Linksklick (bzw. Tipp) beim aufgenommenen Chip: nur im Kalender ablegen, sonst weiter halten; nichts anderes reagiert währenddessen
+document.addEventListener("pointerdown", e => {
+  if (!dnd?.sticky || e.button !== 0) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.target.closest(".pick-hint")) return endDrag(false); // "Abbrechen"
+  dragMove(e.clientX, e.clientY);
+  if (dnd?.target) dnd.armed = true;
+}, true);
+document.addEventListener("click", e => { if (dnd?.sticky) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+
+// ---------- Verschieben per Tastatur (Plan und Agenda) ----------
+// Eintrag mit Tab fokussieren, dann Alt+↑/↓ = 15 Minuten früher/später, Alt+←/→ = ein Tag früher/später. Strg+Z nimmt Schritt für Schritt zurück.
+document.addEventListener("keydown", e => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return;
+  if (sheetOpen || monthOpen || detailOpen || panelOpen || searchOpen || helpOpen || settingsOpen || dnd?.active || (typeof tp !== "undefined" && tp?.active)) return;
+  const el = document.activeElement?.closest?.(".g-event, .a-card");
+  const ev = el && EVREFS[+el.dataset.ev];
+  if (!ev || ev.allDay || !ev.start) return;
+  e.preventDefault(); // Alt+←/→ blättert im Browser sonst zurück/vor
+  const dur = ev.reminder ? 0 : mins(ev.end) - mins(ev.start), s0 = mins(ev.start);
+  let day = ev.day, start = s0;
+  if (e.key === "ArrowUp") start = s0 - SNAP; else if (e.key === "ArrowDown") start = s0 + SNAP;
+  else day = addDays(ev.day, e.key === "ArrowLeft" ? -1 : 1);
+  start = Math.max(0, Math.min(start, 1440 - Math.max(dur, SNAP)));
+  if (day === ev.day && start === s0) return;
+  const k = { title: ev.title, cal: ev.calendar, task: ev.task?.id, day: isoDay(day), start: fmtMin(start) };
+  moveEvent(ev, day, start);
+  requestAnimationFrame(() => { // die Ansicht wurde neu gezeichnet: Fokus auf den verschobenen Eintrag zurückgeben, damit man weiter schieben kann
+    const n = [...$view.querySelectorAll(".g-event, .a-card")].find(x => { const v = EVREFS[+x.dataset.ev]; return v && v.title === k.title && v.calendar === k.cal && isoDay(v.day) === k.day && v.start === k.start && v.task?.id === k.task; });
+    n?.focus({ preventScroll: true });
+  });
+});

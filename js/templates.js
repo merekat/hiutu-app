@@ -1,0 +1,24 @@
+// Vorlagen: häufige Termine (Leiste im Plan, Einstellungen > Vorlagen). Standardliste hier, Änderungen lokal unter "templates-v1"
+// ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import { bumpData, saveLocal } from "store";
+
+// Vorlagen: häufige Termine. Standardliste hier, danach in den Einstellungen änderbar (lokal gespeichert, "templates-v1")
+const DEFAULT_TEMPLATES = [
+    { title: "Crossfit", calendar: "Sport", status: "planned", dur: 60, notify: 45 },
+    { title: "Joggen", calendar: "Sport", dur: 90, notify: 0 },
+    { title: "Einkaufen", calendar: "Privat", dur: 45, notify: 0 },
+    { title: "Meal Prep", calendar: "Privat", dur: 120, notify: 0 },
+    { title: "Call", calendar: "Arbeit", dur: 30, notify: 0, icon: "📞" },
+    { title: "Friseur", calendar: "Privat", dur: 30, notify: 60, icon: "💇🏻‍♂️" },
+    { title: "Zahnarzt", calendar: "Privat", dur: 60, notify: 1440, icon: "🦷" },
+];
+let tplCache = null;
+export const loadTemplates = () => {
+  if (!tplCache) { try { const v = JSON.parse(localStorage.getItem("templates-v1")); if (Array.isArray(v)) tplCache = v; } catch {} }
+  if (!tplCache) tplCache = DEFAULT_TEMPLATES.map(t => ({ ...t }));
+  return tplCache;
+};
+export const saveTemplates = list => { tplCache = list; bumpData(); try { saveLocal("templates-v1", JSON.stringify(list)); } catch {} };
+export const defaultTemplates = () => DEFAULT_TEMPLATES.map(t => ({ ...t }));
+export let TEMPLATES = [];
+export function buildTemplates() { TEMPLATES = loadTemplates(); }

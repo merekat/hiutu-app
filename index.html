@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff4ec">
+  <title>Hiutu</title>
+  <!-- App-Icon "Plan-Blöcke" (icons/): Quelle sind die beiden SVGs, die PNGs sind daraus gerechnet -->
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap"><!-- Schrift der Designs (design.css); ohne Netz greift die Systemschrift -->
+  <!-- Jede Datei mit frischer Versionsnummer laden: der Browser nimmt nie eine veraltete Fassung aus dem Cache (keine Nummer mehr von Hand pflegen) -->
+  <script>if (/[?&]test\b/.test(location.search)) { window.__testErr = []; addEventListener("error", e => window.__testErr.push(`${e.message} @${(e.filename || "").split("/").pop().split("?")[0]}:${e.lineno}`)); addEventListener("unhandledrejection", e => window.__testErr.push("Promise: " + (e.reason?.message || e.reason))); } /* Selbsttest (test/run.ps1) sammelt Fehler */
+    { let d = "pastell"; try { d = localStorage.getItem("design") || "pastell"; } catch {} document.documentElement.dataset.design = { original: "sonnenaufgang", klar: "koralle" }[d] || d; } /* Design (design.css, Standard "pastell"; frühere Namen: "original" = "sonnenaufgang", "klar" = "koralle"); dieselbe Regel steht in settings.js (applyDesign) */
+    try { const o = JSON.parse(localStorage.getItem("cal-colors-v1") || "{}"); for (const [k, v] of Object.entries(o)) { const n = parseInt(v.slice(1), 16), l = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; document.documentElement.style.setProperty("--cal-" + k.toLowerCase(), v); document.documentElement.style.setProperty("--calfg-" + k.toLowerCase(), l < 0.45 ? "#fff" : "#2b0b3a"); } } catch {} /* eigene Kalenderfarben */
+    window.APP_V = Date.now(); ["style.css", "design.css"].forEach(f => document.write(`<link rel="stylesheet" href="${f}?v=${APP_V}">`));</script>
+</head>
+<body>
+  <header class="top">
+    <nav class="toggle" role="tablist" aria-label="Zeitraum">
+      <button role="tab" data-view="today">Agenda</button>
+      <button role="tab" data-view="week" aria-selected="true">Plan</button>
+      <button role="tab" data-view="future">Tasks</button>
+    </nav>
+    <p class="range" id="range"></p>
+  </header>
+  <main id="view"></main>
+  <nav class="bar" aria-label="Navigation">
+    <button class="bar-btn" id="bar-search" aria-label="Suche">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    </button>
+    <button class="bar-btn" id="bar-plan" aria-label="Wochenplanung: Aufgaben einplanen">
+      <svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M8.7 12.2l2.3 2.3 4.3-4.8"/></svg>
+    </button>
+    <button class="bar-btn" id="bar-tpl" aria-label="Vorlagen: häufige Termine einplanen">
+      <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3M12 13v4M10 15h4"/></svg>
+    </button>
+    <!-- Agenda, Platz 2: zwischen Liste und Zeitraster umschalten -->
+    <button class="bar-btn" id="bar-aggrid" aria-label="Tagesplan: den Tag als Zeitraster zeigen">
+      <svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="3.5"/><rect x="8" y="8" width="8" height="3" rx="1"/><rect x="8" y="13" width="5" height="3" rx="1"/></svg>
+    </button>
+    <!-- Agenda, Platz 3: Tasks aus den Listen in den Tag holen -->
+    <button class="bar-btn" id="bar-agtasks" aria-label="Tasks einfügen: offene Aufgaben in den Tag holen">
+      <svg viewBox="0 0 24 24"><path d="M4.5 6.5h8.5M4.5 11.5h5.5M4.5 16.5h9"/><path d="M17 16.5v-8M13.6 11.8l3.4-3.4 3.4 3.4"/></svg>
+    </button>
+    <!-- Tasks, Platz 2 und 3 -->
+    <button class="bar-btn" id="bar-stale" aria-label="Altlasten: Aufgaben, die immer wieder verschoben werden">
+      <svg viewBox="0 0 24 24"><path transform="translate(0 -2)" d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.4 3-5.2 3.5-8.4 1.9 1.1 2.7 3 2.6 4.6 1-.6 1.8-1.8 2-3.2 2 1.6 3.9 4 3.9 7 0 3.2-2.4 5.6-6 5.6z"/></svg>
+    </button>
+    <button class="bar-btn" id="bar-done" aria-label="Erledigt: abgehakte Aufgaben ansehen und zurückholen">
+      <svg viewBox="0 0 24 24"><path d="M4.5 8.5h15v9.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z"/><path d="M3.5 4.5h17v4h-17z"/><path d="M9.3 13.6l1.9 1.9 3.6-3.9"/></svg>
+    </button>
+    <button class="bar-add" aria-label="Neuer Termin">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </nav>
+  <!-- ES-Module (js/*.js): jedes Modul steht in der Import-Map, damit alle Dateien bei jedem Aufruf mit frischer Versionsnummer geladen werden (kein veralteter Cache).
+       Einstieg ist start; ein neues Modul braucht hier einen Eintrag und, falls es nur Ereignisse anmeldet, einen "import" in start.js. -->
+  <script>
+    const MODULES = ["dom", "store", "cals", "fa-icons", "fa-all", "icons", "templates", "teamup", "ical", "debug", "core", "db", "undo", "help", "views", "tasks", "shell", "task-gestures", "month", "sheet", "detail", "dnd", "notify", "search", "panels", "agenda", "settings", "start"];
+    const TEST = /[?&]test\b/.test(location.search); // Selbsttest (js/tests.js) nur auf Anfrage
+    const imports = Object.fromEntries([...MODULES, ...(TEST ? ["tests"] : [])].map(n => [n, `./js/${n}.js` + "?v=" + APP_V]));
+    document.write(`<script type="importmap">${JSON.stringify({ imports })}<\/script><script type="module">import "start";${TEST ? ` import "tests";` : ""}<\/script>`);
+  </script>
+</body>
+</html>

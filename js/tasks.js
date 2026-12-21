@@ -1,0 +1,277 @@
+// Seite 3: Tasks (Listen-Boxen, Wichtig, ausgeblendete Aufgaben, Abhaken)
+// ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import {
+  addDays,
+  esc,
+  isoDay,
+  parseDay,
+  parseRepeat,
+  repeatHits,
+  saveExtra,
+  saveTasks,
+  setTasks,
+  snap,
+  startOfDay,
+  TASKS
+} from "core";
+import { detailOpen } from "detail";
+import { $view } from "dom";
+import { monthOpen } from "month";
+import { panelOpen } from "panels";
+import { searchOpen } from "search";
+import { newTaskSheet, reduced, sheetOpen } from "sheet";
+import { show, taskOf } from "shell";
+import { bumpData, getSetting, saveLocal } from "store";
+import { offerUndo } from "undo";
+// ---------- Seite 3: Tasks (To-Do-Liste) ----------
+// Listen wie in Google Tasks; "Wichtig" ist eine Metaliste (alle mit Stern markierten Aufgaben, listenübergreifend)
+// Listen und ihre Farben (unter "Listen verwalten" änderbar, gespeichert in "task-lists"); die erste Liste ist der Standard
+export const TASK_LISTS = ["Alltag", "Arbeit", "Sport", "Finanzen", "Shopping", "Geschenke"];
+export const TASK_COLORS = { Alltag: "#7b7fd4", Arbeit: "#8d93a3", Sport: "#4471c4", Finanzen: "#e5b30e", Shopping: "#1fb0b4", Geschenke: "#f0803c" };
+try {
+  const saved = JSON.parse(localStorage.getItem("task-lists"));
+  if (Array.isArray(saved) && saved.length) { TASK_LISTS.splice(0, TASK_LISTS.length, ...saved.map(x => x.name)); saved.forEach(x => { TASK_COLORS[x.name] = x.color; }); }
+} catch {}
+export const saveLists = () => { bumpData(); try { saveLocal("task-lists", JSON.stringify(TASK_LISTS.map(n => ({ name: n, color: TASK_COLORS[n] })))); } catch {} };
+export const META_LIST = "Wichtig";
+export const listOf = t => TASK_LISTS.includes(t.list) ? t.list : TASK_LISTS[0];
+export const checkSVG = `<svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>`;
+export const starSVG = `<svg viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>`;
+// Fälligkeit: gelber Punkt = heute, roter Punkt = überfällig (hinter dem Titel); ↻ = wiederkehrend
+const boxRow = t => `<li class="task imp-row${t.done ? " is-done" : ""}${t.inCal === false ? " is-nocal" : ""}" data-id="${t.id}"${t.remIdx != null ? ` data-rem="${t.remIdx}"` : ""} data-list="${listOf(t)}"><button type="button" class="task-star${t.important && t.inCal !== false ? " is-on" : ""}${t.inCal === false ? " is-locked" : ""}"${t.inCal === false ? " disabled tabindex=\"-1\"" : ""} aria-label="${t.important ? "Nicht mehr wichtig" : "Wichtig"}" aria-pressed="${!!t.important && t.inCal !== false}">${starSVG}</button><span class="task-title">${esc(t.title)}${t.repeat ? `<i class="rep" aria-label="wiederkehrend">↻</i>` : ""}</span><button type="button" class="task-check" aria-label="${t.done ? "Wieder öffnen" : "Erledigt"}">${checkSVG}</button></li>`;
+export const boxState = () => { try { return JSON.parse(localStorage.getItem("box-open")) || {}; } catch { return {}; } };
+// Aufgaben, die im Kalender ausgeblendet sind, stehen hinter einer Linie mit Symbol und klappen erst auf Tipp auf
+const eyeOffSVG = `<svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M4.5 4.5l15 15"/></svg>`;
+function taskListHTML(key, tasks, state) {
+  const vis = tasks.filter(t => t.inCal !== false), hid = tasks.filter(t => t.inCal === false);
+  const open = !!state[key + ":hidden"];
+  return `${vis.length ? `<ul class="task-list">${vis.map(boxRow).join("")}</ul>` : ""}
+    ${hid.length ? `<div class="nocal${open ? " is-open" : ""}" data-nocal="${key}">
+      <div class="nocal-sep"><span></span><button type="button" class="nocal-btn" aria-expanded="${open}" aria-label="Im Kalender ausgeblendete Aufgaben">${eyeOffSVG}<small>${hid.length}</small></button><span></span></div>
+      <div class="nocal-body"><div><ul class="task-list">${hid.map(boxRow).join("")}</ul></div></div>
+    </div>` : ""}`;
+}
+// Eine einklappbare Box (Wichtig bzw. je Liste); Wichtig ist standardmäßig offen, die Listen zu
+function taskBox(key, icon, tasks, count, state) {
+  const open = key in state ? !!state[key] : key === META_LIST;
+  const hid = tasks.filter(t => t.inCal === false).length, hidOpen = !!state[key + ":hidden"];
+  return `<section class="task-card imp-box${open ? " is-open" : ""}" data-box="${key}">
+    <button type="button" class="imp-head" aria-expanded="${open}">${icon}<span class="imp-label">${key}${count ? `<small>${count}</small>` : ""}</span><svg class="imp-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    ${hid ? `<button type="button" class="nocal-head" aria-expanded="${hidOpen}" aria-label="Im Kalender ausgeblendete Aufgaben">${eyeOffSVG}<small>${hid}</small></button>` : ""}<!-- kleine Displays: Schalter für die ausgeblendeten Aufgaben im Kopf statt eigener Trennzeile -->
+    <div class="imp-body"><div>${tasks.length ? taskListHTML(key, tasks, state) : `<p class="imp-empty">Keine Aufgaben.</p>`}<button type="button" class="imp-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neue Aufgabe</button></div></div>
+  </section>`;
+}
+export function tasksHTML() {
+  const all = TASKS.filter(t => !t.done), state = boxState(); // Erledigtes wird nirgends gezeigt
+  // Reihenfolge in den Boxen: nicht im Kalender gezeigte unten (ausgegraut), sonst wichtige zuerst; innerhalb davon nach Fälligkeit (Überfälliges zuerst, ohne Datum zuletzt)
+  const rank = t => (t.inCal === false ? 2 : 0) + (t.important ? 0 : 1), byRank = (a, b) => rank(a) - rank(b) || (a.due || "9999").localeCompare(b.due || "9999");
+  const imp = all.filter(t => t.important && t.inCal !== false && !t.done).sort(byRank); // im Kalender ausgeblendete Aufgaben können nicht wichtig sein
+  const boxes = [taskBox(META_LIST, `<svg class="imp-star" viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>`, imp, imp.length, state)];
+  TASK_LISTS.forEach(l => {
+    const mine = all.filter(t => listOf(t) === l).sort(byRank);
+    boxes.push(taskBox(l, `<i class="imp-dot" style="--c:${TASK_COLORS[l]}"></i>`, mine, mine.filter(t => t.inCal !== false).length, state)); // Zähler: nur die sichtbaren
+  });
+  return `<div class="tasks">
+    ${boxes.join("")}
+  </div>`;
+}
+// Wiederkehrende Aufgaben: Abhaken setzt die Fälligkeit auf den nächsten Termin nach heute (bzw. nach dem abgehakten Vorkommen); die Aufgabe bleibt in der Liste.
+const stepDay = (d, repeat) => {
+  if (parseRepeat(repeat)) { let s = addDays(d, 1); for (let k = 0; k < 4000 && !repeatHits(repeat, d, s); k++) s = addDays(s, 1); return s; } // eigene Regel: nächster Tag, auf den sie trifft
+  return repeat === "daily" ? addDays(d, 1) : repeat === "weekly" ? addDays(d, 7) : new Date(d.getFullYear(), d.getMonth() + 1, d.getDate());
+};
+export function nextDue(t, from) {
+  let d = stepDay(parseDay(from || t.due || isoDay(new Date())), t.repeat);
+  const today = startOfDay(new Date());
+  while (d <= today) d = stepDay(d, t.repeat);
+  return isoDay(d);
+}
+// Nach Mitternacht (beim Start und beim Tageswechsel, solange die App offen ist), nur für nicht erledigte Aufgaben mit vergangenem Datum:
+//  - wiederkehrend: springt auf das nächste reguläre Vorkommen ab heute (Uhrzeit bleibt); im Kalender ausgeblendete gelten damit als abgehakt
+//  - im Kalender ausgeblendet: wird abgehakt
+//  - mit Datum und Uhrzeit: Uhrzeit fällt weg, Datum wird heute
+//  - nur mit Datum: Datum wird heute
+// Verschobene Aufgaben zählen mit, wie viele Tage sie schon nachrücken (carried, für "Altlasten"). Liefert true, wenn sich etwas geändert hat.
+export function rolloverTasks() {
+  if (!getSetting("rollover", true)) return false; // Mitternachtsregeln lassen sich in den Einstellungen abschalten
+  const today = isoDay(new Date());
+  let changed = false;
+  TASKS.forEach(t => {
+    if (t.done || !t.due || t.due >= today) return;
+    changed = true;
+    if (t.repeat) {
+      let d = parseDay(t.due);
+      while (isoDay(d) < today) d = stepDay(d, t.repeat);
+      t.due = isoDay(d);
+      return;
+    }
+    if (t.inCal === false) { t.done = true; return; }
+    t.carried = (t.carried || 0) + Math.round((parseDay(today) - parseDay(t.due)) / 864e5);
+    if (t.time) { t.time = undefined; t.planned = false; }
+    t.due = today;
+  });
+  if (changed) saveTasks();
+  return changed;
+}// Zeilen, die beim Neuzeichnen verschwinden bzw. neu erscheinen, animieren (Rückgängig, Liste wechseln, Stern, Abhaken in "Wichtig" u. a.)
+// snapshotRows() vor dem Neuzeichnen, refreshTasks(rows) zeichnet neu und animiert den Unterschied.
+export function snapshotRows() {
+  const m = new Map();
+  $view.querySelectorAll(".imp-row").forEach(r => {
+    if (!r.offsetHeight) return; // bereits weggeklappt
+    const box = r.closest(".imp-box"), list = r.parentElement;
+    m.set(box.dataset.box + "|" + r.dataset.id, { html: r.outerHTML, box: box.dataset.box, idx: [...list.children].filter(c => c.tagName === "LI").indexOf(r), h: r.offsetHeight, nocal: !!r.closest(".nocal") });
+  });
+  return m;
+}
+export function animateRowChanges(before) {
+  if (reduced() || !before) return;
+  const now = new Set();
+  $view.querySelectorAll(".imp-row").forEach(r => {
+    const key = r.closest(".imp-box").dataset.box + "|" + r.dataset.id;
+    now.add(key);
+    if (before.has(key)) return;
+    const h = r.offsetHeight; // neue Zeile: klappt auf, Haken federt
+    r.style.overflow = "hidden";
+    r.animate([{ height: "0px", minHeight: "0px", opacity: 0 }, { height: h + "px", minHeight: h + "px", opacity: 1 }], { duration: 320, easing: "cubic-bezier(.2, .9, .3, 1)" }).onfinish = () => { r.style.overflow = ""; };
+    r.querySelector(".task-check")?.animate([{ transform: "scale(.5)" }, { transform: "scale(1.2)", offset: .6 }, { transform: "scale(1)" }], { duration: 360, delay: 120, easing: "ease-out", fill: "backwards" });
+  });
+  before.forEach((o, key) => {
+    if (now.has(key)) return;
+    const box = $view.querySelector(`.imp-box[data-box="${o.box}"]`);
+    const list = box?.querySelector(o.nocal ? ".nocal-body .task-list" : ".imp-body > div > .task-list");
+    if (!list) return;
+    const tpl = document.createElement("template"); // verschwundene Zeile: ein Abbild klappt an der alten Stelle zu
+    tpl.innerHTML = o.html.trim();
+    const el = tpl.content.firstElementChild;
+    el.removeAttribute("data-id"); el.removeAttribute("data-rem");
+    Object.assign(el.style, { pointerEvents: "none", overflow: "hidden", minHeight: "0" });
+    const items = [...list.children].filter(c => c.tagName === "LI");
+    list.insertBefore(el, items[o.idx] || null);
+    el.animate([{ height: o.h + "px", opacity: 1 }, { height: o.h + "px", opacity: 0, offset: .5 }, { height: "0px", opacity: 0 }], { duration: 460, easing: "ease-in-out", fill: "forwards" }).onfinish = () => el.remove(); // erst ausblenden, dann die Höhe einziehen
+    setTimeout(() => el.remove(), 900);
+  });
+}
+export function refreshTasks(rows = snapshotRows()) {
+  const y = $view.scrollTop;
+  show("future", 0, true);
+  $view.scrollTop = y;
+  animateRowChanges(rows);
+}
+// Erledigen: Haken füllt sich violett und federt, dann klappt die Zeile weg (erledigte Aufgaben werden nicht gezeigt, Rückgängig bleibt 5 s).
+// stay = wiederkehrend: nur die Haken-Animation, die Zeile bleibt (springt auf den nächsten Termin). apply() darf den Text für „Rückgängig“ liefern.
+export function completeRow(row, before, apply, stay = false) {
+  if (!row || row.dataset.busy) return;
+  row.dataset.busy = "1";
+  const msg = apply() || "Erledigt";
+  if (!stay) row.classList.add("is-done");
+  let done = false;
+  const commit = () => {
+    if (done) return; done = true;
+    saveTasks(); saveExtra();
+    refreshTasks();
+    offerUndo(msg, before);
+  };
+  if (reduced()) return commit();
+  const chk = row.querySelector(".task-check");
+  chk?.animate([{ transform: "scale(1)" }, { transform: "scale(1.35)", offset: .4 }, { transform: "scale(1)" }], { duration: 320, easing: "ease-out" });
+  chk?.animate([{ boxShadow: "0 0 0 0 color-mix(in srgb, var(--seg-active) 50%, transparent)" }, { boxShadow: "0 0 0 10px color-mix(in srgb, var(--seg-active) 0%, transparent)" }], { duration: 480, easing: "ease-out" }); // Ring wie beim Schließen-Knopf
+  if (stay) return void setTimeout(commit, 650);
+  setTimeout(() => { // erst grau und durchgestrichen stehen lassen, dann transparent werden, dann die Höhe einziehen
+    const h = row.offsetHeight;
+    row.style.minHeight = "0"; row.style.overflow = "hidden";
+    row.animate([{ height: h + "px", opacity: 1 }, { height: h + "px", opacity: 0, offset: .5 }, { height: "0px", opacity: 0 }], { duration: 460, easing: "ease-in-out", fill: "forwards" }).onfinish = commit;
+    setTimeout(commit, 900); // Absicherung, falls die Animation nicht zu Ende läuft (z. B. Tab im Hintergrund)
+  }, 520);
+}
+export function tasksChanged(msg, before) {
+  saveTasks();
+  refreshTasks();
+  if (msg) offerUndo(msg, before);
+}
+
+// Tastatur: Enter sperrt die offene Liste, Pfeil hoch/runter wandert durch die Einträge, Enter hakt ab, Leertaste öffnet das Bearbeiten, Esc löst die Sperre
+export let lockBox = null, lockId = null, lockIdx = 0, lockGone = null; // lockGone: zuletzt per Tastatur abgehakter/gelöschter Eintrag; „Rückgängig“ markiert ihn wieder (doUndo in core.js)
+export const setLockBox = v => { lockBox = v; };
+export function restoreLock() { if (lockBox && lockGone) { lockId = lockGone; lockGone = null; } } // Rückgängig nach Tastatur-Löschen: der wiederhergestellte Eintrag ist danach markiert
+const lockRows = () => [...$view.querySelectorAll(".imp-box.is-open .imp-row")].filter(r => !r.classList.contains("is-done") && !r.closest(".nocal:not(.is-open)"));
+export function unlockBox() {
+  lockBox = null;
+  $view.querySelectorAll(".is-locked.imp-box, .is-kb").forEach(el => el.classList.remove("is-locked", "is-kb"));
+}
+export function paintLock() { // nach jedem Neuzeichnen: Sperre und markierten Eintrag wiederherstellen
+  $view.querySelectorAll(".is-kb").forEach(r => r.classList.remove("is-kb"));
+  const box = lockBox && [...$view.querySelectorAll(".imp-box.is-open")].find(b => b.dataset.box === lockBox);
+  if (!box) return unlockBox();
+  box.classList.add("is-locked");
+  const rows = lockRows();
+  if (!rows.length) return;
+  let i = rows.findIndex(r => r.dataset.id === lockId);
+  if (i < 0) i = Math.min(lockIdx, rows.length - 1); // abgehakter Eintrag ist weg: der nächste rückt nach
+  lockIdx = i; lockId = rows[i].dataset.id;
+  rows[i].classList.add("is-kb");
+  rows[i].scrollIntoView({ block: "nearest" });
+}
+// Neue Aufgabe direkt in der Liste: Eingabefeld statt „+ Neue Aufgabe“; Enter legt an und bleibt für die nächste offen, Esc bricht ab
+export function startAdd(box) {
+  const btn = box?.querySelector(".imp-add");
+  if (!btn || $view.querySelector(".imp-in")) return;
+  const key = box.dataset.box;
+  const inp = document.createElement("input");
+  inp.className = "imp-in"; inp.placeholder = "Neue Aufgabe"; inp.enterKeyHint = "done"; inp.autocomplete = "off";
+  btn.replaceWith(inp);
+  inp.focus();
+  inp.scrollIntoView({ block: "nearest" });
+  let closed = false;
+  const finish = (commit, again) => {
+    if (closed) return; closed = true;
+    const title = inp.value.trim();
+    if (commit && title) {
+      TASKS.push({ id: "t" + Date.now(), title, done: false, planned: false, list: key === META_LIST ? TASK_LISTS[0] : key, important: key === META_LIST || undefined }); // „Wichtig“ ist nur eine Sicht: neue Aufgabe landet in der ersten Liste, mit Stern
+      saveTasks();
+      refreshTasks();
+      if (again) startAdd([...$view.querySelectorAll(".imp-box")].find(b => b.dataset.box === key));
+    } else if (inp.isConnected) inp.replaceWith(btn);
+  };
+  inp.addEventListener("keydown", e => {
+    e.stopPropagation(); // Pfeiltasten bewegen nur den Cursor
+    if (e.key === "Enter") { e.preventDefault(); finish(true, true); }
+    else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+  });
+  inp.addEventListener("blur", () => setTimeout(() => finish(true, false), 0));
+}
+document.addEventListener("keydown", e => { // Capture: vor den Seiten- und Listenwechseln per Pfeiltaste
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  if (!$view.querySelector(".tasks")) return;
+  if (e.key === "n" || e.key === "N" || e.key === "+") { // N: schnell eintippen; +: volles Menü wie der Plus-Knopf, mit der offenen Liste vorausgewählt
+    const box = $view.querySelector(".imp-box.is-open");
+    if (!box) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    return e.key === "+" ? newTaskSheet(box.dataset.box) : startAdd(box);
+  }
+  if (e.shiftKey) return;
+  if (!lockBox) {
+    const box = $view.querySelector(".imp-box.is-open");
+    if (e.key !== "Enter" || !box) return;
+    lockBox = box.dataset.box; lockId = null; lockIdx = 0;
+    paintLock();
+  } else {
+    const rows = lockRows(), row = rows[lockIdx];
+    if (e.key === "Escape") unlockBox();
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      lockIdx = Math.max(0, Math.min(rows.length - 1, lockIdx + (e.key === "ArrowDown" ? 1 : -1)));
+      lockId = rows[lockIdx]?.dataset.id;
+      paintLock();
+    }
+    else if (e.key === "Enter") { lockGone = row?.dataset.id; row?.querySelector(".task-check").click(); }
+    else if (e.key === " ") row?.querySelector(".task-title").click();
+    else if ((e.key === "s" || e.key === "S") && row) { const t = taskOf(row); if (t && t.inCal !== false) { t.important = !t.important; tasksChanged(); } }
+    else if (e.key === "Delete" && row) {
+      const t = taskOf(row), before = snap();
+      if (t) { lockGone = t.id; setTasks(TASKS.filter(x => x !== t)); tasksChanged("Gelöscht", before); }
+    }
+    else if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; // gesperrt: kein Seitenwechsel
+  }
+  e.preventDefault(); e.stopImmediatePropagation();
+}, true);
+

@@ -1,0 +1,130 @@
+// Suche
+// ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import { calName, CAL_COLORS } from "cals";
+import {
+  addDays,
+  esc,
+  eventsForWeek,
+  EXTRA,
+  fmtDay,
+  fmtShort,
+  isoDay,
+  layerClosed,
+  layerOpen,
+  mondayOf,
+  parseDay,
+  TASKS
+} from "core";
+import { detailOpen, openDetail } from "detail";
+import { iconFor, iconHTML, norm } from "icons";
+import { closeMonth } from "month";
+import { openSettings, settingsButtonHTML } from "settings";
+import { openTaskSheet, reduced, sheetOpen } from "sheet";
+import { closeTray } from "shell";
+import { DATA_V } from "store";
+import { listOf } from "tasks";
+import { isPast } from "views";
+// Der Einstellungen-Knopf unter dem Suchfeld erscheint, solange nichts eingegeben ist oder die Eingabe (ganz oder teilweise) zu einem dieser Begriffe passt
+const SETTINGS_KW = ["einstellungen", "eigenschaften", "settings", "optionen", "konfiguration", "konfigurieren", "farbschema", "farben", "farbe", "theme", "design", "aussehen", "dunkel", "hell", "tastenkürzel", "tastaturkürzel", "tastatur", "shortcuts", "kürzel", "keybindings", "vorlagen", "templates", "automatismen", "automatisch", "automatik", "symbole", "icons", "emoji", "zuordnung", "hilfe", "präferenzen", "preferences", "setup", "personalisieren", "anpassen", "profil"].map(norm);
+const settingsMatch = words => !words.length || words.every(w => { const n = norm(w); return SETTINGS_KW.some(k => k.startsWith(n) || (n.length >= 3 && k.includes(n))); });
+// ---------- Suche ----------
+// Textfeld über der ganzen Ansicht; Treffer erscheinen schon beim Tippen: Titel groß, Datum und Uhrzeit klein darunter
+export let searchOpen = false, searchIndex = null, searchRefs = [];
+export const resetSearchIndex = () => { searchIndex = null; };
+// Der Index (53 Wochen Termine) bleibt zwischen den Suchen erhalten und wird nur neu gebaut, wenn sich Daten geändert haben (DATA_V) oder ein neuer Tag begonnen hat
+let indexKey = "";
+const $search = document.createElement("section");
+$search.className = "search"; $search.hidden = true;
+$search.innerHTML = `<div class="search-top">
+  <div class="search-box">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    <input id="search-in" type="search" placeholder="Suchen" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+  </div>
+  <button type="button" class="sh-x search-x" aria-label="Suche schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div><div class="search-list"></div>`;
+document.body.append($search);
+const $sIn = $search.querySelector("#search-in"), $sList = $search.querySelector(".search-list");
+// Alle Termine -12 bis +40 Wochen um heute, mehrtägige nur einmal
+function buildSearchIndex() {
+  const seen = new Set(), out = [], m0 = mondayOf(new Date());
+  for (let w = -12; w <= 40; w++) eventsForWeek(addDays(m0, w * 7)).forEach(e => {
+    const k = e.extra ? `${EXTRA.indexOf(e.extra)}|${e.occ}` : `${e.title}|${isoDay(e.day)}|${e.start}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    // Titel: Teilstring irgendwo; Kalender und Ort: nur am Wortanfang (sonst trifft "u" jede "Erinnerung")
+    out.push({ e, title: e.title.toLowerCase(), words: [calName(e.calendar), e.loc].filter(Boolean).join(" ").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean) });
+  });
+  // Offene Aufgaben ohne Uhrzeit stehen in keiner Woche: eigene Treffer (Liste und Notiz zählen als Wörter); mit Fälligkeit zeigen sie ihren Tag, sonst "Ohne Termin"
+  TASKS.filter(t => !t.done && !t.time).forEach(t => out.push({
+    e: { title: t.title, calendar: "Tasks", reminder: true, task: t, taskOnly: true, icon: t.icon, day: t.due ? parseDay(t.due) : null, start: "", end: "", allDay: false },
+    title: t.title.toLowerCase(), words: [listOf(t), t.note].filter(Boolean).join(" ").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean) }));
+  return out;
+}
+const hl = (text, words) => { // Treffer im Titel hervorheben
+  let s = esc(text);
+  words.forEach(w => { s = s.replace(new RegExp(`(${esc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?![^<]*>)`, "gi"), "<mark>$1</mark>"); });
+  return s;
+};
+function searchWhen(e) {
+  if (e.taskOnly) return e.day ? `${fmtDay(e.day)}, ${fmtShort(e.day)} · ${listOf(e.task)}` : `Ohne Termin · ${listOf(e.task)}`;
+  const d = e.day.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short", year: e.day.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }).replace(".,", ",");
+  const t = e.allDay ? "ganztägig" : e.reminder || e.start === e.end ? e.start : `${e.start}–${e.end}`;
+  return `${d} · ${t}`;
+}
+export function renderSearch() {
+  const words = $sIn.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const sBtn = settingsMatch(words) ? settingsButtonHTML : "";
+  if (!words.length) { $sList.innerHTML = `${sBtn}<p class="search-hint">Titel, Kalender, Ort oder Tasks eingeben</p>`; return; }
+  const key = DATA_V + "|" + isoDay(new Date());
+  if (!searchIndex || key !== indexKey) { searchIndex = buildSearchIndex(); indexKey = key; }
+  const today = isoDay(new Date());
+  const hits = searchIndex.filter(x => words.every(w => x.title.includes(w) || x.words.some(t => t.startsWith(w)))).map(x => x.e);
+  const dated = hits.filter(e => e.day), undated = hits.filter(e => !e.day); // Aufgaben ohne Datum separat
+  const upcoming = dated.filter(e => isoDay(e.day) >= today), past = dated.filter(e => isoDay(e.day) < today).reverse(); // Künftiges aufsteigend, Vergangenes zuletzt-zuerst
+  if (!hits.length) { $sList.innerHTML = sBtn || `<p class="search-hint">Keine Treffer</p>`; return; }
+  searchRefs = [];
+  const row = (e, isPast) => `<li><button type="button" class="s-hit${isPast ? " is-past" : ""}${e.status === "planned" ? " is-planned" : ""}" data-ev="${searchRefs.push(e) - 1}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar] || "#ccc"}">
+    <span class="s-ico">${iconHTML(iconFor(e))}</span>
+    <span class="s-txt"><b class="s-title">${hl(e.title, words)}</b><span class="s-when">${esc(searchWhen(e))}</span></span></button></li>`;
+  const cap = a => a.slice(0, 40);
+  $sList.innerHTML = sBtn + `<ul>${cap(upcoming).map(e => row(e, false)).join("")}</ul>`
+    + (undated.length ? `<p class="search-sep">Ohne Termin</p><ul>${cap(undated).map(e => row(e, false)).join("")}</ul>` : "")
+    + (past.length ? `<p class="search-sep">Früher</p><ul>${cap(past).map(e => row(e, true)).join("")}</ul>` : "");
+}
+function openSearch() {
+  if (searchOpen || sheetOpen || detailOpen) return;
+  closeTray(); closeMonth(true);
+  searchOpen = true;
+  $search.hidden = false;
+  $sIn.value = ""; renderSearch();
+  layerOpen("search", () => closeSearch());
+  if (!reduced()) $search.animate([{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
+  $sIn.focus();
+}
+function closeSearch() {
+  if (!searchOpen) return;
+  searchOpen = false;
+  layerClosed("search");
+  $sIn.blur();
+  const done = () => { if (!searchOpen) $search.hidden = true; };
+  if (reduced()) return done();
+  $search.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).onfinish = done;
+}
+// Escape schließt die Suche auch ohne Fokus im Feld, aber nur wenn kein Detail/Sheet darüber offen war (das schließt zuerst)
+let searchEsc = false;
+document.addEventListener("keydown", e => { if (e.key === "Escape") searchEsc = searchOpen && !detailOpen && !sheetOpen; }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && searchEsc) { searchEsc = false; closeSearch(); } });
+document.getElementById("bar-search").addEventListener("click", openSearch);
+$search.querySelector(".search-x").addEventListener("click", closeSearch);
+$sIn.addEventListener("input", renderSearch);
+$sIn.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Escape") closeSearch(); }); // Pfeiltasten sollen nur den Cursor bewegen, nicht die Seite wechseln
+$sList.addEventListener("click", e => {
+  if (e.target.closest(".search-settings")) { closeSearch(); openSettings(); return; }
+  const b = e.target.closest(".s-hit");
+  if (b) {
+    $sIn.blur();
+    const e = searchRefs[Number(b.dataset.ev)];
+    if (e.taskOnly) { closeSearch(); openTaskSheet(e.task); } // Aufgabe ohne Termin: gleich das Aufgaben-Menü
+    else openDetail(e);
+  }
+});

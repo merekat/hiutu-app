@@ -1,0 +1,66 @@
+// Start: erste Ansicht zeigen
+// ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+// Einstiegspunkt: lädt alle Module (auch die, die nur Ereignisse anmelden) und startet erst danach. Er wird von keinem anderen Modul importiert, läuft also als letztes.
+import "debug";
+import "help";
+import "task-gestures";
+import "month";
+import "dnd";
+import "notify";
+import "search";
+import "panels";
+import "agenda";
+import "settings";
+import { isoDay } from "core";
+import { initDb, onRemote } from "db";
+import { detailOpen } from "detail";
+import { monthOpen } from "month";
+import { panelOpen } from "panels";
+import { searchOpen } from "search";
+import { settingsOpen } from "settings";
+import { tabs } from "dom";
+import { sheetOpen } from "sheet";
+import { show, trayOpen, VIEW_HASH } from "shell";
+import { getSetting } from "store";
+import { loadAllIcons, onAllIcons } from "icons";
+import { loadFeed, onFeed } from "teamup";
+import { rolloverTasks } from "tasks";
+import { VIEWS } from "views";
+// Rahmen (--bw, 1,5px) auf ganze Bildschirmpixel runden: bei 100 % oder 125 % Skalierung zeichnet der Browser halbe Pixel sonst verschwommen
+const snapBorders = () => {
+  const r = devicePixelRatio || 1;
+  document.documentElement.style.setProperty("--bw", Math.max(1, Math.floor(1.5 * r + .25)) / r + "px");
+  matchMedia(`(resolution: ${r}dppx)`).addEventListener("change", snapBorders, { once: true }); // Zoom oder anderer Bildschirm
+};
+snapBorders();
+const initial = Object.keys(VIEW_HASH).find(v => VIEW_HASH[v] === location.hash.slice(1));
+const DEFAULT_VIEW = getSetting("startView", "today"); // Startseite (Einstellungen): today | week | future
+rolloverTasks(); // Aufgaben vom Vortag (oder länger) nachziehen, bevor etwas gezeichnet wird
+show(VIEWS[initial] ? initial : DEFAULT_VIEW);
+
+// Tageswechsel, während die App offen ist: einmal pro Minute prüfen und beim Zurückkehren in die App
+let lastDay = isoDay(new Date());
+function checkDayChange() {
+  const d = isoDay(new Date());
+  if (d === lastDay) return;
+  lastDay = d;
+  if (rolloverTasks() && !sheetOpen && !detailOpen) show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+}
+setInterval(checkDayChange, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkDayChange(); loadFeed(); } });
+
+// Teamup-Feed (nur mit Adresse in den Einstellungen): beim Start und beim Zurückkehren abrufen, danach neu zeichnen
+onFeed(() => { if (!sheetOpen && !detailOpen) show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true); });
+// alle Font-Awesome-Icons kurz nach dem Start nachladen; danach neu zeichnen, falls Einträge Icons aus dem großen Satz tragen
+onAllIcons(() => { if (!sheetOpen && !detailOpen) show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true); });
+setTimeout(loadAllIcons, 1200);
+loadFeed();
+
+// Datenbank: war das Gerät schon verbunden, melden wir uns still wieder an. Ändert ein anderes Gerät Daten, laden wir neu, sobald nichts gerade bearbeitet wird.
+let remotePending = false;
+const idle = () => !sheetOpen && !detailOpen && !settingsOpen && !panelOpen && !searchOpen && !monthOpen && !trayOpen && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
+const reloadIfIdle = () => { if (remotePending && idle()) location.reload(); };
+onRemote(() => { remotePending = true; reloadIfIdle(); });
+setInterval(reloadIfIdle, 5000);
+initDb();
+

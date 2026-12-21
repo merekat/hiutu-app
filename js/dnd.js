@@ -187,7 +187,7 @@ function endDrag(drop) {
   const gr = d.ghost?.getBoundingClientRect(); // Ort, an dem der Chip losgelassen wurde: von dort gleitet der Eintrag an seinen Platz
   d.ghost?.remove(); d.tip.remove(); d.drop?.remove();
   d.el.classList.remove("is-dragging-src");
-  if (d.sticky) { d.el.remove(); d.hint?.remove(); }
+  if (d.sticky) { d.el.remove(); d.hint?.remove(); d.origin?.classList.remove("is-dragging-src"); }
   document.body.classList.remove("is-dnd");
   lastDragEnd = Date.now();
   suppressClickUntil = Date.now() + 400;
@@ -339,7 +339,7 @@ function cancelDrag() {
     if (d.hint) { if (reduced()) d.hint.remove(); else d.hint.animate([{ opacity: 1 }, { opacity: 0, transform: "translate(-50%, 8px)" }], { duration: 160, fill: "forwards" }).onfinish = () => d.hint.remove(); }
     d.onCancel?.();
   }
-  const done = () => { g?.remove(); if (!d.sticky) d.el.classList.remove("is-dragging-src"); };
+  const done = () => { g?.remove(); (d.sticky ? d.origin : d.el)?.classList.remove("is-dragging-src"); };
   if (!g || reduced()) return done();
   if (!home?.isConnected) { // kein Ursprung (Woche gewechselt, aus einem Fenster aufgenommen): Chip schrumpft und blendet aus
     g.animate([{ transform: g.style.transform, opacity: 1 }, { transform: g.style.transform + " scale(.6)", opacity: 0 }], { duration: 200, easing: "ease-in", fill: "forwards" }).onfinish = done;
@@ -347,8 +347,10 @@ function cancelDrag() {
   }
   const r = home.getBoundingClientRect();
   const sh = getComputedStyle(g).boxShadow; // der Schatten klingt beim Zurückgleiten mit ab
-  g.animate([{ transform: g.style.transform, boxShadow: sh }, { transform: `translate(${r.left}px, ${r.top}px) scale(1) rotate(0deg)`, boxShadow: "0 0 0 rgba(40, 10, 60, 0)" }],
-    { duration: 300, easing: "cubic-bezier(.3, 1.4, .5, 1)", fill: "forwards" }).onfinish = done;
+  const end = { transform: `translate(${r.left}px, ${r.top}px) scale(1) rotate(0deg)`, boxShadow: "0 0 0 rgba(40, 10, 60, 0)" };
+  // Chips der Ablage gleiten ohne Überschwingen genau auf ihren Platz (sonst stünde der Chip kurz doppelt da); Termine federn leicht nach
+  g.animate([{ transform: g.style.transform, boxShadow: sh }, end],
+    d.task || d.tpl ? { duration: 260, easing: "cubic-bezier(.2, .8, .2, 1)", fill: "forwards" } : { duration: 300, easing: "cubic-bezier(.3, 1.4, .5, 1)", fill: "forwards" }).onfinish = done;
 }
 // Eine zweite Maustaste bei gehaltener linker erzeugt kein pointerdown, sondern ein pointermove mit geänderten buttons (außerdem mousedown/contextmenu): alle drei fangen den Rechtsklick ab
 const rightCancel = () => { if (dnd?.active) { noContextUntil = Date.now() + 800; cancelDrag(); return true; } if (mk?.active) { noContextUntil = Date.now() + 800; endMk(false); return true; } return false; }; // auch das Markieren einer neuen Zeitspanne
@@ -436,7 +438,7 @@ function pickup({ task, tpl, from, onCancel }) {
   if (dnd) return;
   show("week");
   let chip;
-  if (from) { chip = from.cloneNode(true); chip.classList.remove("is-dragging-src"); }
+  if (from) { chip = from.cloneNode(true); chip.classList.remove("is-dragging-src"); from.classList.add("is-dragging-src"); } // der Chip in der Ablage wird blass, solange er unterwegs ist
   else { chip = document.createElement("button"); chip.type = "button"; chip.className = "task-chip"; chip.innerHTML = `<i>${iconHTML(task.icon || CAL_ICONS.Tasks)}</i>${esc(task.title)}`; }
   Object.assign(chip.style, { position: "fixed", left: "-9999px", top: "0" });
   document.body.appendChild(chip);

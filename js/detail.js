@@ -26,7 +26,7 @@ import {
   splitLinks,
   TASKS
 } from "core";
-import { fmtMin, gridDay, SNAP, suppressClickUntil } from "dnd";
+import { fmtMin, gridDay, moveEvent, SNAP, suppressClickUntil } from "dnd";
 import { $view, tabs } from "dom";
 import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
@@ -45,7 +45,7 @@ import {
 import { show } from "shell";
 import { nextDue } from "tasks";
 import { offerUndo } from "undo";
-import { wodSlot } from "wod";
+import { joinSlot, wodSlot } from "wod";
 import { shortTitle, SPAN, T_END, T_START } from "views";
 // ---------- Detailansicht (Tipp auf einen Termin) ----------
 const $dscrim = Object.assign(document.createElement("div"), { className: "scrim", hidden: true });
@@ -75,6 +75,7 @@ function detailHTML(e) {
     e.reminder
       ? `<button type="button" class="dt-check" aria-label="Erledigt"><span class="dt-check-t">Erledigt</span><span class="dt-circle"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>`
       : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}<small>${when}</small>`),
+    e.reminder ? "" : joinSlot(e), // Crossfit/Endurance unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
     e.repeat ? row(`<path d="M4 12a8 8 0 0113.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 01-13.7 5.6L4 15.5M4 20v-4.5h4.5"/>`, `${repeatText(e.repeat) || "Wiederkehrend"}`) : "",
     !e.reminder && e.notify != null && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, `${lead === "Keine" ? "Keine Benachrichtigung" : "Benachrichtigung: " + lead}`) : "",
     e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${svg(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`)}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
@@ -244,6 +245,15 @@ function completeReminder(ev, keep = false) {
 $detail.addEventListener("click", e => {
   const t = e.target;
   if (t.closest(".sh-x")) return closeFx(t.closest(".sh-x"), closeDetail);
+  const alt = t.closest(".tu-alt"); // Kein Kurs zur Uhrzeit: mit einem Klick auf eine Kurszeit des Tages verschieben (Dauer bleibt, Rückgängig über die Meldung)
+  if (alt && detailEv) {
+    const ev = detailEv, at = alt.dataset.at, [h, m] = at.split(":").map(Number);
+    if (ev.extra?.repeat) { closeDetail(); return moveEvent(ev, ev.day, h * 60 + m); } // Serie: erst fragen, welche Termine
+    moveEvent(ev, ev.day, h * 60 + m);
+    const moved = EVREFS.find(x => x.title === ev.title && x.day && isoDay(x.day) === isoDay(ev.day) && x.start === at);
+    if (moved) { detailEv = moved; swapDetail(detailHTML(moved)); } else closeDetail();
+    return;
+  }
   if (groupItems && t.closest(".dt-back")) { detailEv = null; detailMode = "view"; swapDetail(groupHTML(groupItems)); return; }
   const gi = t.closest("[data-gi]");
   if (groupItems && gi && !t.closest("a")) { detailEv = groupItems[+gi.dataset.gi]; detailMode = "view"; swapDetail(detailHTML(detailEv)); return; }

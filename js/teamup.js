@@ -104,3 +104,64 @@ export function loadFeed(force = false) {
   })();
   return busy;
 }
+
+// ---------- Kurse mit Belegung (öffentliche Schnittstelle, ohne Anmeldung; CORS erlaubt) ----------
+// Für die Details von Crossfit und Endurance: Belegung, Warteliste, ab wann die Anmeldung offen ist. Die Studio-ID steht in der Adresse des Stundenplans
+// (Einstellungen › teamupStudio, …/p/{ID}-name/…), nie im Code. Zwischenspeicher je Tag (lokal), Belegung nach 2 Minuten neu.
+const CLASSES = "teamup-classes", CL_FRESH = 2 * 60e3;
+export const studioId = () => /\/p\/(\d+)/.exec(String(getSetting("teamupStudio", TEAMUP_STUDIO)))?.[1] || "";
+let classes = {};
+try { classes = JSON.parse(localStorage.getItem(CLASSES) || "{}") || {}; } catch { classes = {}; }
+const clBusy = new Map(), clListeners = [];
+export const onClasses = fn => { clListeners.push(fn); };
+const ms = s => Date.parse(s) || 0;
+// Kurs zum eigenen Termin: gleiche Startzeit, Name passend zur Art (crossfit: „WOD“, „TeamWOD“; endurance: „Endurance WOD“)
+const KIND_RE = { crossfit: /^(team\s*)?wod$/i, endurance: /endurance/i };
+export function classFor(day, start, kind) {
+  const c = classes[isoOf(day)], [h, m] = String(start || "").split(":").map(Number);
+  if (!c || !KIND_RE[kind] || isNaN(h)) return null;
+  const t = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m || 0).getTime();
+  return c.list.find(x => x.start === t && KIND_RE[kind].test(x.name)) || null;
+}
+// Alle Kurse dieser Art an dem Tag (für „Kein Kurs um 15:00“ mit den Zeiten des Tages); null, solange der Tag nicht geladen ist
+export function classesOn(day, kind) {
+  const c = classes[isoOf(day)];
+  return c && KIND_RE[kind] ? c.list.filter(x => KIND_RE[kind].test(x.name)).sort((a, b) => a.start - b.start) : null;
+}
+// In der Android-Hülle die Teamup-App (am Gerät geprüft), im Browser die Kursseite (leitet weiter)
+export const classLink = id => window.Capacitor?.isNativePlatform?.() ? `teamup:///business/${studioId()}/schedule/event/${id}` : `https://goteamup.com/p/${studioId()}/e/${id}/`;
+// Tage laden, falls nötig (ein Abruf für die ganze Spanne); meldet sich danach bei onClasses mit jedem Tag
+export function loadClasses(days) {
+  const id = studioId();
+  const keys = [...new Set(days.map(isoOf))].filter(k => !clBusy.has(k) && !(classes[k] && Date.now() - classes[k].at < CL_FRESH)).sort();
+  if (!id || !keys.length) return Promise.resolve();
+  const from = new Date(+keys[0].slice(0, 4), +keys[0].slice(5, 7) - 1, +keys[0].slice(8, 10)), last = keys.at(-1);
+  const to = new Date(+last.slice(0, 4), +last.slice(5, 7) - 1, +last.slice(8, 10) + 1);
+  const p = (async () => {
+    try {
+      const list = [];
+      let url = `https://goteamup.com/api/v2/events?${new URLSearchParams({ provider_ids: id, starts_at_gte: from.toISOString(), starts_at_lte: new Date(to - 1000).toISOString(), page_size: "100" })}`; // starts_at_lt kennt die Schnittstelle nicht (liefert dann alles)
+      for (let page = 0; url && page < 10; page++) { // mehrere Seiten, falls es viele Kurse sind
+        const r = await fetch(url, { cache: "no-store", headers: { "Teamup-Provider-ID": id } });
+        if (!r.ok) throw new Error("Antwort " + r.status);
+        const j = await r.json();
+        list.push(...(j.results || []));
+        url = j.next || "";
+      }
+      const at = Date.now();
+      for (const k of keys) classes[k] = { at, list: [] };
+      for (const x of list) {
+        if (x.status && x.status !== "active") continue;
+        const s = ms(x.starts_at), k = isoOf(new Date(s));
+        classes[k]?.list.push({ id: x.id, name: x.name || "", start: s, n: x.attending_count || 0, max: x.max_occupancy || 0, wait: x.waiting_count || 0, opens: ms(x.registrations_open_at), closes: ms(x.registrations_close_at) });
+      }
+      const min = isoOf(new Date(Date.now() - 2 * 864e5)); // Vergangenes braucht keine Belegung mehr
+      for (const k of Object.keys(classes)) if (k < min) delete classes[k];
+      try { localStorage.setItem(CLASSES, JSON.stringify(classes)); } catch {}
+    } catch {} // ohne Verbindung bleibt der letzte Stand (oder nichts)
+    finally { keys.forEach(k => clBusy.delete(k)); }
+    keys.forEach(k => clListeners.forEach(fn => fn(k)));
+  })();
+  keys.forEach(k => clBusy.set(k, p));
+  return p;
+}

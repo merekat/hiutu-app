@@ -116,6 +116,7 @@
   .wod-row .wod-tu svg { width: 14px; height: 14px; margin: -2px 0; stroke: currentColor; stroke-width: 1.8; position: relative; top: -.5px; }
   /* Keine Verbindung: die ganze Zeile lädt neu; beim Laden dreht sich das Symbol, misslingt es wieder, wackelt die Zeile kurz; klappt es, blendet die Box ein */
   .dt-aside { display: inline; font-size: 12px; color: var(--muted); } /* in derselben Zeile wie „Anmelden“ */
+  .nc-alt { color: var(--seg-active); text-decoration: none; font-weight: 500; } /* Kein Kurs um …: andere Zeiten des Tages als Links */
   .dt-row.is-off { color: var(--muted); cursor: default; } /* Anmelden noch nicht möglich: grau, kein Link */
   .wod-retry-row { cursor: pointer; }
   .wod-retry-row b { display: block; font-weight: 600; color: var(--seg-active); } /* Aufforderung immer als eigene Zeile, bricht so nie mitten im Ausdruck um */
@@ -130,6 +131,7 @@
 document.documentElement.dataset.design = "pastell";
 const { FA_ALL: FA } = await import(new URL("js/fa-all.js", document.baseURI).href);
 const fa = n => { const [w, h, d] = FA[n]; return `<svg class="ic-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}"/></svg>`; };
+const ROW_CALX = `<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18M9.5 13.5l5 5M14.5 13.5l-5 5"/></svg>`; // Kalender mit Kreuz: kein Kurs
 const ROW_CAL = `<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg>`;
 const ROW_JOIN = `<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.7-3.7 3.3-6 6.5-6 1.6 0 3 .5 4.1 1.5M18.5 14v6M15.5 17h6"/></svg>`; // Person mit Plus: anmelden
 const ROW_LOCK = `<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 017 0v3"/></svg>`; // Schloss: Anmeldung noch zu
@@ -257,6 +259,16 @@ window.renderWOD = () => document.getElementById("sk").innerHTML =
   + col("3c · Wieder keine Verbindung", "Der Text wechselt zu „Weiterhin“, die Zeile wackelt kurz; antippen versucht es erneut.",
     detail("Dienstag, 22. Dezember", "19:15 – 20:15", wodAgain("Endurance Workout"), "Endurance", { n: 13, max: 14, id: 105719597 }));
 renderWOD();
+// Kein Kurs zur Uhrzeit: eigener Termin Crossfit um 15:00, in Teamup gibt es an dem Tag nur 11:00 und 12:15
+const noClass = (none) => {
+  let h = detail("Sonntag, 27. Dezember", "15:00 – 16:00", wodLater(), "Crossfit", { n: 0, max: 0, booked: false, id: 0 });
+  h = h.replace(/<a class="dt-row dt-link" href="[^"]*\/e\/0\/"[\s\S]*?<\/a>/, `<div class="dt-row is-off">${ROW_CALX}<div>Kein Kurs um 15:00<small>${none || `Verschieben auf <a class="nc-alt" href="#">11:00</a> · <a class="nc-alt" href="#">12:15</a>`}</small></div></div>`);
+  h = h.replace(/<a class="wod-tu"[\s\S]*?<\/a>/, "");
+  return h;
+};
+document.getElementById("sk").insertAdjacentHTML("beforeend",
+  col("4 · Kein Kurs zur Uhrzeit", "Eigener Termin um 15:00, in Teamup gibt es an dem Tag keinen Kurs zu der Zeit. Statt „Anmelden“ eine graue Zeile unter dem Datum, darunter die Kurszeiten des Tages; ein Klick verschiebt den Termin dorthin (Rückgängig über die Meldung).", noClass())
+  + col("4b · Am ganzen Tag kein Kurs", "Gibt es an dem Tag gar keinen Kurs dieser Art, steht das statt der Zeiten.", noClass("An diesem Tag gibt es keinen Kurs")));
 // Karte 3 zum Ausprobieren: erster Versuch misslingt, zweiter klappt
 let tries = 0;
 const retry = row => {

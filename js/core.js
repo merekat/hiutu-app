@@ -3,7 +3,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { ALLDAY_CAL, calHidden, calName, calOrder, CAL_COLORS } from "cals";
 import { titleIcon } from "icons";
-import { bumpData, ensureIds, getSetting, saveLocal } from "store";
+import { bumpData, ensureIds, getSetting, saveLocal, setSetting } from "store";
 import { FEED_CAL, feedActive, feedTuples } from "teamup";
 import { buildTemplates, TEMPLATES } from "templates";
 // Visual-first Mockup: Daten sind erfunden und später durch die Google Calendar API ersetzbar.
@@ -178,13 +178,13 @@ export function eventsForWeek(monday) {
   const out = [];
   Array.from({ length: 7 }, (_, k) => addDays(monday, k)).forEach(day => { // Wochenmuster nach echtem Wochentag (egal, wo die Woche beginnt)
     // Mit Teamup-Adresse ersetzen die echten Anmeldungen die Platzhalter, die Teamup nachstellen (Einträge mit Ort); die eigenen Platzhalter-Termine bleiben
-    const list = [...PATTERN[(day.getDay() + 6) % 7].filter(x => !(feedActive() && x[6])), ...feedTuples(day).map(t => [t[0], t[1], t[2], feedCal(), ...t.slice(4)])];
-    (DAY_DEMO[isoDay(day)]?.events || list).forEach(([s, e, title, calendar, status, icon, loc, feedLink]) => {
-      if (HIDE.has(`${title}|${isoDay(day)}|${s}`)) return;
+    const list = [...PATTERN[(day.getDay() + 6) % 7].filter(x => !(feedActive() && x[6])), ...feedTuples(day).map(t => [t[0], t[1], t[2], feedCal(), ...t.slice(4, 8), true, t[8]])]; // dahinter: kommt aus dem Teamup-Feed, UID
+    (DAY_DEMO[isoDay(day)]?.events || list).forEach(([s, e, title, calendar, status, icon, loc, feedLink, fromFeed, feedUid]) => {
+      if (!fromFeed && HIDE.has(`${title}|${isoDay(day)}|${s}`)) return; // Anmeldungen aus dem Feed lassen sich nicht ausblenden (früher Gelöschte kommen zurück)
       buildTemplates();
       const t = (getSetting("tplApply", true) && TEMPLATES.find(t => t.title === title)) || {}; // Demo-Termine übernehmen Ort, Link und Benachrichtigung ihrer Vorlage (abschaltbar)
       icon = icon || t.icon || (t.title ? titleIcon(title) : undefined); // Vorlagen-Termine behalten ihr Titel-Icon, auch wenn der Kalender ein eigenes hat
-      out.push({ title, calendar, status, icon, repeat: calendar === ALLDAY_CAL ? "yearly" : undefined, notify: t.notify, loc: loc || t.loc, locLink: loc ? undefined : t.locLink, link: feedLink || t.link, day, allDay: s === "allday" || calendar === ALLDAY_CAL, start: s === "allday" || calendar === ALLDAY_CAL ? null : s, end: e });
+      out.push({ title, calendar, status, icon, repeat: calendar === ALLDAY_CAL ? "yearly" : undefined, notify: t.notify, loc: loc || t.loc, locLink: loc ? undefined : t.locLink, link: feedLink || t.link, feed: fromFeed || undefined, feedUid, day, allDay: s === "allday" || calendar === ALLDAY_CAL, start: s === "allday" || calendar === ALLDAY_CAL ? null : s, end: e });
     });
   });
   EXTRA.forEach(x0 => {
@@ -218,12 +218,12 @@ export function eventsForWeek(monday) {
     const wodRe = new RegExp(`\\b(?:${wodWords.join("|") || "wod"})\\b`, "i");
     const isWod = e => wodRe.test(e.title);
     const own = new Set(getSetting("teamupOwn", "Crossfit, Endurance, Yoga").split(/[,;]+/).map(s => s.trim().toLowerCase()).filter(Boolean));
-    // Importierte Termine mit diesen Titeln (Einstellung "teamupOwn", z. B. aus Google) sind erst einmal offen (transparent): bestätigt sind nur die, zu denen eine Anmeldung im Feed passt (Teamup öffnet sie etwa zehn Tage vorher). Vergangene bleiben, wie sie sind.
-    if (feedActive()) { const t0 = startOfDay(new Date()); out.forEach(e => { if (e.extra?.ics && e.calendar === feedCal() && own.has(e.title.trim().toLowerCase()) && !e.reminder && !e.allDay && e.start && e.status === undefined && e.day >= t0) e.status = "planned"; }); }
+    // Eigene und importierte Termine mit diesen Titeln (Einstellung "teamupOwn") sind erst einmal offen (transparent), auch nach dem Verschieben auf eine andere Zeit: bestätigt sind nur die, zu denen eine Anmeldung im Feed passt (Teamup öffnet sie etwa zehn Tage vorher). Vergangene bleiben, wie sie sind.
+    if (feedActive()) { const t0 = startOfDay(new Date()); out.forEach(e => { if (!e.feed && e.calendar === feedCal() && own.has(e.title.trim().toLowerCase()) && !e.reminder && !e.allDay && e.start && e.status === undefined && e.day >= t0) e.status = "planned"; }); }
     out.filter(w => isWod(w) && !w.reminder && !w.allDay).forEach(w => {
       const mine = out.find(e => e !== w && !isWod(e) && !e.reminder && !e.allDay && e.calendar === w.calendar && sameDay(e.day, w.day) && e.start === w.start);
       if (!mine) return;
-      mine.status = undefined; mine.loc = mine.loc || w.loc; mine.link = w.link || mine.link; // der Teamup-Link gehört zum bestätigten Termin
+      mine.status = undefined; mine.booked = true; mine.loc = mine.loc || w.loc; mine.link = w.link || mine.link; // der Teamup-Link gehört zum bestätigten Termin; booked: angemeldet (Details)
       out.splice(out.indexOf(w), 1);
     });
     // Gleicher Titel, gleicher Beginn, gleicher Kalender (z. B. Yoga von Teamup neben dem eigenen): ein Eintrag, bestätigt
@@ -232,6 +232,7 @@ export function eventsForWeek(monday) {
       if (e.reminder || e.allDay || !e.start) continue;
       const k = `${e.title}|${isoDay(e.day)}|${e.start}|${e.calendar}`, first = seen.get(k);
       if (!first) { seen.set(k, e); continue; }
+      if (first.feed || e.feed) first.booked = true; // einer davon kommt aus dem Teamup-Feed: angemeldet
       first.status = undefined; first.loc = first.loc || e.loc; first.link = e.link || first.link;
       out.splice(out.indexOf(e), 1);
     }
@@ -249,3 +250,24 @@ export const resetEvrefs = () => { EVREFS = []; };
 export const ref = e => EVREFS.push(e) - 1;
 export const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+// Anmeldungen aus dem Teamup-Feed ohne eigenen Termin: die App legt den eigenen Termin selbst an (WOD/TeamWOD → Crossfit, Endurance WOD → Endurance, Yoga → Yoga),
+// mit Ort, Link und Benachrichtigung der gleichnamigen Vorlage. Danach bestätigt der Feed ihn wie jeden eigenen Termin. Nur ab heute; jede Anmeldung höchstens einmal
+// (Einstellung "feedAdopted": wer den angelegten Termin löscht, bekommt ihn nicht wieder). Aufruf nach jedem Abruf (start.js).
+export const feedOwnTitle = name => /endurance/i.test(name) ? "Endurance" : /yoga/i.test(name) ? "Yoga" : /wod/i.test(name) ? "Crossfit" : "";
+export function adoptFeed(feed) {
+  if (!feedActive()) return 0;
+  const today = startOfDay(new Date()), done = new Set(getSetting("feedAdopted", [])), weeks = new Set();
+  for (const x of feed) if (!x.allDay && x.s >= today.getTime() && feedOwnTitle(x.title) && !done.has(x.uid)) { const d = new Date(x.s); weeks.add(isoDay(addDays(startOfDay(d), -((d.getDay() + 6) % 7)))); }
+  let n = 0;
+  for (const w of weeks) for (const e of eventsForWeek(parseDay(w))) { // übrig gebliebene Feed-Einträge = ohne eigenen Termin zur selben Zeit
+    if (!e.feed || !e.feedUid || done.has(e.feedUid) || e.day < today || EXTRA.some(x => x.feedUid === e.feedUid)) continue;
+    const title = feedOwnTitle(e.title);
+    if (!title) continue;
+    buildTemplates();
+    const t = TEMPLATES.find(t => t.title === title) || {};
+    EXTRA.push({ title, calendar: e.calendar, icon: t.icon, notify: t.notify, loc: e.loc || t.loc, locLink: e.loc ? undefined : t.locLink, link: t.link, date: isoDay(e.day), start: e.start, end: e.end, feedUid: e.feedUid });
+    done.add(e.feedUid); n++;
+  }
+  if (n) { saveExtra(); setSetting("feedAdopted", [...done].slice(-300)); }
+  return n;
+}

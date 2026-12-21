@@ -11,6 +11,7 @@ import {
   renameCalendar
 } from "cals";
 import {
+  adoptFeed,
   addDays,
   buildRepeat,
   EXTRA,
@@ -44,7 +45,7 @@ import { show } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, planHours, twoLines } from "views";
 import { ensureIds, getSetting, setSetting } from "store";
 import { rolloverTasks } from "tasks";
-import { FEED, parseIcs, setFeed } from "teamup";
+import { classKind, FEED, parseIcs, setFeed } from "teamup";
 import { heroNote, lbsKg, parseWod, wodHead, wodKind, wodLine } from "btwb";
 
 const results = [];
@@ -200,6 +201,7 @@ function unitTests() {
     eq("WOD: gleiche Last nur beim ersten Mal", b.lines.map(l => l.ld), ["42,5/30 kg", "", "24/20 in", "30/24 in"]);
     eq("WOD: ein Teil ohne Buchstaben", parseWod([{ name: "FT: A", desc: "For time:\n1 Burpee" }])[0].key, ""); }
   eq("WOD: Lebensgeschichte bei Hero-WODs fällt weg", ["U.S. Army Staff Sgt. Sean M. Flannery, 29, of Wyomissing, Pennsylvania, assigned to …", "Rest 1:30 between each round U.S. Army First Sergeant Michael \"Hammer\" Bordelon, 37, of Morgan City", "Boston firefighter Michael Kennedy, 33, of Boston, Massachusetts, died fighting a fire.", "Rest 2:30 between sets.", "Time cap: 35 mins", "On Nov. 5 at 1:34 p.m., a terrorist named Major Nidal Hasan attacked fellow soldiers.", "Log your total reps completed for each movement. On July 7, 2016, a sniper coordinated an ambush.", "Each burpee terminates with a jump 1 ft above max standing reach. Maplewood, Missouri, firefighter, Ryan Hummert, 22, was killed.", "Oakland SWAT Sergeant Daniel Sakai, age 35, was killed.", "In honor of USAF SSgt Timothy P. Davis, 28, who was killed.", "Time cap: 16 mins ♀ 65, 75, 85 lb (29, 34, 38 kg)"].map(heroNote), ["", "Rest 1:30 between each round", "", "Rest 2:30 between sets.", "Time cap: 35 mins", "", "Log your total reps completed for each movement.", "Each burpee terminates with a jump 1 ft above max standing reach.", "", "", "Time cap: 16 mins ♀ 65, 75, 85 lb (29, 34, 38 kg)"]);
+  eq("Teamup: Kursart (WOD und TeamWOD zu Crossfit, Endurance getrennt)", ["WOD", "TeamWOD", "Endurance WOD", "Yoga", "Open Gym"].map(name => [classKind(name, "crossfit"), classKind(name, "endurance"), classKind(name, "yoga")]), [[true, false, false], [true, false, false], [false, true, false], [false, false, true], [false, false, false]]);
   eq("WOD: welcher Termin", ["Crossfit", "Endurance", "WOD", "Yoga"].map(title => wodKind({ title, day: new Date() })), ["crossfit", "endurance", "crossfit", ""]);
 
   // Teamup-Feed (iCal): lesen, Platzhalter ersetzen, bestätigen
@@ -213,18 +215,28 @@ function unitTests() {
   const fw = withSetting("teamupStudio", "https://goteamup.com/p/1-beispiel/c/schedule", () => withSetting("teamupUrl", "https://example.invalid/feed.ics", () => eventsForWeek(mon)));
   const cf = (w, day) => w.find(e => e.title === "Crossfit" && isoDay(e.day) === day && e.start === "10:00");
   check("Feed: Anmeldung bestätigt den eigenen Termin", cf(fw, "2026-11-19") && cf(fw, "2026-11-19").status === undefined, "Donnerstag 10:00 bleibt offen");
+  eq("Feed: bestätigter Termin ist angemeldet (booked), offener nicht", [cf(fw, "2026-11-19")?.booked, cf(fw, "2026-11-20")?.booked], [true, undefined]);
   eq("Feed: bestätigter Termin bekommt den Teamup-Link", [cf(fw, "2026-11-19")?.link, cf(fw, "2026-11-20")?.link], ["https://goteamup.com/p/1-beispiel/c/schedule?e=1&date=2026-11-19", undefined]);
   check("Feed: ohne Anmeldung bleibt der Termin offen", cf(fw, "2026-11-20")?.status === "planned", "Freitag 10:00 ist nicht mehr offen");
   check("Feed: Platzhalter-WODs ersetzt", !fw.some(e => /\bwod\b/i.test(e.title)));
   const nacht = fw.filter(e => e.title === "Nacht").map(e => `${isoDay(e.day)} ${e.start}-${e.end}`);
   eq("Feed: über Mitternacht je Tag geteilt", nacht, ["2026-11-20 23:00-24:00", "2026-11-21 00:00-01:00"]);
   check("Feed: ohne Adresse unverändert", !withSetting("teamupUrl", "", () => eventsForWeek(mon)).some(e => e.title === "Nacht"));
-  { // Importierte Sport-Termine (mit ics-Kennung) sind offen, nur die mit passender Anmeldung bestätigt (weit in der Zukunft, damit "vergangen" nie zutrifft)
+  { // Sport-Termine mit eigenen Teamup-Titeln (importiert oder selbst angelegt) sind offen, nur die mit passender Anmeldung bestätigt (weit in der Zukunft, damit "vergangen" nie zutrifft)
     const m30 = parseDay("2030-01-07");
     EXTRA.push({ title: "Crossfit", calendar: "Sport", date: "2030-01-08", start: "10:00", end: "11:00", ics: "t1" }, { title: "Crossfit", calendar: "Sport", date: "2030-01-09", start: "10:00", end: "11:00", ics: "t2" }, { title: "Crossfit", calendar: "Sport", date: "2030-01-10", start: "10:00", end: "11:00" });
     setFeed(parseIcs("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:z1\r\nDTSTART:20300108T100000\r\nDTEND:20300108T110000\r\nSUMMARY:WOD\r\nEND:VEVENT\r\nEND:VCALENDAR"));
     const w30 = withSetting("teamupUrl", "https://example.invalid/feed.ics", () => eventsForWeek(m30)), st = d => w30.find(e => e.title === "Crossfit" && isoDay(e.day) === d)?.status;
-    eq("Import + Feed: mit Anmeldung bestätigt, ohne offen, selbst angelegt unverändert", [st("2030-01-08"), st("2030-01-09"), st("2030-01-10")], [undefined, "planned", undefined]);
+    eq("Import + Feed: mit Anmeldung bestätigt, ohne offen, auch selbst angelegte (z. B. verschoben) offen", [st("2030-01-08"), st("2030-01-09"), st("2030-01-10")], [undefined, "planned", "planned"]);
+    { // Anmeldung ohne eigenen Termin: die App legt ihn an (WOD → Crossfit), danach bestätigt; ein zweiter Abruf legt nichts doppelt an
+      const n0 = EXTRA.length, adopted = getSetting("feedAdopted");
+      const f2 = parseIcs("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:z9\r\nDTSTART:20300112T063000\r\nDTEND:20300112T073000\r\nSUMMARY:WOD\r\nEND:VEVENT\r\nEND:VCALENDAR");
+      setFeed(f2);
+      const n1 = withSetting("teamupUrl", "https://example.invalid/feed.ics", () => adoptFeed(f2)), n2 = withSetting("teamupUrl", "https://example.invalid/feed.ics", () => adoptFeed(f2));
+      const w = withSetting("teamupUrl", "https://example.invalid/feed.ics", () => eventsForWeek(m30)).filter(e => isoDay(e.day) === "2030-01-12" && e.start === "06:30");
+      eq("Feed: Anmeldung ohne eigenen Termin wird zu Crossfit, angemeldet, einmal", [n1, n2, w.map(e => [e.title, e.booked, !!e.feed])], [1, 0, [["Crossfit", true, false]]]);
+      EXTRA.splice(n0); setSetting("feedAdopted", adopted);
+    }
     EXTRA.push({ title: "Yoga", calendar: "Sport", date: "2030-01-09", start: "18:00", end: "19:00", ics: "t3" }, { title: "Laufen", calendar: "Sport", date: "2030-01-09", start: "18:00", end: "19:00", ics: "t4" });
     const w2 = withSetting("teamupUrl", "https://example.invalid/feed.ics", () => eventsForWeek(m30));
     eq("Import + Feed: Yoga offen, andere Titel normal", ["Yoga", "Laufen"].map(t => w2.find(e => e.title === t)?.status), ["planned", undefined]);

@@ -45,6 +45,7 @@ import {
 import { show } from "shell";
 import { nextDue } from "tasks";
 import { offerUndo } from "undo";
+import { feedActive } from "teamup";
 import { joinSlot, wodSlot } from "wod";
 import { shortTitle, SPAN, T_END, T_START } from "views";
 // ---------- Detailansicht (Tipp auf einen Termin) ----------
@@ -71,11 +72,12 @@ function detailHTML(e) {
   const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
   const row = (icon, inner) => `<div class="dt-row">${svg(icon)}<div>${inner}</div></div>`;
   const rows = [
+    e.reminder ? "" : wodSlot(e), // Workout of the Day (bzw. Yoga-Kurs) ganz oben, vor dem Datum (wod.js)
     note ? row(`<path d="M5 7h14M5 12h14M5 17h9"/>`, `<span class="dt-notetxt">${linkify(note)}</span>`) : "", // Notiz steht über dem Done-Feld
     e.reminder
       ? `<button type="button" class="dt-check" aria-label="Erledigt"><span class="dt-check-t">Erledigt</span><span class="dt-circle"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>`
       : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}<small>${when}</small>`),
-    e.reminder ? "" : joinSlot(e), // Crossfit/Endurance unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
+    e.reminder ? "" : joinSlot(e), // Crossfit/Endurance/Yoga unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
     e.repeat ? row(`<path d="M4 12a8 8 0 0113.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 01-13.7 5.6L4 15.5M4 20v-4.5h4.5"/>`, `${repeatText(e.repeat) || "Wiederkehrend"}`) : "",
     !e.reminder && e.notify != null && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, `${lead === "Keine" ? "Keine Benachrichtigung" : "Benachrichtigung: " + lead}`) : "",
     e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${svg(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`)}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
@@ -86,7 +88,7 @@ function detailHTML(e) {
     <div class="dt-head">
       ${groupItems && detailMode === "view" ? `<button type="button" class="dt-back" aria-label="Zurück zur Liste"><svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg></button>` : ""}
       <span class="dt-ico${e.task?.important ? " is-imp" : ""}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}">${iconHTML(ico || "📅")}</span>
-      <div class="dt-title"><b>${esc(shortTitle(e))}</b><span><i class="${e.task?.important ? "is-imp" : ""}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}"></i>${esc(calName(e.calendar))}${e.status === "planned" ? " · unbestätigt" : ""}</span></div>
+      <div class="dt-title"><b>${esc(shortTitle(e))}</b><span><i class="${e.task?.important ? "is-imp" : ""}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}"></i>${esc(calName(e.calendar))}${stateText(e)}</span></div>
       <button type="button" class="sh-x" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     ${detailMode === "scope" ? `<div class="dt-ask">Welche Termine ändern?</div>
@@ -101,9 +103,10 @@ function detailHTML(e) {
       ${e.repeat ? `<button type="button" data-del="following">Diesen und alle folgenden</button>
       <button type="button" data-del="all">Alle Termine</button>` : `<button type="button" data-del="group">Alle Termine dieser Serie<small>„${esc(shortTitle(e))}“ · ${sameEntries(e.extra).length} Einträge</small></button>`}
     </div>
-    <button type="button" class="dt-cancel">Abbrechen</button>` : `<div class="dt-rows">${rows}</div>${wodSlot(e)}
+    <button type="button" class="dt-cancel">Abbrechen</button>` : `<div class="dt-rows">${rows}</div>
     ${e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove">${e.task ? "Entplanen" : "Entfernen"}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">Bearbeiten</button>` : ""}</div>`
       : e.extra ? `<div class="dt-actions"><button type="button" class="dt-del">Löschen</button><button type="button" class="dt-edit">Bearbeiten</button></div>`
+      : e.feed ? "" // aus dem Teamup-Feed: nicht löschbar und nicht bearbeitbar, abmelden geht nur in Teamup
       : !e.task ? `<div class="dt-actions"><button type="button" class="dt-del dt-pdel">Löschen</button><button type="button" class="dt-edit dt-pedit">Bearbeiten</button></div>` : ""}`}`;
 }
 
@@ -127,6 +130,14 @@ function groupHTML(items) {
 // Wechsel zwischen Liste und Details eines Sammeltermins: alter Inhalt blendet kurz aus, dann wächst bzw. schrumpft das Blatt weich auf die neue Höhe,
 // während der neue Inhalt einblendet und leicht von oben hereingleitet (Zeiten und Kurve wie beim Seitenwechsel in den Einstellungen)
 let swapRun = 0;
+// Status unter dem Titel (Teamup): unbestätigt → angemeldet (im Feed gebucht) → teilgenommen (gebucht und vorbei); nicht gebucht und vorbei: nicht teilgenommen
+function stateText(e) {
+  const booked = e.booked || e.feed, planned = e.status === "planned";
+  if (!booked && !planned) return "";
+  const [h, m] = String(e.end || e.start || "").split(":").map(Number), past = e.day && !isNaN(h) && new Date(e.day.getFullYear(), e.day.getMonth(), e.day.getDate(), h, m || 0) < new Date();
+  if (past && !booked && !feedActive()) return ""; // ohne Feed weiß die App nicht, ob man da war
+  return " · " + (booked ? (past ? "teilgenommen" : "angemeldet") : past ? "nicht teilgenommen" : "unbestätigt");
+}
 function swapDetail(html) {
   const run = ++swapRun;
   if (reduced()) { $detail.innerHTML = html; return; }
@@ -245,11 +256,11 @@ function completeReminder(ev, keep = false) {
 $detail.addEventListener("click", e => {
   const t = e.target;
   if (t.closest(".sh-x")) return closeFx(t.closest(".sh-x"), closeDetail);
-  const alt = t.closest(".tu-alt"); // Kein Kurs zur Uhrzeit: mit einem Klick auf eine Kurszeit des Tages verschieben (Dauer bleibt, Rückgängig über die Meldung)
+  const alt = t.closest(".tu-alt"); // Kein Kurs zur Uhrzeit: mit einem Klick auf eine Kurszeit des Tages verschieben (Dauer bleibt)
   if (alt && detailEv) {
     const ev = detailEv, at = alt.dataset.at, [h, m] = at.split(":").map(Number);
-    if (ev.extra?.repeat) { closeDetail(); return moveEvent(ev, ev.day, h * 60 + m); } // Serie: erst fragen, welche Termine
-    moveEvent(ev, ev.day, h * 60 + m);
+    if (ev.extra?.repeat) { closeDetail(); return moveEvent(ev, ev.day, h * 60 + m, undefined, true); } // Serie: erst fragen, welche Termine
+    moveEvent(ev, ev.day, h * 60 + m, undefined, true); // ohne „Rückgängig“-Meldung: sie läge über den Details
     const moved = EVREFS.find(x => x.title === ev.title && x.day && isoDay(x.day) === isoDay(ev.day) && x.start === at);
     if (moved) { detailEv = moved; swapDetail(detailHTML(moved)); } else closeDetail();
     return;

@@ -91,6 +91,7 @@ const keepScroll = () => { const y = $set.scrollTop; render(); $set.scrollTop = 
 const gearSVG = `<svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>`;
 export const settingsButtonHTML = `<button type="button" class="search-settings">${gearSVG}<span>Einstellungen</span></button>`;
 const chev = `<svg class="st-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>`;
+const GRIP = `<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>`; // Griff: Zeile ziehen zum Sortieren
 const iconPickerHTML = (field, value) => `<div class="st-icon" data-picker="${field}">
   <div class="st-icon-row"><button type="button" class="st-icon-cur" data-act="pickClear" title="Zurücksetzen (Symbol automatisch)">${value ? iconHTML(value) : autoHTML}</button><input class="st-in" data-picksearch placeholder="Emoji suchen" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
   <div class="st-picks">${ICON_DB.slice(0, 31).map(x => x[0]).map(i => `<button type="button" class="st-pick${i === value ? " is-on" : ""}" data-pick="${esc(i)}">${iconHTML(i)}</button>`).join("")}</div>
@@ -195,7 +196,7 @@ const PAGES = {
     const list = loadTemplates();
     return `<p class="pn-hint">Vorlagen erscheinen in der Menüleiste im Plan und lassen sich in den Kalender ziehen. Termine mit gleichem Titel übernehmen Ort, Link und Vorlauf.</p>
       <button type="button" class="pn-add" data-edit="new">+ Neue Vorlage</button>
-      <div class="st-list">${list.map((t, i) => `<button type="button" class="st-row" data-edit="${i}"><i class="st-ico" style="--c:${CAL_COLORS[t.calendar] || "#ccc"}">${iconHTML(t.icon || titleIcon(t.title) || "⭐")}</i><span class="st-txt"><b>${esc(t.title)}</b><small>${esc(calName(t.calendar))} · ${t.dur || 60} Min.${t.status === "planned" ? " · offen bis Teamup bestätigt" : ""}</small></span>${chev}</button>`).join("")}</div>
+      <div class="st-list st-sortable">${list.map((t, i) => `<button type="button" class="st-row" data-edit="${i}"><span class="st-grip" title="Ziehen zum Sortieren" aria-hidden="true">${GRIP}</span><i class="st-ico" style="--c:${CAL_COLORS[t.calendar] || "#ccc"}">${iconHTML(t.icon || titleIcon(t.title) || "⭐")}</i><span class="st-txt"><b>${esc(t.title)}</b><small>${esc(calName(t.calendar))} · ${t.dur || 60} Min.${t.status === "planned" ? " · offen bis Teamup bestätigt" : ""}</small></span>${chev}</button>`).join("")}</div>
       <div class="st-actions"><button type="button" class="st-link" data-act="resetTpl">Standardliste wiederherstellen</button></div>`;
   },
   tplEdit() {
@@ -331,8 +332,38 @@ function setPicked(box, icon) { // gewähltes Symbol in das versteckte Feld und 
   box.querySelectorAll(".st-pick").forEach(b => b.classList.toggle("is-on", b.dataset.pick === icon));
 }
 
+// Vorlagen sortieren: am Griff ziehen; die anderen Zeilen weichen aus, beim Loslassen gilt die neue Reihenfolge (auch für die Chips in der Menüleiste)
+let sortDrag = null;
+$set.addEventListener("pointerdown", e => {
+  const grip = e.target.closest(".st-sortable .st-grip");
+  if (!grip || e.button > 0) return;
+  e.preventDefault();
+  const row = grip.closest(".st-row"), rows = [...row.parentElement.children], i = rows.indexOf(row);
+  const step = rows.length > 1 ? rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top : row.offsetHeight;
+  sortDrag = { row, rows, i, to: i, y0: e.clientY, step };
+  row.classList.add("is-drag");
+  rows.forEach(r => { if (r !== row) r.style.transition = "transform .18s ease"; });
+  grip.setPointerCapture?.(e.pointerId);
+});
+$set.addEventListener("pointermove", e => {
+  if (!sortDrag) return;
+  const d = sortDrag, dy = e.clientY - d.y0;
+  d.row.style.transform = `translateY(${dy}px)`;
+  d.to = Math.max(0, Math.min(d.rows.length - 1, d.i + Math.round(dy / d.step)));
+  d.rows.forEach((r, k) => { if (r !== d.row) r.style.transform = k > d.i && k <= d.to ? `translateY(${-d.step}px)` : k < d.i && k >= d.to ? `translateY(${d.step}px)` : ""; });
+});
+const endSort = () => {
+  if (!sortDrag) return;
+  const { i, to } = sortDrag;
+  sortDrag = null;
+  if (to !== i) { const list = loadTemplates(), [t] = list.splice(i, 1); list.splice(to, 0, t); saveTemplates(list); buildTemplates(); if (trayOpen) renderTray(); }
+  keepScroll();
+};
+$set.addEventListener("pointerup", endSort);
+$set.addEventListener("pointercancel", endSort);
 $set.addEventListener("click", e => {
   const t = e.target;
+  if (t.closest(".st-sortable .st-grip")) return; // Griff öffnet nicht die Vorlage
   if (t.closest("[data-close]")) return closeSettings();
   const go = t.closest("[data-go]"); if (go) { page = go.dataset.go; editIdx = null; ruleEdit = null; mixCal = null; calIconEdit = null; calNew = false; return render(); }
   const ed = t.closest("[data-edit]"); if (ed) { editIdx = ed.dataset.edit === "new" ? "new" : Number(ed.dataset.edit); page = "tplEdit"; return render(); }

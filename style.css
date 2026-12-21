@@ -578,7 +578,6 @@ body:has(.tray:not([hidden])) .undo, body:has(.tray:not([hidden])) .pick-hint { 
 .dt-link:has(.dt-join) > div { flex: 1; } /* Videocall-Link: Knopf "Beitreten" rechts in der Zeile */
 /* Workout of the Day (wod.js, Daten aus btwb.js) bei Crossfit und Endurance: Fläche im Ton des Kalenders Sport mit Überschrift (Link zu BTWB), je Teil eine helle Karte.
    Ohne Workout keine Fläche, sondern eine Zeile wie Datum und Ort. Abstand zu den Zeilen darüber 8px statt der 12px der Detailansicht. */
-.wod-slot { margin-top: -4px; }
 .g-event > .wm-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; pointer-events: none; } /* Plan: Workout schon geladen (wod.js); schmal oben rechts in der Ecke */
 @container (min-width: 45px) { .g-event.has-ico:not(.is-reminder):not(.is-short) > .wm-dot { position: static; flex: none; margin: 4px 0 0 6px; } .g-event.has-ico:not(.is-reminder):not(.is-short) .txt { flex: 0 1 auto; } } /* breit: Punkt direkt hinter dem Titel; der Titel kürzt sich davor (wod.js passt ihn neu ein) */
 .a-txt > b > .wm-dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: currentColor; opacity: .7; vertical-align: middle; position: relative; top: -1px; } /* Agenda: Punkt direkt hinter dem Titel der Karte */
@@ -1250,6 +1249,9 @@ main.scroll::-webkit-scrollbar { display: none; }
 .st-back + b { flex: 1; }
 .settings .pn-head b { flex: 1; }
 .st-list { display: flex; flex-direction: column; gap: 6px; }
+.st-grip { flex: none; display: grid; place-items: center; width: 22px; height: 30px; margin: -6px -6px -6px -4px; color: var(--muted); cursor: grab; touch-action: none; } /* Vorlagen sortieren (settings.js) */
+.st-grip svg { width: 18px; height: 18px; fill: currentColor; }
+.st-row.is-drag { position: relative; z-index: 2; background: color-mix(in srgb, var(--surface) 72%, var(--sheet)); box-shadow: 0 8px 20px color-mix(in srgb, var(--fg) 18%, transparent); cursor: grabbing; }
 .st-row, .st-rule, .st-sw-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 72%, transparent); text-align: left; }
 .st-ico { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-size: 18px; background: color-mix(in srgb, var(--c, var(--seg-active)) 16%, #fff); color: var(--seg-active); }
 .st-ico svg:not(.ic-svg) { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

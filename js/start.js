@@ -11,8 +11,8 @@ import "search";
 import "panels";
 import "agenda";
 import "settings";
-import { isoDay, reloadItems } from "core";
-import { initDb, ITEM_KEYS, onRemote } from "db";
+import { adoptFeed, isoDay, reloadItems } from "core";
+import { dbStatus, initDb, ITEM_KEYS, onDb, onRemote } from "db";
 import { detailOpen } from "detail";
 import { monthOpen } from "month";
 import { panelOpen } from "panels";
@@ -23,7 +23,7 @@ import { sheetOpen } from "sheet";
 import { show, trayOpen, VIEW_HASH } from "shell";
 import { getSetting } from "store";
 import { loadAllIcons, onAllIcons } from "icons";
-import { loadFeed, onFeed } from "teamup";
+import { FEED, loadFeed, onFeed } from "teamup";
 import { rolloverTasks } from "tasks";
 import { VIEWS } from "views";
 // Rahmen (--bw, 1,5px) auf ganze Bildschirmpixel runden: bei 100 % oder 125 % Skalierung zeichnet der Browser halbe Pixel sonst verschwommen
@@ -50,7 +50,10 @@ setInterval(checkDayChange, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkDayChange(); loadFeed(); } });
 
 // Teamup-Feed (nur mit Adresse in den Einstellungen): beim Start und beim Zurückkehren abrufen, danach neu zeichnen
-onFeed(() => { if (!sheetOpen && !detailOpen) show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true); });
+// Anmeldungen ohne eigenen Termin bekommen einen (core.js, adoptFeed); mit Abgleich erst, wenn die Termine vom Server da sind, sonst entstünden Doppel
+const dataReady = () => { const d = dbStatus(); return !d.linked || (d.state === "in" && d.lastSync > 0); };
+onFeed(() => { if (dataReady()) adoptFeed(FEED); if (!sheetOpen && !detailOpen) show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true); });
+onDb(() => { if (dataReady() && adoptFeed(FEED) && !sheetOpen && !detailOpen) show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true); });
 // alle Font-Awesome-Icons kurz nach dem Start nachladen; danach neu zeichnen, falls Einträge Icons aus dem großen Satz tragen
 onAllIcons(() => { if (!sheetOpen && !detailOpen) show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true); });
 setTimeout(loadAllIcons, 1200);

@@ -216,19 +216,19 @@ function landAt(title, day, start, from) {
 
 // Eigene Einträge ohne Wiederholung werden direkt verschoben. Bei Serien und Platzhaltern wird nur dieses
 // Vorkommen herausgelöst: das Original verschwindet, an der neuen Stelle entsteht ein einzelner Eintrag.
-export function moveEvent(ev, day, startMin, endMin) {
+export function moveEvent(ev, day, startMin, endMin, quiet = false) { // quiet: ohne „Rückgängig“-Meldung (Kurszeit in den Details gewählt)
   if (ev.task) { // Aufgabe im Kalender: Datum und Uhrzeit der Aufgabe ändern
     const before = snap();
     ev.task.due = isoDay(day); ev.task.time = fmtMin(startMin);
     saveTasks();
     show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
-    return offerUndo("Verschoben", before);
+    return quiet || offerUndo("Verschoben", before);
   }
-  if (ev.extra?.repeat) return askScope(ev, scope => applyMove(ev, day, startMin, endMin, scope)); // Serie: erst fragen, welche Termine
-  applyMove(ev, day, startMin, endMin, "one");
+  if (ev.extra?.repeat) return askScope(ev, scope => applyMove(ev, day, startMin, endMin, scope, quiet)); // Serie: erst fragen, welche Termine
+  applyMove(ev, day, startMin, endMin, "one", quiet);
 }
 // scope: "one" = nur dieses Vorkommen herauslösen, "following" = dieses und alle folgenden, "all" = die ganze Serie (nur bei Serien)
-function applyMove(ev, day, startMin, endMin, scope) {
+function applyMove(ev, day, startMin, endMin, scope, quiet) {
   const before = snap(), dur = ev.reminder ? 0 : mins(ev.end) - mins(ev.start);
   const date = isoDay(day), start = fmtMin(startMin), end = endMin != null ? fmtMin(endMin) : ev.reminder ? start : fmtMin(startMin + dur), x = ev.extra;
   if (x && !x.repeat && !x.dateEnd) Object.assign(x, { date, start, end });
@@ -249,7 +249,7 @@ function applyMove(ev, day, startMin, endMin, scope) {
   }
   saveExtra();
   show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
-  offerUndo(endMin != null ? "Dauer geändert" : "Verschoben", before);
+  if (!quiet) offerUndo(endMin != null ? "Dauer geändert" : "Verschoben", before);
 }
 
 // Maus: waagerechte Chip-Leisten im Termin-Sheet (Kalender, Benachrichtigung, …) per Ziehen scrollen, wie per Wisch am Handy
@@ -283,7 +283,7 @@ document.addEventListener("pointerdown", e => {
   }
   const el = e.target.closest(".g-event");
   const ev = el && EVREFS[Number(el.dataset.ev)];
-  if (!ev || ev.allDay) return;
+  if (!ev || ev.allDay || ev.feed) return; // Anmeldungen aus dem Teamup-Feed lassen sich nicht verschieben (nur in Teamup)
   const r = el.getBoundingClientRect(), vTop = Math.max(r.top, $view.querySelector(".g-body")?.getBoundingClientRect().top ?? r.top); // beginnt der Termin vor 8 Uhr, zählt nur der sichtbare Teil: gegriffen wird dort, sonst lägen Start und Finger Stunden auseinander
   const resize = !ev.reminder && e.clientY > r.bottom - Math.min(14, r.height / 3); // Unterkante greifen
   dnd = { ev, el, x0: e.clientX, y0: e.clientY, grabDx: e.clientX - r.left, grabDy: e.clientY - vTop, w: r.width, h: r.bottom - vTop,

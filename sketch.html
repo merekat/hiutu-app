@@ -109,8 +109,7 @@
   .wod-tu { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--kf); font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; } /* Belegung aus Teamup, nur Nebentext */
   .wod-hd .wod-tu svg { width: 14px; height: 14px; margin: -2px 0; stroke-width: 1.8; position: relative; top: -.5px; } /* Strich so hoch wie die Ziffern, auf gleicher Höhe */
   /* Ohne WOD: keine blaue Box, sondern eine Zeile wie Datum und Ort, Zustand klein darunter, Belegung rechts */
-  .dt-rows { gap: 8px; } /* Datum, Ort und WOD-Box (mit oder ohne Daten) überall 8px auseinander; in der App bisher 4px */
-  .dt-rows + .dt-wod, .dt-rows + .wod-row { margin-top: -4px; }
+  .dt-rows { gap: 8px; } /* WOD (Box oder Zeile) ganz oben, darunter Datum, Anmelden und Ort, überall 8px auseinander */
   .wod-row { --k: var(--cal-sport); --kd: var(--caldot-sport, var(--k)); --kf: var(--calfg-sport); }
   .wod-row > div { flex: 1; }
   .wod-row .wod-tu svg { width: 14px; height: 14px; margin: -2px 0; stroke: currentColor; stroke-width: 1.8; position: relative; top: -.5px; }
@@ -227,10 +226,10 @@ const detail = (day, time, wod, title = "Crossfit", tu = { n: 15, max: 14, past:
   <div class="dt-head"><span class="dt-ico" data-cal="Sport">${fa("dumbbell")}</span>
     <div class="dt-title"><b>${title}</b><span><i data-cal="Sport"></i>Sport · ${tu.booked === false ? (tu.past ? "nicht teilgenommen" : "unbestätigt") : tu.past ? "teilgenommen" : "angemeldet"}</span></div>
     <button type="button" class="sh-x" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <div class="dt-rows"><div class="dt-row">${ROW_CAL}<div>${day}<small>${time}</small></div></div>
+  <div class="dt-rows">${wod.replace("<!--TU-->", tuChip(tu))}
+    <div class="dt-row">${ROW_CAL}<div>${day}<small>${time}</small></div></div>
     ${tu.booked === false && !tu.past ? joinRow(tu) : ""}
     <a class="dt-row dt-link" href="#">${ROW_LOC}<div>Beispielstr. 23</div></a></div>
-  ${wod.replace("<!--TU-->", tuChip(tu))}
   <div class="dt-actions"><button type="button" class="dt-del">Löschen</button><button type="button" class="dt-edit">Bearbeiten</button></div></section>`;
 const col = (title, note, body) => `<div class="sk-col"><h2>${title}</h2><p>${note}</p><div class="sk-phone">${body}</div></div>`;
 window.renderWOD = () => document.getElementById("sk").innerHTML =
@@ -246,7 +245,7 @@ window.renderWOD = () => document.getElementById("sk").innerHTML =
     detail("Mittwoch, 30. Dezember", "19:15 – 20:15", wodLater("Endurance Workout"), "Endurance", { n: 13, max: 14, booked: false, id: 106058498 }))
   + col("2b · Unbestätigt, Kurs voll", "Nur bei „unbestätigt“ gibt es unter dem Datum die Zeile zum Anmelden; sie öffnet den Kurs in der Teamup-App. Ist er voll, setzt sie einen stattdessen auf die Warteliste (Uhr mit Plus). Bei „angemeldet“ und „teilgenommen“ fehlt sie.",
     detail("Dienstag, 22. Dezember", "16:45 – 17:45", wodFull("di"), "Crossfit", { n: 14, max: 14, wait: 1, booked: false, id: 105777742 }))
-  + col("2c · Unbestätigt, mehr als 10 Tage vorher", "Teamup öffnet die Anmeldung erst 10 Tage vor Beginn. Bis dahin ist die Zeile grau und nicht antippbar und sagt, wie lange es noch dauert.",
+  + col("2c · Unbestätigt, mehr als 10 Tage vorher", "Teamup nennt je Kurs, ab wann die Anmeldung offen ist (registrations_open_at, beim Studio 10 Tage vorher). Bis dahin ist die Zeile grau und nicht antippbar und sagt, wie lange es noch dauert.",
     detail("Donnerstag, 31. Dezember", "17:00 – 18:00", wodLater(), "Crossfit", { n: 2, max: 14, booked: false, id: 106058498, start: new Date(2026, 11, 31, 17, 0) }))
   + col("2d · Unbestätigt und vorbei", "Nicht gebucht und vorbei: „nicht teilgenommen“ statt „unbestätigt“, ohne Zeile zum Anmelden.",
     detail("Montag, 21. Dezember", "12:00 – 13:00", wodFull("mo"), "Crossfit", { n: 13, max: 14, booked: false, past: true, id: 105648245 }))
@@ -259,6 +258,10 @@ window.renderWOD = () => document.getElementById("sk").innerHTML =
   + col("3c · Wieder keine Verbindung", "Der Text wechselt zu „Weiterhin“, die Zeile wackelt kurz; antippen versucht es erneut.",
     detail("Dienstag, 22. Dezember", "19:15 – 20:15", wodAgain("Endurance Workout"), "Endurance", { n: 13, max: 14, id: 105719597 }));
 renderWOD();
+// Yoga: wie Crossfit, aber ohne Workout; an dessen Stelle eine Zeile „Yoga-Kurs“ mit der Belegung
+const { FA: FA_APP } = await import(new URL("js/fa-icons.js", document.baseURI).href);
+const yogaIco = (() => { const [w, h, d] = FA_APP.yoga; return `<svg class="ic-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}"/></svg>`; })();
+const yogaRow = `<div class="dt-row wod-row">${ROW_PPL}<div>Yoga-Kurs</div><!--TU--></div>`;
 // Kein Kurs zur Uhrzeit: eigener Termin Crossfit um 15:00, in Teamup gibt es an dem Tag nur 11:00 und 12:15
 const noClass = (none) => {
   let h = detail("Sonntag, 27. Dezember", "15:00 – 16:00", wodLater(), "Crossfit", { n: 0, max: 0, booked: false, id: 0 });
@@ -267,8 +270,9 @@ const noClass = (none) => {
   return h;
 };
 document.getElementById("sk").insertAdjacentHTML("beforeend",
-  col("4 · Kein Kurs zur Uhrzeit", "Eigener Termin um 15:00, in Teamup gibt es an dem Tag keinen Kurs zu der Zeit. Statt „Anmelden“ eine graue Zeile unter dem Datum, darunter die Kurszeiten des Tages; ein Klick verschiebt den Termin dorthin (Rückgängig über die Meldung).", noClass())
-  + col("4b · Am ganzen Tag kein Kurs", "Gibt es an dem Tag gar keinen Kurs dieser Art, steht das statt der Zeiten.", noClass("An diesem Tag gibt es keinen Kurs")));
+  col("4 · Kein Kurs zur Uhrzeit", "Eigener Termin um 15:00, in Teamup gibt es an dem Tag keinen Kurs zu der Zeit. Statt „Anmelden“ eine graue Zeile unter dem Datum, darunter die Kurszeiten des Tages; ein Klick verschiebt den Termin dorthin (ohne „Rückgängig“-Meldung, sie läge über den Details).", noClass())
+  + col("4b · Am ganzen Tag kein Kurs", "Gibt es an dem Tag gar keinen Kurs dieser Art, steht das statt der Zeiten.", noClass("An diesem Tag gibt es keinen Kurs"))
+  + col("5 · Yoga", "Yoga wird wie Crossfit und Endurance behandelt (Status, Anmelden, Warteliste, gesperrt, kein Kurs). Es gibt kein Workout; an seiner Stelle steht die Belegung in der Zeile „Yoga-Kurs“.", detail("Sonntag, 10. Januar", "12:45 – 13:45", yogaRow, "Yoga", { n: 5, max: 14, booked: false, id: 106466729, start: new Date(2027, 0, 10, 12, 45) }).replace(fa("dumbbell"), yogaIco)));
 // Karte 3 zum Ausprobieren: erster Versuch misslingt, zweiter klappt
 let tries = 0;
 const retry = row => {

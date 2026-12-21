@@ -2,7 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Die Detailansicht setzt wodSlot(e) ein; Nachladen, „Tippen zum Laden“ und das Aufklappen langer Hinweise erledigt dieses Modul selbst.
 import { btwbReady, LANG, loadWod, onWod, preloadWods, wodKind, wodState } from "btwb";
-import { addDays, esc, EVREFS, isoDay, parseDay } from "core";
+import { addDays, esc, eventsForWeek, EVREFS, isoDay, parseDay } from "core";
 import { fitTitleLines } from "shell";
 import { classesOn, classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
 
@@ -27,14 +27,19 @@ const until = t => { const d = t - Date.now(), rtf = new Intl.RelativeTimeFormat
   return d >= 864e5 ? rtf.format(Math.floor(d / 864e5), "day") : d >= 36e5 ? rtf.format(Math.floor(d / 36e5), "hour") : rtf.format(Math.max(1, Math.ceil(d / 6e4)), "minute"); };
 const hm = t => new Date(t).toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" });
 // Kein Kurs zur Uhrzeit des Termins: graue Zeile, darunter die Kurszeiten dieser Art am selben Tag; ein Klick verschiebt den Termin dorthin (detail.js)
-function noClassHTML(start, list) {
-  const alt = list.map(x => { const d = new Date(x.start), at = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; return `<button type="button" class="tu-alt" data-at="${at}">${hm(x.start)}</button>`; }).join(" · ");
+// Zeiten, zu denen an dem Tag schon ein anderer Crossfit-/Endurance-Termin steht, fallen weg
+function noClassHTML(day, start, list) {
+  const taken = new Set(eventsForWeek(addDays(day, -((day.getDay() + 6) % 7))).filter(x => x.day && isoDay(x.day) === isoDay(day) && x.start && x.start !== start && tuKind(x)).map(x => x.start));
+  const hhmm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  const free = list.filter(x => !taken.has(hhmm(x.start)));
+  if (list.length && !free.length) return `<div class="dt-row is-off">${CALX}<div>Kein Kurs um ${esc(start)}</div></div>`; // alle Kurszeiten schon mit eigenem Termin
+  const alt = free.map(x => `<button type="button" class="tu-alt" data-at="${hhmm(x.start)}">${hm(x.start)}</button>`).join(" · ");
   return `<div class="dt-row is-off">${CALX}<div>Kein Kurs um ${esc(start)}<small>${alt ? `Verschieben auf ${alt}` : "An diesem Tag gibt es keinen Kurs"}</small></div></div>`;
 }
 // Unbestätigt: Anmelden (mit freien Plätzen), voll: Warteliste, vor dem Öffnen grau mit Restzeit, nach Anmeldeschluss nichts; ohne passenden Kurs der Hinweis oben
 function joinHTML(c, day, start, kind) {
   const now = Date.now();
-  if (!c) { const list = day && classesOn(day, kind); return list ? noClassHTML(start, list) : ""; } // erst wenn der Tag geladen ist
+  if (!c) { const list = day && classesOn(day, kind); return list ? noClassHTML(day, start, list) : ""; } // erst wenn der Tag geladen ist
   if (c.closes && now >= c.closes) return "";
   if (c.opens && now < c.opens) return `<div class="dt-row is-off" aria-disabled="true">${LOCK}<div>Anmeldung ${until(c.opens)} möglich</div></div>`;
   const free = c.max - c.n;
@@ -42,8 +47,10 @@ function joinHTML(c, day, start, kind) {
     : `${JOIN}<div><span>Anmelden<span class="dt-aside"> · Noch ${free} ${free === 1 ? "Platz" : "Plätze"} frei</span></span></div>`}</a>`;
 }
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+// Teamup-Kursart eines Termins: Crossfit und Endurance (wie beim Workout), dazu Yoga (ohne Workout, sonst gleich: Belegung, Anmelden, Status)
+const tuKind = e => wodKind(e) || (e && !e.allDay && !e.reminder && /yoga/i.test(e.title || "") ? "yoga" : "");
 export function joinSlot(e) {
-  const kind = wodKind(e);
+  const kind = tuKind(e);
   if (!kind || !studioId() || e.status !== "planned" || !e.day || !e.start) return "";
   const day = dayOf(e.day), [h, m] = e.start.split(":").map(Number);
   if (new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m || 0) < new Date()) return ""; // vorbei: nichts mehr anzumelden
@@ -62,7 +69,9 @@ const boxHTML = (kind, parts, fresh, c) => `<div class="dt-wod${fresh ? " is-new
 const rowHTML = (kind, text, icon = BOARD, cls = "", attrs = "", c = null) => `<div class="dt-row wod-row${cls}"${attrs}>${icon}<div>${label(kind)}<small>${text}</small></div>${chipHTML(c)}</div>`;
 const TAP = ' role="button" tabindex="0"';
 function innerHTML(day, kind, fresh, start) {
-  const s = wodState(day, kind), c = start ? classFor(day, start, kind) : null;
+  const c = start ? classFor(day, start, kind) : null;
+  if (kind === "yoga") return c ? `<div class="dt-row wod-row">${PPL}<div>Yoga-Kurs</div>${chipHTML(c)}</div>` : ""; // kein Workout: nur die Belegung, sobald der Kurs geladen ist
+  const s = wodState(day, kind);
   if (s.state === "ok") return boxHTML(kind, s.parts, fresh, c);
   if (s.state === "later") return rowHTML(kind, "Noch nicht veröffentlicht", BOARD, "", "", c);
   if (s.state === "loading") return rowHTML(kind, "Wird geladen …", SPIN, "", ' aria-busy="true"', c);
@@ -71,10 +80,10 @@ function innerHTML(day, kind, fresh, start) {
 }
 // Platz für das Workout in den Details; ohne Schlüssel und Track (Einstellungen) oder bei anderen Terminen leer
 export function wodSlot(e) {
-  const kind = wodKind(e);
-  if (!btwbReady() || !kind || !e.day) return "";
+  const kind = tuKind(e);
+  if (!kind || !e.day || (kind === "yoga" ? !studioId() || !e.start : !btwbReady())) return "";
   const day = dayOf(e.day);
-  queueMicrotask(() => { loadWod(day); if (e.start && studioId()) loadClasses([day]); }); // nur wenn nötig (nichts gespeichert oder veraltet); danach zeichnen onWod/onClasses den Platz neu
+  queueMicrotask(() => { if (kind !== "yoga") loadWod(day); if (e.start && studioId()) loadClasses([day]); }); // nur wenn nötig (nichts gespeichert oder veraltet); danach zeichnen onWod/onClasses den Platz neu
   return `<div class="wod-slot" data-day="${isoDay(day)}" data-kind="${kind}"${e.start ? ` data-start="${esc(e.start)}"` : ""}>${innerHTML(day, kind, false, e.start)}</div>`;
 }
 // Abruf fertig (oder gestartet): alle sichtbaren Plätze dieses Tages neu. Ändert sich die Höhe, gleitet sie weich auf die neue (die Detailansicht wächst mit);
@@ -115,7 +124,7 @@ export function preloadView(root) {
   const days = EVREFS.filter(e => wodKind(e) && e.day).map(e => dayOf(e.day));
   const ag = root?.querySelector(".agenda[data-day]");
   if (ag) { const d = parseDay(ag.dataset.day), mon = addDays(d, -((d.getDay() + 6) % 7)); for (let i = 0; i < 7; i++) days.push(addDays(mon, i)); }
-  const today = dayOf(new Date()), ahead = days.filter(d => d >= today); // Teamup: Belegung und Anmeldung nur für heute und später
+  const today = dayOf(new Date()), ahead = [...days, ...EVREFS.filter(e => tuKind(e) === "yoga" && e.day).map(e => dayOf(e.day))].filter(d => d >= today); // Teamup: Belegung und Anmeldung nur für heute und später
   if (studioId() && ahead.length) loadClasses(ahead);
   if (!btwbReady()) return;
   markPlan();

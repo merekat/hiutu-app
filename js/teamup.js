@@ -74,7 +74,7 @@ try { const c = JSON.parse(localStorage.getItem("teamup-feed") || "[]"); if (Arr
 export const feedUrl = () => { const u = String(getSetting("teamupUrl", "")).trim().replace(/^webcal:\/\//i, "https://"); return /^https?:\/\/\S+$/i.test(u) ? u : ""; };
 export const feedActive = () => !!feedUrl();
 // Einträge eines Tages (Format der Wochenmuster); ohne Adresse leer
-export const feedTuples = day => feedActive() ? (byDay.get(isoOf(day)) || []).map(t => [...t.slice(0, 7), teamupLink(t[7], isoOf(day))]) : []; // der Link entsteht erst hier, damit die Studio-Adresse aus den Einstellungen gilt
+export const feedTuples = day => feedActive() ? (byDay.get(isoOf(day)) || []).map(t => [...t.slice(0, 7), teamupLink(t[7], isoOf(day)), t[7]]) : []; // zuletzt die UID (für automatisch angelegte eigene Termine) // der Link entsteht erst hier, damit die Studio-Adresse aus den Einstellungen gilt
 
 let status = null, lastTry = 0, busy = null;
 const listeners = [];
@@ -115,8 +115,10 @@ try { classes = JSON.parse(localStorage.getItem(CLASSES) || "{}") || {}; } catch
 const clBusy = new Map(), clListeners = [];
 export const onClasses = fn => { clListeners.push(fn); };
 const ms = s => Date.parse(s) || 0;
-// Kurs zum eigenen Termin: gleiche Startzeit, Name passend zur Art (crossfit: „WOD“, „TeamWOD“; endurance: „Endurance WOD“)
-const KIND_RE = { crossfit: /^(team\s*)?wod$/i, endurance: /endurance/i };
+// Kurs zum eigenen Termin: gleiche Startzeit, Name passend zur Art. Crossfit: Workouts of the Day und TeamWODs („WOD“, „TeamWOD“), nie Endurance;
+// Endurance: nur Endurance-Kurse („Endurance WOD“); Yoga: Yoga-Kurse
+const KIND_RE = { crossfit: /^(?!.*endurance).*wod/i, endurance: /endurance/i, yoga: /yoga/i };
+export const classKind = (name, kind) => !!KIND_RE[kind]?.test(name || "");
 export function classFor(day, start, kind) {
   const c = classes[isoOf(day)], [h, m] = String(start || "").split(":").map(Number);
   if (!c || !KIND_RE[kind] || isNaN(h)) return null;
@@ -126,7 +128,7 @@ export function classFor(day, start, kind) {
 // Alle Kurse dieser Art an dem Tag (für „Kein Kurs um 15:00“ mit den Zeiten des Tages); null, solange der Tag nicht geladen ist
 export function classesOn(day, kind) {
   const c = classes[isoOf(day)];
-  return c && KIND_RE[kind] ? c.list.filter(x => KIND_RE[kind].test(x.name)).sort((a, b) => a.start - b.start) : null;
+  return c && KIND_RE[kind] ? c.list.filter((x, i, l) => KIND_RE[kind].test(x.name) && l.findIndex(y => y.id === x.id) === i).sort((a, b) => a.start - b.start) : null; // jeder Kurs nur einmal (ältere Zwischenspeicher hatten Doppel)
 }
 // In der Android-Hülle die Teamup-App (am Gerät geprüft), im Browser die Kursseite (leitet weiter)
 export const classLink = id => window.Capacitor?.isNativePlatform?.() ? `teamup:///business/${studioId()}/schedule/event/${id}` : `https://goteamup.com/p/${studioId()}/e/${id}/`;
@@ -148,11 +150,12 @@ export function loadClasses(days) {
         list.push(...(j.results || []));
         url = j.next || "";
       }
-      const at = Date.now();
-      for (const k of keys) classes[k] = { at, list: [] };
+      const at = Date.now(); // jeder Tag der Spanne neu (auch die zwischen den angefragten): sonst kämen Kurse doppelt in eine alte Liste
+      for (let d = new Date(from); d < to; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) classes[isoOf(d)] = { at, list: [] };
       for (const x of list) {
         if (x.status && x.status !== "active") continue;
         const s = ms(x.starts_at), k = isoOf(new Date(s));
+        if (classes[k]?.list.some(y => y.id === x.id)) continue;
         classes[k]?.list.push({ id: x.id, name: x.name || "", start: s, n: x.attending_count || 0, max: x.max_occupancy || 0, wait: x.waiting_count || 0, opens: ms(x.registrations_open_at), closes: ms(x.registrations_close_at) });
       }
       const min = isoOf(new Date(Date.now() - 2 * 864e5)); // Vergangenes braucht keine Belegung mehr

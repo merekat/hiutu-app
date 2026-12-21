@@ -18,4 +18,13 @@ export const getStamp = key => readMeta()[key] || 0;
 export const setStamp = (key, t) => { const m = readMeta(); m[key] = t; try { localStorage.setItem("db-meta", JSON.stringify(m)); } catch {} };
 let saveHook = null;
 export const setSaveHook = fn => { saveHook = fn; }; // db.js meldet sich hier an (eine importierte Variable darf nur ihre eigene Datei zuweisen)
+// Jeder Task und jeder Termin braucht eine eigene, eindeutige ID (je Eintrag ein Dokument in der Datenbank). Fehlende oder doppelte IDs (Kopien mit {...x}) bekommen eine neue; die erste behält ihre.
+export function ensureIds(list, prefix) {
+  const seen = new Set(); let changed = false;
+  list.forEach(x => {
+    if (x.id == null || seen.has(String(x.id))) { x.id = prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); changed = true; }
+    seen.add(String(x.id));
+  });
+  return changed;
+}
 export const saveLocal = (key, value) => { localStorage.setItem(key, value); if (SYNC_KEYS.includes(key)) { setStamp(key, Date.now()); saveHook?.(key, value); } };

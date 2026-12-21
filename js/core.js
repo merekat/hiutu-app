@@ -3,7 +3,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { ALLDAY_CAL, calHidden, calName, calOrder, CAL_COLORS } from "cals";
 import { titleIcon } from "icons";
-import { bumpData, getSetting, saveLocal } from "store";
+import { bumpData, ensureIds, getSetting, saveLocal } from "store";
 import { FEED_CAL, feedActive, feedTuples } from "teamup";
 import { buildTemplates, TEMPLATES } from "templates";
 // Visual-first Mockup: Daten sind erfunden und später durch die Google Calendar API ersetzbar.
@@ -38,19 +38,22 @@ export const taskDurs = () => ({ ...DURS_DEFAULT, ...getSetting("durs", {}) });
 // Selbst angelegte Einträge (über das Plus-Menü), lokal gespeichert
 export let EXTRA = [];
 try { EXTRA = JSON.parse(localStorage.getItem("extra-entries") || "[]"); } catch {}
+if (!Array.isArray(EXTRA)) EXTRA = [];
+if (ensureIds(EXTRA, "e")) try { localStorage.setItem("extra-entries", JSON.stringify(EXTRA)); } catch {} // ältere Einträge ohne ID: einmal nachtragen
 // Ausgeblendete Vorkommen der Platzhalter-Daten (wenn sie verschoben wurden): "titel|tag|start"
 export let HIDE = new Set();
 try { HIDE = new Set(JSON.parse(localStorage.getItem("hide-dummy") || "[]")); } catch {}
 export const saveHide = () => { bumpData(); try { saveLocal("hide-dummy", JSON.stringify([...HIDE])); } catch {} };
-export const saveExtra = () => { bumpData(); try { saveLocal("extra-entries", JSON.stringify(EXTRA)); } catch {} };
+export const saveExtra = () => { bumpData(); ensureIds(EXTRA, "e"); try { saveLocal("extra-entries", JSON.stringify(EXTRA)); } catch {} };
 // Aufgaben (Seite 3 / Wochenplanung). planned = schon als Termin in die Woche gezogen
 export let TASKS = null;
 export const setTasks = v => { TASKS = v; }; // eine importierte Variable darf nur ihre eigene Datei zuweisen: andere nutzen diese Funktion
 try { TASKS = JSON.parse(localStorage.getItem("tasks-v2")); } catch {}
 if (!Array.isArray(TASKS)) TASKS = [];
+if (ensureIds(TASKS, "t")) try { localStorage.setItem("tasks-v2", JSON.stringify(TASKS)); } catch {}
 TASKS.forEach(t => { if (t.done && t.doneAt == null) t.doneAt = 0; }); // vor dem Erledigt-Archiv abgehakt: Zeitpunkt unbekannt
 // Speichern stempelt neu Abgehakte mit dem Zeitpunkt (für das Erledigt-Archiv) und entfernt ihn beim Zurückholen
-export const saveTasks = () => { const now = Date.now(); TASKS.forEach(t => { if (t.done && t.doneAt == null) t.doneAt = now; else if (!t.done && t.doneAt != null) delete t.doneAt; }); bumpData(); try { saveLocal("tasks-v2", JSON.stringify(TASKS)); } catch {} };
+export const saveTasks = () => { const now = Date.now(); ensureIds(TASKS, "t"); TASKS.forEach(t => { if (t.done && t.doneAt == null) t.doneAt = now; else if (!t.done && t.doneAt != null) delete t.doneAt; }); bumpData(); try { saveLocal("tasks-v2", JSON.stringify(TASKS)); } catch {} };
 // Zurück-Geste (Android): schließt das oberste Menü statt die App. Jedes offene Menü belegt einen Verlaufseintrag.
 const layers = [];
 let layerViaPop = false, layerSkip = 0, layerBack = null;
@@ -92,6 +95,18 @@ export function closeLayer(scrim, el, done) {
 // Zustand für "Rückgängig" (undo.js): Termine, ausgeblendete Platzhalter, Aufgaben
 export const snap = () => JSON.stringify([EXTRA, [...HIDE], TASKS]);
 export function restoreSnap(s) { const [ex, hi, ts] = JSON.parse(s); EXTRA = ex; HIDE = new Set(hi); TASKS = ts; saveExtra(); saveHide(); saveTasks(); }
+// Änderungen von anderen Geräten (db.js hat sie in localStorage geschrieben) sofort in die Listen im Speicher übernehmen. Sonst schreibt das nächste Speichern
+// die alte Liste zurück und löscht damit, was gerade angekommen ist. Einträge mit gleicher ID bleiben dasselbe Objekt (offene Menüs halten Verweise darauf).
+export function reloadItems(key) {
+  let fresh; try { fresh = JSON.parse(localStorage.getItem(key)); } catch {}
+  if (!Array.isArray(fresh)) return;
+  const old = key === "tasks-v2" ? TASKS : key === "extra-entries" ? EXTRA : null;
+  if (!old) return;
+  const byId = new Map(old.map(x => [String(x.id), x]));
+  const next = fresh.map(f => { const o = byId.get(String(f.id)); if (!o) return f; Object.keys(o).forEach(k => delete o[k]); return Object.assign(o, f); });
+  if (key === "tasks-v2") TASKS = next; else EXTRA = next;
+  bumpData();
+}
 // Nur http(s)-Links zulassen
 export function safeUrl(s) {
   try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : "https://" + s); return /^https?:$/.test(u.protocol) ? u : null; } catch { return null; }

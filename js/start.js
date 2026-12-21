@@ -11,8 +11,8 @@ import "search";
 import "panels";
 import "agenda";
 import "settings";
-import { isoDay } from "core";
-import { initDb, onRemote } from "db";
+import { isoDay, reloadItems } from "core";
+import { initDb, ITEM_KEYS, onRemote } from "db";
 import { detailOpen } from "detail";
 import { monthOpen } from "month";
 import { panelOpen } from "panels";
@@ -56,11 +56,21 @@ onAllIcons(() => { if (!sheetOpen && !detailOpen) show(tabs.find(t => t.getAttri
 setTimeout(loadAllIcons, 1200);
 loadFeed();
 
-// Datenbank: war das Gerät schon verbunden, melden wir uns still wieder an. Ändert ein anderes Gerät Daten, laden wir neu, sobald nichts gerade bearbeitet wird.
-let remotePending = false;
+// Datenbank: war das Gerät schon verbunden, melden wir uns still wieder an. Ändert ein anderes Gerät Daten:
+// Tasks und Termine kommen sofort in die Listen im Speicher und die Ansicht wird neu gezeichnet, sobald kein Menü offen ist;
+// andere Werte (Einstellungen, Vorlagen …) laden die Seite neu, sobald nichts gerade bearbeitet wird.
+let remotePending = false, renderPending = false;
 const idle = () => !sheetOpen && !detailOpen && !settingsOpen && !panelOpen && !searchOpen && !monthOpen && !trayOpen && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
-const reloadIfIdle = () => { if (remotePending && idle()) location.reload(); };
-onRemote(() => { remotePending = true; reloadIfIdle(); });
-setInterval(reloadIfIdle, 5000);
+const catchUp = () => {
+  if (remotePending) { if (idle()) location.reload(); return; }
+  if (renderPending && !sheetOpen && !detailOpen) { renderPending = false; show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true); }
+};
+onRemote(keys => {
+  keys.forEach(reloadItems);
+  if (keys.every(k => k in ITEM_KEYS)) renderPending = true; else remotePending = true;
+  catchUp();
+});
+setInterval(catchUp, 2000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) catchUp(); }); // Hintergrund-Tabs drosseln Zeitgeber: beim Zurückkehren gleich nachziehen
 initDb();
 

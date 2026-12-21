@@ -23,7 +23,9 @@ import {
   occurrenceStart,
   parseDay,
   parseRepeat,
+  reloadItems,
   restoreSnap,
+  saveExtra,
   setPattern,
   setTasks,
   snap,
@@ -35,12 +37,12 @@ import { moveEvent } from "dnd";
 import { nestParents } from "agenda";
 import { icalEntries, parseIcal } from "ical";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
-import { planSync } from "db";
+import { mergeItems, orderKeys, planSync } from "db";
 import { closeSettings, DESIGNS, openSettings } from "settings";
 import { openSheet, shortAddr } from "sheet";
 import { show } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, planHours, twoLines } from "views";
-import { getSetting, setSetting } from "store";
+import { ensureIds, getSetting, setSetting } from "store";
 import { rolloverTasks } from "tasks";
 import { FEED, parseIcs, setFeed } from "teamup";
 
@@ -95,6 +97,30 @@ function unitTests() {
   eq("Abgleich: erstes Verbinden, Server gewinnt", planSync(K, { a: L("1", 9), b: L("1", 9), c: L("1", 9) }, { a: L("2", 1), b: null, d: L("4", 1) }, false).map(x => x[1]), ["pull", "push", "push", "pull"]);
   eq("Abgleich: verbunden, neuere Änderung gewinnt", planSync(K, { a: L("1", 5), b: L("1", 5), c: L("1", 5) }, { a: L("2", 9), b: L("2", 1), c: L("1", 5), d: L("4", 1) }, true).map(x => x[1]), ["pull", "push", "none", "pull"]);
   eq("Abgleich: nichts lokal, nichts auf dem Server", planSync(["x"], {}, {}, true), [["x", "none"]]);
+  { // Tasks und Termine je Eintrag
+    eq("Reihenfolge: bekannte Werte bleiben, neue vorne und dazwischen", orderKeys(["n", "a", "m", "b", "z"], { a: 0, b: 1 }), [-1, 0, 0.5, 1, 2]);
+    eq("Reihenfolge: ohne bekannte Werte durchgezählt", orderKeys(["a", "b"], {}), [0, 1]);
+    const V = x => JSON.stringify(x), A = { id: "a", title: "A" }, B = { id: "b", title: "B" }, B2 = { id: "b", title: "B neu" }, C = { id: "c", title: "C" };
+    const S = { a: { v: V(A), o: 0 }, b: { v: V(B), o: 1 } };
+    const save = mergeItems([C, A, B2], S, S, true, 0);
+    eq("Eintrag speichern: nur Neues und Geändertes", [save.put.map(x => x.id).sort(), save.del], [["b", "c"], []]);
+    eq("Eintrag löschen", mergeItems([A], S, S, true, 0).del, ["b"]);
+    const R = { a: { v: V(A), o: 0, t: 1 }, b: { v: V(B2), o: 1, t: 9 }, d: { v: V({ id: "d", title: "D" }), o: 2, t: 9 } };
+    const m = mergeItems([A, B, C], S, R, true, 5);
+    eq("Abgleich je Eintrag: Server-Änderung und neuer Eintrag kommen an, eigener neuer geht hoch", [m.list.map(x => x.title), m.put.map(x => x.id), m.del], [["A", "B neu", "C", "D"], ["c"], []]);
+    eq("Abgleich je Eintrag: auf dem Server gelöscht", mergeItems([A, B], S, { a: R.a }, true, 5).list.map(x => x.id), ["a"]);
+    eq("Abgleich je Eintrag: beide geändert, neuere Zeit gewinnt", [mergeItems([A, { id: "b", title: "lokal" }], S, R, true, 5).list[1].title, mergeItems([A, { id: "b", title: "lokal" }], S, R, true, 20).list[1].title], ["B neu", "lokal"]);
+    eq("Abgleich je Eintrag: erstes Verbinden, Server gewinnt", mergeItems([C], {}, R, false, 99).list.map(x => x.id), ["a", "b", "d"]);
+    const before = snap();
+    EXTRA.push({ id: "rx", title: "Alt" }); saveExtra();
+    const ref = EXTRA.find(x => x.id === "rx");
+    localStorage.setItem("extra-entries", JSON.stringify([{ id: "rx", title: "Neu" }, { id: "ry", title: "Fern" }]));
+    reloadItems("extra-entries");
+    check("Änderung von anderem Gerät: Liste im Speicher angeglichen, gleiches Objekt bleibt", EXTRA.length === 2 && EXTRA[0] === ref && ref.title === "Neu" && EXTRA[1].title === "Fern");
+    restoreSnap(before);
+    const L = [{ id: "x" }, { id: "x" }, {}];
+    check("IDs: fehlende und doppelte werden ergänzt, die erste behält ihre", ensureIds(L, "t") && L[0].id === "x" && L[1].id !== "x" && L[2].id && new Set(L.map(x => x.id)).size === 3 && !ensureIds(L, "t"));
+  }
   // Laden: CSS da, Ansicht gezeichnet
   check("CSS geladen", getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() !== "", "Variable --bg fehlt: style.css/design.css nicht geladen");
   check("CSS vollständig (--max aus style.css)", getComputedStyle(document.documentElement).getPropertyValue("--max").trim() === "480px", "style.css ist nicht komplett geladen");

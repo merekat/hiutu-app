@@ -45,6 +45,7 @@ import {
 import { show } from "shell";
 import { nextDue } from "tasks";
 import { offerUndo } from "undo";
+import { wodSlot } from "wod";
 import { shortTitle, SPAN, T_END, T_START } from "views";
 // ---------- Detailansicht (Tipp auf einen Termin) ----------
 const $dscrim = Object.assign(document.createElement("div"), { className: "scrim", hidden: true });
@@ -99,7 +100,7 @@ function detailHTML(e) {
       ${e.repeat ? `<button type="button" data-del="following">Diesen und alle folgenden</button>
       <button type="button" data-del="all">Alle Termine</button>` : `<button type="button" data-del="group">Alle Termine dieser Serie<small>„${esc(shortTitle(e))}“ · ${sameEntries(e.extra).length} Einträge</small></button>`}
     </div>
-    <button type="button" class="dt-cancel">Abbrechen</button>` : `<div class="dt-rows">${rows}</div>
+    <button type="button" class="dt-cancel">Abbrechen</button>` : `<div class="dt-rows">${rows}</div>${wodSlot(e)}
     ${e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove">${e.task ? "Entplanen" : "Entfernen"}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">Bearbeiten</button>` : ""}</div>`
       : e.extra ? `<div class="dt-actions"><button type="button" class="dt-del">Löschen</button><button type="button" class="dt-edit">Bearbeiten</button></div>`
       : !e.task ? `<div class="dt-actions"><button type="button" class="dt-del dt-pdel">Löschen</button><button type="button" class="dt-edit dt-pedit">Bearbeiten</button></div>` : ""}`}`;
@@ -167,6 +168,7 @@ export function openDetail(e) {
   groupItems = null;
   swapRun++; $detail.style.height = $detail.style.overflow = ""; // laufenden Wechsel (swapDetail) verwerfen
   $detail.innerHTML = detailHTML(e);
+  $detail.scrollTop = 0; $detail.classList.remove("is-scrolled");
   $dscrim.hidden = $detail.hidden = false;
   detailOpen = true;
   layerOpen("detail", () => closeDetail());
@@ -187,6 +189,7 @@ function closeDetail(instant = false) {
   closeLayer($dscrim, $detail, done);
 }
 $dscrim.addEventListener("click", () => closeDetail());
+$detail.addEventListener("scroll", () => $detail.classList.toggle("is-scrolled", $detail.scrollTop > 2), { passive: true }); // langes Workout: Kopf bekommt beim Scrollen einen weichen Schatten
 // Einzeltermine, die aus derselben Quelle stammen (z. B. eine Google-Serie, die als lauter Einzeltermine importiert wurde): gleiche Import-Kennung vor "|", sonst gleicher Titel, Kalender, Wochentag, Ort und gleiche Zeit
 const icsUid = x => (x.ics || "").split("|")[0];
 export const sameEntries = x => EXTRA.filter(y => y === x || (!y.repeat && !y.reminder && (icsUid(x) ? icsUid(y) === icsUid(x) : !y.ics && y.title === x.title && parseDay(y.date).getDay() === parseDay(x.date).getDay() && (y.loc || "") === (x.loc || "") && y.calendar === x.calendar && !!y.allDay === !!x.allDay && y.start === x.start && y.end === x.end)));

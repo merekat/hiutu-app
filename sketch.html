@@ -60,10 +60,219 @@
   .sw.off { background: #cfcdd8; } .sw.off::after { right: auto; left: 3px; }
   .val { flex: none; color: var(--acc); font-weight: 600; }
   .note { font-size: 12.5px; color: #5a5870; }
+  /* Umschalter oben: Benachrichtigungen oder WOD (Workout of the Day in den Details) */
+  .pick button { padding: 0 12px; white-space: nowrap; }
+  #wod { display: block; width: 100%; min-height: calc(100vh - 51px); border: 0; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
+<nav class="pick"><div><b>Skizze</b><button type="button" data-p="m">Benachrichtigungen</button><button type="button" data-p="wod">WOD</button></div></nav>
 <main id="m"></main>
+<!-- WOD-Skizze im eigenen Rahmen: nutzt die echten Stile der App (style.css, design.css), ohne die Skizze der Benachrichtigungen zu stören -->
+<iframe id="wod" title="WOD in den Details" hidden></iframe>
+<template id="wod-src">
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="design.css">
+<style>
+  html, body { height: auto; overflow: visible; overscroll-behavior: auto; } body { margin: 0; } /* die App sperrt das Scrollen (overflow hidden, overscroll none); hier soll das Mausrad an die Seite weitergehen */
+  .sk { box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 28px; justify-content: center; padding: 20px 16px 40px; }
+  .sk-col { width: min(390px, 100%); display: grid; gap: 10px; align-content: start; }
+  .sk-col h2 { margin: 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .sk-col > p { margin: -4px 0 0; font-size: 12.5px; color: var(--muted); }
+  .sk-phone { position: relative; padding-top: 72px; border-radius: 28px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--line); }
+  .sk-phone .scrim { position: absolute; }
+  .sk-phone .sheet { position: relative; inset: auto; max-height: none; margin: 0; border-radius: 26px 26px 0 0; }
+
+  /* WOD in den Details (Vorschlag für style.css): Fläche im Ton des Kalenders Sport mit Überschrift, darin je Teil eine helle Karte */
+  .dt-wod { --k: var(--cal-sport); --kd: var(--caldot-sport, var(--k)); --kf: var(--calfg-sport); display: flex; flex-direction: column; gap: 8px; padding: 11px 12px 12px; border-radius: 14px; background: color-mix(in srgb, var(--kd) 32%, var(--sheet)); color: var(--kf); }
+  .wod-hd { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .wod-hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .wod-part { display: grid; grid-template-columns: 18px 1fr; gap: 0 10px; padding: 11px 12px 12px; border-radius: 14px; background: color-mix(in srgb, var(--sheet) 72%, transparent); }
+  .wod-part.is-solo { grid-template-columns: 1fr; }
+  .wod-key { grid-row: 1 / 4; margin-top: 2px; width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; font-size: 10.5px; font-weight: 600; line-height: 1; padding-top: 1.5px; box-sizing: border-box; color: var(--kf); background: color-mix(in srgb, var(--kd) 20%, transparent); } /* Großbuchstabe optisch mittig: ohne den Platz für Unterlängen stand er gut 1px zu hoch */
+  .wod-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .wod-type { font-size: 14px; font-weight: 700; }
+  .wod-dur { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 500; color: var(--muted); }
+  .wod-dur svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  .wod-sub { width: 100%; font-size: 12px; color: var(--muted); }
+  .wod-mv { margin: 6px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 3px 9px; font-size: 13.5px; color: var(--fg); }
+  .wod-mv li { display: contents; }
+  .wod-mv .rep { font-weight: 700; color: var(--kf); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .wod-mv .wide { grid-column: span 2; } /* ohne Last: Name über die Spalte der Last, bricht nicht unnötig um */
+  .wod-mv .ld { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; } /* Last als Nebentext rechts, ohne Hinterlegung */
+  .wod-note { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+  .wod-note svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .wod-ttl { flex: 1; min-width: 0; color: inherit; text-decoration: none; /* Link zu BTWB, sieht aus wie die Überschrift */ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wod-tu { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--kf); font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; } /* Belegung aus Teamup, nur Nebentext */
+  .wod-hd .wod-tu svg { width: 14px; height: 14px; margin: -2px 0; stroke-width: 1.8; position: relative; top: -.5px; } /* Strich so hoch wie die Ziffern, auf gleicher Höhe */
+  /* Ohne WOD: keine blaue Box, sondern eine Zeile wie Datum und Ort, Zustand klein darunter, Belegung rechts */
+  .dt-rows { gap: 8px; } /* Datum, Ort und WOD-Box (mit oder ohne Daten) überall 8px auseinander; in der App bisher 4px */
+  .dt-rows + .dt-wod, .dt-rows + .wod-row { margin-top: -4px; }
+  .wod-row { --k: var(--cal-sport); --kd: var(--caldot-sport, var(--k)); --kf: var(--calfg-sport); }
+  .wod-row > div { flex: 1; }
+  .wod-row .wod-tu svg { width: 14px; height: 14px; margin: -2px 0; stroke: currentColor; stroke-width: 1.8; position: relative; top: -.5px; }
+  /* Keine Verbindung: die ganze Zeile lädt neu; beim Laden dreht sich das Symbol, misslingt es wieder, wackelt die Zeile kurz; klappt es, blendet die Box ein */
+  .dt-aside { display: inline; font-size: 12px; color: var(--muted); } /* in derselben Zeile wie „Anmelden“ */
+  .dt-row.is-off { color: var(--muted); cursor: default; } /* Anmelden noch nicht möglich: grau, kein Link */
+  .wod-retry-row { cursor: pointer; }
+  .wod-retry-row b { display: block; font-weight: 600; color: var(--seg-active); } /* Aufforderung immer als eigene Zeile, bricht so nie mitten im Ausdruck um */
+  .wod-spin { animation: wod-spin .9s linear infinite; }
+  @keyframes wod-spin { to { transform: rotate(360deg); } }
+  .wod-row.is-again { animation: sh-shake .3s; }
+  .dt-wod.is-new { animation: wod-in .35s ease-out; }
+  @keyframes wod-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+</style>
+<div class="sk" id="sk"></div>
+<script type="module">
+document.documentElement.dataset.design = "pastell";
+const { FA_ALL: FA } = await import(new URL("js/fa-all.js", document.baseURI).href);
+const fa = n => { const [w, h, d] = FA[n]; return `<svg class="ic-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}"/></svg>`; };
+const ROW_CAL = `<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg>`;
+const ROW_JOIN = `<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.7-3.7 3.3-6 6.5-6 1.6 0 3 .5 4.1 1.5M18.5 14v6M15.5 17h6"/></svg>`; // Person mit Plus: anmelden
+const ROW_LOCK = `<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 017 0v3"/></svg>`; // Schloss: Anmeldung noch zu
+const ROW_WAIT = `<svg viewBox="0 0 24 24"><path d="M20.5 11A8.5 8.5 0 1012 20.5"/><path d="M12 7v5l3 2M18.5 15v6M15.5 18h6"/></svg>`; // Uhr mit Plus: auf die Warteliste
+const ROW_LOC = `<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>`;
+const BOARD = `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M7 9h6M7 12.5h9M9 21l3-4 3 4"/></svg>`; // Whiteboard
+const CLOCK = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+
+// Daten wie von BTWB (webwidgets/wods, Track der Box), abgerufen am 21.12.2026; t = wod_title, name = workout_name, desc = workout_description.
+// Zuordnung: Einträge mit „Endurance“ im wod_title gehören zum Termin „Endurance“, alle anderen zum Termin „Crossfit“; der Titel „Endurance WOD“ wird nicht gezeigt.
+const DAYS = {
+  mo: [
+    { name: "Every 2 mins for 10 mins: Bench Press", desc: "3 Bench Press, 75% 1RM\n\nEvery 2 mins for 10 mins." },
+    { name: "AMRAP 14 mins: Row Calories, Wall Balls, and Hand Release Push-ups", desc: "Complete as many rounds as possible in 14 mins of:\n20/16 Row Calories\n15 Wall Balls, 9/6 kg\n12 Hand Release Push-ups" }],
+  diEnd: [
+    { name: "\"Tabata\" - Shuttle Runs, Rows, Farmer Carry Holds, and Sit-ups : 16 x 2 mins / 20 secs", desc: "Tabata Shuttle Run\nTabata Row\nTabata Farmer Carry Hold, 24/16 kg\nTabata Sit-up\n\nThe Tabata interval is 2 mins of work followed\nby 20 secs of rest for 16 intervals.\nTabata score is the total reps performed in all of the intervals." }],
+  di: [
+    { name: "Deadlift : 5x3 at 75% 1RM", desc: "Deadlift 5x3 at 75% 1RM\n\nRest as needed between sets." },
+    { name: "10 RFT: Sumo Deadlift High-pulls and Double Unders", desc: "10 rounds for time of:\n9 Sumo Deadlift High-pulls, 52.5/35 kg\n35 Double Unders" }],
+  mi: [
+    { t: "Teams of 2, 12 Days of Christmas x Groundhog Day", name: "Chipper: Burpees, Push Press, Front Squats, and 9 more", desc: "For time:\n1 Burpee\n2 Push Press, 42.5/30 kg\n3 Front Squats, 42.5/30 kg\n4 Hang Power Cleans, 42.5/30 kg\n5 Deadlifts, 42.5/30 kg\n6 Pull-ups\n7 Chest-to-bar Pull-ups\n8 Sit-ups\n9 V-ups\n10 Box Jumps, 24/20 in\n11 Box Step-ups, 30/24 in\n120 Lateral Hop Over Barbells" }]
+};
+// Kopf aus workout_name: Format, Dauer, Zusatz. Zeilen aus workout_description: Block bis zur ersten Leerzeile = Übungen, danach Hinweis (klein).
+const fmt = name => {
+  let m = name.match(/^"?Tabata"?.*:\s*(\d+) x (\d+) mins? \/ (\d+) secs?/i); if (m) return { type: "Tabata", dur: `${m[1] * m[2] + Math.round(m[1] * m[3] / 60)} min`, sub: `${m[1]} Intervalle: ${m[2]} min Arbeit, ${m[3]} s Pause` };
+  m = name.match(/^AMRAP (\d+) mins?/i); if (m) return { type: "AMRAP", dur: `${m[1]} min` };
+  m = name.match(/^Every (\d+) mins? for (\d+) mins?/i); if (m) return { type: m[1] === "1" ? "EMOM" : `E${m[1]}MOM`, dur: `${m[2]} min`, sub: `alle ${m[1]} min, ${m[2] / m[1]} Runden` };
+  m = name.match(/^(\d+) RFT/i); if (m) return { type: "For Time", sub: `${m[1]} Runden` };
+  m = name.match(/^Chipper/i); if (m) return { type: "Chipper", sub: "auf Zeit" };
+  m = name.match(/^(.+?)\s*:\s*\d+x\d+/); if (m) return { type: "Kraft" };
+  return { type: name.split(":")[0].trim() };
+};
+// Zahlen nach der Spracheinstellung (heute nur Deutsch): Dezimaltrennzeichen über Intl, aus „52.5“ wird „52,5“
+const LANG = "de", DEC = new Intl.NumberFormat(LANG).format(1.5).charAt(1);
+const pct = s => s?.replace(/(\d)%/, "$1 %").replace(/(\d)\.(\d)/g, `$1${DEC}$2`);
+const mv = line => {
+  let m = line.match(/^(.+?) (\d+)x(\d+) at (.+)$/); if (m) return { rep: `${m[2]}×${m[3]}`, name: m[1], ld: pct(m[4]) }; // Deadlift 5x3 at 75% 1RM
+  m = line.match(/^Tabata (.+?)(?:,\s*(.+))?$/); if (m) return { rep: "", name: m[1], ld: pct(m[2]) };
+  m = line.match(/^([\d/x.-]+)\s+(.+?)(?:,\s*(.+))?$/); return m ? { rep: m[1], name: m[2], ld: pct(m[3]) } : { rep: "", name: line };
+};
+// Ein Teil als Daten: Buchstabe (nur bei mehreren Teilen), Format, Dauer, Besonderes, Übungen, Hinweis
+const parse = (w, i, all) => {
+  const f = fmt(w.name), title = w.name.split(":")[0].trim();
+  const sub = [f.sub, w.t?.match(/teams of \d+/i)?.[0]].filter(Boolean).join(" · "); // erst die Art, darunter Besonderes: Runden, Intervalle, aus dem Titel der Box nur „Teams of 2“ (sonst meist leer, selten Namen wie „Simson“)
+  const [block, ...rest] = w.desc.split(/\n\s*\n/);
+  const seen = new Set(), lines = block.split("\n").map(s => s.trim()).filter(s => s && !s.endsWith(":")).map(mv)
+    .map(l => !l.ld || !seen.has(l.ld) ? (seen.add(l.ld), l) : { ...l, ld: "" }); // gleiche Last nur beim ersten Mal, andere (z. B. Boxhöhe) bleiben
+  let note = rest.join(" ").replace(/\s+/g, " ").trim();
+  if (note.replace(/\.$/, "") === title || /^The Tabata interval|^Tabata score/i.test(note)) note = "";
+  return { key: all.length > 1 ? "ABCDEF"[i] : "", ...f, sub, lines, note };
+};
+const mvHTML = p => `<ul class="wod-mv">${p.lines.map(l => `<li><span class="rep">${l.rep}</span>${l.ld ? `<span>${l.name}</span><span class="ld">${l.ld}</span>` : `<span class="wide">${l.name}</span>`}</li>`).join("")}</ul>`;
+const noteHTML = p => p.note ? `<p class="wod-note"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>${p.note}</p>` : "";
+const durHTML = p => p.dur ? `<span class="wod-dur">${CLOCK}${p.dur}</span>` : "";
+const subHTML = p => p.sub ? `<span class="wod-sub">${p.sub}</span>` : "";
+const partHTML = p => `<div class="wod-part${p.key ? "" : " is-solo"}">${p.key ? `<span class="wod-key">${p.key}</span>` : ""}<div class="wod-top"><span class="wod-type">${p.type}</span>${durHTML(p)}${subHTML(p)}</div>${mvHTML(p)}${noteHTML(p)}</div>`;
+// Überschrift verlinkt auf BTWB, nur den Startbildschirm (ein Tag oder Workout lässt sich nicht öffnen, siehe HANDOFF): in der Hülle die App über ihren Paketnamen, im Browser die Webseite
+const btwbHref = () => window.Capacitor?.isNativePlatform?.() ? "intent:#Intent;package=com.beyondthewhiteboard.johnnyutah;S.browser_fallback_url=https%3A%2F%2Fbeyondthewhiteboard.com;end" : "https://beyondthewhiteboard.com/";
+// Überschrift: „Workout of the Day“, beim Termin Endurance „Endurance“
+const head = (label = "Workout of the Day") => `<div class="wod-hd">${BOARD}<a class="wod-ttl" href="${btwbHref()}" target="_blank" rel="noopener" title="Beyond the Whiteboard öffnen">${label}</a><!--TU--></div>`; // <!--TU-->: Platz für die Belegung aus Teamup
+const wodFull = (day, label) => `<div class="dt-wod">${head(label)}${DAYS[day].map(parse).map(partHTML).join("")}</div>`;
+// Ohne WOD (zukünftig, keine Verbindung): eine Zeile wie Datum und Ort, damit „liegt vor“ und „liegt nicht vor“ auf einen Blick zu unterscheiden sind
+const wodMsg = (text, icon = BOARD, cls = "", attrs = "", label = "Workout of the Day") => `<div class="dt-row wod-row${cls}"${attrs}>${icon}<div>${label}<small>${text}</small></div><!--TU--></div>`;
+const SPIN = `<svg class="wod-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-9-9"/></svg>`;
+const wodLater = (label) => wodMsg("Noch nicht veröffentlicht", BOARD, "", "", label); // beim Termin Endurance „Endurance“ wie in der Box
+// Keine Verbindung → antippen → „Wird geladen …“ → Box (geklappt) oder „Weiterhin keine Verbindung“ mit kurzem Wackeln
+const TAP = ' role="button" tabindex="0"';
+const dl = l => l ? ` data-l="${l}"` : ""; // Beschriftung merken, damit nach dem Laden die passende Box kommt
+const wodOff = l => wodMsg("Keine Verbindung zu BTWB<b>Tippen zum Laden</b>", BOARD, " wod-retry-row", TAP + dl(l), l);
+const wodLoading = l => wodMsg("Wird geladen …", SPIN, "", ' aria-busy="true"' + dl(l), l);
+const wodAgain = l => wodMsg("Weiterhin keine Verbindung<b>Tippen zum Laden</b>", BOARD, " wod-retry-row is-again", TAP + dl(l), l);
+// Teamup (öffentliche Schnittstelle, je Kurs attending_count/max_occupancy/waiting_count): Belegung als Zeile, rechts der Knopf zum Kurs in der Teamup-App
+const ROW_PPL = `<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.4.1 4.3 1.7 4.9 4.8"/></svg>`;
+// Belegung oben rechts in der WOD-Box: „14/14“, dahinter das Personen-Symbol, bei Warteliste danach „1 wartet“
+// Link zum Kurs: in der Android-Hülle die Teamup-App (am Gerät geprüft), im Browser die Kursseite auf goteamup.com
+const TU_ID = "PROVIDER"; // Studio-ID aus den Einstellungen (nicht im Code)
+const tuHref = id => window.Capacitor?.isNativePlatform?.() ? `teamup:///business/${TU_ID}/schedule/event/${id}` : `https://goteamup.com/p/${TU_ID}/e/${id}/`;
+const tuChip = ({ n, max, wait = 0, id }) => `<a class="wod-tu" href="${tuHref(id)}" target="_blank" rel="noopener" title="Kurs in Teamup öffnen">${n}/${max}${ROW_PPL}${wait ? `${wait} wartet` : ""}</a>`;
+// Unbestätigt: Zeile zum Anmelden unter dem Datum, öffnet den Kurs in Teamup (App, im Browser die Kursseite); ist er voll, auf die Warteliste
+// Anmelden geht erst 10 Tage vor Beginn: davor ist die Zeile ausgegraut und kein Link (Annahme: genau 10 × 24 h vor Kursbeginn)
+const NOW = new Date(2026, 11, 21, 12), OPEN_DAYS = 10;
+// Wie lange noch bis zur Anmeldung, in der Sprache der App: „in 4 Tagen“, „in 5 Stunden“, „in 20 Minuten“
+const until = t => { const ms = t - NOW, rtf = new Intl.RelativeTimeFormat(LANG, { numeric: "always" });
+  return ms >= 864e5 ? rtf.format(Math.floor(ms / 864e5), "day") : ms >= 36e5 ? rtf.format(Math.floor(ms / 36e5), "hour") : rtf.format(Math.max(1, Math.ceil(ms / 6e4)), "minute"); };
+const opensAt = start => new Date(start - OPEN_DAYS * 864e5);
+// „Anmelden · Noch 1 Platz frei“: Aktion im Link-Blau, freie Plätze grau
+const joinText = tu => { const free = tu.max - tu.n; return `<span>Anmelden<span class="dt-aside"> · Noch ${free} ${free === 1 ? "Platz" : "Plätze"} frei</span></span>`; };
+const joinRow = tu => tu.start && opensAt(tu.start) > NOW
+  ? `<div class="dt-row is-off" aria-disabled="true">${ROW_LOCK}<div>Anmeldung ${until(opensAt(tu.start))} möglich</div></div>`
+  : `<a class="dt-row dt-link" href="${tuHref(tu.id)}" target="_blank" rel="noopener">${tu.n >= tu.max ? `${ROW_WAIT}<div>Auf die Warteliste setzen</div>` : `${ROW_JOIN}<div>${joinText(tu)}</div>`}</a>`;
+// Status: unbestätigt (nicht angemeldet) → angemeldet (in Teamup gebucht) → teilgenommen (angemeldet und vorbei)
+const detail = (day, time, wod, title = "Crossfit", tu = { n: 15, max: 14, past: true, id: 105646700 }) => `<div class="scrim"></div><section class="sheet detail"><div class="sh-grab"></div>
+  <div class="dt-head"><span class="dt-ico" data-cal="Sport">${fa("dumbbell")}</span>
+    <div class="dt-title"><b>${title}</b><span><i data-cal="Sport"></i>Sport · ${tu.booked === false ? (tu.past ? "nicht teilgenommen" : "unbestätigt") : tu.past ? "teilgenommen" : "angemeldet"}</span></div>
+    <button type="button" class="sh-x" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="dt-rows"><div class="dt-row">${ROW_CAL}<div>${day}<small>${time}</small></div></div>
+    ${tu.booked === false && !tu.past ? joinRow(tu) : ""}
+    <a class="dt-row dt-link" href="#">${ROW_LOC}<div>Beispielstr. 23</div></a></div>
+  ${wod.replace("<!--TU-->", tuChip(tu))}
+  <div class="dt-actions"><button type="button" class="dt-del">Löschen</button><button type="button" class="dt-edit">Bearbeiten</button></div></section>`;
+const col = (title, note, body) => `<div class="sk-col"><h2>${title}</h2><p>${note}</p><div class="sk-phone">${body}</div></div>`;
+window.renderWOD = () => document.getElementById("sk").innerHTML =
+  col("1a · WOD geladen: Mo 21.12.", "Nur bei Crossfit-Terminen. Belegung aus Teamup oben rechts (Schreibweise wie dort, 15/14 = überbucht); antippen öffnet die Anmeldung zu diesem Kurs in Teamup. Der Kurs ist vorbei und war gebucht: „teilgenommen“ statt „angemeldet“.",
+    detail("Montag, 21. Dezember", "16:45 – 17:45", wodFull("mo")))
+  + col("1b · WOD geladen: Di 22.12., Crossfit", "Hinweise wie „Rest as needed“ stehen klein unter den Übungen.",
+    detail("Dienstag, 22. Dezember", "16:45 – 17:45", wodFull("di"), "Crossfit", { n: 14, max: 14, wait: 1, id: 105777742 }))
+  + col("1c · WOD geladen: Di 22.12., Endurance", "Eigener Termin „Endurance“: nur der Endurance-Teil, Überschrift „Endurance Workout“ statt „Workout of the Day“. Die Tabata-Erklärung von BTWB fällt weg, sie steckt im Kopf.",
+    detail("Dienstag, 22. Dezember", "19:15 – 20:15", wodFull("diEnd", "Endurance Workout"), "Endurance", { n: 13, max: 14, id: 105719597 }))
+  + col("1d · WOD geladen: Mi 23.12.", "Langer Chipper mit zwölf Übungen: die Detailansicht scrollt.",
+    detail("Mittwoch, 23. Dezember", "16:45 – 17:45", wodFull("mi"), "Crossfit", { n: 14, max: 14, id: 105857659 }))
+  + col("2 · Zukünftiger Termin, Endurance", "Die Box veröffentlicht erst kurz vorher (ab 24.12. noch nichts). Hiutu schaut von selbst wieder nach.",
+    detail("Mittwoch, 30. Dezember", "19:15 – 20:15", wodLater("Endurance Workout"), "Endurance", { n: 13, max: 14, booked: false, id: 106058498 }))
+  + col("2b · Unbestätigt, Kurs voll", "Nur bei „unbestätigt“ gibt es unter dem Datum die Zeile zum Anmelden; sie öffnet den Kurs in der Teamup-App. Ist er voll, setzt sie einen stattdessen auf die Warteliste (Uhr mit Plus). Bei „angemeldet“ und „teilgenommen“ fehlt sie.",
+    detail("Dienstag, 22. Dezember", "16:45 – 17:45", wodFull("di"), "Crossfit", { n: 14, max: 14, wait: 1, booked: false, id: 105777742 }))
+  + col("2c · Unbestätigt, mehr als 10 Tage vorher", "Teamup öffnet die Anmeldung erst 10 Tage vor Beginn. Bis dahin ist die Zeile grau und nicht antippbar und sagt, wie lange es noch dauert.",
+    detail("Donnerstag, 31. Dezember", "17:00 – 18:00", wodLater(), "Crossfit", { n: 2, max: 14, booked: false, id: 106058498, start: new Date(2026, 11, 31, 17, 0) }))
+  + col("2d · Unbestätigt und vorbei", "Nicht gebucht und vorbei: „nicht teilgenommen“ statt „unbestätigt“, ohne Zeile zum Anmelden.",
+    detail("Montag, 21. Dezember", "12:00 – 13:00", wodFull("mo"), "Crossfit", { n: 13, max: 14, booked: false, past: true, id: 105648245 }))
+  + col("3 · Nicht erreichbar, Endurance", "BTWB antwortet nicht. Nur wenn auch keine gespeicherte Kopie da ist; sonst zeigt Hiutu die Kopie.",
+    detail("Dienstag, 22. Dezember", "19:15 – 20:15", wodOff("Endurance Workout"), "Endurance", { n: 13, max: 14, id: 105719597 }))
+  + col("3a · Nach dem Antippen: lädt", "Das Symbol dreht sich, die Zeile ist so lange nicht antippbar. In der Skizze lässt sich Karte 3 antippen: erst misslingt es, beim zweiten Mal klappt es.",
+    detail("Dienstag, 22. Dezember", "19:15 – 20:15", wodLoading("Endurance Workout"), "Endurance", { n: 13, max: 14, id: 105719597 }))
+  + col("3b · Geladen", "Die Zeile wird zur Box, die kurz einblendet. Mehr Bestätigung braucht es nicht.",
+    detail("Montag, 21. Dezember", "16:45 – 17:45", wodFull("mo").replace('class="dt-wod"', 'class="dt-wod is-new"')))
+  + col("3c · Wieder keine Verbindung", "Der Text wechselt zu „Weiterhin“, die Zeile wackelt kurz; antippen versucht es erneut.",
+    detail("Dienstag, 22. Dezember", "19:15 – 20:15", wodAgain("Endurance Workout"), "Endurance", { n: 13, max: 14, id: 105719597 }));
+renderWOD();
+// Karte 3 zum Ausprobieren: erster Versuch misslingt, zweiter klappt
+let tries = 0;
+const retry = row => {
+  const tu = row.querySelector(".wod-tu")?.outerHTML ?? "", put = html => { row.outerHTML = html.replace("<!--TU-->", tu); };
+  const at = [...document.querySelectorAll(".wod-row, .dt-wod")].indexOf(row);
+  const l = row.dataset.l; put(wodLoading(l));
+  setTimeout(() => { const now = [...document.querySelectorAll(".wod-row, .dt-wod")][at];
+    now.outerHTML = (tries++ ? (l ? wodFull("diEnd", l) : wodFull("mo")).replace('class="dt-wod"', 'class="dt-wod is-new"') : wodAgain(l)).replace("<!--TU-->", tu); }, 1400);
+};
+document.addEventListener("click", e => { const row = e.target.closest(".wod-retry-row"); if (row && !e.target.closest(".wod-tu")) retry(row); });
+document.addEventListener("keydown", e => { const row = e.target.closest?.(".wod-retry-row"); if (row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); retry(row); } });
+// Höhe an den Rahmen melden
+const $sk = document.body, report = () => { parent.postMessage({ wodH: Math.max($sk.scrollHeight, document.documentElement.scrollHeight) }, "*"); scrollTo(0, 0); };
+new ResizeObserver(report).observe($sk); report();
+</script>
+</template>
 <script type="module">
 import { FA_ALL as FA } from "./js/fa-all.js";
 const LOGO = `<svg viewBox="27 26 54 56"><rect x="31" y="30" width="30" height="48" rx="7" opacity=".55"/><rect x="44" y="40" width="33" height="22" rx="7"/><rect x="44" y="66" width="33" height="12" rx="6" opacity=".85"/></svg>`; // Hiutu-Logo (icons/icon.svg)
@@ -136,6 +345,19 @@ document.getElementById("m").innerHTML = `
   </div>
   <p class="note">Termine aus ausgeblendeten Kalendern erinnern trotzdem.</p>
 </div>`;
+</script>
+<script>
+// Umschalter: #wod in der Adresse öffnet die WOD-Skizze
+const $wod = document.getElementById("wod"), $m = document.getElementById("m");
+$wod.srcdoc = `<!DOCTYPE html><html lang="de" data-design="pastell"><head>${document.getElementById("wod-src").innerHTML}</head></html>`;
+addEventListener("message", e => { if (e.source === $wod.contentWindow && e.data?.wodH) $wod.style.height = e.data.wodH + "px"; });
+const pick = p => {
+  $m.hidden = p !== "m"; $wod.hidden = p !== "wod";
+  document.querySelectorAll(".pick [data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+  history.replaceState(null, "", p === "wod" ? "#wod" : location.pathname);
+};
+document.querySelectorAll(".pick [data-p]").forEach(b => b.onclick = () => pick(b.dataset.p));
+pick(location.hash === "#wod" ? "wod" : "m");
 </script>
 </body>
 </html>

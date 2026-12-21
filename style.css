@@ -366,12 +366,12 @@ body:has(.tray:not([hidden])) .undo, body:has(.tray:not([hidden])) .pick-hint { 
   display: flex; flex-direction: column; gap: 8px;
 }
 .sheet > * { flex: none; }
-.sheet { transition: max-height .18s ease-out; } /* Tastatur (Handy): die Höhe passt sich weich an */
+.sheet { transition: max-height .18s ease-out; will-change: transform; } /* Tastatur (Handy): die Höhe passt sich weich an. Menü bleibt dauerhaft auf einer eigenen Ebene: kein Neu-Rastern (Verschieben um 1 px) am Ende der Einblend-Animation */
 @media (max-width: 699px) { /* Plus-Menü schmal: oben angehängt, die Tastatur schiebt es nicht; der Griff sitzt unten */
   .sheet.sheet-top { top: 0; bottom: auto; padding: calc(14px + env(safe-area-inset-top)) 16px 8px; border-radius: 0 0 26px 26px; box-shadow: 0 12px 40px rgba(60, 20, 70, .22); }
   .sheet.sheet-top .sh-grab { order: 99; }
   .sheet > :not(.sh-grab) { zoom: 1.1; } /* Handy: Inhalt der Menüs (Termin, Task) etwas größer */
-} /* Menü bleibt dauerhaft auf einer eigenen Ebene: kein Neu-Rastern (Verschieben um 1 px) am Ende der Einblend-Animation */
+}
 .sheet::-webkit-scrollbar { display: none; }
 .scrim[hidden], .sheet[hidden] { display: none; }
 .sh-grab { width: 38px; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--muted) 45%, transparent); align-self: center; touch-action: none; }
@@ -572,6 +572,45 @@ body:has(.tray:not([hidden])) .undo, body:has(.tray:not([hidden])) .pick-hint { 
 .dt-row .dt-join svg, .a-linkchip.is-join svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; }
 .dt-row .dt-chev { width: 16px; height: 16px; }
 .dt-link:has(.dt-join) > div { flex: 1; } /* Videocall-Link: Knopf "Beitreten" rechts in der Zeile */
+/* Workout of the Day (wod.js, Daten aus btwb.js) bei Crossfit und Endurance: Fläche im Ton des Kalenders Sport mit Überschrift (Link zu BTWB), je Teil eine helle Karte.
+   Ohne Workout keine Fläche, sondern eine Zeile wie Datum und Ort. Abstand zu den Zeilen darüber 8px statt der 12px der Detailansicht. */
+.wod-slot { margin-top: -4px; }
+.g-event > .wm-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; pointer-events: none; } /* Plan: Workout schon geladen (wod.js); schmal oben rechts in der Ecke */
+@container (min-width: 45px) { .g-event.has-ico:not(.is-reminder):not(.is-short) > .wm-dot { position: static; flex: none; margin: 4px 0 0 6px; } .g-event.has-ico:not(.is-reminder):not(.is-short) .txt { flex: 0 1 auto; } } /* breit: Punkt direkt hinter dem Titel; der Titel kürzt sich davor (wod.js passt ihn neu ein) */
+.wod-slot:empty { display: none; }
+.dt-wod { --k: var(--cal-sport); --kd: var(--caldot-sport, var(--k)); --kf: var(--calfg-sport); display: flex; flex-direction: column; gap: 8px; padding: 11px 12px 12px; border-radius: 14px; background: color-mix(in srgb, var(--kd) 32%, var(--sheet)); color: var(--kf); }
+.dt-wod.is-new { animation: wod-in .35s ease-out; } /* gerade geladen: blendet kurz ein */
+@keyframes wod-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.wod-hd { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.wod-hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wod-ttl { flex: 1; min-width: 0; color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* Link zu BTWB, sieht aus wie die Überschrift */
+.wod-part { display: grid; grid-template-columns: 18px 1fr; gap: 0 10px; padding: 11px 12px 12px; border-radius: 14px; background: color-mix(in srgb, var(--sheet) 72%, transparent); }
+.wod-part.is-solo { grid-template-columns: 1fr; }
+.wod-part > :not(.wod-key) { grid-column: -2; }
+.wod-key { grid-row: 1 / 4; margin-top: 2px; width: 18px; height: 18px; box-sizing: border-box; padding-top: 1.5px; border-radius: 6px; display: grid; place-items: center; font-size: 10.5px; font-weight: 600; line-height: 1; color: var(--kf); background: color-mix(in srgb, var(--kd) 20%, transparent); } /* Großbuchstabe optisch mittig: ohne den Platz für Unterlängen stand er gut 1px zu hoch */
+.wod-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.wod-type { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.wod-dur { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.wod-dur svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.wod-sub { width: 100%; font-size: 12px; color: var(--muted); }
+.wod-mv { margin: 6px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 3px 9px; font-size: 13.5px; color: var(--fg); }
+.wod-mv li { display: contents; }
+.wod-mv .rep { font-weight: 700; color: var(--kf); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.wod-mv .wide { grid-column: span 2; } /* ohne Last: Name über die Spalte der Last, bricht nicht unnötig um */
+.wod-mv .ld { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; } /* Last als Nebentext rechts, ohne Hinterlegung */
+.wod-mv .wod-rest .wide, .wod-mv .wod-head .wide, .wod-mv .wod-sep .wide { font-size: 12px; color: var(--muted); } /* Pause, Zwischenüberschrift, „dann“ */
+.wod-mv .wod-sep .wide { font-style: italic; }
+.wod-note { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.wod-note svg { width: 13px; height: 13px; margin-top: 1px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.wod-note.is-long { cursor: pointer; }
+.wod-note.is-long:not(.is-open) span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; } /* Geschichte zum Hero-WOD: erst drei Zeilen, Antippen zeigt alles */
+.wod-row { --k: var(--cal-sport); --kd: var(--caldot-sport, var(--k)); --kf: var(--calfg-sport); }
+.wod-row > div { flex: 1; }
+.wod-retry-row { cursor: pointer; } /* keine Verbindung: die ganze Zeile lädt neu */
+.wod-retry-row b { display: block; font-weight: 600; color: var(--seg-active); } /* Aufforderung immer als eigene Zeile, bricht so nie mitten im Ausdruck um */
+.wod-row.is-again { animation: sh-shake .3s; } /* wieder keine Verbindung: kurz wackeln */
+.wod-spin { animation: wod-spin .9s linear infinite; }
+@keyframes wod-spin { to { transform: rotate(360deg); } }
 [data-ev] { cursor: pointer; }
 /* Detailansicht: Aktionen */
 .dt-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
@@ -791,6 +830,11 @@ main.scroll::-webkit-scrollbar { display: none; }
 }
 /* Kopfzeile mit Schließen-Knopf bleibt beim Scrollen oben stehen */
 .sheet .sh-head, .sheet .tk-top, .sheet .dt-head, .sheet .pn-head { position: sticky; top: 0; z-index: 5; background: var(--sheet); margin: 0 -16px; padding: 6px 16px 0; } /* volle Menübreite und bündig am oberen Rand, damit nichts daneben oder darüber durchscheint */
+.sheet .dt-head { top: 12px; padding-top: 10px; margin-top: -4px; padding-bottom: 8px; margin-bottom: -8px; } /* Details: Kopf steht von Anfang an fest (top = sein Platz unter dem Griff), nur der Inhalt läuft darunter durch; unten etwas Luft, damit nichts direkt am Titel abreißt */
+.sheet .dt-head::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 20px; background: var(--sheet); } /* deckt den Streifen über dem Kopf bis zum Rand ab (dort steht der Griff) */
+@media (max-width: 699px) { .sheet .dt-head { top: 10.6px; } } /* Handy (Zoom 1.1): der Kopf liegt etwas tiefer; so bleibt er beim Scrollen genau stehen */
+.detail > .sh-grab { position: sticky; top: 0; z-index: 6; } /* Griff bleibt beim Scrollen an seinem Platz, über der Abdeckung */
+.sheet.is-scrolled .dt-head { box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 10%, transparent); } /* gescrollt (detail.js): feine Kante zum Inhalt */
 /* Breit: Menüs stehen mittig im Fenster statt am unteren Rand (schmal bleibt das Bottom-Sheet) */
 @media (min-width: 700px) {
   .sheet { top: 0; bottom: 0; height: fit-content; margin: auto; border-radius: 26px; box-shadow: 0 20px 60px rgba(60, 20, 70, .3); }

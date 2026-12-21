@@ -45,6 +45,7 @@ import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, pla
 import { ensureIds, getSetting, setSetting } from "store";
 import { rolloverTasks } from "tasks";
 import { FEED, parseIcs, setFeed } from "teamup";
+import { heroNote, lbsKg, parseWod, wodHead, wodKind, wodLine } from "btwb";
 
 const results = [];
 const check = (name, ok, info = "") => results.push({ name, ok: !!ok, info });
@@ -176,6 +177,30 @@ function unitTests() {
   check("Teamup aus: WOD bleibt eigener Eintrag", off.some(e => e.title === "WOD") && off.some(e => e.title === "Crossfit"));
   const other = withSetting("teamupWords", "XYZ", () => eventsForWeek(mon));
   check("Teamup: andere Stichwörter", other.some(e => e.title === "WOD"));
+
+  // Workout of the Day (btwb.js): Kopf, Übungszeilen, Teile, Pfund in kg, welcher Termin welches Workout zeigt
+  eq("WOD: Tabata", wodHead('"Tabata" - Shuttle Runs, Rows : 16 x 2 mins / 20 secs'), { type: "Tabata", dur: "37 min", sub: "16 Intervalle: 2 min Arbeit, 20 s Pause" });
+  eq("WOD: E2MOM", wodHead("Every 2 mins for 10 mins: Bench Press"), { type: "E2MOM", dur: "10 min", sub: "alle 2 min, 5 Runden" });
+  eq("WOD: EMOM ohne „alle 1 min“", wodHead("Every 1 min for 6 mins: Depth Drops").sub, "6 Runden");
+  eq("WOD: Alt EMOM nimmt den Takt aus der ersten Zeile", wodHead("Alt EMOM 30 mins: Power Cleans", "Every 2 mins for 30 mins, alternating between:"), { type: "E2MOM", dur: "30 min", sub: "alle 2 min, abwechselnd" });
+  eq("WOD: Kürzel FT, RFT, RFQ", ["FT: A", "5 RFT: A", "3 RFQ: A"].map(n => [wodHead(n).type, wodHead(n).sub || ""]), [["For Time", ""], ["For Time", "5 Runden"], ["For Quality", "3 Runden"]]);
+  eq("WOD: Wiederholungsschema", wodHead("15-12-9-6-3: Push Press"), { type: "For Time", sub: "15-12-9-6-3 Wdh." });
+  eq("WOD: Hero-WOD behält den Namen", wodHead("Roy").type, "Roy");
+  eq("WOD: Zeile mit Last und Dezimalkomma", wodLine("9 Sumo Deadlift High-pulls, 52.5/35 kg"), { rep: "9", name: "Sumo Deadlift High-pulls", ld: "52,5/35 kg" });
+  eq("WOD: Strecke vorn", wodLine("Run, 400 m"), { rep: "400 m", name: "Run", ld: "" });
+  eq("WOD: Satz im Krafttraining", wodLine("Deadlift 5x3 at 75% 1RM"), { rep: "5×3", name: "Deadlift", ld: "75 % 1RM" });
+  eq("WOD: Pause und „dann“", [wodLine("Rest 1 min").name, wodLine("-- then --").kind], ["Pause 1 min", "sep"]);
+  eq("WOD: Pfund in kg je Gerät", [lbsKg(225), lbsKg(155), lbsKg(50, "Dumbbell Snatch"), lbsKg(35, "Dumbbell Snatch"), lbsKg(53, "Kettlebell Swing"), lbsKg(35, "Kettlebell Swing"), lbsKg(20, "Wall Ball"), lbsKg(14, "Wall Ball")], [102.5, 70, 22.5, 15, 24, 16, 9, 6]);
+  eq("WOD: Pfund in der Zeile", wodLine("15 Deadlifts, 225/155 lbs").ld, "102,5/70 kg");
+  eq("WOD: Pood in kg", wodLine("10 Kettlebell Swings, 1.5/1 pood").ld, "24/16 kg");
+  eq("WOD: Hero-WOD mit Art aus der Beschreibung", wodHead("Jack", "Complete as many rounds as possible in 20 mins of:"), { type: "Jack", dur: "20 min", sub: "AMRAP" });
+  { const [a, b] = parseWod([{ name: "Deadlift : 5x3 at 75% 1RM", desc: "Deadlift 5x3 at 75% 1RM\n\nRest as needed between sets." }, { t: "Teams of 2, 12 Days", name: "Chipper: A", desc: "For time:\n2 Push Press, 42.5/30 kg\n3 Front Squats, 42.5/30 kg\n10 Box Jumps, 24/20 in\n11 Box Step-ups, 30/24 in" }]);
+    eq("WOD: Teile mit Buchstaben, Hinweis nach Leerzeile", [a.key, a.type, a.note, b.key], ["A", "Kraft", "Rest as needed between sets.", "B"]);
+    eq("WOD: vom Titel nur „Teams of 2“", b.sub, "auf Zeit · Teams of 2");
+    eq("WOD: gleiche Last nur beim ersten Mal", b.lines.map(l => l.ld), ["42,5/30 kg", "", "24/20 in", "30/24 in"]);
+    eq("WOD: ein Teil ohne Buchstaben", parseWod([{ name: "FT: A", desc: "For time:\n1 Burpee" }])[0].key, ""); }
+  eq("WOD: Lebensgeschichte bei Hero-WODs fällt weg", ["U.S. Army Staff Sgt. Sean M. Flannery, 29, of Wyomissing, Pennsylvania, assigned to …", "Rest 1:30 between each round U.S. Army First Sergeant Michael \"Hammer\" Bordelon, 37, of Morgan City", "Boston firefighter Michael Kennedy, 33, of Boston, Massachusetts, died fighting a fire.", "Rest 2:30 between sets.", "Time cap: 35 mins", "On Nov. 5 at 1:34 p.m., a terrorist named Major Nidal Hasan attacked fellow soldiers.", "Log your total reps completed for each movement. On July 7, 2016, a sniper coordinated an ambush.", "Each burpee terminates with a jump 1 ft above max standing reach. Maplewood, Missouri, firefighter, Ryan Hummert, 22, was killed.", "Oakland SWAT Sergeant Daniel Sakai, age 35, was killed.", "In honor of USAF SSgt Timothy P. Davis, 28, who was killed.", "Time cap: 16 mins ♀ 65, 75, 85 lb (29, 34, 38 kg)"].map(heroNote), ["", "Rest 1:30 between each round", "", "Rest 2:30 between sets.", "Time cap: 35 mins", "", "Log your total reps completed for each movement.", "Each burpee terminates with a jump 1 ft above max standing reach.", "", "", "Time cap: 16 mins ♀ 65, 75, 85 lb (29, 34, 38 kg)"]);
+  eq("WOD: welcher Termin", ["Crossfit", "Endurance", "WOD", "Yoga"].map(title => wodKind({ title, day: new Date() })), ["crossfit", "endurance", "crossfit", ""]);
 
   // Teamup-Feed (iCal): lesen, Platzhalter ersetzen, bestätigen
   const ICS = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:e1\r\nDTSTART:20261119T100000\r\nDTEND:20261119T110000\r\nLOCATION:Halle (Str. 1\\, Berlin\\,\r\n  DE)\r\nSUMMARY:WOD\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:e2\r\nDTSTART:20261120T230000\r\nDTEND:20261121T010000\r\nSUMMARY:Nacht\r\nEND:VEVENT\r\nEND:VCALENDAR";

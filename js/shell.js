@@ -60,6 +60,7 @@ import {
 import { buildTemplates, TEMPLATES } from "templates";
 import { offerUndo } from "undo";
 import { labelParts, setWeekOffset, twoLines, VIEWS, weekHeadsHTML, weekOffset } from "views";
+import { preloadView } from "wod";
 
 // Tasks: Die offene Liste wird höchstens so hoch, dass sie bis zum unteren Rand reicht und vom nächsten Kopf nur ein Streifen (PEEK) hervorlugt;
 // die Köpfe darunter rutschen aus dem Bild. Passt sie dann nicht ganz, wird sie oben/unten weich ausgeblendet, solange dort noch Aufgaben verdeckt sind.
@@ -214,7 +215,7 @@ export function snapEvents() {
 }
 // Titel im Termin: eine Zeile, nie „…“; passt er nicht, wird er gekürzt (labelParts: weniger ganze Wörter, dann das erste Wort abgekürzt).
 // Ausnahme: ist schon das erste Wort breiter als der Termin und der Termin hoch genug, steht dieses Wort getrennt auf zwei Zeilen („Redaktions-/konferenz“).
-function fitTitleLines(el) {
+export function fitTitleLines(el) {
   const t = el.querySelector(":scope > .txt");
   if (!t) return;
   const full = t.dataset.full ??= t.textContent;
@@ -290,6 +291,7 @@ export function show(name, slide = 0, keep = false) {
   const agOld = name === "today" && slide ? agendaDayCapture() : null; // Agenda, Tagwechsel: alter Inhalt und alte Lage der gewählten Pille
   const { range, html, wide } = VIEWS[name](new Date());
   $view.innerHTML = html;
+  preloadView($view); // Workouts (BTWB) der sichtbaren Tage schon laden, nicht erst beim Öffnen der Details
   const agNew = $view.querySelector(".a-scroll");
   if (agNew) { // Agenda: Scrollstand behalten; sonst bei heute zur aktuellen Uhrzeit, sonst oben
     const now = $view.querySelector(".a-now");

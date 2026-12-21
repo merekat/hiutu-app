@@ -169,7 +169,7 @@ html:not([data-design="sonnenaufgang"]) .a-time b { font-size: var(--ds-time-siz
 html:not([data-design="sonnenaufgang"]) .a-now { --today: var(--ds-now); }
 html:not([data-design="sonnenaufgang"]) .a-now i { height: 1.5px; box-shadow: none; }
 html:not([data-design="sonnenaufgang"]) .a-now i::before, html:not([data-design="sonnenaufgang"]) .a-now i::after, html:not([data-design="sonnenaufgang"]) .g-now::before, html:not([data-design="sonnenaufgang"]) .g-now::after { border-color: transparent; }
-html:not([data-design="sonnenaufgang"]) .g-now { --today: var(--ds-now); height: 1.5px; box-shadow: none; }
+html:not([data-design="sonnenaufgang"]) .g-now { --today: var(--ds-now); height: 2px; box-shadow: none; } /* 2px statt 1,5px: liegt im Raster meist auf einer halben Pixelkante und wirkte sonst dünner als die Linie der Agenda */
 
 /* Plan */
 html:not([data-design="sonnenaufgang"]) .g-event, html:not([data-design="sonnenaufgang"]) .g-chip { border-radius: var(--ds-r-event); }

@@ -303,8 +303,9 @@ document.addEventListener("pointermove", e => {
       if (dnd.scroll == null && moved < 6) return;
       // Maus auf einem Chip der Ablage: überwiegend seitlich ziehen scrollt die Leiste, überwiegend senkrecht zieht den Chip
       if ((dnd.task || dnd.tpl) && dnd.scroll == null) {
-        if (moved < 10) return; // erst nach ein paar Pixeln entscheiden
-        dnd.scroll = Math.abs(dy) < Math.abs(dx) * 1.2; // etwas Toleranz: bis ca. 50° zur Waagerechten scrollt die Leiste, steiler zieht den Chip
+        const row = dnd.el.closest(".tray-row"), overflows = row && row.scrollWidth > row.clientWidth;
+        if (overflows && moved < 10) return; // erst nach ein paar Pixeln entscheiden
+        dnd.scroll = !!overflows && Math.abs(dy) < Math.abs(dx) * 1.2; // passt alles in die Leiste, zieht jede Richtung den Chip; sonst scrollt bis ca. 50° zur Waagerechten die Leiste
         if (dnd.scroll) { dnd.row = dnd.el.closest(".tray-row"); dnd.sl0 = dnd.row.scrollLeft; }
       }
       if (dnd.scroll) { dnd.row.scrollLeft = dnd.sl0 - dx; return; }
@@ -313,7 +314,12 @@ document.addEventListener("pointermove", e => {
   }
   dragMove(e.clientX, e.clientY);
 });
-document.addEventListener("pointerup", e => { if (e.button === 2) { rightCancel(); return; } if (dnd?.sticky && !dnd.armed) return; endDrag(true); }); // die zweite Taste legt nie ab, sie bricht nur ab // aufgenommener Chip: erst der Klick in den Kalender legt ab
+document.addEventListener("pointerup", e => {
+  if (e.button === 2) { rightCancel(); return; }
+  if (dnd?.sticky && !dnd.armed) return;
+  if (dnd && !dnd.active && !dnd.touch && (dnd.task || dnd.tpl) && dnd.scroll == null) { const d = dnd; dnd = null; lastPtr = [e.clientX, e.clientY]; return pickup({ task: d.task, tpl: d.tpl, from: d.el }); } // Klick ohne Ziehen: aufnehmen
+  endDrag(true);
+}); // die zweite Taste legt nie ab, sie bricht nur ab // aufgenommener Chip: erst der Klick in den Kalender legt ab
 document.addEventListener("pointercancel", () => endDrag(false));
 // Rechtsklick während des Ziehens bricht ab: der Chip fällt an seinen Ursprungsort zurück, nichts wird verändert
 export let noContextUntil = 0;
@@ -327,14 +333,19 @@ function cancelDrag() {
   document.body.classList.remove("is-dnd");
   lastDragEnd = Date.now(); suppressClickUntil = Date.now() + 400;
   if (d.resize) { d.el.style.height = d.h0; return; }
-  if (d.sticky) { d.ghost?.remove(); d.el.remove(); d.hint?.remove(); return d.onCancel?.(); } // aufgenommen: Rechtsklick führt zurück
-  const g = d.ghost, done = () => { g?.remove(); d.el.classList.remove("is-dragging-src"); };
+  const g = d.ghost, home = d.sticky ? d.origin : d.el; // wohin der Chip zurückgleitet (aufgenommen: zum Chip in der Ablage, falls es ihn gibt)
+  if (d.sticky) { // aufgenommen: Hinweis ausblenden, Ersatz-Chip weg; Rechtsklick/Esc führt zurück
+    d.el.remove();
+    if (d.hint) { if (reduced()) d.hint.remove(); else d.hint.animate([{ opacity: 1 }, { opacity: 0, transform: "translate(-50%, 8px)" }], { duration: 160, fill: "forwards" }).onfinish = () => d.hint.remove(); }
+    d.onCancel?.();
+  }
+  const done = () => { g?.remove(); if (!d.sticky) d.el.classList.remove("is-dragging-src"); };
   if (!g || reduced()) return done();
-  if (!d.el.isConnected) { // Woche wurde währenddessen gewechselt: Ursprung existiert nicht mehr, Chip blendet nur aus
-    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: "forwards" }).onfinish = done;
+  if (!home?.isConnected) { // kein Ursprung (Woche gewechselt, aus einem Fenster aufgenommen): Chip schrumpft und blendet aus
+    g.animate([{ transform: g.style.transform, opacity: 1 }, { transform: g.style.transform + " scale(.6)", opacity: 0 }], { duration: 200, easing: "ease-in", fill: "forwards" }).onfinish = done;
     return;
   }
-  const r = d.el.getBoundingClientRect();
+  const r = home.getBoundingClientRect();
   const sh = getComputedStyle(g).boxShadow; // der Schatten klingt beim Zurückgleiten mit ab
   g.animate([{ transform: g.style.transform, boxShadow: sh }, { transform: `translate(${r.left}px, ${r.top}px) scale(1) rotate(0deg)`, boxShadow: "0 0 0 rgba(40, 10, 60, 0)" }],
     { duration: 300, easing: "cubic-bezier(.3, 1.4, .5, 1)", fill: "forwards" }).onfinish = done;
@@ -410,7 +421,7 @@ document.addEventListener("pointerup", e => { if (e.button === 2) rightCancel();
 document.addEventListener("pointercancel", () => endMk(false));
 // Läuft ein Drag, darf der Browser nicht scrollen (sonst bricht er den Drag mit pointercancel ab, z. B. in der Aufgaben-Ablage)
 document.addEventListener("touchmove", e => { if (dnd?.active || mk?.active) e.preventDefault(); }, { passive: false });
-document.addEventListener("keydown", e => { if (e.key === "Escape") { endDrag(false); endMk(false); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (dnd?.active) cancelDrag(); else endDrag(false); endMk(false); } }); // Esc wie Rechtsklick: der Chip gleitet zurück
 document.addEventListener("dragstart", e => { if (dnd || mk) e.preventDefault(); }); // kein eigenes Ziehen des Browsers (Bild, Text) neben unserem
 
 // ---------- Aufnehmen (aus "Altlasten" → Planen) ----------
@@ -418,12 +429,15 @@ document.addEventListener("dragstart", e => { if (dnd || mk) e.preventDefault();
 // Rechtsklick, Esc oder "Abbrechen" brechen ab (onCancel). Touch: Tipp in den Kalender legt ab.
 let lastPtr = null;
 document.addEventListener("pointermove", e => { lastPtr = [e.clientX, e.clientY]; }, true);
-export function pickupTask(task, onCancel) {
+export function pickupTask(task, onCancel) { pickup({ task, onCancel }); }
+// Aufnehmen: ein Chip haftet am Zeiger, der nächste Klick in den Kalender legt ihn ab (Esc, Rechtsklick oder "Abbrechen" bricht ab).
+// from: Chip der Ablage (Vorlage oder Aufgabe), dessen Aussehen übernommen wird; sonst wird ein Aufgaben-Chip gebaut.
+function pickup({ task, tpl, from, onCancel }) {
   if (dnd) return;
   show("week");
-  const chip = document.createElement("button");
-  chip.type = "button"; chip.className = "task-chip";
-  chip.innerHTML = `<i>${iconHTML(task.icon || CAL_ICONS.Tasks)}</i>${esc(task.title)}`;
+  let chip;
+  if (from) { chip = from.cloneNode(true); chip.classList.remove("is-dragging-src"); }
+  else { chip = document.createElement("button"); chip.type = "button"; chip.className = "task-chip"; chip.innerHTML = `<i>${iconHTML(task.icon || CAL_ICONS.Tasks)}</i>${esc(task.title)}`; }
   Object.assign(chip.style, { position: "fixed", left: "-9999px", top: "0" });
   document.body.appendChild(chip);
   const r = chip.getBoundingClientRect();
@@ -431,8 +445,8 @@ export function pickupTask(task, onCancel) {
   hint.className = "pick-hint";
   hint.innerHTML = `<span>Wann?</span><button type="button">Abbrechen</button>`; // kurz: der Titel steht schon auf dem Chip
   document.body.appendChild(hint);
-  if (!reduced()) hint.animate([{ opacity: 0, transform: "translate(-50%, -8px)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 220, easing: "ease-out" });
-  dnd = { task, el: chip, x0: 0, y0: 0, grabDx: r.width / 2, grabDy: 0, w: r.width, h: r.height, dur: 0, active: false, sticky: true, onCancel, hint };
+  if (!reduced()) hint.animate([{ opacity: 0, transform: "translate(-50%, 8px)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 220, easing: "ease-out" });
+  dnd = { task, tpl, el: chip, origin: from, x0: 0, y0: 0, grabDx: r.width / 2, grabDy: 0, w: r.width, h: r.height, dur: tpl ? tpl.dur : 0, active: false, sticky: true, onCancel, hint };
   startDrag();
   const b = $view.querySelector(".g-body")?.getBoundingClientRect();
   const [x, y] = lastPtr || (b ? [b.left + b.width / 2, b.top + b.height / 3] : [innerWidth / 2, innerHeight / 2]);
@@ -442,7 +456,7 @@ export function pickupTask(task, onCancel) {
 document.addEventListener("pointerdown", e => {
   if (!dnd?.sticky || e.button !== 0) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  if (e.target.closest(".pick-hint")) return endDrag(false); // "Abbrechen"
+  if (e.target.closest(".pick-hint")) return cancelDrag(); // "Abbrechen"
   dragMove(e.clientX, e.clientY);
   if (dnd?.target) dnd.armed = true;
 }, true);

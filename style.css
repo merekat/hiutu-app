@@ -259,7 +259,7 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 .task-chip.is-dragging-src { opacity: .3; }
 .task-chip[data-tpl] { padding-left: 10px; }
 .task-chip small { font-size: 11px; color: var(--muted); margin-left: 2px; }
-body:has(.tray:not([hidden])) .undo { bottom: 150px; }
+body:has(.tray:not([hidden])) .undo, body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen Ablage */
 @media (min-width: 700px) { /* breit: Vorlagen-Leiste mittig; die automatischen Ränder halten sie beim Überlaufen trotzdem von links scrollbar */
   .tray-row > :first-child { margin-left: auto; } .tray-row > :last-child { margin-right: auto; } .tray-hint { text-align: center; }
 }
@@ -912,7 +912,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 .pn-plan { flex: none; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--seg-active); background: color-mix(in srgb, var(--seg-active) 10%, transparent); } /* dezent: Text-Pille rechts neben dem Titel */
 .pn-plan:active { transform: scale(.98); }
 /* Hinweis oben, solange ein Chip am Mauszeiger hängt */
-.pick-hint { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px); padding: 8px 8px 8px 14px; border-radius: 999px; background: var(--fg); color: #fff; font-size: 13px; box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 35%, transparent); }
+.pick-hint { position: fixed; bottom: calc(88px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px); padding: 8px 8px 8px 14px; border-radius: 999px; background: var(--fg); color: #fff; font-size: 13px; box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 35%, transparent); }
 .pick-hint span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pick-hint button { flex: none; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, .16); color: var(--undo-act, color-mix(in srgb, var(--seg-active) 30%, #fff)); font-weight: 600; font-size: 13px; }
 /* Altlasten: "N× verschoben" links, Planen rechtsbündig in derselben Zeile */

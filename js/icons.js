@@ -10,6 +10,7 @@ export const ICON_DB = [
   [P(0x1F3C3), "joggen laufen rennen lauf running sport"],
   ["fa:yoga", "yoga meditation entspannung lotussitz achtsamkeit"],
   [LIFT, "gewichtheben krafttraining hantel crossfit wod endurance gym fitness training"],
+  ["fa:bizeps", "bizeps training push-up pushup push up liegestütz liegestütze kraft sport arm muskel"],
   [P(0x1F6B4), "radfahren fahrrad rad bike"],
   [P(0x1F3CA), "schwimmen schwimmbad"],
   ["⚽", "fußball fussball ball"],

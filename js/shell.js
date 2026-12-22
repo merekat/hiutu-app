@@ -32,6 +32,7 @@ import {
   saveExtra,
   saveTasks,
   snap,
+  suggestsList,
   TASKS
 } from "core";
 import { detailOpen } from "detail";
@@ -47,6 +48,7 @@ import { taskGestureUntil } from "task-gestures";
 import {
   boxState,
   completeRow,
+  listOf,
   lockBox,
   META_LIST,
   nextDue,
@@ -375,12 +377,14 @@ document.querySelector(".bar").before($tray);
 const $barPlan = document.getElementById("bar-plan"), $barTpl = document.getElementById("bar-tpl");
 
 const fmtDur = m => m % 60 ? (m >= 60 ? `${Math.floor(m / 60)}:${pad2(m % 60)} Std.` : `${m} Min.`) : `${m / 60} Std.`;
+// Ablage im Plan: offene, nicht terminierte Tasks, die wichtigen zuerst; ohne ausgeblendete und ohne Listen, aus denen nichts vorgeschlagen wird (wie die Agenda, z. B. Geschenke)
+export const trayTasks = () => TASKS.filter(t => !t.done && !t.planned && !t.time && t.inCal !== false && suggestsList(listOf(t))).sort((a, b) => !!b.important - !!a.important);
 export function renderTray() {
   if (trayMode === "templates") {
     buildTemplates();
     $tray.innerHTML = `<div class="tray-row">${TEMPLATES.map((t, i) => `<button type="button" class="task-chip" data-tpl="${i}" data-cal="${esc(t.calendar)}" style="--c:${CAL_COLORS[t.calendar] || "#ccc"}"><i>${iconHTML(t.icon || titleIcon(t.title) || iconFor(t))}</i>${esc(t.title)}</button>`).join("")}</div>`;
   } else {
-    const open = TASKS.filter(t => !t.done && !t.planned && !t.time).sort((a, b) => !!b.important - !!a.important); // zuerst die wichtigen, nur nicht terminierte
+    const open = trayTasks();
     $tray.innerHTML = `<div class="tray-row">${open.length ? "" : `<span class="tray-empty"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Keine offenen Aufgaben</span>`}${open.map(t => `<button type="button" class="task-chip${t.important ? " is-imp" : ""}" data-task="${t.id}"><i>${iconHTML(iconFor({ icon: t.icon, title: t.title, calendar: "Tasks" }))}</i>${esc(t.title)}</button>`).join("")}</div>`; // neue Aufgaben über den Plus-Knopf
   }
   if (trayOpen) relayout();
@@ -531,6 +535,7 @@ document.addEventListener("keydown", e => {
 let sx, sy, onDates = false, canPull = false, fromEdge = false;
 const EDGE = .15; // Plan: Wischen, das in den äußeren 15 % links oder rechts beginnt, wechselt den Reiter, überall sonst die Woche
 document.addEventListener("touchstart", e => {
+  if (sheetOpen || detailOpen || searchOpen || panelOpen) { sx = null; return; } // Geste gehört dem offenen Menü (auch wenn es beim Loslassen schon zu ist, z. B. Detail nach unten weggewischt: kein Sprung zu heute)
   if (e.target.closest(".tray, .bar, .a-grid-tasks")) { sx = null; return; } // Ablage und Task-Reihe im Tagesplan scrollen selbst, Leiste wechselt keine Seiten
   sx = e.touches[0].clientX; sy = e.touches[0].clientY;
   fromEdge = sx < innerWidth * EDGE || sx > innerWidth * (1 - EDGE);

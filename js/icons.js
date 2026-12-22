@@ -32,7 +32,7 @@ export const ICON_DB = [
   ["🎵", "musik konzert leipzig bach gewandhaus"],
   ["💖", "freunde familie liebe date herz"],
   // Font-Awesome-Icons ohne Emoji-Vorbild ("fa:" + Name aus fa-icons.js)
-  ["fa:headset", "headset kopfhörer support hotline call telefonkonferenz"],
+  ["fa:headset", "headset kopfhörer support hotline call telefonkonferenz konferenz teammeeting"],
   ["fa:comments", "comments comment gespräch gespräche chat kommentare besprechung austausch"],
   ["fa:users", "users user team gruppe leute personen meeting konferenz"],
   ["fa:chalkboard", "chalkboard tafel schule unterricht workshop seminar präsentation"],

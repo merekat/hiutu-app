@@ -547,8 +547,15 @@ export function openSettings(quiet = false, start = "main") { // quiet: Übergab
   settingsOpen = true; page = start; editIdx = null; delAsk = null; lastPage = start;
   render();
   $sscrim.hidden = $set.hidden = false;
-  layerOpen("settings", () => closeSettings());
+  layerOpen("settings", settingsBack);
   if (!reduced()) { if (quiet !== true) $sscrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 }); sheetIn($set); }
+}
+// Zurück (Android-Geste, Esc): erst eine Unterseite hoch, dann schließen. Auf einer Unterseite belegt die Ebene danach wieder einen Verlaufseintrag.
+function settingsUp() { page = page === "tplEdit" ? "templates" : "main"; delAsk = null; backups = null; editIdx = null; ruleEdit = null; mixCal = null; calIconEdit = null; calNew = false; render(); }
+function settingsBack() {
+  if (!settingsOpen) return;
+  if (page === "main") return closeSettings();
+  settingsUp(); layerOpen("settings", settingsBack);
 }
 export function closeSettings(instant = false) {
   if (!settingsOpen) return;
@@ -570,5 +577,5 @@ document.addEventListener("keydown", e => {
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || !settingsOpen) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  if (page === "main") closeSettings(); else { page = page === "tplEdit" ? "templates" : "main"; editIdx = null; render(); }
+  if (page === "main") closeSettings(); else settingsUp();
 }, true);

@@ -266,7 +266,7 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 .task-chip i { font-style: normal; font-size: 14px; line-height: 1; }
 .task-chip i img { width: 16px; height: 16px; display: block; }
 .task-chip.is-dragging-src { opacity: .3; }
-.task-chip[data-tpl] { padding-left: 10px; }
+.task-chip[data-tpl] { padding-left: 10px; background: var(--c); color: #1a1a1a; } /* Templates in Kalenderfarbe wie die Termine im Plan */
 .task-chip small { font-size: 11px; color: var(--muted); margin-left: 2px; }
 body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen Ablage */
 @media (min-width: 700px) { /* breit: Vorlagen-Leiste mittig; die automatischen Ränder halten sie beim Überlaufen trotzdem von links scrollbar */
@@ -825,6 +825,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 /* Fehlertext und „… entfernen“-Links bündig mit dem Text in den Feldern darüber (Innenabstand 11px + Rand 1.5px) */
 .tk-err, .tk-clears { padding-left: 12.5px; padding-right: 12.5px; }
 .tk-clear { align-self: flex-start; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); text-decoration: underline; padding: 0; }
+.tk-clear.is-gone { visibility: hidden; } /* bleibt als Platzhalter: die Box springt nicht, wenn Datum oder Uhrzeit entfernt werden */
 
 .no-fade .g-hour { transition: none; } /* beim Neuzeichnen: verdeckte Stundenzahlen sofort unsichtbar */
 

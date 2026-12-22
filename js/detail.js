@@ -43,7 +43,7 @@ import {
   shortAddr
 } from "sheet";
 import { show } from "shell";
-import { nextDue } from "tasks";
+import { listOf, nextDue, TASK_COLORS } from "tasks";
 import { offerUndo, showNote } from "undo";
 import { feedActive } from "teamup";
 import { joinSlot, wodSlot } from "wod";
@@ -97,7 +97,7 @@ function detailHTML(e) {
     <div class="dt-head">
       ${groupItems && detailMode === "view" ? `<button type="button" class="dt-back" aria-label="Zurück zur Liste"><svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg></button>` : ""}
       <span class="dt-ico${e.task?.important ? " is-imp" : ""}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}">${iconHTML(ico || "📅")}</span>
-      <div class="dt-title"><b>${esc(shortTitle(e))}</b><span><i class="${e.task?.important ? "is-imp" : ""}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}"></i>${esc(calName(e.calendar))}${stateText(e)}</span></div>
+      <div class="dt-title"><b>${esc(shortTitle(e))}</b><span>${e.task ? `<i style="--c:${TASK_COLORS[listOf(e.task)]}"></i>${esc(listOf(e.task))}` : `<i data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}"></i>${esc(calName(e.calendar))}`}${stateText(e)}</span></div>
       ${e.reminder ? `<button type="button" class="dt-check" aria-label="Erledigt"><span class="dt-circle"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>` : ""}
     </div>
     ${detailMode === "scope" ? `<div class="dt-ask">Welche Termine ändern?</div>

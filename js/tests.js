@@ -46,7 +46,7 @@ import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules
 import { mergeItems, orderKeys, planKv } from "db";
 import { closeSettings, DESIGNS, openSettings } from "settings";
 import { openSheet, shortAddr } from "sheet";
-import { show } from "shell";
+import { show, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, planHours, twoLines } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
 import { applyTaskAction, rolloverTasks } from "tasks";
@@ -494,6 +494,12 @@ async function uiTests() {
     if (iconHTML("🦄") !== "🦄") throw new Error("fremdes Emoji verändert");
   });
   await step("Vorschlagslisten: Geschenke standardmäßig aus, Alltag an", () => { if (suggestsList("Geschenke") || !suggestsList("Alltag")) throw new Error("falscher Standard"); });
+  await step("Ablage im Plan: ohne Geschenke und ohne ausgeblendete Tasks", () => {
+    const add = [{ id: "tz1", title: "G", list: "Geschenke", done: false }, { id: "tz2", title: "A", list: "Alltag", done: false }, { id: "tz3", title: "H", list: "Alltag", done: false, inCal: false }];
+    TASKS.push(...add);
+    try { const ids = trayTasks().map(t => t.id); if (ids.includes("tz1") || ids.includes("tz3") || !ids.includes("tz2")) throw new Error("Ablage: " + ids.filter(i => i.startsWith("tz")).join(",")); }
+    finally { add.forEach(t => TASKS.splice(TASKS.indexOf(t), 1)); }
+  });
   await step("Strg+1/2/3 wechselt den Reiter", () => {
     const sel = () => [...document.querySelectorAll('[role="tab"]')].findIndex(t => t.getAttribute("aria-selected") === "true");
     for (const n of [1, 3, 2]) {

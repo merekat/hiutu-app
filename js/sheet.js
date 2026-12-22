@@ -253,7 +253,7 @@ function taskSheetHTML() {
   const bad = d.showErr && d.noDate && !d.noTime; // Uhrzeit ohne Datum (erst nach einem Speichern-Versuch sichtbar)
   const chip = l => `<button type="button" class="sh-chip${d.list === l ? " is-on" : ""}" data-tlist="${l}"><i style="--c:${TASK_COLORS[l]}"></i>${l}</button>`;
   return `<div class="sh-grab"></div>
-    <div class="tk-top"><div class="sh-anchor"><div class="sh-titlebox"><input class="sh-title tk-title" placeholder="Titel" value="${esc(d.title)}" maxlength="80" autocomplete="off"><button type="button" class="tk-star${d.important ? " is-on" : ""}${d.inCal ? "" : " is-locked"}" data-timp aria-label="Wichtig" aria-pressed="${d.important}">${starSVG}</button></div></div><button type="button" class="sh-x" tabindex="-1" aria-label="Schließen">${xSVG}</button></div>
+    <div class="tk-top"><div class="sh-anchor"><div class="sh-titlebox"><input class="sh-title tk-title" enterkeyhint="done" placeholder="Titel" value="${esc(d.title)}" maxlength="80" autocomplete="off"><button type="button" class="tk-star${d.important ? " is-on" : ""}${d.inCal ? "" : " is-locked"}" data-timp aria-label="Wichtig" aria-pressed="${d.important}">${starSVG}</button></div></div><button type="button" class="sh-x" tabindex="-1" aria-label="Schließen">${xSVG}</button></div>
     <div class="sh-cals">${TASK_LISTS.map(chip).join("")}</div>
     <div class="sh-anchor"><div class="sh-times">
       <button type="button" class="sh-fbtn${d.panel === "date" ? " is-open" : ""}${bad && d.noDate ? " is-bad" : ""}" data-panel="date"><span>Fällig</span><b>${d.noDate ? "Kein Datum" : fmtRange(d)}</b></button>
@@ -261,9 +261,9 @@ function taskSheetHTML() {
     </div>${d.panel === "date" ? dpHTML() + (d.noDate ? "" : `<button type="button" class="tk-nodate" data-tclear>Kein Datum</button>`) : d.panel === "repeat" ? rpHTML() : ""}</div>
     <div class="sh-anchor"><div class="sh-times"><button type="button" class="sh-fbtn${d.panel === "start" ? " is-open" : ""}" data-panel="start"><span>Uhrzeit</span><b>${d.noTime ? "Keine" : d.start}</b></button>${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : ""}</div>
     ${bad ? `<div class="tk-err">Zur Uhrzeit fehlt das Datum.</div>` : ""}
-    ${d.noDate && d.noTime ? "" : `<div class="tk-clears">${d.noDate ? "" : `<button type="button" class="tk-clear" data-tclear>Datum entfernen</button>`}${d.noTime ? "" : `<button type="button" class="tk-clear" data-tclear-time>Uhrzeit entfernen</button>`}</div>`}
+    <div class="tk-clears"><button type="button" class="tk-clear${d.noDate ? " is-gone" : ""}" data-tclear>Datum entfernen</button><button type="button" class="tk-clear${d.noTime ? " is-gone" : ""}" data-tclear-time>Uhrzeit entfernen</button></div>
     ${noteHTML(d)}
-    <label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" placeholder="Icon suchen" value="${esc(d.query)}" autocomplete="off"></label>
+    <label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" enterkeyhint="done" placeholder="Icon suchen" value="${esc(d.query)}" autocomplete="off"></label>
     <div class="sh-strip">${stripHTML()}</div>
     <button type="button" class="sh-save">Speichern</button>
     ${d.isNew ? "" : `<button type="button" class="dt-del tk-del" data-tdel>Aufgabe löschen</button>`}`;
@@ -317,7 +317,6 @@ function taskSheetClick(e) {
     saveTasks(); closeSheet(); show(tabs.find(x => x.getAttribute("aria-selected") === "true").dataset.view, 0, true); offerUndo("Gelöscht", before);
     return;
   }
-  const rerender = () => { syncDraft(); renderSheet(hadErr); };
   const ic0 = t.closest("[data-incal]");
   if (ic0) return toggleInCal(ic0);
   const ic = t.closest(".sh-ic");
@@ -327,11 +326,11 @@ function taskSheetClick(e) {
   const star = t.closest("[data-timp]");
   if (star && !d.inCal) return;
   if (star) { d.important = !d.important; star.classList.toggle("is-on", d.important); star.setAttribute("aria-pressed", String(d.important)); return; }
-  if (t.closest("[data-tclear-time]")) { d.noTime = true; d.panel = null; return rerender(); }
+  if (t.closest("[data-tclear-time]")) { syncDraft(); d.noTime = true; return d.panel || hadErr ? (d.panel = null, renderSheet(true)) : patchWhen(); }
   const tpi = t.closest(".tp-i");
   if (tpi) { if (Date.now() < tpNoClick) return; const col = tpi.parentElement; col.scrollTo({ top: [...col.children].indexOf(tpi) * ROW, behavior: "smooth" }); return; }
   if (t.closest(".tp-ok")) { syncDraft(); d.panel = null; return renderSheet(hadErr); }
-  if (t.closest("[data-tclear]")) { d.noDate = d.noTime = true; d.panel = null; return rerender(); }
+  if (t.closest("[data-tclear]")) { syncDraft(); d.noDate = d.noTime = true; return d.panel || hadErr ? (d.panel = null, renderSheet(true)) : patchWhen(); }
   const fb = t.closest(".sh-fbtn[data-panel]");
   if (fb) {
     syncDraft();
@@ -348,6 +347,15 @@ function taskSheetClick(e) {
 }
 
 // "Im Kalender": ob eine Erinnerung bzw. Aufgabe mit Uhrzeit im Kalender erscheint (aus = nur in den Tasks-Listen)
+// Datum, Uhrzeit oder Wiederholen geleert, ohne offenes Feld: nur die Werte austauschen statt neu zu zeichnen (kein Springen, kein Flackern)
+function patchWhen() {
+  const d = draft, b = p => $sheet.querySelector(`.sh-fbtn[data-panel="${p}"] b`);
+  if (b("date")) b("date").textContent = d.noDate ? "Kein Datum" : fmtRange(d);
+  if (b("start")) b("start").textContent = d.noTime ? "Keine" : d.start;
+  if (b("repeat")) b("repeat").textContent = repeatLabel(d.repeat);
+  $sheet.querySelector("[data-tclear]:not(.tk-nodate)")?.classList.toggle("is-gone", d.noDate);
+  $sheet.querySelector("[data-tclear-time]")?.classList.toggle("is-gone", d.noTime);
+}
 const calBtn = d => `<button type="button" class="sh-fbtn tk-cal${d.inCal ? "" : " is-off"}" data-incal><span>Im Kalender</span><b>${d.inCal ? "Ja" : "Nein"}</b></button>`;
 function toggleInCal(btn) {
   draft.inCal = !draft.inCal;
@@ -383,7 +391,7 @@ function sheetHTML() {
       <button type="button" class="sh-x" tabindex="-1" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="sh-anchor"><div class="sh-titlebox${rem ? " no-tools has-star" : ""}">
-      <input class="sh-title" placeholder="Titel" value="${esc(d.title)}" maxlength="60" autocomplete="off">
+      <input class="sh-title" enterkeyhint="done" placeholder="Titel" value="${esc(d.title)}" maxlength="60" autocomplete="off">
       ${rem ? `<button type="button" class="tk-star${d.important ? " is-on" : ""}${d.inCal ? "" : " is-locked"}" data-rimp aria-label="Wichtig" aria-pressed="${!!d.important}">${starSVG}</button>` : `<div class="sh-tools">
         <button type="button" class="sh-tool${d.panel === "loc" ? " is-open" : ""}${d.loc.trim() ? " is-set" : ""}" data-more="loc" aria-label="Ort"><svg viewBox="0 0 24 24">${LOC_SVG[locKind(d.loc)]}</svg></button>
         <button type="button" class="sh-tool${d.panel === "link" ? " is-open" : ""}${d.link.trim() ? " is-set" : ""}" data-more="link" aria-label="Link"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/></svg></button>
@@ -396,7 +404,7 @@ function sheetHTML() {
     ${rem ? "" : `<div class="sh-notify-block"><div class="sh-lbl">Benachrichtigung</div>
     <div class="sh-cals sh-opts">${NOTIFS.map(([v, l]) => `<button type="button" class="sh-chip${(v === "" ? d.notify == null : leads(d.notify).includes(v)) ? " is-on" : ""}" data-notify="${v}">${l}</button>`).join("")}</div></div>`}
     ${rem ? noteHTML(d) : ""}
-    <label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" placeholder="Icon suchen" value="${esc(d.query)}" autocomplete="off"></label>
+    <label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" enterkeyhint="done" placeholder="Icon suchen" value="${esc(d.query)}" autocomplete="off"></label>
     <div class="sh-strip">${stripHTML()}</div>
     <button type="button" class="sh-save">Speichern</button>`;
 }
@@ -818,8 +826,9 @@ $sheet.addEventListener("contextmenu", e => { // Handy: langes Drücken löst eb
   const p = fb.dataset.panel, hadErr = !!draft.showErr;
   draft.showErr = false;
   if (p === "date") draft.noDate = draft.noTime = true; else if (p === "start") draft.noTime = true; else if (p === "repeat") draft.repeat = ""; else return; // Datum leeren leert auch die Uhrzeit (sie braucht einen Tag); Uhrzeit leeren lässt das Datum stehen
+  if (!draft.panel && !hadErr) return patchWhen();
   draft.panel = null;
-  renderSheet(hadErr);
+  renderSheet(true);
 });
 $scrim.addEventListener("click", closeSheet);
 // Taste „+“ überall: öffnet das Plus-Menü wie der Plus-Knopf (auf Tasks mit offener Liste übernimmt tasks.js und wählt die Liste vor)

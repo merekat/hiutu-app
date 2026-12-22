@@ -49,7 +49,7 @@ import { openSheet, shortAddr } from "sheet";
 import { show, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, planHours, twoLines } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
-import { applyTaskAction, rolloverTasks } from "tasks";
+import { applyTaskAction, listHidden, rolloverTasks } from "tasks";
 import { classKind, FEED, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
 import { noClass } from "wod";
 import { appTarget } from "applinks";
@@ -494,6 +494,9 @@ async function uiTests() {
     if (iconHTML("🦄") !== "🦄") throw new Error("fremdes Emoji verändert");
   });
   await step("Vorschlagslisten: Geschenke standardmäßig aus, Alltag an", () => { if (suggestsList("Geschenke") || !suggestsList("Alltag")) throw new Error("falscher Standard"); });
+  await step("Anzeigen: „Nur Kalender“ und „Versteckt“ stehen in der Liste hinter dem Augen-Symbol, „Überall“ offen", () => {
+    if (!listHidden({ noList: true }) || !listHidden({ inCal: false }) || listHidden({})) throw new Error("falsch einsortiert");
+  });
   await step("Ablage im Plan: ohne Geschenke und ohne ausgeblendete Tasks", () => {
     const add = [{ id: "tz1", title: "G", list: "Geschenke", done: false }, { id: "tz2", title: "A", list: "Alltag", done: false }, { id: "tz3", title: "H", list: "Alltag", done: false, inCal: false }];
     TASKS.push(...add);

@@ -259,12 +259,12 @@ function taskSheetHTML() {
       <button type="button" class="sh-fbtn${d.panel === "date" ? " is-open" : ""}${bad && d.noDate ? " is-bad" : ""}" data-panel="date"><span>Fällig</span><b>${d.noDate ? "Kein Datum" : fmtRange(d)}</b></button>
       <button type="button" class="sh-fbtn${d.panel === "repeat" ? " is-open" : ""}" data-panel="repeat"><span>Wiederholen</span><b>${repeatLabel(d.repeat)}</b></button>
     </div>${d.panel === "date" ? dpHTML() + (d.noDate ? "" : `<button type="button" class="tk-nodate" data-tclear>Kein Datum</button>`) : d.panel === "repeat" ? rpHTML() : ""}</div>
-    <div class="sh-anchor"><div class="sh-times"><button type="button" class="sh-fbtn${d.panel === "start" ? " is-open" : ""}" data-panel="start"><span>Uhrzeit</span><b>${d.noTime ? "Keine" : d.start}</b></button>${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : ""}</div>
+    <div class="sh-anchor"><div class="sh-times"><button type="button" class="sh-fbtn${d.panel === "start" ? " is-open" : ""}" data-panel="start"><span>Uhrzeit</span><b>${d.noTime ? "Keine" : d.start}</b></button>${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : d.panel === "show" ? showHTML() : ""}</div>
     ${bad ? `<div class="tk-err">Zur Uhrzeit fehlt das Datum.</div>` : ""}
     <div class="tk-clears"><button type="button" class="tk-clear${d.noDate ? " is-gone" : ""}" data-tclear>Datum entfernen</button><button type="button" class="tk-clear${d.noTime ? " is-gone" : ""}" data-tclear-time>Uhrzeit entfernen</button></div>
     ${noteHTML(d)}
-    <label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" enterkeyhint="done" placeholder="Icon suchen" value="${esc(d.query)}" autocomplete="off"></label>
-    <div class="sh-strip">${stripHTML()}</div>
+    <div class="sh-iconrow"><label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" enterkeyhint="done" placeholder="Icon suchen" value="${esc(d.query)}" autocomplete="off"></label>
+    <div class="sh-strip">${stripHTML()}</div></div>
     <button type="button" class="sh-save">Speichern</button>
     ${d.isNew ? "" : `<button type="button" class="dt-del tk-del" data-tdel>Aufgabe löschen</button>`}`;
 }
@@ -273,7 +273,7 @@ export function openTaskSheet(t, isNew = false) {
   closeMonth(true);
   closeTray();
   draft = { type: "task", task: t, isNew, editing: null, title: t.title, list: listOf(t), important: !!t.important, date: t.due || isoDay(new Date()), noDate: !t.due, dateEnd: null,
-    inCal: t.inCal !== false, note: t.note || "", panel: null, calView: null, query: "", calendar: "Privat", start: t.time || "09:00", noTime: !t.time, end: "10:00", icon: t.icon || null, repeat: t.repeat || "", notify: null, loc: "", link: "" };
+    inCal: t.inCal !== false, noList: !!t.noList, note: t.note || "", panel: null, calView: null, query: "", calendar: "Privat", start: t.time || "09:00", noTime: !t.time, end: "10:00", icon: t.icon || null, repeat: t.repeat || "", notify: null, loc: "", link: "" };
   renderSheet();
   $scrim.hidden = $sheet.hidden = false;
   sheetOpen = true;
@@ -297,7 +297,7 @@ function saveTask() {
     $sheet.querySelector(".sh-fbtn.is-bad")?.scrollIntoView({ block: "nearest" });
     return;
   }
-  t.title = d.title.trim(); t.list = d.list; t.important = d.inCal ? d.important : false; t.time = d.noTime ? undefined : d.start; t.planned = !!t.time; t.inCal = d.inCal ? undefined : false; t.icon = d.icon || undefined; t.repeat = d.repeat || undefined;
+  t.title = d.title.trim(); t.list = d.list; t.important = d.inCal ? d.important : false; t.time = d.noTime ? undefined : d.start; t.planned = !!t.time; t.inCal = d.inCal ? undefined : false; t.noList = d.inCal && d.noList ? true : undefined; t.icon = d.icon || undefined; t.repeat = d.repeat || undefined;
   const newDue = d.noDate ? undefined : d.date;
   if (newDue !== t.due) t.carried = undefined; // selbst neu terminiert: keine Altlast mehr
   t.due = newDue; t.note = d.note.trim() || undefined;
@@ -317,8 +317,6 @@ function taskSheetClick(e) {
     saveTasks(); closeSheet(); show(tabs.find(x => x.getAttribute("aria-selected") === "true").dataset.view, 0, true); offerUndo("Gelöscht", before);
     return;
   }
-  const ic0 = t.closest("[data-incal]");
-  if (ic0) return toggleInCal(ic0);
   const ic = t.closest(".sh-ic");
   if (ic) { d.icon = ic.dataset.icon || null; markIcon(ic); return; }
   const l = t.closest("[data-tlist]");
@@ -339,7 +337,7 @@ function taskSheetClick(e) {
     if (d.panel === "date") { const x = parseDay(d.date); d.calView = new Date(x.getFullYear(), x.getMonth(), 1); }
     return renderSheet(hadErr);
   }
-  if (rpClick(d, t)) { syncDraft(); return renderSheet(hadErr); }
+  if (showClick(d, t) || rpClick(d, t)) { syncDraft(); return renderSheet(hadErr); }
   const nav = t.closest(".dp-nav");
   if (nav) { d.calView = new Date(d.calView.getFullYear(), d.calView.getMonth() + Number(nav.dataset.m), 1); return refreshDp(); }
   const day = t.closest(".dp-day");
@@ -356,14 +354,18 @@ function patchWhen() {
   $sheet.querySelector("[data-tclear]:not(.tk-nodate)")?.classList.toggle("is-gone", d.noDate);
   $sheet.querySelector("[data-tclear-time]")?.classList.toggle("is-gone", d.noTime);
 }
-const calBtn = d => `<button type="button" class="sh-fbtn tk-cal${d.inCal ? "" : " is-off"}" data-incal><span>Im Kalender</span><b>${d.inCal ? "Ja" : "Nein"}</b></button>`;
-function toggleInCal(btn) {
-  draft.inCal = !draft.inCal;
-  if (!draft.inCal) draft.important = false; // ausgeblendet = nicht wichtig
-  const star = $sheet.querySelector(".tk-star");
-  if (star) { star.classList.toggle("is-locked", !draft.inCal); star.classList.toggle("is-on", !!draft.important); star.setAttribute("aria-pressed", String(!!draft.important)); }
-  btn.classList.toggle("is-off", !draft.inCal);
-  btn.querySelector("b").textContent = draft.inCal ? "Ja" : "Nein";
+// Wo ein Task erscheint: überall (Kalender und Liste), nur im Kalender (in der Liste hinter dem Augen-Symbol, noList) oder versteckt (inCal: false: nicht im Kalender, in der Liste hinter dem Augen-Symbol, wie früher „Nein“)
+const SHOWS = [["all", "Überall"], ["cal", "Nur Kalender"], ["list", "Versteckt"]];
+const showOf = d => !d.inCal ? "list" : d.noList ? "cal" : "all";
+const calBtn = d => `<button type="button" class="sh-fbtn tk-cal${d.panel === "show" ? " is-open" : ""}${d.inCal ? "" : " is-off"}" data-panel="show"><span>Anzeigen</span><b>${SHOWS.find(([v]) => v === showOf(d))[1]}</b></button>`;
+const showHTML = () => `<div class="rp" role="radiogroup" aria-label="Anzeigen">${SHOWS.map(([v, l]) => `<button type="button" class="rp-i${showOf(draft) === v ? " is-on" : ""}" role="radio" aria-checked="${showOf(draft) === v}" data-show="${v}" tabindex="-1">${l}</button>`).join("")}</div>`;
+function showClick(d, t) {
+  const b = t.closest("[data-show]");
+  if (!b) return false;
+  d.inCal = b.dataset.show !== "list"; d.noList = b.dataset.show === "cal";
+  if (!d.inCal) d.important = false; // versteckt = nicht wichtig
+  d.panel = null;
+  return true;
 }
 function sheetHTML() {
   if (draft.panel !== "repeat") draft.rpView = null; // Custom-Ansicht gilt nur, solange das Wiederholen-Fenster offen ist
@@ -380,7 +382,7 @@ function sheetHTML() {
   const chip = c => `<button type="button" class="sh-chip is-cal${d.calendar === c ? " is-on" : ""}" data-pick="${c}" data-cal="${c}" style="--c:${CAL_COLORS[c]}">${esc(calName(c))}</button>`; // ganzer Chip in der Kalenderfarbe
   const fbtn = (panel, label, val) => `<button type="button" class="sh-fbtn${d.panel === panel ? " is-open" : ""}" data-panel="${panel}"><span>${label}</span><b>${val}</b></button>`;
   const timeBlock = rem
-    ? `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Uhrzeit", d.noTime ? "Keine" : d.start)}${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : ""}</div>`
+    ? `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Uhrzeit", d.noTime ? "Keine" : d.start)}${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : d.panel === "show" ? showHTML() : ""}</div>`
     : (d.dateEnd ? `<div class="sh-note">Ganztägig${d.dateEnd > d.date ? ` · ${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} Tage` : ""}</div>` : `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Von", d.start)}${fbtn("end", endLabel(d), d.end)}</div>${d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>`);
   return `<div class="sh-grab"></div>
     <div class="sh-head">
@@ -404,8 +406,8 @@ function sheetHTML() {
     ${rem ? "" : `<div class="sh-notify-block"><div class="sh-lbl">Benachrichtigung</div>
     <div class="sh-cals sh-opts">${NOTIFS.map(([v, l]) => `<button type="button" class="sh-chip${(v === "" ? d.notify == null : leads(d.notify).includes(v)) ? " is-on" : ""}" data-notify="${v}">${l}</button>`).join("")}</div></div>`}
     ${rem ? noteHTML(d) : ""}
-    <label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" enterkeyhint="done" placeholder="Icon suchen" value="${esc(d.query)}" autocomplete="off"></label>
-    <div class="sh-strip">${stripHTML()}</div>
+    <div class="sh-iconrow"><label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" enterkeyhint="done" placeholder="Icon suchen" value="${esc(d.query)}" autocomplete="off"></label>
+    <div class="sh-strip">${stripHTML()}</div></div>
     <button type="button" class="sh-save">Speichern</button>`;
 }
 
@@ -423,7 +425,7 @@ function renderSheet(animate = false) {
   $sheet.innerHTML = sheetHTML();
   fitDashes();
   // Neu oder verändert = animiert; Gleichgebliebenes (und Kopf, Icon-Suche, Icon-Leiste, Speichern-Knopf) bleibt ruhig. Im Titel-Block nur Werkzeuge bzw. Stern.
-  sheetFresh = [...$sheet.children].slice(1).filter(el => !before.has(el.outerHTML) && !el.matches(".sh-head, .sh-search, .sh-strip, .sh-save"))
+  sheetFresh = [...$sheet.children].slice(1).filter(el => !before.has(el.outerHTML) && !el.matches(".sh-head, .sh-iconrow, .sh-save"))
     .flatMap(el => el.querySelector(".sh-title") ? [...el.querySelectorAll(".sh-tools, .tk-star")] : [el]);
   rovingChips();
   if (spot) (spot.panel ? panelOwner(spot.panel) : focusables()[spot.i])?.focus({ preventScroll: true });
@@ -481,7 +483,7 @@ export function openSheet(x = null, pre = null, occ = null) {
   if (x) Object.assign(draft, {
     editing: x, type: x.reminder ? "reminder" : "event", title: x.title, calendar: x.reminder ? "Privat" : x.calendar, date: x.date, dateEnd: x.dateEnd || null,
     start: x.start || "09:00", end: x.end || "10:00", icon: x.icon || null, repeat: x.repeat || "", notify: x.notify ?? null,
-    loc: x.loc || "", link: x.link || "", showLoc: !!x.loc, showLink: !!x.link, important: !!x.important, inCal: x.inCal !== false, note: x.note || "", list: TASK_LISTS.includes(x.list) ? x.list : TASK_LISTS[0],
+    loc: x.loc || "", link: x.link || "", showLoc: !!x.loc, showLink: !!x.link, important: !!x.important, inCal: x.inCal !== false, noList: !!x.noList, note: x.note || "", list: TASK_LISTS.includes(x.list) ? x.list : TASK_LISTS[0],
   });
   if (x?.repeat && occ && occ !== x.date) { // Serie: das angetippte Vorkommen zeigen, nicht den Starttag der Serie
     const span = x.dateEnd ? Math.round((parseDay(x.dateEnd) - parseDay(x.date)) / 864e5) : 0;
@@ -528,7 +530,7 @@ function saveDraft() {
     if (d.noDate && !d.noTime) { d.showErr = true; d.panel = null; renderSheet(true); return; } // eine Uhrzeit braucht ein Datum (wie im Aufgaben-Menü)
     if (d.editing) { const i = EXTRA.indexOf(d.editing); if (i >= 0) { EXTRA.splice(i, 1); saveExtra(); } }
     TASKS.unshift({ id: "t" + Date.now(), title: d.title.trim(), done: false, planned: !d.noDate && !d.noTime, list: d.list, important: d.important && d.inCal ? true : undefined,
-      inCal: d.inCal ? undefined : false, note: d.note.trim() || undefined, icon: d.icon || undefined, repeat: d.repeat || undefined, due: d.noDate ? undefined : d.date, time: d.noTime ? undefined : d.start });
+      inCal: d.inCal ? undefined : false, noList: d.inCal && d.noList ? true : undefined, note: d.note.trim() || undefined, icon: d.icon || undefined, repeat: d.repeat || undefined, due: d.noDate ? undefined : d.date, time: d.noTime ? undefined : d.start });
     saveTasks();
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
     closeSheet();
@@ -716,7 +718,7 @@ $sheet.addEventListener("click", e => {
     return;
   }
   if (t.closest(".ip-ok")) { draft.panel = null; return renderSheet(); }
-  if (rpClick(draft, t)) return renderSheet();
+  if (showClick(draft, t) || rpClick(draft, t)) return renderSheet();
   const nt = t.closest("[data-notify]");
   if (nt) { // mehrere Vorlaufzeiten wählbar; "Keine" setzt zurück
     const v = nt.dataset.notify === "" ? null : Number(nt.dataset.notify), cur = leads(draft.notify);
@@ -725,8 +727,6 @@ $sheet.addEventListener("click", e => {
     $sheet.querySelectorAll("[data-notify]").forEach(c => c.classList.toggle("is-on", c.dataset.notify === "" ? draft.notify == null : leads(draft.notify).includes(Number(c.dataset.notify))));
     return;
   }
-  const ic0 = t.closest("[data-incal]");
-  if (ic0) return toggleInCal(ic0);
   const rs = t.closest("[data-rimp]");
   if (rs && !draft.inCal) return;
   if (rs) { draft.important = !draft.important; rs.classList.toggle("is-on", draft.important); rs.setAttribute("aria-pressed", String(draft.important)); return; }
@@ -869,9 +869,12 @@ function fitSheetToKeyboard() {
   if (document.activeElement.matches(".sh-q, .tk-note")) $sheet.querySelector(".sh-save")?.scrollIntoView({ block: "end" });
   else document.activeElement.scrollIntoView({ block: "nearest" });
 }
-vv?.addEventListener("resize", fitSheetToKeyboard);
-vv?.addEventListener("scroll", fitSheetToKeyboard);
-$sheet.addEventListener("focusin", e => { if (e.target.matches("input, textarea")) setTimeout(fitSheetToKeyboard, 60); }); // kurz warten, bis die Tastatur da ist
+// Kurz warten: In der Android-Hülle meldet visualViewport beim Einblenden der Tastatur für ~50 ms eine falsche Höhe (182 statt 550 px); sofort angewandt schrumpfte das Menü kurz und sprang zurück (Flackern)
+let fitT = 0;
+const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(fitSheetToKeyboard, 120); };
+vv?.addEventListener("resize", fitSoon);
+vv?.addEventListener("scroll", fitSoon);
+$sheet.addEventListener("focusin", e => { if (e.target.matches("input, textarea")) fitSoon(); }); // kurz warten, bis die Tastatur da ist
 $sheet.addEventListener("focusout", () => setTimeout(fitSheetToKeyboard, 0));
 
 // Pfeiltasten in den Fenstern für Uhrzeit, Datum und Wiederholung (Eingabe = fertig)
@@ -960,6 +963,8 @@ document.addEventListener("pointerup", () => {
   lastTap = { iso: lo, t: Date.now() };
   tapTimer = setTimeout(finish, 320); // kurz warten, ob ein zweiter Tipp folgt
 });
+// Icon-Leiste (Handy, neben der Suche): weggescrollt läuft sie links weich aus (style.css, is-scrolled)
+$sheet.addEventListener("scroll", e => { if (e.target.classList?.contains("sh-strip")) e.target.classList.toggle("is-scrolled", e.target.scrollLeft > 2); }, true);
 // Griff nach unten ziehen schließt das Menü
 let sheetDragY = null;
 $sheet.addEventListener("pointerdown", e => { sheetDragY = e.target.closest(".sh-grab") ? e.clientY : null; });

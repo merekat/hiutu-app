@@ -377,9 +377,15 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 .sheet > * { flex: none; }
 .sheet { transition: max-height .18s ease-out; will-change: transform; } /* Tastatur (Handy): die Höhe passt sich weich an. Menü bleibt dauerhaft auf einer eigenen Ebene: kein Neu-Rastern (Verschieben um 1 px) am Ende der Einblend-Animation */
 @media (max-width: 699px) { /* Plus-Menü schmal: oben angehängt, die Tastatur schiebt es nicht; der Griff sitzt unten */
-  .sheet.sheet-top { top: 0; bottom: auto; padding: calc(14px + env(safe-area-inset-top)) 16px 8px; border-radius: 0 0 26px 26px; box-shadow: 0 12px 40px rgba(60, 20, 70, .22); }
+  .sheet.sheet-top { top: 0; bottom: auto; max-height: 100%; /* reicht bis an die Tastatur, ohne Lücke */ padding: calc(14px + env(safe-area-inset-top)) 16px 8px; border-radius: 0 0 26px 26px; box-shadow: 0 12px 40px rgba(60, 20, 70, .22); }
   .sheet.sheet-top .sh-grab { order: 99; }
   .sheet > :not(.sh-grab) { zoom: 1.1; } /* Handy: Inhalt der Menüs (Termin, Task) etwas größer */
+  .sheet .sh-save { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 8px 18px rgba(123, 127, 212, .35), 0 0 0 10px var(--bg); } /* bleibt bei offener Tastatur sichtbar; der Rand deckt, was dahinter durchscrollt */
+  .sh-iconrow { display: flex; align-items: center; gap: 8px; } /* Icon-Suche schmal, die Icons gleich rechts daneben (sonst lägen sie unter dem Speichern-Knopf) */
+  .sh-iconrow .sh-search { flex: none; width: calc(50% - 4px); box-sizing: border-box; } /* so breit wie Datum und Von */
+  .sh-iconrow .sh-q { min-width: 0; width: 100%; }
+  .sh-iconrow .sh-strip { flex: 1; min-width: 0; margin: 0 -16px 0 -4px; padding-left: 4px; } /* Innenabstand links: Rahmen und Vergrößerung des gewählten Icons werden nicht abgeschnitten */
+  .sh-iconrow .sh-strip.is-scrolled { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20px); mask-image: linear-gradient(90deg, transparent 0, #000 20px); } /* weggescrollte Icons laufen links weich aus statt hart am Suchfeld */
 }
 .sheet::-webkit-scrollbar { display: none; }
 .scrim[hidden], .sheet[hidden] { display: none; }
@@ -408,15 +414,16 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 
 .sh-strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px 1px 4px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; scrollbar-width: none; }
 .sh-strip::-webkit-scrollbar { display: none; }
-.sh-ic { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; line-height: 1; background: color-mix(in srgb, var(--surface) 70%, transparent); border: var(--bw) solid var(--line); transition: transform .15s, border-color .2s; }
-.sh-ic img { width: 22px; height: 22px; display: block; }
+@media (min-width: 700px) { .sh-iconrow { display: contents; } } /* breit: Suche und Icons untereinander wie bisher */
+.sh-ic { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; line-height: 1; background: color-mix(in srgb, var(--surface) 70%, transparent); border: var(--bw) solid var(--line); transition: transform .15s, border-color .2s; }
+.sh-ic img { width: 18px; height: 18px; display: block; }
 .sh-ic.is-on { border-color: var(--seg-active); background: color-mix(in srgb, var(--seg-track) 75%, var(--surface)); transform: scale(1.06); }
-.sh-auto { position: relative; width: auto; min-width: 52px; padding: 0 8px; grid-auto-flow: row; gap: 0; align-content: center; }
-.sh-auto small { font-size: 9px; color: var(--muted); line-height: 1.1; }
-.sh-auto .sh-auto-i { font-size: 18px; }
-.sh-auto .sh-auto-i img { width: 18px; height: 18px; }
+.sh-auto { position: relative; width: auto; min-width: 46px; padding: 0 7px; grid-auto-flow: row; gap: 0; align-content: center; }
+.sh-auto small { font-size: 8.5px; color: var(--muted); line-height: 1; margin-top: 1px; }
+.sh-auto .sh-auto-i { font-size: 13px; line-height: 1; }
+.sh-auto .sh-auto-i img { width: 14px; height: 14px; }
 .sh-auto-frame { display: none; position: absolute; inset: calc(-1 * var(--bw)); width: calc(100% + 2 * var(--bw)); height: calc(100% + 2 * var(--bw)); pointer-events: none; overflow: visible; }
-.sh-auto-frame rect { x: .75px; y: .75px; width: calc(100% - 1.5px); height: calc(100% - 1.5px); rx: 11.25px; fill: none; stroke: var(--seg-active); stroke-width: 1.5px; stroke-dasharray: 6 4; }
+.sh-auto-frame rect { x: .75px; y: .75px; width: calc(100% - 1.5px); height: calc(100% - 1.5px); rx: 9.25px; fill: none; stroke: var(--seg-active); stroke-width: 1.5px; stroke-dasharray: 6 4; }
 .sh-auto.is-empty { border-color: transparent; } /* noch kein Auto-Symbol (kein Titel, kein Treffer): gestrichelter Knopf nur mit „Auto“ statt eines leeren Punkts */
 .sh-auto.is-empty .sh-auto-frame { display: block; }
 .sh-auto:not(.is-on) .sh-auto-frame rect { stroke: var(--muted); }

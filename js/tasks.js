@@ -43,36 +43,37 @@ export const starSVG = `<svg viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 
 // Fälligkeit: gelber Punkt = heute, roter Punkt = überfällig (hinter dem Titel); ↻ = wiederkehrend
 const boxRow = t => `<li class="task imp-row${t.done ? " is-done" : ""}${t.inCal === false ? " is-nocal" : ""}" data-id="${t.id}"${t.remIdx != null ? ` data-rem="${t.remIdx}"` : ""} data-list="${listOf(t)}"><button type="button" class="task-star${t.important && t.inCal !== false ? " is-on" : ""}${t.inCal === false ? " is-locked" : ""}"${t.inCal === false ? " disabled tabindex=\"-1\"" : ""} aria-label="${t.important ? "Nicht mehr wichtig" : "Wichtig"}" aria-pressed="${!!t.important && t.inCal !== false}">${starSVG}</button><span class="task-title">${esc(t.title)}${t.repeat ? `<i class="rep" aria-label="wiederkehrend">↻</i>` : ""}</span><button type="button" class="task-check" aria-label="${t.done ? "Wieder öffnen" : "Erledigt"}">${checkSVG}</button></li>`;
 export const boxState = () => { try { return JSON.parse(localStorage.getItem("box-open")) || {}; } catch { return {}; } };
-// Aufgaben, die im Kalender ausgeblendet sind, stehen hinter einer Linie mit Symbol und klappen erst auf Tipp auf
+// Hinter einer Linie mit Augen-Symbol (klappen erst auf Tipp auf): im Kalender ausgeblendete Aufgaben („Versteckt“) und solche, die nur im Kalender erscheinen sollen („Nur Kalender“, noList)
+export const listHidden = t => t.inCal === false || !!t.noList;
 const eyeOffSVG = `<svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M4.5 4.5l15 15"/></svg>`;
 function taskListHTML(key, tasks, state) {
-  const vis = tasks.filter(t => t.inCal !== false), hid = tasks.filter(t => t.inCal === false);
+  const vis = tasks.filter(t => !listHidden(t)), hid = tasks.filter(listHidden);
   const open = !!state[key + ":hidden"];
   return `${vis.length ? `<ul class="task-list">${vis.map(boxRow).join("")}</ul>` : ""}
     ${hid.length ? `<div class="nocal${open ? " is-open" : ""}" data-nocal="${key}">
-      <div class="nocal-sep"><span></span><button type="button" class="nocal-btn" aria-expanded="${open}" aria-label="Im Kalender ausgeblendete Aufgaben">${eyeOffSVG}<small>${hid.length}</small></button><span></span></div>
+      <div class="nocal-sep"><span></span><button type="button" class="nocal-btn" aria-expanded="${open}" aria-label="Versteckte Aufgaben">${eyeOffSVG}<small>${hid.length}</small></button><span></span></div>
       <div class="nocal-body"><div><ul class="task-list">${hid.map(boxRow).join("")}</ul></div></div>
     </div>` : ""}`;
 }
 // Eine einklappbare Box (Wichtig bzw. je Liste); Wichtig ist standardmäßig offen, die Listen zu
 function taskBox(key, icon, tasks, count, state) {
   const open = key in state ? !!state[key] : key === META_LIST;
-  const hid = tasks.filter(t => t.inCal === false).length, hidOpen = !!state[key + ":hidden"];
+  const hid = tasks.filter(listHidden).length, hidOpen = !!state[key + ":hidden"];
   return `<section class="task-card imp-box${open ? " is-open" : ""}" data-box="${key}">
     <button type="button" class="imp-head" aria-expanded="${open}">${icon}<span class="imp-label">${key}${count ? `<small>${count}</small>` : ""}</span><svg class="imp-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-    ${hid ? `<button type="button" class="nocal-head" aria-expanded="${hidOpen}" aria-label="Im Kalender ausgeblendete Aufgaben">${eyeOffSVG}<small>${hid}</small></button>` : ""}<!-- kleine Displays: Schalter für die ausgeblendeten Aufgaben im Kopf statt eigener Trennzeile -->
+    ${hid ? `<button type="button" class="nocal-head" aria-expanded="${hidOpen}" aria-label="Versteckte Aufgaben">${eyeOffSVG}<small>${hid}</small></button>` : ""}<!-- kleine Displays: Schalter für die ausgeblendeten Aufgaben im Kopf statt eigener Trennzeile -->
     <div class="imp-body"><div><button type="button" class="imp-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neue Aufgabe</button>${tasks.length ? taskListHTML(key, tasks, state) : `<p class="imp-empty">Keine Aufgaben.</p>`}</div></div><!-- Eingabe für neue Aufgaben oben, über der Liste -->
   </section>`;
 }
 export function tasksHTML() {
   const all = TASKS.filter(t => !t.done), state = boxState(); // Erledigtes wird nirgends gezeigt
   // Reihenfolge in den Boxen: nicht im Kalender gezeigte unten (ausgegraut), sonst wichtige zuerst; innerhalb davon nach Fälligkeit (Überfälliges zuerst, ohne Datum zuletzt)
-  const rank = t => (t.inCal === false ? 2 : 0) + (t.important ? 0 : 1), byRank = (a, b) => rank(a) - rank(b) || (a.due || "9999").localeCompare(b.due || "9999");
-  const imp = all.filter(t => t.important && t.inCal !== false && !t.done).sort(byRank); // im Kalender ausgeblendete Aufgaben können nicht wichtig sein
+  const rank = t => (listHidden(t) ? 2 : 0) + (t.important ? 0 : 1), byRank = (a, b) => rank(a) - rank(b) || (a.due || "9999").localeCompare(b.due || "9999");
+  const imp = all.filter(t => t.important && t.inCal !== false && !t.done).sort(byRank); // im Kalender ausgeblendete Aufgaben können nicht wichtig sein; „Nur Kalender“ steht auch hier hinter dem Augen-Symbol
   const boxes = [taskBox(META_LIST, `<svg class="imp-star" viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>`, imp, imp.length, state)];
   TASK_LISTS.forEach(l => {
     const mine = all.filter(t => listOf(t) === l).sort(byRank);
-    boxes.push(taskBox(l, `<i class="imp-dot" style="--c:${TASK_COLORS[l]}"></i>`, mine, mine.filter(t => t.inCal !== false).length, state)); // Zähler: nur die sichtbaren
+    boxes.push(taskBox(l, `<i class="imp-dot" style="--c:${TASK_COLORS[l]}"></i>`, mine, mine.filter(t => !listHidden(t)).length, state)); // Zähler: nur die sichtbaren
   });
   return `<div class="tasks">
     ${boxes.join("")}

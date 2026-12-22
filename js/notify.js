@@ -66,7 +66,7 @@ export function alarmPlan(now = new Date(), days = 30, max = 300) {
       if (at <= t0 || at > t1) return;
       const link = safeUrl(e.link), video = link && isVideoUrl(link) ? link.href : "", place = e.loc ? shortAddr(e.loc) : "";
       out.push({
-        id: hash(`${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar,
+        id: hash(`${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar, ch: e.reminder ? "aufgaben" : "termine",
         title: e.reminder || !n ? e.title : `${e.title} ${inLead(n)}`,
         body: e.reminder ? "" : e.allDay ? "Ganztägig" : [`${e.start}–${e.end}`, place].filter(Boolean).join(" · "),
         act: video ? "join" : e.loc ? "route" : "", url: video || (e.loc ? mapsUrl(e) : ""), day, start: e.start, name: e.title
@@ -89,7 +89,7 @@ async function planAlarms() {
     const old = (await LN.getPending()).notifications;
     if (old.length) await LN.cancel({ notifications: old.map(o => ({ id: o.id })) });
     if (list.length) await LN.schedule({ notifications: list.map(a => ({
-      id: a.id, title: a.title, body: a.body, schedule: { at: new Date(a.at), allowWhileIdle: true },
+      id: a.id, title: a.title, body: a.body, channelId: a.ch, schedule: { at: new Date(a.at), allowWhileIdle: true },
       iconColor: calHex(a.cal), actionTypeId: a.act || undefined, extra: { day: a.day, start: a.start, title: a.name, url: a.url }
     })) });
     planned = sig;
@@ -97,6 +97,9 @@ async function planAlarms() {
   finally { planning = false; }
 }
 if (LN) {
+  // Eigene Kanäle mit hoher Wichtigkeit: Ton, Vibration und Aufpoppen (der Standard-Kanal des Plugins vibriert nicht). Android übernimmt Einstellungen eines Kanals nur beim ersten Anlegen;
+  // danach gehören sie dem Nutzer (Systemeinstellungen > Apps > Hiutu > Benachrichtigungen). Für neue Vorgaben also eine neue Kanal-ID.
+  [["termine", "Termine"], ["aufgaben", "Aufgaben mit Uhrzeit"]].forEach(([id, name]) => LN.createChannel({ id, name, importance: 4, vibration: true, visibility: 1 }).catch(() => {}));
   LN.registerActionTypes({ types: [{ id: "route", actions: [{ id: "route", title: "Route" }] }, { id: "join", actions: [{ id: "join", title: "Beitreten" }] }] }).catch(() => {});
   // Antippen öffnet den Termin, „Route“ und „Beitreten“ den Ort bzw. den Videocall
   LN.addListener("localNotificationActionPerformed", ({ actionId, notification: { extra: x = {} } }) => {

@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Hiutu</string>
     <string name="title_activity_main">Hiutu</string>
-    <string name="package_name">de.hiutu.app</string>
-    <string name="custom_url_scheme">de.hiutu.app</string>
+    <string name="package_name">app.hiutu</string>
+    <string name="custom_url_scheme">app.hiutu</string>
 </resources>

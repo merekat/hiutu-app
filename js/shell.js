@@ -264,7 +264,9 @@ addEventListener("resize", () => { snapEvents(); hideCoveredHours(); });
 export function glideEvent(el, from, ms = 420) {
   const n = el.getBoundingClientRect(), z = el.style.zIndex;
   el.style.zIndex = "20";
-  const a = el.animate([{ transform: `translate(${from.left - n.left}px, ${from.top - n.top}px)`, width: from.width + "px", height: from.height + "px" }, { transform: "none", width: n.width + "px", height: n.height + "px" }],
+  // Schmales Ziel (der Termin zeigt nur das Icon, Container-Abfrage auf die Innenbreite): nicht aus der Breite des Chips schrumpfen, sonst steht der Titel kurz da und verschwindet; mittig am Loslass-Ort starten
+  const tx = el.querySelector(":scope > .txt"), narrow = !!tx && getComputedStyle(tx).display === "none", w0 = narrow ? n.width : from.width, x0 = narrow ? from.left + (from.width - n.width) / 2 : from.left;
+  const a = el.animate([{ transform: `translate(${x0 - n.left}px, ${from.top - n.top}px)`, width: w0 + "px", height: from.height + "px" }, { transform: "none", width: n.width + "px", height: n.height + "px" }],
     { duration: ms, easing: "cubic-bezier(.3, .9, .3, 1)" });
   a.onfinish = a.oncancel = () => { el.style.zIndex = z; hideCoveredHours(); };
 }
@@ -378,8 +380,7 @@ export function renderTray() {
     $tray.innerHTML = `<div class="tray-row">${TEMPLATES.map((t, i) => `<button type="button" class="task-chip" data-tpl="${i}" data-cal="${esc(t.calendar)}" style="--c:${CAL_COLORS[t.calendar] || "#ccc"}"><i>${iconHTML(t.icon || titleIcon(t.title) || iconFor(t))}</i>${esc(t.title)}</button>`).join("")}</div>`;
   } else {
     const open = TASKS.filter(t => !t.done && !t.planned && !t.time).sort((a, b) => !!b.important - !!a.important); // zuerst die wichtigen, nur nicht terminierte
-    $tray.innerHTML = `${open.length ? "" : `<div class="tray-hint">Keine offenen Aufgaben</div>`}
-      <div class="tray-row">${open.map(t => `<button type="button" class="task-chip${t.important ? " is-imp" : ""}" data-task="${t.id}"><i>${iconHTML(iconFor({ icon: t.icon, title: t.title, calendar: "Tasks" }))}</i>${esc(t.title)}</button>`).join("")}</div>`; // neue Aufgaben über den Plus-Knopf
+    $tray.innerHTML = `<div class="tray-row">${open.length ? "" : `<span class="tray-empty"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Keine offenen Aufgaben</span>`}${open.map(t => `<button type="button" class="task-chip${t.important ? " is-imp" : ""}" data-task="${t.id}"><i>${iconHTML(iconFor({ icon: t.icon, title: t.title, calendar: "Tasks" }))}</i>${esc(t.title)}</button>`).join("")}</div>`; // neue Aufgaben über den Plus-Knopf
   }
   if (trayOpen) relayout();
 }

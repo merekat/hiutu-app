@@ -8,10 +8,10 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
-    namespace = "de.hiutu.app"
+    namespace = "app.hiutu"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "de.hiutu.app"
+        applicationId "app.hiutu"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
         versionName "1.0"

@@ -11,7 +11,8 @@ import "search";
 import "panels";
 import "agenda";
 import "settings";
-import { adoptFeed, isoDay, reloadItems } from "core";
+import "applinks";
+import { adoptFeed, isoDay, layerCount, reloadItems } from "core";
 import { dbStatus, initDb, ITEM_KEYS, onDb, onRemote } from "db";
 import { detailOpen } from "detail";
 import { monthOpen } from "month";
@@ -77,3 +78,6 @@ setInterval(catchUp, 2000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) catchUp(); }); // Hintergrund-Tabs drosseln Zeitgeber: beim Zurückkehren gleich nachziehen
 initDb();
 
+
+// Zurück-Geste in der Android-Hülle: schließt das oberste Menü (Verlaufseintrag, core.js layerOpen); ohne offenes Menü geht die App in den Hintergrund wie jede Android-App
+window.Capacitor?.Plugins?.App?.addListener?.("backButton", () => { if (layerCount()) history.back(); else window.Capacitor.Plugins.App.minimizeApp(); });

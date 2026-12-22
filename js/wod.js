@@ -3,6 +3,7 @@
 // Die Detailansicht setzt wodSlot(e) ein; Nachladen, „Tippen zum Laden“ und das Aufklappen langer Hinweise erledigt dieses Modul selbst.
 import { btwbReady, LANG, loadWod, onWod, preloadWods, wodKind, wodState } from "btwb";
 import { addDays, esc, eventsForWeek, EVREFS, isoDay, parseDay } from "core";
+import { iconHTML } from "icons";
 import { fitTitleLines } from "shell";
 import { classesOn, classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
 
@@ -18,7 +19,7 @@ const CALX = svg(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="
 const LOCK = svg(`<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 017 0v3"/>`); // Schloss: Anmeldung noch zu
 const label = kind => kind === "endurance" ? "Endurance Workout" : "Workout of the Day";
 // Überschrift verlinkt auf BTWB, nur den Startbildschirm (ein Tag oder Workout lässt sich nicht öffnen, siehe HANDOFF): in der Hülle die App über ihren Paketnamen, im Browser die Webseite
-const btwbHref = () => window.Capacitor?.isNativePlatform?.() ? "intent:#Intent;package=com.beyondthewhiteboard.johnnyutah;S.browser_fallback_url=https%3A%2F%2Fbeyondthewhiteboard.com;end" : "https://beyondthewhiteboard.com/";
+const btwbHref = () => "https://beyondthewhiteboard.com/"; // in der Android-Hülle öffnet applinks.js stattdessen die BTWB-App
 
 // Teamup: Belegung „14/14 [Personen] 1 wartet“ als Link auf den Kurs (rechts im Kopf der Box bzw. in der Zeile ohne WOD)
 const chipHTML = c => c ? `<a class="wod-tu" href="${classLink(c.id)}" target="_blank" rel="noopener" title="Kurs in Teamup öffnen">${c.n}/${c.max}${PPL}${c.wait ? `${c.wait} wartet` : ""}</a>` : "";
@@ -49,6 +50,28 @@ function joinHTML(c, day, start, kind) {
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 // Teamup-Kursart eines Termins: Crossfit und Endurance (wie beim Workout), dazu Yoga (ohne Workout, sonst gleich: Belegung, Anmelden, Status)
 const tuKind = e => wodKind(e) || (e && !e.allDay && !e.reminder && /yoga/i.test(e.title || "") ? "yoga" : "");
+// Crossfit, Endurance, Yoga: Teamup erreicht man über Belegung und Anmelde-Zeile, die Details zeigen dort keine eigene Link-Zeile auf Teamup
+export const isTeamupEvent = e => !!tuKind(e);
+// Kein Kurs zur Uhrzeit: offener Crossfit-/Endurance-/Yoga-Termin, zu dessen Start es an dem Tag keinen Kurs dieser Art gibt (erst, wenn der Tag geladen ist)
+export function noClass(e) {
+  const kind = tuKind(e);
+  if (!kind || !studioId() || e?.status !== "planned" || !e.day || !e.start) return false;
+  const day = dayOf(e.day);
+  return !!classesOn(day, kind) && !classFor(day, e.start, kind);
+}
+// Plan und Agenda: solche Termine grau, Symbol Kalender mit Kreuz; in der Agenda dazu „Kein Kurs um 15:00“ unter dem Titel (sketch.html, Variante 1)
+function markNoClass(k) {
+  document.querySelectorAll(".g-event[data-ev], .a-card[data-ev]").forEach(el => {
+    const e = EVREFS[+el.dataset.ev];
+    if (!e?.day || (k && isoDay(e.day) !== k)) return;
+    const on = noClass(e), ico = el.querySelector(":scope > .ico, :scope > .a-ico");
+    if (on === el.classList.contains("is-nocls")) return;
+    el.classList.toggle("is-nocls", on);
+    if (ico) { if (on) { el.dataset.ico = ico.innerHTML; ico.innerHTML = iconHTML("fa:calendar-xmark"); } else if (el.dataset.ico != null) { ico.innerHTML = el.dataset.ico; delete el.dataset.ico; } }
+    const txt = el.classList.contains("a-card") && el.querySelector(".a-txt");
+    if (txt) { txt.querySelector(".a-nocls")?.remove(); if (on) txt.querySelector(":scope > b").insertAdjacentHTML("afterend", `<small class="a-nocls">Kein Kurs um ${esc(e.start)}</small>`); }
+  });
+}
 export function joinSlot(e) {
   const kind = tuKind(e);
   if (!kind || !studioId() || e.status !== "planned" || !e.day || !e.start) return "";
@@ -116,7 +139,7 @@ const redraw = k => document.querySelectorAll(`.wod-slot[data-day="${k}"]`).forE
 onWod(redraw);
 // Teamup: Belegung (in der Box bzw. Zeile) und Anmelde-Zeile neu, sobald die Kurse des Tages da sind
 onClasses(k => {
-  redraw(k);
+  redraw(k); markNoClass(k);
   document.querySelectorAll(`.tu-join[data-day="${k}"]`).forEach(el => { const day = parseDay(k), html = joinHTML(classFor(day, el.dataset.start, el.dataset.kind), day, el.dataset.start, el.dataset.kind); if (el.innerHTML !== html) el.innerHTML = html; });
 });
 // Plan und Agenda: Workouts der sichtbaren Tage im Hintergrund vorladen, damit die Details sie gleich zeigen (Agenda: die ganze Woche des gewählten Tags)
@@ -126,6 +149,7 @@ export function preloadView(root) {
   if (ag) { const d = parseDay(ag.dataset.day), mon = addDays(d, -((d.getDay() + 6) % 7)); for (let i = 0; i < 7; i++) days.push(addDays(mon, i)); }
   const today = dayOf(new Date()), ahead = [...days, ...EVREFS.filter(e => tuKind(e) === "yoga" && e.day).map(e => dayOf(e.day))].filter(d => d >= today); // Teamup: Belegung und Anmeldung nur für heute und später
   if (studioId() && ahead.length) loadClasses(ahead);
+  markNoClass(); // was schon geladen ist, sofort
   if (!btwbReady()) return;
   markPlan();
   if (days.length) preloadWods(days);

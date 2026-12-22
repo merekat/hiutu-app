@@ -46,7 +46,9 @@ import { show } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, planHours, twoLines } from "views";
 import { ensureIds, getSetting, setSetting } from "store";
 import { rolloverTasks } from "tasks";
-import { classKind, FEED, parseIcs, setFeed } from "teamup";
+import { classKind, FEED, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
+import { noClass } from "wod";
+import { appTarget } from "applinks";
 import { heroNote, lbsKg, parseWod, wodHead, wodKind, wodLine } from "btwb";
 
 const results = [];
@@ -244,6 +246,21 @@ function unitTests() {
   }
   setFeed(feedBefore); restoreSnap(snapBefore);
 
+  eq("Links in Apps: Teamup-Kurs, Stundenplan, BTWB, sonst nichts", [
+    teamupAppUrl("https://goteamup.com/p/123-studio/e/456-wod/"), teamupAppUrl("https://goteamup.com/p/123/e/456/"), teamupAppUrl("https://goteamup.com/p/123-studio/"), teamupAppUrl("https://example.com/p/1/"), teamupAppUrl("https://goteamup.com/p/123-studio/c/schedule?e=789&date=2026-12-21"),
+    appTarget("https://beyondthewhiteboard.com/")?.pkg, appTarget("https://www.goteamup.com/p/9/")?.url, appTarget("https://maps.google.com/")],
+    ["teamup:///business/123/schedule/event/456", "teamup:///business/123/schedule/event/456", "teamup:///business/123/schedule", null, "teamup:///business/123/schedule/event/789", "com.beyondthewhiteboard.johnnyutah", "teamup:///business/9/schedule", null]);
+  { // Kein Kurs zur Uhrzeit: nur offene Crossfit/Endurance/Yoga, nur wenn der Tag geladen ist und kein Kurs der Art zur Startzeit
+    const d = new Date(2030, 0, 15), at = h => new Date(2030, 0, 15, h).getTime();
+    const ev = (title, start, status = "planned") => ({ title, calendar: "Sport", day: d, start, status });
+    const r = withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", () => {
+      const before = noClass(ev("Crossfit", "15:00"));
+      setClassesDay("2030-01-15", [{ id: 1, name: "WOD", start: at(18) }, { id: 2, name: "Endurance WOD", start: at(15) }, { id: 3, name: "Yoga", start: at(19) }]);
+      return [before, ...[ev("Crossfit", "15:00"), ev("Crossfit", "18:00"), ev("Endurance", "15:00"), ev("Yoga", "15:00"), ev("Yoga", "19:00"), ev("Crossfit", "15:00", null), ev("Zahnarzt", "15:00")].map(noClass)];
+    });
+    setClassesDay("2030-01-15", null);
+    eq("Kein Kurs: ungeladen nichts, Crossfit 15 ja, 18 nein, Endurance 15 nein, Yoga 15 ja, 19 nein, bestätigt/anderes nein", r, [false, true, false, false, true, false, false, false]);
+  }
   { // Alarme der Hülle: Vorlauf im Titel, Zeit und Ort im Text, Route-Knopf, nur im Fenster, feste IDs
     const n0 = EXTRA.length;
     EXTRA.push({ title: "Zahnarzt", calendar: "Privat", date: "2030-01-15", start: "10:00", end: "11:00", notify: [10, 1440, 14400], loc: "Hauptstr. 5 Aufgang 2, 10115 Berlin" });

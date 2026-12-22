@@ -46,7 +46,7 @@ import { show } from "shell";
 import { nextDue } from "tasks";
 import { offerUndo } from "undo";
 import { feedActive } from "teamup";
-import { joinSlot, wodSlot } from "wod";
+import { isTeamupEvent, joinSlot, wodSlot } from "wod";
 import { shortTitle, SPAN, T_END, T_START } from "views";
 // ---------- Detailansicht (Tipp auf einen Termin) ----------
 const $dscrim = Object.assign(document.createElement("div"), { className: "scrim", hidden: true });
@@ -66,7 +66,8 @@ function detailHTML(e) {
   const date = e.day.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
   const when = e.allDay ? "Ganztägig" : e.reminder ? e.start : `${e.start} – ${e.end}`;
   const lead = e.notify == null ? undefined : leads(e.notify).map(n => (NOTIFS.find(([v]) => v === n) || [])[1]).filter(Boolean).join(", ");
-  const url = e.link ? safeUrl(e.link) : null;
+  const tuLink = e.link && /(^|\.)goteamup\.com$/i.test(safeUrl(e.link)?.hostname || "") && isTeamupEvent(e); // Crossfit, Endurance, Yoga: Teamup steckt schon in Belegung und Anmelde-Zeile
+  const url = e.link && !tuLink ? safeUrl(e.link) : null;
   const note = e.task?.note || e.extra?.note || ""; // Notiz der Aufgabe bzw. Erinnerung
   const locInfo = locUrl(e.loc);
   const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
@@ -80,7 +81,7 @@ function detailHTML(e) {
     e.reminder ? "" : joinSlot(e), // Crossfit/Endurance/Yoga unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
     e.repeat ? row(`<path d="M4 12a8 8 0 0113.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 01-13.7 5.6L4 15.5M4 20v-4.5h4.5"/>`, `${repeatText(e.repeat) || "Wiederkehrend"}`) : "",
     !e.reminder && e.notify != null && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, `${lead === "Keine" ? "Keine Benachrichtigung" : "Benachrichtigung: " + lead}`) : "",
-    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${svg(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`)}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
+    e.link && !tuLink ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${svg(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`)}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
     e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener">${svg(`<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>`)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div></a>` : "",
   ].join("");
   const ico = e.reminder ? (e.icon || CAL_ICONS.Tasks) : iconFor(e);
@@ -318,6 +319,30 @@ let detailDragY = null;
 $detail.addEventListener("pointerdown", e => { detailDragY = e.target.closest(".sh-grab") ? e.clientY : null; });
 document.addEventListener("pointerup", e => { if (detailDragY != null && e.clientY - detailDragY > 50) closeDetail(); detailDragY = null; });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(); });
+// Herunterziehen (Touch, schmal): ganz oben gescrollt folgt das Fenster dem Finger; weit genug oder schnell gezogen schließt es, sonst federt es zurück.
+// Der Versatz steht in translate, nicht in transform: die Schließ-Animation (transform) setzt so an der Fingerposition an.
+let pull = null;
+$detail.addEventListener("touchstart", e => {
+  pull = e.touches.length === 1 && $detail.scrollTop <= 0 && matchMedia("(max-width: 699px)").matches && !e.target.closest("input, textarea, select") ? { y: e.touches[0].clientY, t: e.timeStamp, dy: 0, on: false } : null;
+}, { passive: true });
+$detail.addEventListener("touchmove", e => {
+  if (!pull) return;
+  const dy = e.touches[0].clientY - pull.y;
+  if (!pull.on) { if (dy < -4 || $detail.scrollTop > 0) { pull = null; return; } if (dy < 8) return; pull.on = true; pull.y += 8; pull.t = e.timeStamp; }
+  e.preventDefault();
+  pull.dy = Math.max(0, dy - 8); pull.v = pull.dy / Math.max(1, e.timeStamp - pull.t);
+  $detail.style.translate = `0 ${pull.dy}px`; $dscrim.style.opacity = String(Math.max(0, 1 - pull.dy / 400));
+}, { passive: false });
+$detail.addEventListener("touchend", () => {
+  if (!pull?.on) { pull = null; return; }
+  const close = pull.dy > 110 || (pull.dy > 30 && pull.v > .6);
+  pull = null;
+  if (close) { closeDetail(); setTimeout(() => { $detail.style.translate = $dscrim.style.opacity = ""; }, 300); return; }
+  const from = $detail.style.translate;
+  $detail.style.translate = $dscrim.style.opacity = "";
+  $detail.animate([{ translate: from }, { translate: "0 0" }], { duration: 220, easing: "cubic-bezier(.2, .9, .25, 1)" });
+});
+$detail.addEventListener("touchcancel", () => { if (pull?.on) $detail.style.translate = $dscrim.style.opacity = ""; pull = null; });
 // Plan per Tab: Termine und Chips sind fokussierbar, Enter/Leertaste öffnet die Details
 document.addEventListener("keydown", e => {
   if (!detailOpen && (e.key === "Enter" || e.key === " ") && !e.ctrlKey && !e.metaKey && !e.altKey && e.target.matches?.(".g-event, .g-chip, .a-card, .a-chip, .a-wide, .a-un")) { e.preventDefault(); e.target.click(); }

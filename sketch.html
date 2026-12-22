@@ -63,6 +63,7 @@
   /* Umschalter oben: Benachrichtigungen oder WOD (Workout of the Day in den Details) */
   .pick button { padding: 0 12px; white-space: nowrap; }
   #wod { display: block; width: 100%; min-height: calc(100vh - 51px); border: 0; }
+  #wod[hidden] { display: none; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -365,12 +366,10 @@ document.getElementById("m").innerHTML = `
 <script>
 // Umschalter: #wod in der Adresse öffnet die WOD-Skizze
 const $wod = document.getElementById("wod"), $m = document.getElementById("m");
-$wod.srcdoc = `<!DOCTYPE html><html lang="de" data-design="pastell"><head>${document.getElementById("wod-src").innerHTML}</head></html>`;
-addEventListener("message", e => { if (e.source === $wod.contentWindow && e.data?.wodH) $wod.style.height = e.data.wodH + "px"; });
 const pick = p => {
   $m.hidden = p !== "m"; $wod.hidden = p !== "wod";
   document.querySelectorAll(".pick [data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === p));
-  history.replaceState(null, "", p === "wod" ? "#wod" : location.pathname);
+  history.replaceState(null, "", p === "m" ? location.pathname : "#" + p);
 };
 document.querySelectorAll(".pick [data-p]").forEach(b => b.onclick = () => pick(b.dataset.p));
 pick(location.hash === "#wod" ? "wod" : "m");

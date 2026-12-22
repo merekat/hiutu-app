@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Andere Apps, die Hiutu öffnet (applinks.js): ohne diesen Eintrag sieht Hiutu sie ab Android 11 nicht -->
+    <queries>
+        <package android:name="com.goteamup.app.customer" />
+        <package android:name="com.beyondthewhiteboard.johnnyutah" />
+    </queries>
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

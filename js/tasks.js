@@ -218,6 +218,7 @@ export function startAdd(box) {
   const key = box.dataset.box;
   const inp = document.createElement("input");
   inp.className = "imp-in"; inp.placeholder = "Neue Aufgabe"; inp.enterKeyHint = "done"; inp.autocomplete = "off";
+  inp.style.height = btn.getBoundingClientRect().height + "px"; // genau so hoch wie der Knopf: die Listen darunter rutschen nicht
   btn.replaceWith(inp);
   inp.focus();
   inp.scrollIntoView({ block: "nearest" });

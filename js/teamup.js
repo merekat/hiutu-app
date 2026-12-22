@@ -131,7 +131,16 @@ export function classesOn(day, kind) {
   return c && KIND_RE[kind] ? c.list.filter((x, i, l) => KIND_RE[kind].test(x.name) && l.findIndex(y => y.id === x.id) === i).sort((a, b) => a.start - b.start) : null; // jeder Kurs nur einmal (ältere Zwischenspeicher hatten Doppel)
 }
 // In der Android-Hülle die Teamup-App (am Gerät geprüft), im Browser die Kursseite (leitet weiter)
-export const classLink = id => window.Capacitor?.isNativePlatform?.() ? `teamup:///business/${studioId()}/schedule/event/${id}` : `https://goteamup.com/p/${studioId()}/e/${id}/`;
+// Kurse eines Tages direkt setzen (Selbsttest; list wie aus loadClasses, null entfernt den Tag)
+export const setClassesDay = (k, list) => { if (list) classes[k] = { at: Date.now(), list }; else delete classes[k]; };
+export const classLink = id => `https://goteamup.com/p/${studioId()}/e/${id}/`; // in der Android-Hülle macht applinks.js daraus den Link in die Teamup-App
+// Adresse für die alte Teamup-App (com.goteamup.app.customer) zu einem goteamup.com-Link: Kurs (/p/{Studio}…/e/{Kurs}…) oder Stundenplan des Studios; sonst null
+export function teamupAppUrl(href) {
+  const m = /^https?:\/\/(?:www\.)?goteamup\.com\/p\/(\d+)[^/?#]*(?:\/e\/(\d+))?/i.exec(String(href));
+  if (!m) return null;
+  const ev = m[2] || /[?&]e=(\d+)/.exec(String(href))?.[1]; // Feed-Links: …/c/schedule?e={Kurs}&date=…
+  return `teamup:///business/${m[1]}/schedule${ev ? `/event/${ev}` : ""}`;
+}
 // Tage laden, falls nötig (ein Abruf für die ganze Spanne); meldet sich danach bei onClasses mit jedem Tag
 export function loadClasses(days) {
   const id = studioId();

@@ -1,5 +1,6 @@
 // Seite 1: Agenda – Tagesliste: Termine und Tasks untereinander, mit zeitlichen Hervorhebungen (jetzt, läuft, als Nächstes, Lücken)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import { CAL_COLORS } from "cals";
 import {
   addDays,
   esc,
@@ -196,11 +197,12 @@ export function agendaHTML(now) {
   const parts = [];
   // Klammer durchziehen, wenn zwischen zwei zusammengehörenden Einträgen die Jetzt-Linie oder eine Lücke liegt
   const bridge = (i, onNow = false, extra = []) => i > 0 ? [...new Set([...chain(i).filter(p => p === i - 1 || chain(i - 1).includes(p)), ...extra])].map(p => {
-    const attr = `data-cal="${items[p].e.calendar}" style="--lx:${depth[p]}"`;
+    const attr = `data-cal="${items[p].e.calendar}" style="${cc(items[p].e.calendar)}--lx:${depth[p]}"`;
     if (onNow && !isPast(items[p].e, now)) return `<em class="a-link is-bridge is-half-top${dimAt(p, i - 1)}" ${attr}></em><em class="a-link is-bridge is-half-bot${dimAt(p, i)}" ${attr}></em>`; // Jetzt-Zeile: oberhalb der Linie vergangen (blass), darunter kräftig
     return `<em class="a-link is-bridge${dimAt(p, i - 1)}" ${attr}></em>`;
   }).join("") : "";
-  const endRow = p => { const o = items[p]; return `<div class="a-item a-endrow is-nested${isPast(o.e, now) ? " is-past" : ""}" data-cal="${o.e.calendar}"><div class="a-time"><b>${esc(o.e.end)}</b></div>${ancOf(p).filter(a => lineEnd[a] > lineEnd[p]).map(a => `<i class="a-link is-mid is-thru${dimAt(a, lineEnd[p])}" data-cal="${items[a].e.calendar}" style="--lx:${depth[a]}"></i>`).join("")}<i class="a-link is-end${dim(p)}" data-cal="${o.e.calendar}" style="--lx:${depth[p]}"></i></div>`; };
+  const cc = cal => CAL_COLORS[cal] ? `--c:${CAL_COLORS[cal]};` : ""; // Farbe auch für eigene Kalender (design.css kennt nur die eingebauten, die gehen per !important vor)
+  const endRow = p => { const o = items[p]; return `<div class="a-item a-endrow is-nested${isPast(o.e, now) ? " is-past" : ""}" data-cal="${o.e.calendar}" style="${cc(o.e.calendar)}"><div class="a-time"><b>${esc(o.e.end)}</b></div>${ancOf(p).filter(a => lineEnd[a] > lineEnd[p]).map(a => `<i class="a-link is-mid is-thru${dimAt(a, lineEnd[p])}" data-cal="${items[a].e.calendar}" style="${cc(items[a].e.calendar)}--lx:${depth[a]}"></i>`).join("")}<i class="a-link is-end${dim(p)}" data-cal="${o.e.calendar}" style="${cc(o.e.calendar)}--lx:${depth[p]}"></i></div>`; };
   const nowRow = (br = "") => `<div class="a-now"><span>${pad2(now.getHours())}:${pad2(now.getMinutes())}</span><i></i>${br}</div>`;
   items.forEach((it, i) => {
     const { e, s, t, task } = it;
@@ -221,13 +223,13 @@ export function agendaHTML(now) {
     const tag = live ? `noch ${agendaDur(t - nm)}` : i === nextIdx ? `in ${agendaDur(s - nm)}` : "";
     const lnk0 = !task ? eventLink(e) : null, lnk = lnk0 && !/(^|\.)goteamup\.com$/i.test(lnk0.hostname) ? lnk0 : null; // Link des Termins als anklickbarer Chip (auch eine Web-Adresse unter "Ort"); Teamup-Links nur in den Details
     const par = parentOf[i], nested = par >= 0, isParent = parentOf.includes(i);
-    let link = chain(i).map((p, k) => `<i class="a-link ${cont(p, i) ? "is-mid" : "is-end"}${k === 0 && nested ? "" : " is-thru"}${dimAt(p, i)}" data-cal="${items[p].e.calendar}" style="--lx:${depth[p]}"></i>`).join(""); // nächster Elternteil: Anschlussstrich, höhere Ebenen laufen nur durch
-    if (isParent) link += `<i class="a-link is-start${dimAt(i, i + 1)}" data-cal="${e.calendar}" style="--lx:${depth[i]}"></i>`;
+    let link = chain(i).map((p, k) => `<i class="a-link ${cont(p, i) ? "is-mid" : "is-end"}${k === 0 && nested ? "" : " is-thru"}${dimAt(p, i)}" data-cal="${items[p].e.calendar}" style="${cc(items[p].e.calendar)}--lx:${depth[p]}"></i>`).join(""); // nächster Elternteil: Anschlussstrich, höhere Ebenen laufen nur durch
+    if (isParent) link += `<i class="a-link is-start${dimAt(i, i + 1)}" data-cal="${e.calendar}" style="${cc(e.calendar)}--lx:${depth[i]}"></i>`;
     const encl = task ? items.filter(o => !o.task && o.s <= s && s < o.t).map(o => depth[items.indexOf(o)]) : [];
     const dd = nested ? depth[i] : task ? (grp(i) >= 0 ? depth[grp(i)] + 1 : encl.length ? Math.max(...encl) + 1 : 0) : 0; // Einrückung in Stufen (je 18 px)
     parts.push(`<div class="a-item${dd ? " is-nested" : ""}${isParent ? " is-parent" : ""}${live ? " is-live" : ""}${i === nextIdx ? " is-next" : ""}${past && !task ? " is-past" : ""}"${dd ? ` style="--d:${dd}"` : ""}>
       <div class="a-time"><b>${esc(e.start)}</b>${task ? "" : `<small>${agendaDurShort(t - s)}</small>`}</div>
-      <div class="a-card${task ? " is-task" : ""}${task && e.task?.important ? " is-imp" : ""}${e.status === "planned" ? " is-planned" : ""}" data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button"${live ? ` style="--p:${Math.round((nm - s) / (t - s) * 100)}%"` : ""}>
+      <div class="a-card${task ? " is-task" : ""}${task && e.task?.important ? " is-imp" : ""}${e.status === "planned" ? " is-planned" : ""}" data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button" style="${cc(e.calendar)}${live ? `--p:${Math.round((nm - s) / (t - s) * 100)}%` : ""}">
         <i class="a-ico">${iconHTML(iconFor(e))}</i>
         <span class="a-txt"><b>${esc(shortTitle(e))}</b>${tag ? `<small class="a-tag">${tag}</small>` : ""}${lnk ? linkChip(lnk, "is-under") : ""}</span>
         ${lnk ? linkChip(lnk, "is-side") : ""}
@@ -243,7 +245,7 @@ export function agendaHTML(now) {
   if (!items.length && !allDay.length && !dayTasks) parts.splice(0, parts.length, `<div class="a-empty"><i class="a-empty-ico">${iconHTML("fa:mug-hot")}</i><b>Der Tag ist frei</b><span>Keine Termine und keine Tasks.</span></div>`); // freier Tag (auch heute, dann ohne Jetzt-Linie)
 
   const mon = mondayOf(day);
-    const chips = allDay.map(e => `<div class="a-chip" data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button"><i class="a-ico">${iconHTML(iconFor(e))}</i><span>${esc(shortTitle(e))}</span></div>`).join("");
+    const chips = allDay.map(e => `<div class="a-chip" data-ev="${ref(e)}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar] || ""}" tabindex="0" role="button"><i class="a-ico">${iconHTML(iconFor(e))}</i><span>${esc(shortTitle(e))}</span></div>`).join("");
 
   return `<div class="agenda" data-day="${isoDay(day)}">
     <div class="a-head">

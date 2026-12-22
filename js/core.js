@@ -64,6 +64,7 @@ export function layerOpen(id, close) {
   } catch {}
   layers.push({ id, close });
 }
+export const layerCount = () => layers.length;
 export function layerClosed(id) {
   const i = layers.findIndex(l => l.id === id);
   if (i < 0) return;

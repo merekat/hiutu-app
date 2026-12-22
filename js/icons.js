@@ -278,4 +278,4 @@ export function wordIcon(title) {
   if (!FA_ALL) for (const w of words) if (seen[w]) return seen[w]; // vor dem Nachladen: beim letzten Mal gefundenes Icon
 }
 // Reihenfolge: eigenes Icon, festes Kalender-Icon (Geburtstage), Task-Glocke, eigene Zuordnung zum Titel (wichtiger als der Kalender), Kalender-Icon, ganzes Wort im Titel. Sonst kein Symbol.
-export const iconFor = e => (e.icon?.startsWith("img:") ? "" : e.icon) || FIXED_CAL_ICON[e.calendar] || (e.calendar === "Tasks" ? calIcon("Tasks") : "") || titleIcon(e.title) || calIcon(e.calendar) || wordIcon(e.title);
+export const iconFor = e => (e.icon?.startsWith("img:") ? "" : e.icon) || FIXED_CAL_ICON[e.calendar] || (e.calendar === "Tasks" ? calIcon("Tasks") : "") || titleIcon(e.title) || wordIcon(e.title) || calIcon(e.calendar); // Titel vor Kalender: „Kino“ im Kalender mit eigenem Symbol zeigt den Film, nicht das Kalender-Symbol

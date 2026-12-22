@@ -216,7 +216,7 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 /* Unbestätigt: Farbe, Rand und Inhalt halbtransparent, aber das Raster dahinter wird weichgezeichnet (statt opacity auf dem ganzen Termin, durch die die Linien durchschienen) */
 .g-event.is-planned { background: color-mix(in srgb, var(--c) 45%, transparent); border-color: color-mix(in srgb, var(--bg) 45%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .g-event.is-planned > * { opacity: .45; }
-.g-event.is-past, .g-chip.is-past { opacity: .2; } /* Vergangenes: 20 % Deckkraft (Erinnerungen nicht: sie verschwinden erst beim Abhaken) */
+.g-event.is-past, .g-chip.is-past { opacity: .4; } /* Vergangenes: 40 % Deckkraft (Erinnerungen nicht: sie verschwinden erst beim Abhaken) */
 .g-event .ico img { width: 1.25em; height: 1.25em; display: block; }
 
 /* Erinnerungen: kleine Marker über den Terminen */
@@ -250,7 +250,8 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 /* Wochenplanung: Aufgaben-Ablage über der Leiste */
 .tray { flex: none; margin: 4px 10px 0; }
 .tray[hidden] { display: none; }
-.tray-hint { font-size: 11px; color: var(--muted); padding: 0 4px 4px; }
+.tray-empty { flex: 1 0 100%; max-width: 440px; margin-inline: auto; min-height: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; } /* leere Ablage: reine Auskunft, kein Bedienelement; gleiche Höhe wie mit Aufgaben */
+.tray-empty svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .tray-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 6px; }
 .tray-row::-webkit-scrollbar { display: none; }
 .task-chip { flex: none; height: 34px; border-radius: 999px; font-size: 13px; white-space: nowrap; display: flex; align-items: center; gap: 6px; padding: 0 13px 0 10px; background: var(--surface); color: var(--fg); box-shadow: 0 2px 8px rgba(90, 40, 90, .12); touch-action: pan-x; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -261,8 +262,8 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 .task-chip small { font-size: 11px; color: var(--muted); margin-left: 2px; }
 body:has(.tray:not([hidden])) .undo, body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen Ablage */
 @media (min-width: 700px) { /* breit: Vorlagen-Leiste mittig; die automatischen Ränder halten sie beim Überlaufen trotzdem von links scrollbar */
-  .tray-row > :first-child { margin-left: auto; } .tray-row > :last-child { margin-right: auto; } .tray-hint { text-align: center; }
-}
+  .tray-row > :first-child { margin-left: auto; } .tray-row > :last-child { margin-right: auto; }
+  }
 
 /* Rückgängig-Hinweis */
 .undo { position: fixed; left: 50%; bottom: 88px; transform: translate(-50%, 0); z-index: 50; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--fg); color: #fff; font-size: 13px; white-space: nowrap; box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 35%, transparent); }
@@ -866,7 +867,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 /* Neue Aufgabe direkt in der Liste */
 .imp-add { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 2px 7px; font-size: 14px; color: var(--muted); }
 .imp-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.imp-in { display: block; width: 100%; height: 36px; margin: 4px 0; padding: 0 10px; border: var(--bw) solid var(--seg-active); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; outline: none; }
+.imp-in { display: block; box-sizing: border-box; width: 100%; height: 36px; margin: 0; padding: 0 10px; border: var(--bw) solid var(--seg-active); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; outline: none; }
 .imp-box.is-drop { box-shadow: inset 0 0 0 2px var(--seg-active), 0 6px 22px rgba(120, 70, 110, .12); }
 
 /* Zeilen: nicht markierbar (langes Drücken zieht), Zeilen mit Fälligkeitspunkt und Wiederholungszeichen */
@@ -1020,13 +1021,16 @@ main.scroll::-webkit-scrollbar { display: none; }
 .a-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .a-txt b { font-weight: 600; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* Zeilenhöhe mit Platz für Unterlängen (g, j, p, y) */
 .a-txt small { font-size: 11px; line-height: 1.3; opacity: .7; white-space: nowrap; }
-.a-card.is-task { min-height: 24px; padding: 0 8px; border-radius: 9px; font-size: 12px; font-weight: 500; background: var(--c); color: #fff; box-shadow: 0 0 0 1px var(--bg); } /* wie die Erinnerungen im Plan */
+.a-card.is-task { min-height: 26px; padding: 0 10px; border-radius: 9px; font-size: 12px; font-weight: 500; background: var(--c); color: #fff; box-shadow: 0 0 0 1px var(--bg); } /* wie die Erinnerungen im Plan */
 .a-card.is-task .a-ico { font-size: 11px; }
-.a-card.is-task .a-txt b { line-height: 1.4; }
+.a-card.is-task .a-txt { flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 6px; } /* flach wie die Erinnerungen im Plan: „in 4 Min“ rechts neben dem Titel statt darunter */
+.a-card.is-task .a-txt b { line-height: 1.4; flex: 0 1 auto; min-width: 0; }
+.a-card.is-task .a-txt small { flex: none; }
 .a-card.is-task .a-check { width: 16px; height: 16px; border-color: rgba(255, 255, 255, .85); }
 .a-card.is-task.is-done > .a-check { background: rgba(255, 255, 255, .3); border-color: rgba(255, 255, 255, .85); }
 .a-card.is-planned { background: color-mix(in srgb, var(--surface) 45%, transparent); box-shadow: none; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .a-card.is-planned > * { opacity: .45; }
+.g-event.is-nocls, .a-card.is-nocls { --c: var(--cal-arbeit) !important; --cdot: var(--caldot-arbeit, var(--cal-arbeit)); --cfg: var(--calfg-arbeit); color: var(--calfg-arbeit); } /* kein Kurs zur Uhrzeit (wod.js): grau wie der Kalender Arbeit */
 .a-card.is-done, .a-chip.is-done { opacity: .5; }
 .is-done .a-txt b { text-decoration: line-through; }
 .a-check { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1.6px solid color-mix(in srgb, var(--fg) 35%, transparent); display: grid; place-items: center; }
@@ -1035,7 +1039,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 .is-done > .a-check svg { opacity: 1; }
 .a-card:focus-visible, .a-chip:focus-visible { outline: 2.5px solid var(--seg-active); outline-offset: -2.5px; } /* gewählter Eintrag per Tab: deutlicher Rahmen außen (die Innenschatten der Karten überdecken sonst den Rahmen) */
 /* Zeitliche Hervorhebungen */
-.a-item.is-past > :not(.a-link) { opacity: .4; } /* die Klammer bleibt voll deckend */
+.a-item.is-past > :not(.a-link) { opacity: .55; } /* die Klammer bleibt voll deckend */
 .a-item.is-nested .a-card { margin-left: calc(var(--d, 1) * 18px); }
 /* Klammer: vom umfassenden Termin nach unten zu den enthaltenen */
 .a-item.is-parent, .a-item.is-nested { position: relative; }
@@ -1176,16 +1180,16 @@ main.scroll::-webkit-scrollbar { display: none; }
 .g-col { position: relative; border-radius: 10px; --colbg: var(--page); }
 .g-col.is-today { --colbg: #ffe8d6; }
 .g-col.is-weekend:not(.is-today) { --colbg: var(--page-we); }
-.g-event.is-past { opacity: 1; background: linear-gradient(color-mix(in srgb, var(--c) 20%, transparent), color-mix(in srgb, var(--c) 20%, transparent)), var(--under, var(--colbg, var(--page))); border-color: color-mix(in srgb, #fff 20%, var(--under, var(--colbg, var(--page)))); } /* auch der weiße Rand nur zu 20 %, wie vorher */
-.g-event.is-past > * { opacity: .2; }
+.g-event.is-past { opacity: 1; background: linear-gradient(color-mix(in srgb, var(--c) 35%, transparent), color-mix(in srgb, var(--c) 35%, transparent)), var(--under, var(--colbg, var(--page))); border-color: color-mix(in srgb, #fff 35%, var(--under, var(--colbg, var(--page)))); } /* Vergangenes: Fläche und weißer Rand zu 35 % */
+.g-event.is-past > * { opacity: .4; }
 .g-event.is-planned.is-past {
   opacity: 1;
-  background: linear-gradient(color-mix(in srgb, var(--c) 6%, transparent), color-mix(in srgb, var(--c) 6%, transparent)), var(--under, var(--colbg, var(--page)));
-  border-color: color-mix(in srgb, #fff 6%, var(--under, var(--colbg, var(--page))));
+  background: linear-gradient(color-mix(in srgb, var(--c) 12%, transparent), color-mix(in srgb, var(--c) 12%, transparent)), var(--under, var(--colbg, var(--page)));
+  border-color: color-mix(in srgb, #fff 12%, var(--under, var(--colbg, var(--page))));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-.g-event.is-planned.is-past > * { opacity: .2; }/* Leistensymbole liegen immer auf einer eigenen Ebene: kein Pixelsprung, wenn die Einfederung beim Reiterwechsel endet */
+.g-event.is-planned.is-past > * { opacity: .4; }/* Leistensymbole liegen immer auf einer eigenen Ebene: kein Pixelsprung, wenn die Einfederung beim Reiterwechsel endet */
 .bar-btn { flex: 0 1 56px; height: 38px; border-radius: 14px; display: grid; place-items: center; color: #8d8fa3; transition: background .2s, color .2s; position: relative; will-change: transform; }
 /* Vorschlag übernommen: die gestrichelte Karte wird zum vollen Task (Füllung, weiße Schrift), Knöpfe blenden aus */
 .a-card.is-sugg {

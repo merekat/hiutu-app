@@ -1,4 +1,4 @@
-package de.hiutu.app;
+package app.hiutu;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

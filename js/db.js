@@ -18,6 +18,7 @@ const CONFIG = {
   appId: "1:952588977787:web:3c3c2abba36008d8f704de"
 };
 const SDK = "https://www.gstatic.com/firebasejs/11.2.0/";
+const NATIVE_AUTH = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.FirebaseAuthentication : null; // Hülle: Plugin @capacitor-firebase/authentication
 
 // Reine Logik (im Selbsttest geprüft): Was geschieht je Schlüssel?
 // local/remote: { schlüssel: { v, t } } (fehlt = nicht vorhanden); linked: Gerät war mit diesem Konto schon verbunden.
@@ -265,6 +266,13 @@ export async function signIn() {
   await connect();
   if (!fb) return;
   const prov = new fb.A.GoogleAuthProvider();
+  if (NATIVE_AUTH) { // Android-Hülle: kein Popup; nativ mit Google anmelden, die Web-Sitzung (Firestore) übernimmt dasselbe Konto
+    try {
+      const r = await NATIVE_AUTH.signInWithGoogle();
+      await fb.A.signInWithCredential(fb.auth, fb.A.GoogleAuthProvider.credential(r.credential?.idToken));
+    } catch (e) { set(user ? "in" : "off", /cancel/i.test(e.message || "") ? "" : e.message); }
+    return;
+  }
   try { await fb.A.signInWithPopup(fb.auth, prov); }
   catch (e) {
     if ((e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") && fb.A.signInWithRedirect) { // Popups gesperrt (z. B. eingebettete Vorschau): im selben Fenster anmelden
@@ -272,5 +280,5 @@ export async function signIn() {
     }
     set(user ? "in" : "off", e.code === "auth/popup-closed-by-user" ? "" : e.message); }
 }
-export async function signOutDb() { if (fb) await fb.A.signOut(fb.auth); set("off"); } // db-linked bleibt: dasselbe Konto später wieder anmelden gleicht normal ab statt den Server zu bevorzugen
+export async function signOutDb() { if (fb) await fb.A.signOut(fb.auth); await NATIVE_AUTH?.signOut().catch(() => {}); set("off"); } // db-linked bleibt: dasselbe Konto später wieder anmelden gleicht normal ab statt den Server zu bevorzugen
 export function syncAgain() { if (user && fb) { set("loading"); syncNow(); } }

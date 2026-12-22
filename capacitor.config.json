@@ -1,11 +1,17 @@
 {
-  "appId": "de.hiutu.app",
+  "appId": "app.hiutu",
   "appName": "Hiutu",
   "webDir": "www",
   "plugins": {
     "LocalNotifications": {
       "smallIcon": "ic_stat_hiutu",
       "iconColor": "#e2506a"
+    },
+    "FirebaseAuthentication": {
+      "skipNativeAuth": false,
+      "providers": [
+        "google.com"
+      ]
     }
   }
 }

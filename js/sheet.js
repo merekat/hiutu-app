@@ -331,7 +331,7 @@ function taskSheetClick(e) {
   const tpi = t.closest(".tp-i");
   if (tpi) { if (Date.now() < tpNoClick) return; const col = tpi.parentElement; col.scrollTo({ top: [...col.children].indexOf(tpi) * ROW, behavior: "smooth" }); return; }
   if (t.closest(".tp-ok")) { syncDraft(); d.panel = null; return renderSheet(hadErr); }
-  if (t.closest("[data-tclear]")) { d.noDate = true; d.panel = null; return rerender(); }
+  if (t.closest("[data-tclear]")) { d.noDate = d.noTime = true; d.panel = null; return rerender(); }
   const fb = t.closest(".sh-fbtn[data-panel]");
   if (fb) {
     syncDraft();
@@ -372,7 +372,7 @@ function sheetHTML() {
   const chip = c => `<button type="button" class="sh-chip is-cal${d.calendar === c ? " is-on" : ""}" data-pick="${c}" data-cal="${c}" style="--c:${CAL_COLORS[c]}">${esc(calName(c))}</button>`; // ganzer Chip in der Kalenderfarbe
   const fbtn = (panel, label, val) => `<button type="button" class="sh-fbtn${d.panel === panel ? " is-open" : ""}" data-panel="${panel}"><span>${label}</span><b>${val}</b></button>`;
   const timeBlock = rem
-    ? `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Uhrzeit", d.noTime || d.noDate ? "Keine" : d.start)}${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : ""}</div>`
+    ? `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Uhrzeit", d.noTime ? "Keine" : d.start)}${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : ""}</div>`
     : (d.dateEnd ? `<div class="sh-note">Ganztägig${d.dateEnd > d.date ? ` · ${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} Tage` : ""}</div>` : `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Von", d.start)}${fbtn("end", endLabel(d), d.end)}</div>${d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>`);
   return `<div class="sh-grab"></div>
     <div class="sh-head">
@@ -390,8 +390,9 @@ function sheetHTML() {
       </div>`}
     </div>${!rem && (d.panel === "loc" || d.panel === "link") ? ipHTML(d.panel) : ""}</div>
     ${rem ? `<div class="sh-cals">${TASK_LISTS.map(l => `<button type="button" class="sh-chip${d.list === l ? " is-on" : ""}" data-tlist="${l}"><i style="--c:${TASK_COLORS[l]}"></i>${l}</button>`).join("")}</div>` : `<div class="sh-cals">${calOrder().filter(c => c !== "Tasks").map(chip).join("")}</div>`}
-    <div class="sh-anchor"><div class="sh-times">${fbtn("date", "Datum", rem && d.noDate ? "Kein Datum" : fmtRange(d))}${fbtn("repeat", "Wiederholen", repeatLabel(d.calendar === ALLDAY_CAL ? "yearly" : d.repeat))}</div>${d.panel === "date" ? dpHTML() : d.panel === "repeat" && d.calendar !== ALLDAY_CAL ? rpHTML() : ""}</div>
+    <div class="sh-anchor"><div class="sh-times">${fbtn("date", "Datum", rem && d.noDate ? "Kein Datum" : fmtRange(d)).replace("sh-fbtn", rem && d.showErr && d.noDate && !d.noTime ? "sh-fbtn is-bad" : "sh-fbtn")}${fbtn("repeat", "Wiederholen", repeatLabel(d.calendar === ALLDAY_CAL ? "yearly" : d.repeat))}</div>${d.panel === "date" ? dpHTML() : d.panel === "repeat" && d.calendar !== ALLDAY_CAL ? rpHTML() : ""}</div>
     ${timeBlock}
+    ${rem && d.showErr && d.noDate && !d.noTime ? `<div class="tk-err">Zur Uhrzeit fehlt das Datum.</div>` : ""}
     ${rem ? "" : `<div class="sh-notify-block"><div class="sh-lbl">Benachrichtigung</div>
     <div class="sh-cals sh-opts">${NOTIFS.map(([v, l]) => `<button type="button" class="sh-chip${(v === "" ? d.notify == null : leads(d.notify).includes(v)) ? " is-on" : ""}" data-notify="${v}">${l}</button>`).join("")}</div></div>`}
     ${rem ? noteHTML(d) : ""}
@@ -516,9 +517,10 @@ function saveDraft() {
   const d = draft, rem = d.type === "reminder", title = $sheet.querySelector(".sh-title");
   if (!d.title.trim()) { title.focus(); title.classList.add("is-bad"); return; }
   if (rem) { // "Tasks" im Plus-Menü: wird eine Aufgabe mit Datum und Uhrzeit (Erinnerungen gibt es nicht mehr)
+    if (d.noDate && !d.noTime) { d.showErr = true; d.panel = null; renderSheet(true); return; } // eine Uhrzeit braucht ein Datum (wie im Aufgaben-Menü)
     if (d.editing) { const i = EXTRA.indexOf(d.editing); if (i >= 0) { EXTRA.splice(i, 1); saveExtra(); } }
     TASKS.unshift({ id: "t" + Date.now(), title: d.title.trim(), done: false, planned: !d.noDate && !d.noTime, list: d.list, important: d.important && d.inCal ? true : undefined,
-      inCal: d.inCal ? undefined : false, note: d.note.trim() || undefined, icon: d.icon || undefined, repeat: d.repeat || undefined, due: d.noDate ? undefined : d.date, time: d.noDate || d.noTime ? undefined : d.start });
+      inCal: d.inCal ? undefined : false, note: d.note.trim() || undefined, icon: d.icon || undefined, repeat: d.repeat || undefined, due: d.noDate ? undefined : d.date, time: d.noTime ? undefined : d.start });
     saveTasks();
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
     closeSheet();
@@ -768,15 +770,14 @@ $sheet.addEventListener("pointerdown", e => {
   const col = e.target.closest(".tp-col");
   if (!col || e.pointerType !== "mouse" || e.button !== 0) return;
   e.preventDefault(); // keine Textauswahl
-  tpDrag = { col, y0: e.clientY, top0: col.scrollTop, moved: false, v: 0, ly: e.clientY, lt: performance.now() };
-  col.setPointerCapture(e.pointerId);
+  tpDrag = { col, id: e.pointerId, y0: e.clientY, top0: col.scrollTop, moved: false, v: 0, ly: e.clientY, lt: performance.now() };
 });
 $sheet.addEventListener("pointermove", e => {
   const d = tpDrag;
   if (!d) return;
   const dy = e.clientY - d.y0;
   if (!d.moved && Math.abs(dy) < 3) return;
-  if (!d.moved) { d.moved = true; d.col.style.scrollSnapType = "none"; d.col.classList.add("is-drag"); }
+  if (!d.moved) { d.moved = true; d.col.style.scrollSnapType = "none"; d.col.classList.add("is-drag"); d.col.setPointerCapture(d.id); } // erst beim Ziehen festhalten: sonst landet ein einfacher Klick auf der Spalte statt auf der Zahl
   const now = performance.now();
   d.v = (e.clientY - d.ly) / Math.max(1, now - d.lt); d.ly = e.clientY; d.lt = now; // px/ms, letzter Abschnitt
   d.col.scrollTop = d.top0 - dy;
@@ -792,6 +793,20 @@ const tpDragEnd = () => {
   tpNoClick = Date.now() + 300; // der Klick nach dem Ziehen wählt keine Zeile
 };
 $sheet.addEventListener("pointerup", tpDragEnd);
+// Mausrad über dem Rad: eine Raste = eine Zeile (sonst springt es um drei); Touchpad: eine Zeile je ca. 40 px
+$sheet.addEventListener("wheel", e => {
+  const col = e.target.closest(".tp-col");
+  if (!col || e.ctrlKey) return;
+  e.preventDefault();
+  const px = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  col._acc = (Math.abs(px) >= 50 ? 0 : col._acc || 0) + px; // Mausrad (große Schritte): jede Raste zählt sofort
+  const n = Math.abs(px) >= 50 ? Math.sign(px) : Math.trunc(col._acc / 40);
+  if (!n) return;
+  col._acc -= n * 40;
+  const len = col.children.length, cur = col._to ?? Math.round(col.scrollTop / ROW), to = Math.max(0, Math.min(len - 1, cur + n));
+  col._to = to; clearTimeout(col._toT); col._toT = setTimeout(() => { col._to = null; }, 250); // schnelles Drehen: Ziel zählt weiter, auch wenn das Gleiten noch läuft
+  col.scrollTo({ top: to * ROW, behavior: reduced() ? "auto" : "smooth" });
+}, { passive: false });
 $sheet.addEventListener("pointercancel", tpDragEnd);
 // Aufgaben-Menü und „Tasks“ im Plus-Menü: Rechtsklick (Handy: lange drücken) auf Datum, Uhrzeit oder Wiederholen leert das jeweilige Feld
 $sheet.addEventListener("contextmenu", e => { // Handy: langes Drücken löst ebenfalls contextmenu aus
@@ -802,7 +817,7 @@ $sheet.addEventListener("contextmenu", e => { // Handy: langes Drücken löst eb
   syncDraft();
   const p = fb.dataset.panel, hadErr = !!draft.showErr;
   draft.showErr = false;
-  if (p === "date") { draft.noDate = true; if (draft.type === "reminder") draft.noTime = true; } else if (p === "start") draft.noTime = true; else if (p === "repeat") draft.repeat = ""; else return; // ohne Datum keine Uhrzeit
+  if (p === "date") draft.noDate = draft.noTime = true; else if (p === "start") draft.noTime = true; else if (p === "repeat") draft.repeat = ""; else return; // Datum leeren leert auch die Uhrzeit (sie braucht einen Tag); Uhrzeit leeren lässt das Datum stehen
   draft.panel = null;
   renderSheet(hadErr);
 });

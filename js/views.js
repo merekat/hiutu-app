@@ -40,6 +40,7 @@ function listWeekHTML(monday, now) {
 // ---------- Vertikale Gantt-Wochenansicht (Seite 2) ----------
 // Sichtbarer Tag im Plan (Einstellungen › Allgemein, Standard 8 bis 21 Uhr); loadHours liest ihn neu, nachdem er dort geändert wurde
 export let T_START = 8, T_END = 21, SPAN = 13 * 60;
+// VORSCHLAG (vorübergehend): gleichzeitig beginnende Termine, Umschalter 0–3 unten links (shell.js). 0 = bisher
 export const planHours = () => { const s = Math.min(22, Math.max(0, Math.round(getSetting("planStart", 8)))), e = Math.min(24, Math.max(s + 2, Math.round(getSetting("planEnd", 21)))); return [s, e]; }; // mindestens 2 Stunden
 export const loadHours = () => { [T_START, T_END] = planHours(); SPAN = (T_END - T_START) * 60; };
 loadHours();
@@ -104,7 +105,7 @@ function layoutDay(list, minMin = 0) { // minMin: Mindestdauer in Minuten (kurze
   const items = list.filter(e => !e.allDay && !e.reminder)
     .map(e => { const s = Math.max(mins(e.start), T_START * 60); return { e, s, t: Math.min(Math.max(mins(e.end), s + minMin), T_END * 60) }; })
     .filter(it => it.t > it.s)
-    .sort((a, b) => a.s - b.s);
+    .sort((a, b) => a.s - b.s || (b.t - b.s) - (a.t - a.s)); // bei gleichem Beginn der längere zuerst (unten), der kürzere liegt darüber
   const lanes = [];
   items.forEach(it => {
     let lane = lanes.findIndex(end => end <= it.s);
@@ -149,14 +150,16 @@ export function ganttColHTML(evs, d, now, i, nowLine, minMin = 0) {
     if (same.length === under.length && same.every(o => o.lane < it.lane) && Math.min(...same.map(o => o.s)) <= it.s && Math.max(...same.map(o => o.t)) >= it.t) return " is-over";
     return " is-ringed";
   };
+  // Ein später gestapelter Termin, der (fast) gleichzeitig beginnt und rechts eingerückt darüber liegt, verdeckt Icon und Titel des unteren.
+  // cover: bis wohin er reicht; der untere rückt Icon und Titel darunter (style.css, --cover)
+  const coverOf = (it, zi) => { const on = items.filter((o, j) => j > zi && o.lane > it.lane && o.s >= it.s && o.s < it.s + 30); if (!on.length) return null; const c = Math.max(...on.map(o => o.t)); return c - it.s < .85 * (it.t - it.s) ? c : null; };
   const blocks = items.map((it, zi) => { // zi: Stapelfolge nach Beginn (items sind nach Start sortiert): ein später beginnender Termin liegt oben, auch über einem eingerückten, der früher begann
-    const { e, s, t, lane } = it, ov = over(it, zi);
-    const top = pct(s);
-    const h = (t - s) / SPAN * 100;
+    const { e, s, t } = it, ov = over(it, zi), cover = coverOf(it, zi);
+    const lane = it.lane, top = pct(s), h = (t - s) / SPAN * 100, extra = cover != null ? `;--cover:${((cover - s) / (t - s) * 100).toFixed(2)}%` : "";
     const ico = iconFor(e.cluster ? e.cluster[0] : e);
-    if (e.cluster) return `<div data-group="${e.cluster.map(ref).join(",")}" data-cal="${e.calendar}" tabindex="0" role="button" data-lane="${lane}" class="g-event is-cluster${ov}${lane ? " is-lane" : ""}${ico ? " has-ico" : ""}${isPast(e, now) ? " is-past" : ""}" style="top:${top}%;height:calc(${h}% - 2px);left:${lane * 22}%;width:${100 - lane * 22}%;z-index:${zi + 1};--c:${CAL_COLORS[e.calendar]}" aria-label="${e.cluster.length} Termine">
+    if (e.cluster) return `<div data-group="${e.cluster.map(ref).join(",")}" data-cal="${e.calendar}" tabindex="0" role="button" data-lane="${lane}" class="g-event is-cluster${ov}${lane ? " is-lane" : ""}${ico ? " has-ico" : ""}${isPast(e, now) ? " is-past" : ""}" style="top:${top}%;height:calc(${h}% - 2px);left:${lane * 22}%;width:${100 - lane * 22}%;z-index:${zi + 1};--c:${CAL_COLORS[e.calendar]}${extra}" aria-label="${e.cluster.length} Termine">
       <span class="g-cl">${ico ? `<i class="ico">${iconHTML(ico)}</i>` : ""}<b class="g-n">${clusterCount(e.cluster)}</b></span><span class="txt">${esc(e.title)}</span></div>`;
-    return `<div data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button" data-lane="${lane}" class="g-event${ov}${lane ? " is-lane" : ""}${ico ? " has-ico" : ""}${e.status === "planned" ? " is-planned" : ""}${isPast(e, now) ? " is-past" : ""}" style="top:${top}%;height:calc(${h}% - 2px);left:${lane * 22}%;width:${100 - lane * 22}%;z-index:${zi + 1};--c:${CAL_COLORS[e.calendar]}">
+    return `<div data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button" data-lane="${lane}" class="g-event${ov}${lane ? " is-lane" : ""}${ico ? " has-ico" : ""}${e.status === "planned" ? " is-planned" : ""}${isPast(e, now) ? " is-past" : ""}" style="top:${top}%;height:calc(${h}% - 2px);left:${lane * 22}%;width:${100 - lane * 22}%;z-index:${zi + 1};--c:${CAL_COLORS[e.calendar]}${extra}">
       ${ico ? `<i class="ico">${iconHTML(ico)}</i>` : ""}<span class="txt">${esc(e.title)}</span></div>`;
   }).join("");
   // Erinnerungen vor 8 bzw. nach 21 Uhr hängen oben bzw. unten am Rand des Rasters (mit Pfeil), mehrere übereinander

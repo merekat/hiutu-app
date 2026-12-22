@@ -129,6 +129,7 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 .g-event > .txt { overflow-wrap: normal; white-space: nowrap; overflow: hidden; } /* Titel: eine Zeile, ganze Wörter oder abgekürzt (shell.js, fitTitleLines) */
 .g-event > .txt.is-hyph { white-space: pre; } /* Ausnahme: ein einzelnes zu breites Wort in einem hohen Termin, getrennt auf zwei Zeilen (Trennstelle setzt shell.js) */
 .g-event.is-over:not(.is-past) { background: var(--bg); } /* über einem Termin desselben Kalenders: weiß, damit sich beide abgrenzen (views.js) */
+.g-event[style*="--cover"] > *, .g-event.has-ico[style*="--cover"] .ico { position: relative; top: calc(var(--cover) + 8px); } /* Icon und Titel unter den darüberliegenden kurzen Termin, mit etwas Abstand (views.js, coverOf) */
 .g-event.is-ringed { box-shadow: 0 0 0 3px var(--bg); } /* liegt auf einem Termin aus anderem Kalender oder ragt über einen desselben Kalenders hinaus: bleibt farbig, ein Rand in Hintergrundfarbe trennt (views.js) */
 .g-event small { font-size: 9px; opacity: .65; }
 /* Wochenansicht: Feinschliff */
@@ -209,6 +210,7 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 @container (max-width: 44px) {
   .g-event.has-ico .txt, .g-event.has-ico small { display: none; }
   .g-event.has-ico .ico { display: grid; place-items: center; position: absolute; inset: 0; }
+  .g-event.has-ico[style*="--cover"] .ico { position: absolute; top: calc(var(--cover) + 8px); } /* Symbol mittig im freien Teil unter dem kurzen Termin */
 }
 @container (max-width: 20px) { .g-event.has-ico .ico { font-size: 10px; } }
 
@@ -266,13 +268,13 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 .task-chip.is-dragging-src { opacity: .3; }
 .task-chip[data-tpl] { padding-left: 10px; }
 .task-chip small { font-size: 11px; color: var(--muted); margin-left: 2px; }
-body:has(.tray:not([hidden])) .undo, body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen Ablage */
+body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen Ablage */
 @media (min-width: 700px) { /* breit: Vorlagen-Leiste mittig; die automatischen Ränder halten sie beim Überlaufen trotzdem von links scrollbar */
   .tray-row > :first-child { margin-left: auto; } .tray-row > :last-child { margin-right: auto; }
   }
 
 /* Rückgängig-Hinweis */
-.undo { position: fixed; left: 50%; bottom: 88px; transform: translate(-50%, 0); z-index: 50; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--fg); color: #fff; font-size: 13px; white-space: nowrap; box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 35%, transparent); }
+.undo { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translate(-50%, 0); z-index: 50; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--fg); color: #fff; font-size: 13px; white-space: nowrap; box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 35%, transparent); }
 .undo.is-note { padding: 10px 18px; pointer-events: none; }
 .undo button { padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, .16); color: var(--undo-act, color-mix(in srgb, var(--seg-active) 30%, #fff)); font-weight: 600; font-size: 13px; }
 

@@ -34,7 +34,7 @@ export const ICON_DB = [
   // Font-Awesome-Icons ohne Emoji-Vorbild ("fa:" + Name aus fa-icons.js)
   ["fa:headset", "headset kopfhörer support hotline call telefonkonferenz"],
   ["fa:comments", "comments comment gespräch gespräche chat kommentare besprechung austausch"],
-  ["fa:users", "users user team gruppe leute personen meeting"],
+  ["fa:users", "users user team gruppe leute personen meeting konferenz"],
   ["fa:chalkboard", "chalkboard tafel schule unterricht workshop seminar präsentation"],
   ["fa:bus-side", "bus bus-side bus side busfahrt öpnv nahverkehr fahrt ausflug"],
   ["fa:road", "road straße strasse fahrt autofahrt strecke weg"],
@@ -52,7 +52,7 @@ export const ICON_DB = [
   ["📷", "foto fotografieren"], ["🚀", "projekt launch start"], ["⭐", "wichtig stern"],
   ["🔔", "erinnerung glocke"], ["📅", "kalender termin datum"], ["⏰", "wecker frist deadline uhr"], ["🔑", "schlüssel"],
   ["📦", "paket abholen post"], ["💡", "idee"],
-  ["🙋🏼‍♂️", "freunde user group gruppe"],
+  ["🙋🏼‍♂️", "freunde user group gruppe konferenz meeting"],
   // Städte und Orte
   ["🐻", "berlin hauptstadt bär"],
   ["⚓", "hamburg hafen"],

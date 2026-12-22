@@ -271,6 +271,18 @@ function unitTests() {
     eq("Alarme: gleiche ID beim nächsten Planen", plan().map(a => a.id), p.map(a => a.id));
     EXTRA.splice(n0);
   }
+  { // Teamup: Anmeldung öffnet für eigene offene Crossfit-Termine mit Kurs; bestätigte, ohne Kurs, vor now oder ohne Studio nicht
+    const n0 = EXTRA.length, at = (d, h) => new Date(2030, 0, d, h).getTime();
+    EXTRA.push({ title: "Crossfit", calendar: "Sport", date: "2030-01-25", start: "11:00", end: "12:00", status: "planned" }, { title: "Crossfit", calendar: "Sport", date: "2030-01-25", start: "18:00", end: "19:00", status: "planned" },
+      { title: "Crossfit", calendar: "Sport", date: "2030-01-26", start: "11:00", end: "12:00" }, { title: "Crossfit", calendar: "Sport", date: "2030-01-16", start: "11:00", end: "12:00", status: "planned" });
+    setClassesDay("2030-01-25", [{ id: 7, name: "WOD", start: at(25, 11), n: 1, max: 14, opens: at(15, 11) }]);
+    setClassesDay("2030-01-26", [{ id: 8, name: "WOD", start: at(26, 11), n: 0, max: 14, opens: at(16, 11) }]);
+    setClassesDay("2030-01-16", [{ id: 9, name: "WOD", start: at(16, 11), n: 0, max: 14, opens: at(6, 11) }]);
+    const now = new Date(2030, 0, 14, 8, 0), tu = () => alarmPlan(now).filter(a => a.ch === "teamup").map(a => [a.title, a.body, a.act, a.url, new Date(a.at).getDate()]);
+    const r = withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", tu), off = withSetting("teamupStudio", "", tu);
+    ["2030-01-25", "2030-01-26", "2030-01-16"].forEach(k => setClassesDay(k, null)); EXTRA.splice(n0);
+    eq("Alarme: Teamup-Anmeldung öffnet", [r, off], [[["Freie Plätze: Crossfit", "Fr 25.01. · 11:00 · 1/14 belegt", "signup", "https://goteamup.com/p/42/e/7/", 15]], []]);
+  }
 
   eq("Adresse kürzen", [shortAddr("Hauptfläche (Beispielstr. 23, Berlin, Berlin, 12345, DE)"), shortAddr("Hauptstr. 5 Aufgang 2, 10115 Berlin"), shortAddr("irgendwo")], ["Beispielstr. 23, 12345 Berlin", "Hauptstr. 5, 10115 Berlin", "irgendwo"]);
 

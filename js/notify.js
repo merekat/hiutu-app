@@ -15,6 +15,9 @@ import {
 import { openDetail } from "detail";
 import { fmtLead, shortAddr } from "sheet";
 import { DATA_V } from "store";
+import { openLink } from "applinks";
+import { classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
+import { tuKind } from "wod";
 // ---------- Benachrichtigungen ----------
 // Hinweis: Ohne Server kommen sie nur, solange die App offen ist. Für Zustellung bei geschlossener App
 // braucht es Web Push (Server) oder Google-Kalender-Erinnerungen; sw.js ist dafür schon vorbereitet.
@@ -55,6 +58,14 @@ const LN = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.Lo
 const inLead = n => n % 1440 === 0 ? (n === 1440 ? "morgen" : `in ${n / 1440} Tagen`) : n % 60 === 0 ? `in ${n / 60} Std` : `in ${n} Min`;
 const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0) % 2147483646 + 1; }; // feste ID je Erinnerung: gleicher Termin, gleiche ID
 const mapsUrl = e => e.locLink && safeUrl(e.locLink) ? safeUrl(e.locLink).href : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc);
+// Eigene offene Teamup-Termine (Crossfit, Endurance, Yoga), deren Anmeldung bis t1 öffnen kann: Beginn ab now, höchstens 11 Tage nach t1 (das Studio öffnet 10 Tage vorher)
+function tuOpen(now, t1) {
+  if (!studioId()) return [];
+  const out = [];
+  for (let w = mondayOf(now); w.getTime() <= t1 + 11 * 864e5; w = addDays(w, 7))
+    eventsForWeek(w).forEach(e => { if (e.status === "planned" && e.day && e.start && tuKind(e) && e.day.getTime() + 864e5 > now.getTime() && e.day.getTime() <= t1 + 11 * 864e5) out.push(e); });
+  return out;
+}
 // Alle Erinnerungen ab now für days Tage, nach Zeit sortiert, höchstens max (Android erlaubt einer App etwa 500 Alarme)
 export function alarmPlan(now = new Date(), days = 30, max = 300) {
   const t0 = now.getTime(), t1 = t0 + days * 864e5, out = [];
@@ -72,6 +83,14 @@ export function alarmPlan(now = new Date(), days = 30, max = 300) {
         act: video ? "join" : e.loc ? "route" : "", url: video || (e.loc ? mapsUrl(e) : ""), day, start: e.start, name: e.title
       });
     }));
+  // Teamup: Anmeldung öffnet (registrations_open_at) für eigene offene Crossfit-/Endurance-/Yoga-Termine mit passendem Kurs; Knopf „Anmelden“ zum Kurs
+  for (const e of tuOpen(now, t1)) {
+    const c = classFor(e.day, e.start, tuKind(e));
+    if (!(c?.opens > t0 && c.opens <= t1)) continue;
+    const wd = e.day.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", ""), dm = `${String(e.day.getDate()).padStart(2, "0")}.${String(e.day.getMonth() + 1).padStart(2, "0")}.`;
+    out.push({ id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at: c.opens, cal: e.calendar, ch: "teamup", title: `Freie Plätze: ${e.title}`,
+      body: `${wd} ${dm} · ${e.start} · ${c.n}/${c.max} belegt`, act: "signup", url: classLink(c.id), day: isoDay(e.day), start: e.start, name: e.title });
+  }
   return out.sort((a, b) => a.at - b.at).slice(0, max);
 }
 const calHex = cal => { const v = getComputedStyle(document.documentElement).getPropertyValue(`--caldot-${cal.toLowerCase()}`).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : CAL_COLORS[cal]; };
@@ -81,6 +100,8 @@ async function planAlarms() {
   planning = true;
   try {
     planV = DATA_V;
+    const tu = tuOpen(new Date(), Date.now() + 30 * 864e5).map(e => e.day);
+    if (tu.length) loadClasses(tu); // Kurse dieser Tage (Anmeldezeit, Belegung); sind sie neu, plant onClasses noch einmal
     const list = alarmPlan(), sig = JSON.stringify(list.map(a => [a.id, a.at, a.title, a.body, a.act]));
     if (sig === planned) return;
     let p = (await LN.checkPermissions()).display;
@@ -99,16 +120,18 @@ async function planAlarms() {
 if (LN) {
   // Eigene Kanäle mit hoher Wichtigkeit: Ton, Vibration und Aufpoppen (der Standard-Kanal des Plugins vibriert nicht). Android übernimmt Einstellungen eines Kanals nur beim ersten Anlegen;
   // danach gehören sie dem Nutzer (Systemeinstellungen > Apps > Hiutu > Benachrichtigungen). Für neue Vorgaben also eine neue Kanal-ID.
-  [["termine", "Termine"], ["aufgaben", "Aufgaben mit Uhrzeit"]].forEach(([id, name]) => LN.createChannel({ id, name, importance: 4, vibration: true, visibility: 1 }).catch(() => {}));
-  LN.registerActionTypes({ types: [{ id: "route", actions: [{ id: "route", title: "Route" }] }, { id: "join", actions: [{ id: "join", title: "Beitreten" }] }] }).catch(() => {});
-  // Antippen öffnet den Termin, „Route“ und „Beitreten“ den Ort bzw. den Videocall
+  [["termine", "Termine"], ["aufgaben", "Aufgaben mit Uhrzeit"], ["teamup", "Teamup-Anmeldung"]].forEach(([id, name]) => LN.createChannel({ id, name, importance: 4, vibration: true, visibility: 1 }).catch(() => {}));
+  LN.registerActionTypes({ types: [{ id: "route", actions: [{ id: "route", title: "Route" }] }, { id: "join", actions: [{ id: "join", title: "Beitreten" }] }, { id: "signup", actions: [{ id: "signup", title: "Anmelden" }] }] }).catch(() => {});
+  // Antippen öffnet den Termin, „Route“ und „Beitreten“ den Ort bzw. den Videocall, „Anmelden“ den Kurs in der Teamup-App
   LN.addListener("localNotificationActionPerformed", ({ actionId, notification: { extra: x = {} } }) => {
+    if (actionId === "signup" && x.url) { setTimeout(() => openLink(x.url), 300); return; }
     if ((actionId === "route" || actionId === "join") && x.url) { location.href = x.url; return; }
     if (!x.day) return;
     const e = eventsForWeek(mondayOf(parseDay(x.day))).find(e => isoDay(e.day) === x.day && e.start === x.start && e.title === x.title);
     if (e) setTimeout(() => openDetail(e), 300);
   });
   setTimeout(planAlarms, 1500);
+  let tuT = 0; onClasses(() => { clearTimeout(tuT); tuT = setTimeout(planAlarms, 500); }); // Kurse neu geladen: Anmeldezeiten können sich geändert haben
   setInterval(() => { if (DATA_V !== planV || new Date().getMinutes() === 0) planAlarms(); }, 20000);
   document.addEventListener("visibilitychange", () => { if (document.hidden) planAlarms(); });
 }

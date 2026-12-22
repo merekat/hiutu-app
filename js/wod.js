@@ -49,9 +49,7 @@ function joinHTML(c, day, start, kind) {
 }
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 // Teamup-Kursart eines Termins: Crossfit und Endurance (wie beim Workout), dazu Yoga (ohne Workout, sonst gleich: Belegung, Anmelden, Status)
-const tuKind = e => wodKind(e) || (e && !e.allDay && !e.reminder && /yoga/i.test(e.title || "") ? "yoga" : "");
-// Crossfit, Endurance, Yoga: Teamup erreicht man über Belegung und Anmelde-Zeile, die Details zeigen dort keine eigene Link-Zeile auf Teamup
-export const isTeamupEvent = e => !!tuKind(e);
+export const tuKind = e => wodKind(e) || (e && !e.allDay && !e.reminder && /yoga/i.test(e.title || "") ? "yoga" : "");
 // Kein Kurs zur Uhrzeit: offener Crossfit-/Endurance-/Yoga-Termin, zu dessen Start es an dem Tag keinen Kurs dieser Art gibt (erst, wenn der Tag geladen ist)
 export function noClass(e) {
   const kind = tuKind(e);

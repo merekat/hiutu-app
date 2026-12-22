@@ -600,11 +600,11 @@ body:has(.tray:not([hidden])) .undo, body:has(.tray:not([hidden])) .pick-hint { 
 .wod-dur { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .wod-dur svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .wod-sub { width: 100%; font-size: 12px; color: var(--muted); }
-.wod-mv { margin: 6px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 3px 9px; font-size: 13.5px; color: var(--fg); }
+.wod-mv { margin: 6px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: auto fit-content(62%) minmax(0, 1fr); align-items: baseline; gap: 3px 9px; font-size: 13.5px; color: var(--fg); }
 .wod-mv li { display: contents; }
 .wod-mv .rep { font-weight: 700; color: var(--kf); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .wod-mv .wide { grid-column: span 2; } /* ohne Last: Name über die Spalte der Last, bricht nicht unnötig um */
-.wod-mv .ld { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; } /* Last als Nebentext rechts, ohne Hinterlegung */
+.wod-mv .ld { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; } /* Last als Nebentext rechts, ohne Hinterlegung; zu lang: endet mit … in der Box */
 .wod-mv .wod-rest .wide, .wod-mv .wod-head .wide, .wod-mv .wod-sep .wide { font-size: 12px; color: var(--muted); } /* Pause, Zwischenüberschrift, „dann“ */
 .wod-mv .wod-sep .wide { font-style: italic; }
 .wod-note { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }

@@ -94,7 +94,7 @@ html[data-design="pastell"] {
   --ds-font: "Inter", -apple-system, "SF Pro Text", Roboto, "Segoe UI", system-ui, sans-serif; /* Inter, sonst die Systemschrift; kräftige Uhrzeiten wie image/4.jpeg, Tageszahlen zurückhaltender */
   --ds-num-size: 17px; --ds-num-weight: 700; --ds-time-size: 13px; --ds-time-weight: 700;
   --acc1: #4471c4; --acc2: #4471c4; --acc-glow: rgba(68, 113, 196, .25); --warm1: #4471c4; --warm2: #4471c4; --warm-glow: rgba(68, 113, 196, .3); /* Menüs: Reiter Termin/Tasks und Speichern im gleichen Blau */
-  --ds-task-bg: #eceff4; --ds-task-fg: #2a3447; --ds-task-check: #2a3447; --ds-task-imp-bg: #e96f86; --ds-task-imp-fg: #ffffff; --ds-task-imp-check: rgba(255, 255, 255, .85); --star: #e96f86; /* Tasks: wichtige (Stern) Rosé-Rot, übrige grau wie in image/4.jpeg */
+  --ds-task-bg: #e2e6ed; --ds-task-fg: #2a3447; --ds-task-check: #2a3447; --ds-task-imp-bg: #e96f86; --ds-task-imp-fg: #ffffff; --ds-task-imp-check: rgba(255, 255, 255, .85); --star: #e96f86; /* Tasks: wichtige (Stern) Rosé-Rot, übrige grau wie in image/4.jpeg */
   --ds-plan-tint: 0%; --ds-plan-atint: 0%; --ds-plan-ring: 0px; --ds-plan-cfg: 100%; --ds-plan-op: .65; /* offen (noch nicht bestätigt): Fläche wie der Tag, heller gestrichelter Rand (unten), blassere Schrift */
 }
 

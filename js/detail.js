@@ -46,7 +46,7 @@ import { show } from "shell";
 import { nextDue } from "tasks";
 import { offerUndo } from "undo";
 import { feedActive } from "teamup";
-import { isTeamupEvent, joinSlot, wodSlot } from "wod";
+import { joinSlot, wodSlot } from "wod";
 import { shortTitle, SPAN, T_END, T_START } from "views";
 // ---------- Detailansicht (Tipp auf einen Termin) ----------
 const $dscrim = Object.assign(document.createElement("div"), { className: "scrim", hidden: true });
@@ -66,8 +66,7 @@ function detailHTML(e) {
   const date = e.day.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
   const when = e.allDay ? "Ganztägig" : e.reminder ? e.start : `${e.start} – ${e.end}`;
   const lead = e.notify == null ? undefined : leads(e.notify).map(n => (NOTIFS.find(([v]) => v === n) || [])[1]).filter(Boolean).join(", ");
-  const tuLink = e.link && /(^|\.)goteamup\.com$/i.test(safeUrl(e.link)?.hostname || "") && isTeamupEvent(e); // Crossfit, Endurance, Yoga: Teamup steckt schon in Belegung und Anmelde-Zeile
-  const url = e.link && !tuLink ? safeUrl(e.link) : null;
+  const url = e.link ? safeUrl(e.link) : null;
   const note = e.task?.note || e.extra?.note || ""; // Notiz der Aufgabe bzw. Erinnerung
   const locInfo = locUrl(e.loc);
   const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
@@ -81,7 +80,7 @@ function detailHTML(e) {
     e.reminder ? "" : joinSlot(e), // Crossfit/Endurance/Yoga unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
     e.repeat ? row(`<path d="M4 12a8 8 0 0113.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 01-13.7 5.6L4 15.5M4 20v-4.5h4.5"/>`, `${repeatText(e.repeat) || "Wiederkehrend"}`) : "",
     !e.reminder && e.notify != null && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, `${lead === "Keine" ? "Keine Benachrichtigung" : "Benachrichtigung: " + lead}`) : "",
-    e.link && !tuLink ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${svg(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`)}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
+    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${svg(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`)}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
     e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener">${svg(`<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>`)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div></a>` : "",
   ].join("");
   const ico = e.reminder ? (e.icon || CAL_ICONS.Tasks) : iconFor(e);

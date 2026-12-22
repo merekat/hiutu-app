@@ -47,6 +47,7 @@ import { renderTray, show, tintPast, trayOpen } from "shell";
 import { getSetting, saveLocal, setSetting } from "store";
 import { dbStatus, exportBackup, onDb, signIn, signOutDb, syncAgain } from "db";
 import { feedStatus, feedUrl, loadFeed, onFeed, TEAMUP_STUDIO } from "teamup";
+import { overlayState, requestOverlay } from "applinks";
 import { buildTemplates, defaultTemplates, loadTemplates, saveTemplates } from "templates";
 import { offerUndo } from "undo";
 
@@ -105,6 +106,7 @@ const pageRank = p => p === "main" ? 0 : p === "tplEdit" ? 2 : 1;
 function render() {
   const h0 = $set.hidden ? 0 : $set.offsetHeight; // Höhe vor dem Seitenwechsel: das Fenster wächst bzw. schrumpft weich auf die neue Höhe
   const back = page !== "main" ? `<button type="button" class="st-back" data-go="${page === "tplEdit" ? "templates" : "main"}" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>` : "";
+  queueMicrotask(showOverlay);
   $set.innerHTML = `<div class="st-top"><div class="sh-grab"></div><div class="pn-head">${back}<b>${TITLES[page]}</b><button type="button" class="sh-x" data-close aria-label="Schließen">${xSVG}</button></div></div><div class="st-body">${PAGES[page]()}</div>`;
   if (page !== lastPage) { // Seitenwechsel: Inhalt gleitet von oben nach unten herein
     lastPage = page; $set.scrollTop = 0;
@@ -113,6 +115,15 @@ function render() {
     if (!reduced()) $set.querySelector(".st-body").animate([{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(.2, .8, .2, 1)" });
   }
 }
+// Erlaubnis „Über anderen Apps einblenden“ (nur in der Hülle): Stand und Knopf, auch nach der Rückkehr aus den Systemeinstellungen
+async function showOverlay() {
+  const hint = $set.querySelector("[data-ov]");
+  if (!hint) return;
+  const s = await overlayState();
+  hint.textContent = s === "on" ? "Erlaubt" : "Nicht erlaubt";
+  $set.querySelector("[data-ov-act]").hidden = s === "on";
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) showOverlay(); });
 // Einstellungs-Bausteine: Auswahl-Reihe (seg), Zahl/Zeit/Text-Feld, Schalter
 const seg = (key, opts, def) => { const cur = JSON.stringify(getSetting(key, def)); return `<div class="st-seg" data-sseg="${key}">${opts.map(([l, v]) => `<button type="button" class="${JSON.stringify(v) === cur ? "is-on" : ""}" data-v="${esc(JSON.stringify(v))}">${l}</button>`).join("")}</div>`; };
 const setBox = (title, sub, ctrl) => `<div class="st-set"><span class="st-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${ctrl}</div>`;
@@ -246,6 +257,7 @@ const PAGES = {
         ${setBox("Eigene Titel, die bis zur Anmeldung offen sind", "Importierte Termine mit diesen Titeln (z. B. aus Google) zeigt die App transparent, bis Teamup eine passende Anmeldung liefert. Mehrere mit Komma.", `<input class="st-in" data-sk="teamupOwn" data-kind="text" value="${esc(getSetting("teamupOwn", "Crossfit, Endurance, Yoga"))}" autocomplete="off">`)}
         ${setBox("Kalender für Teamup-Termine", "Name des Kalenders, in dem die Anmeldungen stehen und den die eigenen Termine oben haben müssen.", `<input class="st-in" data-sk="teamupCal" data-kind="text" value="${esc(getSetting("teamupCal", "Sport"))}" autocomplete="off">`)}
         ${setBox("Teamup-Studio für Links", "Adresse des Stundenplans deines Studios. Daraus baut die App den Link zu jedem Teamup-Termin.", `<input class="st-in" data-sk="teamupStudio" data-kind="text" value="${esc(getSetting("teamupStudio", TEAMUP_STUDIO))}" autocomplete="off" autocapitalize="off" spellcheck="false">`)}
+        ${window.Capacitor?.isNativePlatform?.() ? setBox("Teamup-Kurs aus Benachrichtigungen öffnen", "„Anmelden“ in einer Benachrichtigung öffnet den Kurs in der Teamup-App. Ohne die Android-Erlaubnis „Über anderen Apps einblenden“ zeigt Teamup oft nur den Stundenplan von heute.", `<p class="pn-hint" data-ov>…</p><div class="st-actions" data-ov-act hidden><button type="button" class="st-link" data-act="overlay">Erlauben</button></div>`) : ""}
         ${setBox("Workout of the Day: BTWB-Schlüssel", "Zeigt das Workout deiner Box (Beyond the Whiteboard) in den Details von Crossfit und Endurance. Schlüssel und Track stehen im Quelltext der WOD-Seite deiner Box (btwb_config: data-api_key und data-track_ids).", `<input class="st-in" data-sk="btwbKey" data-kind="text" value="${esc(getSetting("btwbKey", ""))}" autocomplete="off" autocapitalize="off" spellcheck="false">`)}
         ${setBox("Workout of the Day: BTWB-Track", "Nummer des Tracks, z. B. 123456; mehrere mit Komma.", `<input class="st-in" data-sk="btwbTrack" data-kind="text" inputmode="numeric" value="${esc(getSetting("btwbTrack", ""))}" autocomplete="off">`)}
         ${sw("rollover", "Aufgaben ziehen um Mitternacht nach", "Nicht erledigte Aufgaben mit vergangenem Datum rücken auf heute (Wiederkehrende auf den nächsten Termin, im Kalender ausgeblendete werden abgehakt). Wie oft eine Aufgabe nachrückt, zählt für die Altlasten.")}
@@ -382,6 +394,7 @@ $set.addEventListener("click", e => {
   const act = t.closest("[data-act]")?.dataset.act;
   if (act === "help") { openHelp(); return; }
   if (act === "teamupFetch") { loadFeed(true); return; }
+  if (act === "overlay") { requestOverlay(); return; }
   if (act === "dbIn") { signIn(); return; }
   if (act === "dbOut") { signOutDb(); return; }
   if (act === "dbNow") { syncAgain(); return; }

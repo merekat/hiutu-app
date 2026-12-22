@@ -45,4 +45,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Kalender-App: exakte Alarme ohne Freigabe durch den Nutzer (PLAN.md, Phase 4). SCHEDULE_EXACT_ALARM kommt mit dem Plugin und ist ab Android 14 standardmäßig aus. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Über anderen Apps einblenden: Teamup-Kurs aus der Benachrichtigung öffnen (OverlayPlugin.java) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 </manifest>

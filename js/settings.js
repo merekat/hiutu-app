@@ -108,7 +108,7 @@ const iconPickerHTML = (field, value) => `<div class="st-icon" data-picker="${fi
 const refreshViews = () => show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
 
 const dbSub = () => { const s = dbStatus(); return s.state === "in" ? s.email : s.state === "error" ? "Fehler beim Abgleich" : s.linked ? "Abgemeldet" : "Nicht verbunden"; };
-const TITLES = { main: "Einstellungen", general: "Allgemein", cals: "Kalender und Listen", colors: "Design", templates: "Vorlagen und Symbole", tplEdit: "Vorlage", auto: "Automatismen", keys: "Tastenkürzel", sync: "Konto" };
+const TITLES = { main: "Einstellungen", general: "Allgemein", cals: "Kalender und Listen", colors: "Design", templates: "Vorlagen und Symbole", tplEdit: "Vorlage", auto: "Automatismen", notify: "Benachrichtigungen", keys: "Tastenkürzel", sync: "Konto" };
 let lastPage = "main";
 const pageRank = p => p === "main" ? 0 : p === "tplEdit" ? 2 : 1;
 function render() {
@@ -167,6 +167,7 @@ const PAGES = {
       ${row("cals", `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3"/></svg>`, "Kalender und Listen", "Anlegen, sortieren, ein- und ausblenden")}
       ${row("templates", `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3M12 13v4M10 15h4"/></svg>`, "Vorlagen und Symbole", `${loadTemplates().length} Vorlagen · ${own} Symbol-Zuordnungen`)}
       ${row("auto", `<svg viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>`, "Automatismen", "Was die App von selbst erledigt")}
+      ${row("notify", `<svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>`, "Benachrichtigungen", "Tagesüberblick und Abendrückblick")}
       ${row("keys", `<svg viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="10" rx="2.5"/><path d="M7 10.5h.01M10 10.5h.01M13 10.5h.01M16 10.5h.01M8 14h8"/></svg>`, "Tastenkürzel", "Alle Tastenkombinationen für die Bedienung am Rechner")}
       ${row("sync", `<svg viewBox="0 0 24 24"><path d="M7.5 19.5a4.5 4.5 0 0 1-.9-8.9 6 6 0 0 1 11.6-1 5 5 0 0 1-.7 9.9z"/><path d="M12 10.5v4.6M9.9 13l2.1 2.1 2.1-2.1"/></svg>`, "Konto", `${dbSub()} · Sicherung, Import`)}
     </div>`;
@@ -265,6 +266,18 @@ const PAGES = {
       <div class="st-list">${rules.map((r, i) => rowHTML(r.icon, (r.words || []).join(", "), ["editRule", `data-i="${i}"`], ["delRule", `data-i="${i}"`], i === ruleEdit ? " is-editing" : "")).join("")}</div>
       <p class="st-sec">Probieren</p><p class="pn-hint">Welcher Titel bekommt welches Symbol?</p>
       <div class="st-form"><input class="st-in" data-f="probe" placeholder="Titel eingeben" autocomplete="off" aria-label="Titel zum Probieren"><div class="st-probe"></div></div>`;
+  },
+  notify() { // Tagesüberblick und Abendrückblick: Meldungen der Android-App (notify.js digestPlan, TaskAlarms.java)
+    const t = (k, def) => `<input class="st-in st-num" type="time" data-sk="${k}" data-kind="min" value="${hhmm(getSetting(k, def))}">`;
+    const app = window.Capacitor?.isNativePlatform?.();
+    return `<p class="st-sec st-sec-first">Täglich</p>
+      ${app ? "" : `<p class="pn-hint">Diese Meldungen kommen nur in der Android-App.</p>`}
+      <div class="st-list">
+        ${switchRow("digestDay", "Tagesüberblick", "Morgens: Termine und Tasks des Tages. Antippen öffnet die Agenda.", false)}
+        ${setBox("Uhrzeit des Tagesüberblicks", "", t("digestDayAt", 420))}
+        ${switchRow("digestEve", "Abendrückblick", "Abends, nur wenn Tasks des Tages offen sind. „Alle auf morgen“ verschiebt sie, ohne die App zu öffnen.", false)}
+        ${setBox("Uhrzeit des Abendrückblicks", "", t("digestEveAt", 1200))}
+      </div>`;
   },
   auto() {
     const feedLine = () => {

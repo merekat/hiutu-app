@@ -70,7 +70,7 @@ export let agGrid = false; try { agGrid = localStorage.getItem("ag-grid") === "1
 export const agendaDay = (now = new Date()) => addDays(startOfDay(now), agendaOffset);
 
 // Tasks ohne Uhrzeit, die an diesem Tag fällig sind (auch wiederkehrende)
-const dueOnDay = (t, day) => !t.done && t.inCal !== false && t.due && !t.time && occurrenceStart({ repeat: t.repeat, skip: t.skip, until: t.until }, parseDay(t.due), 0, day);
+export const dueOnDay = (t, day) => !t.done && t.inCal !== false && t.due && !t.time && occurrenceStart({ repeat: t.repeat, skip: t.skip, until: t.until }, parseDay(t.due), 0, day);
 
 // Dauer als Text: "25 min", "1 h", "1 h 15 min"
 const agendaDur = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;

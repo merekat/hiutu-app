@@ -15,7 +15,7 @@ import org.json.JSONObject;
 
 // Alarme für Tasks mit Uhrzeit, mit den Knöpfen „Erledigt“ und „Verschieben“ (wirken ohne die App zu öffnen, TaskActionReceiver).
 // Die App übergibt die Liste (TaskAlarmsPlugin.schedule); sie liegt in den SharedPreferences, damit Alarm, Knopf und Neustart (BootReceiver) sie ohne App finden.
-// Eintrag: { id, at, title, body, color, task, occ, move }
+// Eintrag: { id, at, title, body, color, task, occ, move }; Tagesüberblick/Abendrückblick zusätzlich { kind: "day" | "eve", lines: [...] } (showDigest)
 final class TaskAlarms {
     static final String PREFS = "hiutu-task-alarms", KEY_ITEMS = "items", KEY_QUEUE = "queue", KEY_SHOWN = "shown", CHANNEL = "aufgaben";
     static final long MISSED_MS = 3600000L; // nach einem Neustart: verpasste Meldungen der letzten Stunde nachholen
@@ -94,6 +94,7 @@ final class TaskAlarms {
         shown.add(String.valueOf(o.optInt("id")));
         if (shown.size() > 200) shown.clear(); // nur für „schon gezeigt?“ nach einem Neustart; ältere sind ohnehin außerhalb der Stunde
         prefs(c).edit().putStringSet(KEY_SHOWN, shown).apply();
+        if (!o.optString("kind").isEmpty()) { showDigest(c, o); return; }
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm.getNotificationChannel(CHANNEL) == null) { // die App legt den Kanal sonst selbst an (notify.js); gleiche Vorgaben
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Aufgaben mit Uhrzeit", NotificationManager.IMPORTANCE_HIGH);
@@ -116,6 +117,65 @@ final class TaskAlarms {
         try { b.setColor(Color.parseColor(o.optString("color", "#8d93a3"))); } catch (Exception ignored) {}
         if (o.optBoolean("move")) b.addAction(0, "Verschieben", actionIntent(c, id, "move"));
         try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException ignored) {} // ohne Erlaubnis für Benachrichtigungen
+    }
+
+    // Tagesüberblick (morgens) und Abendrückblick (abends): Liste der Zeilen, leise; Antippen öffnet die Agenda, abends „Alle auf morgen“ (TaskActionReceiver, act "tomorrow")
+    static final String DIGEST_CHANNEL = "ueberblick";
+    static void showDigest(Context c, JSONObject o) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel(DIGEST_CHANNEL) == null) { // die App legt ihn sonst selbst an (notify.js); gleiche Vorgaben
+            NotificationChannel ch = new NotificationChannel(DIGEST_CHANNEL, "Tagesüberblick und Abendrückblick", NotificationManager.IMPORTANCE_LOW);
+            nm.createNotificationChannel(ch);
+        }
+        int id = o.optInt("id");
+        Intent open = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("hiutu://agenda?day=" + o.optString("occ")))
+            .setClass(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        boolean eve = o.optString("kind").equals("eve");
+        // Eigenes Layout wie in sketch.html: Titel, Termine mit Zeit, Farbbalken und Dauer, Linie, Tasks mit Kreis (wichtige rosé). Kopf von Android („Hiutu“, Symbol, Pfeil), ohne Uhrzeit
+        android.widget.RemoteViews big = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_big);
+        big.setTextViewText(R.id.digest_title, o.optString("title"));
+        JSONArray rows = o.optJSONArray("rows");
+        int max = 10, n = rows != null ? rows.length() : 0;
+        for (int i = 0; i < n && i < max; i++) {
+            JSONObject r = rows.optJSONObject(i);
+            if (r == null) continue;
+            String k = r.optString("k");
+            android.widget.RemoteViews v;
+            if (k.equals("hr")) v = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_hr);
+            else if (k.equals("bd")) { v = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_bd); v.setTextViewText(R.id.digest_text, r.optString("title")); }
+            else if (k.equals("ev")) {
+                v = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_ev);
+                v.setTextViewText(R.id.digest_time, r.optString("time"));
+                v.setTextViewText(R.id.digest_text, r.optString("title"));
+                v.setTextViewText(R.id.digest_small, r.optString("dur"));
+                try { v.setInt(R.id.digest_bar, "setBackgroundColor", Color.parseColor(r.optString("color", "#97a0b2"))); } catch (Exception ignored) { v.setInt(R.id.digest_bar, "setBackgroundColor", 0xFF97A0B2); }
+            } else {
+                v = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_task);
+                v.setTextViewText(R.id.digest_text, r.optString("title"));
+                v.setTextViewText(R.id.digest_small, r.optString("time"));
+                if (r.optBoolean("imp")) { v.setImageViewResource(R.id.digest_ring, R.drawable.digest_ring_imp); v.setTextColor(R.id.digest_text, 0xFFC2405A); }
+            }
+            big.addView(R.id.digest_rows, v);
+        }
+        if (n > max) { // zu viele Zeilen: der Rest als Hinweis
+            android.widget.RemoteViews more = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_bd);
+            more.setTextViewText(R.id.digest_text, "+ " + (n - max) + " weitere");
+            more.setViewVisibility(R.id.digest_icon, android.view.View.GONE);
+            big.addView(R.id.digest_rows, more);
+        }
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, DIGEST_CHANNEL)
+            .setSmallIcon(eve ? R.drawable.ic_stat_moon : R.drawable.ic_stat_sun)
+            .setContentTitle(o.optString("title"))
+            .setContentText(o.optString("body"))
+            .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomBigContentView(big)
+            .setShowWhen(false)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        try { b.setColor(Color.parseColor(o.optString("color", "#8d93a3"))); } catch (Exception ignored) {}
+        if (eve) b.addAction(0, "Alle auf morgen", actionIntent(c, id, "tomorrow"));
+        try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException ignored) {}
     }
 
     // Auftrag merken, bis die App ihn übernimmt (zusätzlich zu Firestore: so geht nichts verloren, die App erkennt Doppelte an der uid)

@@ -38,7 +38,7 @@ import {
   TASKS
 } from "core";
 import { leadText, openDetail, sameEntries } from "detail";
-import { alarmPlan, noticeActs, takeActions } from "notify";
+import { alarmPlan, digestPlan, noticeActs, takeActions } from "notify";
 import { moveEvent, nightMove } from "dnd";
 import { agSuggestions, nestParents } from "agenda";
 import { freeSlots } from "panels";
@@ -513,6 +513,21 @@ async function uiTests() {
       const gapOf = m => gaps.findIndex(([a, b]) => m >= a && m < b);
       if (mine.length < 2 || gapOf(mine[0]) === gapOf(mine[1])) throw new Error("beide in derselben Pause: " + mine.join(","));
     } finally { tk.forEach(x => TASKS.splice(TASKS.indexOf(x), 1)); }
+  });
+  await step("Tagesüberblick und Abendrückblick: nur eingeschaltet, abends nur mit offenen Tasks; „Alle auf morgen“ verschiebt einmalige", () => {
+    const keys = ["digestDay", "digestEve", "digestDayAt", "digestEveAt"], was = keys.map(k => getSetting(k, undefined));
+    const d = new Date(); d.setDate(d.getDate() + 3); const iso = isoDay(d), next = isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
+    const tk = [{ id: "td1", title: "Abend A", done: false, list: "Alltag", due: iso }, { id: "td2", title: "Abend B", done: false, list: "Alltag", due: iso, time: "18:00" }, { id: "td3", title: "Serie", done: false, list: "Alltag", due: iso, repeat: "weekly" }];
+    try {
+      setSetting("digestDay", false); setSetting("digestEve", false);
+      if (digestPlan().length) throw new Error("aus, aber geplant");
+      setSetting("digestDay", true); setSetting("digestEve", true); setSetting("digestDayAt", 420); setSetting("digestEveAt", 1200);
+      TASKS.push(...tk);
+      const p = digestPlan().filter(x => x.occ === iso), eve = p.find(x => x.kind === "eve"), day = p.find(x => x.kind === "day");
+      if (!day || new Date(day.at).getHours() !== 7) throw new Error("Tagesüberblick fehlt oder falsche Zeit");
+      if (!eve || new Date(eve.at).getHours() !== 20 || !eve.rows.some(r => r.k === "task" && r.title === "Abend B" && !r.time) || !eve.rows.some(r => r.title === "Abend A")) throw new Error("Abendrückblick: " + JSON.stringify(eve?.lines));
+      if (!applyTaskAction({ act: "tomorrow", occ: iso }) || tk[0].due !== next || tk[1].due !== next || tk[1].time !== "18:00" || tk[2].due !== iso) throw new Error("Alle auf morgen: " + tk.map(t => t.due).join(","));
+    } finally { tk.forEach(x => { const i = TASKS.indexOf(x); if (i >= 0) TASKS.splice(i, 1); }); keys.forEach((k, i) => setSetting(k, was[i])); }
   });
   await step("Ablage im Plan: ohne Geschenke und ohne ausgeblendete Tasks", () => {
     const add = [{ id: "tz1", title: "G", list: "Geschenke", done: false }, { id: "tz2", title: "A", list: "Alltag", done: false }, { id: "tz3", title: "H", list: "Alltag", done: false, inCal: false }];

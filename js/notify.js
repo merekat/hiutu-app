@@ -1,6 +1,6 @@
 // Benachrichtigungen
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
-import { CAL_COLORS } from "cals";
+import { ALLDAY_CAL, CAL_COLORS } from "cals";
 import {
   addDays,
   eventLink,
@@ -15,7 +15,9 @@ import {
   parseDay,
   safeUrl,
   saveExtra,
-  saveTasks
+  saveTasks,
+  startOfDay,
+  TASKS
 } from "core";
 import { openDetail } from "detail";
 import { fmtLead, shortAddr } from "sheet";
@@ -24,6 +26,8 @@ import { onActions } from "db";
 import { $view, tabs } from "dom";
 import { show } from "shell";
 import { applyTaskAction } from "tasks";
+import { dueOnDay } from "agenda";
+import { getSetting } from "store";
 import { openLink } from "applinks";
 import { classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
 import { tuKind } from "wod";
@@ -119,6 +123,44 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
     body: `Erinnerungen sind bis ${new Date(until).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" })} geplant. Einmal öffnen, dann plant Hiutu weiter.`, act: "", url: "", day: "", start: "", name: "" });
   return list;
 }
+// ---------- Tagesüberblick morgens und Abendrückblick (Einstellungen › Benachrichtigungen, beide standardmäßig aus) ----------
+// Inhalt wird beim Planen festgehalten (die App plant nach jeder Änderung neu). Morgens: Termine und Tasks des Tages. Abends: nur, wenn Tasks des Tages offen sind, mit „Alle auf morgen“.
+// Gezeigt werden sie von TaskAlarms.java (Kanal „ueberblick“, leise); kind: "day" | "eve"
+export const DIGEST_DAYS = 30;
+const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+// Zeilen für das Layout in TaskAlarms.java (sketch.html, Meldung 3/4): bd = Geburtstag, ev = Termin (Zeit, Balken in Kalenderfarbe, Titel, Dauer), task = Kreis und Titel
+const durText = m => m < 60 ? `${m} Min` : m % 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} Std` : `${m / 60} Std`;
+export function dayDigest(d) {
+  const iso = isoDay(d), evs = eventsForWeek(mondayOf(d)).filter(e => isoDay(e.day) === iso && !e.hideInWeek);
+  const items = evs.filter(e => !e.reminder).sort((a, b) => !!b.allDay - !!a.allDay || (a.start || "").localeCompare(b.start || ""))
+    .map(e => e.allDay ? { k: e.calendar === ALLDAY_CAL ? "bd" : "ev", time: "", title: e.title, color: calHex(e.calendar) || "", line: `Ganztägig · ${e.title}` }
+      : { k: "ev", time: e.start, title: e.title, dur: e.cont ? "" : durText(((mins(e.night ? e.extra.end : e.end) - mins(e.start)) + 1440) % 1440 || 1440), color: calHex(e.calendar) || "", line: `${e.start} ${e.title}` });
+  const timed = evs.filter(e => e.reminder).sort((a, b) => a.start.localeCompare(b.start)).map(e => ({ k: "task", title: e.title, time: e.start, imp: !!e.task?.important, line: `${e.start} ○ ${e.title}`, task: e.task }));
+  const loose = TASKS.filter(t => dueOnDay(t, d)).map(t => ({ k: "task", title: t.title, time: "", imp: !!t.important, line: `○ ${t.title}`, task: t }));
+  return { events: items, tasks: [...timed, ...loose].sort((a, b) => b.imp - a.imp) }; // wichtige zuerst, sonst nach Uhrzeit, ohne Uhrzeit zuletzt
+}
+const rowsOf = list => list.map(({ k, time = "", title, dur = "", color = "", imp = false }) => ({ k, time: k === "task" ? "" : time, title, dur, color, imp })); // Tasks ohne Uhrzeit dahinter
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+export function digestPlan(now = new Date(), days = DIGEST_DAYS) {
+  const on = { day: getSetting("digestDay", false), eve: getSetting("digestEve", false) }, at = { day: getSetting("digestDayAt", 420), eve: getSetting("digestEveAt", 1200) };
+  const out = [];
+  if (!on.day && !on.eve) return out;
+  for (let i = 0; i < days; i++) {
+    const d = addDays(startOfDay(now), i), iso = isoDay(d), g = dayDigest(d);
+    for (const kind of ["day", "eve"]) {
+      if (!on[kind]) continue;
+      const t = new Date(d); t.setHours(0, at[kind], 0, 0);
+      if (t.getTime() <= now.getTime()) continue;
+      if (kind === "day" && (g.events.length || g.tasks.length)) out.push({ id: hash(`digest|day|${iso}`), at: t.getTime(), kind, occ: iso, task: "", title: "Tagesüberblick",
+        body: [g.events.length && count(g.events.length, "Termin", "Termine"), g.tasks.length && count(g.tasks.length, "Task", "Tasks")].filter(Boolean).join(" · "),
+        lines: [...g.events, ...g.tasks].map(x => x.line), rows: [...rowsOf(g.events), ...(g.events.length && g.tasks.length ? [{ k: "hr" }] : []), ...rowsOf(g.tasks)] });
+      const open = g.tasks.filter(x => x.task); // Abends: nur echte Tasks (Erinnerungen ohne Task lassen sich nicht verschieben)
+      if (kind === "eve" && open.length) out.push({ id: hash(`digest|eve|${iso}`), at: t.getTime(), kind, occ: iso, task: "", title: "Offen von heute",
+        body: count(open.length, "Task", "Tasks"), lines: open.map(x => x.line), rows: rowsOf(open) });
+    }
+  }
+  return out;
+}
 // Aufträge ausführen; jeder nur einmal (er kommt auf dem Handy doppelt an: Firestore und Warteschlange), gemerkt an seiner uid
 const ACT_DONE = "task-actions-done";
 export function takeActions(list) {
@@ -145,13 +187,14 @@ async function planAlarms() {
     planV = DATA_V;
     const tu = tuOpen(new Date(), Date.now() + 30 * 864e5).map(e => e.day); // wie in alarmPlan
     if (tu.length) loadClasses(tu); // Kurse dieser Tage (Anmeldezeit, Belegung); sind sie neu, plant onClasses noch einmal
-    const list = alarmPlan(), sig = JSON.stringify(list.map(a => [a.id, a.at, a.title, a.body, a.act]));
+    const list = alarmPlan(), dg = TA ? digestPlan() : [], sig = JSON.stringify([...list, ...dg].map(a => [a.id, a.at, a.title, a.body, a.act, a.rows]));
     if (sig === planned) return;
     let p = (await LN.checkPermissions()).display;
     if (p.startsWith("prompt")) p = (await LN.requestPermissions()).display;
     if (p !== "granted") return;
     const tasks = TA ? list.filter(a => a.task) : [], rest = TA ? list.filter(a => !a.task) : list;
-    if (TA) await TA.schedule({ items: tasks.map(a => ({ id: a.id, at: a.at, title: a.title, body: a.body, color: calHex(a.cal) || "", task: a.task, occ: a.occ, move: a.move })) });
+    if (TA) await TA.schedule({ items: [...tasks.map(a => ({ id: a.id, at: a.at, title: a.title, body: a.body, color: calHex(a.cal) || "", task: a.task, occ: a.occ, move: a.move })),
+      ...dg.map(a => ({ ...a, color: a.kind === "day" ? "#d9822b" : "#2c3e78" }))] }); // Überblick morgens Sonnenaufgang-Orange, Rückblick abends Nachtblau (sketch.html)
     const old = (await LN.getPending()).notifications;
     if (old.length) await LN.cancel({ notifications: old.map(o => ({ id: o.id })) });
     if (rest.length) await LN.schedule({ notifications: rest.map(a => ({
@@ -166,6 +209,7 @@ if (LN) {
   // Eigene Kanäle mit hoher Wichtigkeit: Ton, Vibration und Aufpoppen (der Standard-Kanal des Plugins vibriert nicht). Android übernimmt Einstellungen eines Kanals nur beim ersten Anlegen;
   // danach gehören sie dem Nutzer (Systemeinstellungen > Apps > Hiutu > Benachrichtigungen). Für neue Vorgaben also eine neue Kanal-ID.
   [["termine", "Termine"], ["aufgaben", "Aufgaben mit Uhrzeit"], ["teamup", "Teamup-Anmeldung"]].forEach(([id, name]) => LN.createChannel({ id, name, importance: 4, vibration: true, visibility: 1 }).catch(() => {}));
+  LN.createChannel({ id: "ueberblick", name: "Tagesüberblick und Abendrückblick", importance: 2, vibration: false, visibility: 1 }).catch(() => {}); // leise: ohne Ton und Pop-up
   const combos = [[]]; Object.keys(ACTS).forEach(k => combos.slice().forEach(c => combos.push([...c, k]))); // jede Kombination der Knöpfe als eigener Typ ("join-route" …)
   LN.registerActionTypes({ types: [...combos.filter(c => c.length).map(c => ({ id: c.join("-"), actions: c.map(k => ({ id: k, title: ACTS[k] })) })), { id: "signup", actions: [{ id: "signup", title: "Anmelden" }] }] }).catch(() => {});
   // Antippen öffnet den Termin, „Route“ und „Beitreten“ den Ort bzw. den Videocall, „Anmelden“ den Kurs in der Teamup-App
@@ -179,6 +223,7 @@ if (LN) {
   setTimeout(planAlarms, 1500);
   // Antippen einer Task-Benachrichtigung (TaskAlarms.java): hiutu://task?id=…&occ=… öffnet die Details dieses Tasks an dem Tag
   const openTaskUrl = url => {
+    if (/^hiutu:\/\/agenda/.test(url || "")) { setTimeout(() => show("today"), 300); return; } // Tagesüberblick, Abendrückblick: Agenda
     const m = /^hiutu:\/\/task\?id=([^&]*)&occ=(\d{4}-\d{2}-\d{2})/.exec(url || "");
     if (!m) return;
     const id = decodeURIComponent(m[1]), e = eventsForWeek(mondayOf(parseDay(m[2]))).find(e => e.task?.id === id && e.occ === m[2]);

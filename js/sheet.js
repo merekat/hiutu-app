@@ -329,7 +329,7 @@ function taskSheetClick(e) {
   if (star) { d.important = !d.important; star.classList.toggle("is-on", d.important); star.setAttribute("aria-pressed", String(d.important)); return; }
   if (t.closest("[data-tclear-time]")) { d.noTime = true; d.panel = null; return rerender(); }
   const tpi = t.closest(".tp-i");
-  if (tpi) { const col = tpi.parentElement; col.scrollTo({ top: [...col.children].indexOf(tpi) * ROW, behavior: "smooth" }); return; }
+  if (tpi) { if (Date.now() < tpNoClick) return; const col = tpi.parentElement; col.scrollTo({ top: [...col.children].indexOf(tpi) * ROW, behavior: "smooth" }); return; }
   if (t.closest(".tp-ok")) { syncDraft(); d.panel = null; return renderSheet(hadErr); }
   if (t.closest("[data-tclear]")) { d.noDate = true; d.panel = null; return rerender(); }
   const fb = t.closest(".sh-fbtn[data-panel]");
@@ -758,9 +758,40 @@ $sheet.addEventListener("click", e => {
     syncDraft(); draft.date = day.dataset.date; draft.dateEnd = null; draft.panel = null; return renderSheet();
   }
   const item = t.closest(".tp-i");
-  if (item) { const col = item.parentElement; col.scrollTo({ top: [...col.children].indexOf(item) * ROW, behavior: "smooth" }); return; }
+  if (item) { if (Date.now() < tpNoClick) return; const col = item.parentElement; col.scrollTo({ top: [...col.children].indexOf(item) * ROW, behavior: "smooth" }); return; }
   if (t.closest(".tp-ok")) { syncDraft(); draft.panel = null; return renderSheet(); }
 });
+// Uhrzeit-Rad mit der Maus ziehen (Touch scrollt ohnehin): während des Ziehens ohne Einrasten, beim Loslassen mit etwas Schwung auf die nächste Zeile
+let tpDrag = null, tpNoClick = 0;
+$sheet.addEventListener("pointerdown", e => {
+  const col = e.target.closest(".tp-col");
+  if (!col || e.pointerType !== "mouse" || e.button !== 0) return;
+  e.preventDefault(); // keine Textauswahl
+  tpDrag = { col, y0: e.clientY, top0: col.scrollTop, moved: false, v: 0, ly: e.clientY, lt: performance.now() };
+  col.setPointerCapture(e.pointerId);
+});
+$sheet.addEventListener("pointermove", e => {
+  const d = tpDrag;
+  if (!d) return;
+  const dy = e.clientY - d.y0;
+  if (!d.moved && Math.abs(dy) < 3) return;
+  if (!d.moved) { d.moved = true; d.col.style.scrollSnapType = "none"; d.col.classList.add("is-drag"); }
+  const now = performance.now();
+  d.v = (e.clientY - d.ly) / Math.max(1, now - d.lt); d.ly = e.clientY; d.lt = now; // px/ms, letzter Abschnitt
+  d.col.scrollTop = d.top0 - dy;
+});
+const tpDragEnd = () => {
+  const d = tpDrag; tpDrag = null;
+  if (!d?.moved) return;
+  d.col.classList.remove("is-drag");
+  const fresh = performance.now() - d.lt < 80 ? d.v : 0, len = d.col.children.length;
+  const idx = Math.max(0, Math.min(len - 1, Math.round((d.col.scrollTop - fresh * 160) / ROW))); // Schwung: schnell losgelassen dreht es ein Stück weiter
+  d.col.scrollTo({ top: idx * ROW, behavior: reduced() ? "auto" : "smooth" });
+  setTimeout(() => { d.col.style.scrollSnapType = ""; }, 400);
+  tpNoClick = Date.now() + 300; // der Klick nach dem Ziehen wählt keine Zeile
+};
+$sheet.addEventListener("pointerup", tpDragEnd);
+$sheet.addEventListener("pointercancel", tpDragEnd);
 // Aufgaben-Menü: Rechtsklick auf Fällig, Uhrzeit oder Wiederholen leert das jeweilige Feld
 $sheet.addEventListener("contextmenu", e => {
   if (draft?.type !== "task") return;

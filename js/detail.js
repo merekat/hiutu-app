@@ -60,6 +60,7 @@ let groupItems = null; // Sammeltermin im Plan: seine Termine (Liste); aus ihr g
 const linkify = text => splitLinks(text).map(p => p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(shortLink(p.url))}</a>` : esc(p.t)).join("");
 // Knopf "Beitreten" (grau wie die Zeilen der Details); als Link (href) oder als Teil einer Link-Zeile
 const joinHTML = href => `<${href ? `a href="${esc(href)}" target="_blank" rel="noopener noreferrer"` : "span"} class="dt-join"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>Beitreten</${href ? "a" : "span"}>`;
+const COPY_BTN = `<button type="button" class="dt-copy" aria-label="In die Zwischenablage kopieren" title="Kopieren"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5v-.5a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2h.5"/></svg></button>`; // nur am Desktop sichtbar (style.css)
 const withLink = e => locIsLink(e) ? { ...e, link: e.loc.trim(), loc: "" } : e; // Web-Adresse unter "Ort" (core.js, locIsLink) erscheint als Link
 // Benachrichtigung kurz, die früheste zuerst: "Bei Beginn", "15 Min. vorher", "1 Tag, 1 Std. und 15 Min. vorher", "1 Std. vorher, bei Beginn"
 const leadUnit = n => n % 1440 === 0 ? (n === 1440 ? "1 Tag" : `${n / 1440} Tage`) : n % 60 === 0 ? `${n / 60} Std.` : `${n} Min.`;
@@ -87,9 +88,9 @@ function detailHTML(e) {
     e.reminder && !e.day ? "" : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}${whenLine ? `<small>${whenLine}</small>` : ""}`), // Datum, darunter Uhrzeit und Wiederholung (auch bei Tasks)
     e.reminder ? "" : joinSlot(e), // Crossfit/Endurance/Yoga unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
     !e.reminder && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, esc(lead)) : "", // ohne Benachrichtigung keine Zeile
-    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer" data-copy="${esc(e.link.trim())}">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
-    e.loc && locPhone(e.loc) ? `<a class="dt-row dt-link" href="tel:${locPhone(e.loc)}" data-copy="${esc(e.loc.trim())}">${svg(LOC_SVG.phone)}<div>${esc(e.loc.trim())}</div></a>` // Telefonnummer: Tipp ruft an
-    : e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener" data-copy="${esc(e.loc.trim())}">${svg(LOC_SVG.place)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div></a>` : "",
+    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer" data-copy="${esc(e.link.trim())}">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}${COPY_BTN}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
+    e.loc && locPhone(e.loc) ? `<a class="dt-row dt-link" href="tel:${locPhone(e.loc)}" data-copy="${esc(e.loc.trim())}">${svg(LOC_SVG.phone)}<div>${esc(e.loc.trim())}</div>${COPY_BTN}</a>` // Telefonnummer: Tipp ruft an
+    : e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener" data-copy="${esc(e.loc.trim())}">${svg(LOC_SVG.place)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div>${COPY_BTN}</a>` : "",
   ].join("");
   const ico = e.reminder ? (e.icon || CAL_ICONS.Tasks) : iconFor(e);
   return `<div class="sh-grab"></div>
@@ -337,6 +338,12 @@ const copyText = text => {
   const old = () => { const t = Object.assign(document.createElement("textarea"), { value: text }); t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(t); t.select(); const r = document.execCommand("copy"); t.remove(); r ? ok() : fail(); };
   navigator.clipboard?.writeText ? navigator.clipboard.writeText(text).then(ok, old) : old();
 };
+$detail.addEventListener("click", e => { // Desktop: Kopieren-Symbol am Ende der Zeile
+  const b = e.target.closest(".dt-copy");
+  if (!b) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  copyText(b.closest("[data-copy]").dataset.copy);
+}, true);
 $detail.addEventListener("contextmenu", e => { // langes Drücken (Touch) bzw. Rechtsklick
   const a = e.target.closest("[data-copy]");
   if (!a) return;

@@ -464,6 +464,7 @@ body:has(.tray:not([hidden])) .undo, body:has(.tray:not([hidden])) .pick-hint { 
 .tp-band { position: absolute; left: 6px; right: 6px; top: calc(50% - 16px); height: 32px; border-radius: 10px; background: color-mix(in srgb, var(--seg-active) 12%, transparent); pointer-events: none; }
 .tp-col { position: relative; width: 64px; height: 160px; overflow-y: auto; padding: 64px 0; scroll-snap-type: y mandatory; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); }
 .tp-col::-webkit-scrollbar { display: none; }
+.tp-col.is-drag { cursor: grabbing; } /* Maus zieht das Rad (sheet.js) */
 .tp-i { height: 32px; line-height: 32px; text-align: center; font-size: 18px; color: var(--muted); scroll-snap-align: center; font-variant-numeric: tabular-nums; cursor: pointer; transition: color .15s; }
 .tp-i.is-sel { color: var(--fg); font-weight: 600; }
 .tp-col.is-active .tp-i.is-sel { color: var(--seg-active); } /* Spalte, die die Pfeiltasten steuern */
@@ -583,6 +584,13 @@ body:has(.tray:not([hidden])) .undo, body:has(.tray:not([hidden])) .pick-hint { 
 .dt-row .dt-join svg, .a-linkchip.is-join svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; }
 .dt-row .dt-chev { width: 16px; height: 16px; }
 .dt-link:has(.dt-join) > div { flex: 1; } /* Videocall-Link: Knopf "Beitreten" rechts in der Zeile */
+.dt-copy { display: none; } /* Kopieren-Symbol nur am Desktop; am Handy kopiert langes Drücken */
+@media (hover: hover) and (pointer: fine) {
+  .dt-link[data-copy] > div { flex: 1; }
+  .dt-copy { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -4px -4px 0; border-radius: 8px; color: var(--muted); }
+  .dt-copy:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
+  .dt-row .dt-copy svg { width: 16px; height: 16px; stroke: currentColor; }
+}
 /* Workout of the Day (wod.js, Daten aus btwb.js) bei Crossfit und Endurance: Fläche im Ton des Kalenders Sport mit Überschrift (Link zu BTWB), je Teil eine helle Karte.
    Ohne Workout keine Fläche, sondern eine Zeile wie Datum und Ort. Abstand zu den Zeilen darüber 8px statt der 12px der Detailansicht. */
 .g-event > .wm-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; pointer-events: none; } /* Plan: Workout schon geladen (wod.js); schmal oben rechts in der Ecke */

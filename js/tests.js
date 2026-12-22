@@ -284,6 +284,15 @@ function unitTests() {
     eq("Alarme: gleiche ID beim nächsten Planen", plan().map(a => a.id), p.map(a => a.id));
     EXTRA.splice(n0);
   }
+  { // Plan reicht weit voraus; am Ende eine Meldung „Hiutu kurz öffnen“ (einen Tag vor dem letzten geplanten Alarm bzw. dem Ende des Zeitraums)
+    const n0 = EXTRA.length;
+    EXTRA.push({ title: "Täglich", calendar: "Privat", date: "2030-01-01", start: "08:00", end: "09:00", repeat: "daily", notify: 0 });
+    const now = new Date(2030, 0, 14, 8, 30), t = performance.now(), full = alarmPlan(now), ms = performance.now() - t;
+    const few = alarmPlan(now, 180, 11), r = few.at(-1), last = few.at(-2);
+    EXTRA.splice(n0);
+    eq("Alarme: weit voraus, am Ende „Hiutu kurz öffnen“", [full.length <= 400, full.filter(a => a.name === "Täglich").length > 40, few.length, r.title, r.at === last.at - 864e5, ms < 3000],
+      [true, true, 11, "Hiutu kurz öffnen", true, true]);
+  }
   { // Teamup: Anmeldung öffnet für eigene offene Crossfit-Termine mit Kurs; bestätigte, ohne Kurs, vor now oder ohne Studio nicht
     const n0 = EXTRA.length, at = (d, h) => new Date(2030, 0, d, h).getTime();
     EXTRA.push({ title: "Crossfit", calendar: "Sport", date: "2030-01-25", start: "11:00", end: "12:00", status: "planned" }, { title: "Crossfit", calendar: "Sport", date: "2030-01-25", start: "18:00", end: "19:00", status: "planned" },

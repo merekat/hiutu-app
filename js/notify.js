@@ -66,8 +66,10 @@ function tuOpen(now, t1) {
     eventsForWeek(w).forEach(e => { if (e.status === "planned" && !e.cont && e.day && e.start && tuKind(e) && e.day.getTime() + 864e5 > now.getTime() && e.day.getTime() <= t1 + 11 * 864e5) out.push(e); });
   return out;
 }
-// Alle Erinnerungen ab now für days Tage, nach Zeit sortiert, höchstens max (Android erlaubt einer App etwa 500 Alarme)
-export function alarmPlan(now = new Date(), days = 30, max = 300) {
+// Alle Erinnerungen ab now für days Tage, nach Zeit sortiert, höchstens max (Android erlaubt einer App etwa 500 Alarme).
+// Ohne geöffnete App plant niemand nach: darum weit voraus, und am Ende des geplanten Zeitraums eine Meldung „Hiutu öffnen“ (refresh)
+export const PLAN_DAYS = 180, PLAN_MAX = 400;
+export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
   const t0 = now.getTime(), t1 = t0 + days * 864e5, out = [];
   for (let w = mondayOf(now); w.getTime() <= t1 + 11 * 864e5; w = addDays(w, 7)) // Vorlauf bis 10 Tage: Termine bis 11 Tage nach dem Fenster
     eventsForWeek(w).filter(e => !e.cont).forEach(e => leads(e.notify).forEach(n => { // über Mitternacht: nur zum Beginn, nicht zum Teil ab 00:00
@@ -84,14 +86,19 @@ export function alarmPlan(now = new Date(), days = 30, max = 300) {
       });
     }));
   // Teamup: Anmeldung öffnet (registrations_open_at) für eigene offene Crossfit-/Endurance-/Yoga-Termine mit passendem Kurs; Knopf „Anmelden“ zum Kurs
-  for (const e of tuOpen(now, t1)) {
+  for (const e of tuOpen(now, Math.min(t1, t0 + 30 * 864e5))) { // Kurse lädt die App nur für die nächsten Wochen
     const c = classFor(e.day, e.start, tuKind(e));
     if (!(c?.opens > t0 && c.opens <= t1)) continue;
     const wd = e.day.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", ""), dm = `${String(e.day.getDate()).padStart(2, "0")}.${String(e.day.getMonth() + 1).padStart(2, "0")}.`;
     out.push({ id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at: c.opens, cal: e.calendar, ch: "teamup", title: `Freie Plätze: ${e.title}`,
       body: `${wd} ${dm} · ${e.start} · ${c.n}/${c.max} belegt`, act: "signup", url: classLink(c.id), day: isoDay(e.day), start: e.start, name: e.title });
   }
-  return out.sort((a, b) => a.at - b.at).slice(0, max);
+  const list = out.sort((a, b) => a.at - b.at).slice(0, max - 1);
+  const until = list.length === max - 1 ? list.at(-1).at : t1; // so weit reicht der Plan
+  const at = until - 864e5;
+  if (at > t0) list.push({ id: hash("hiutu-refresh"), at, cal: "", ch: "termine", title: "Hiutu kurz öffnen",
+    body: `Erinnerungen sind bis ${new Date(until).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" })} geplant. Einmal öffnen, dann plant Hiutu weiter.`, act: "", url: "", day: "", start: "", name: "" });
+  return list;
 }
 const calHex = cal => { const v = getComputedStyle(document.documentElement).getPropertyValue(`--caldot-${cal.toLowerCase()}`).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : CAL_COLORS[cal]; };
 let planned = "", planV = -1, planning = false;
@@ -100,7 +107,7 @@ async function planAlarms() {
   planning = true;
   try {
     planV = DATA_V;
-    const tu = tuOpen(new Date(), Date.now() + 30 * 864e5).map(e => e.day);
+    const tu = tuOpen(new Date(), Date.now() + 30 * 864e5).map(e => e.day); // wie in alarmPlan
     if (tu.length) loadClasses(tu); // Kurse dieser Tage (Anmeldezeit, Belegung); sind sie neu, plant onClasses noch einmal
     const list = alarmPlan(), sig = JSON.stringify(list.map(a => [a.id, a.at, a.title, a.body, a.act]));
     if (sig === planned) return;

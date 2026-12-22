@@ -162,15 +162,16 @@ export function openGroup(items) {
   $detail.innerHTML = groupHTML(items);
 }
 
-// Serie verschieben/verlängern: erst fragen, welche Termine betroffen sind; pick("one" | "following" | "all") wird nach der Wahl aufgerufen, Abbrechen ändert nichts
-let scopePick = null;
-export function askScope(e, pick) {
-  if (detailOpen) return;
+// Serie verschieben/verlängern: erst fragen, welche Termine betroffen sind; pick("one" | "following" | "all") wird nach der Wahl aufgerufen.
+// Abbrechen (auch Hintergrund, Zurück, Rechtsklick) ändert nichts und ruft cancel: der Plan zeichnet den Termin wieder an seiner alten Stelle und Länge
+let scopePick = null, scopeCancel = null;
+export function askScope(e, pick, cancel) {
+  if (detailOpen) return cancel?.();
   openDetail(e);
-  detailMode = "scope"; scopePick = pick;
+  detailMode = "scope"; scopePick = pick; scopeCancel = cancel;
   $detail.innerHTML = detailHTML(e);
 }
-document.addEventListener("contextmenu", e => { if (detailOpen && detailMode === "scope") { e.preventDefault(); scopePick = null; closeDetail(); } }); // Rechtsklick in der Rückfrage = Abbrechen
+document.addEventListener("contextmenu", e => { if (detailOpen && detailMode === "scope") { e.preventDefault(); closeDetail(); } }); // Rechtsklick in der Rückfrage = Abbrechen
 let detailReturn = null; // Termin im Plan, der per Tastatur geöffnet wurde: bekommt beim Schließen den Fokus zurück
 export function openDetail(e) {
   if (!e || detailOpen) return;
@@ -193,6 +194,7 @@ function closeDetail(instant = false) {
   if (!detailOpen) return;
   swapRun++;
   detailOpen = false;
+  if (detailMode === "scope" && scopePick) { scopePick = null; const c = scopeCancel; scopeCancel = null; c?.(); } // Rückfrage ohne Wahl geschlossen
   layerClosed("detail");
   if (searchOpen) { resetSearchIndex(); renderSearch(); } // Änderungen (Löschen/Bearbeiten) in der Trefferliste übernehmen
   if (instant !== true && detailReturn?.isConnected) detailReturn.focus({ preventScroll: true });
@@ -299,8 +301,8 @@ $detail.addEventListener("click", e => {
   }
   if (detailMode === "scope") {
     const sc = t.closest("[data-scope]"), pick = scopePick;
-    if (sc) { scopePick = null; closeDetail(true); if (pick) pick(sc.dataset.scope); return; }
-    if (t.closest(".dt-scope-cancel")) { scopePick = null; closeDetail(); }
+    if (sc) { scopePick = scopeCancel = null; closeDetail(true); if (pick) pick(sc.dataset.scope); return; }
+    if (t.closest(".dt-scope-cancel")) closeDetail();
     return;
   }
   if (!detailEv || !detailEv.extra) return;

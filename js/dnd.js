@@ -224,7 +224,7 @@ export function moveEvent(ev, day, startMin, endMin, quiet = false) { // quiet: 
     show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
     return quiet || offerUndo("Verschoben", before);
   }
-  if (ev.extra?.repeat) return askScope(ev, scope => applyMove(ev, day, startMin, endMin, scope, quiet)); // Serie: erst fragen, welche Termine
+  if (ev.extra?.repeat) return askScope(ev, scope => applyMove(ev, day, startMin, endMin, scope, quiet), () => show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true)); // Serie: erst fragen, welche Termine; abgebrochen: neu zeichnen (der gezogene Termin steht sonst an der neuen Stelle bzw. Länge)
   applyMove(ev, day, startMin, endMin, "one", quiet);
 }
 // Termin über Mitternacht gezogen oder in der Länge geändert: Beginn und Ende des ganzen Termins (im Teil ab 00:00 liegt der Beginn am Vortag)

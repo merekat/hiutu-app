@@ -41,6 +41,8 @@ import {
   moveEvent,
   noContextUntil,
   SNAP,
+  earlyBeyond,
+  lateBeyond,
   suppressClickUntil
 } from "dnd";
 import { $view } from "dom";
@@ -481,13 +483,10 @@ function planDragMove(x, y) {
   tp.gy = gy; // der Chip hängt unter dem Zeiger (Touch: über dem Finger), damit Linie und Uhrzeit der Ablage frei bleiben
   applyGhost(tp, `translate(${x - Math.min(tp.grabDx, 100)}px, ${gy}px) scale(1.03)`, dragTilt(x, tp.ov.querySelector(".g-col")?.getBoundingClientRect()));
   const o = tp.ov.getBoundingClientRect(), b = tp.body.getBoundingClientRect();
-  if (x < o.left || x > o.right || y < o.top) { tp.target = null; tp.mark.hidden = true; tp.tip.hidden = true; tp.ov.classList.add("is-off"); clearTimeout(tp.lateTimer); tp.lateTimer = 0; return; } // unten nie abbrechen: dort liegt die Menüleiste
-  const last = T_END * 60, base = Math.max(T_START * 60, Math.min(last, T_START * 60 + Math.round((Math.max(0, Math.min(b.height, y - b.top)) / b.height * SPAN) / SNAP) * SNAP));
-  if (tp.late && y < b.bottom) tp.late = 0; // wieder ins Raster gezogen: Zeit folgt wieder dem Finger
-  const start = Math.min(base + (tp.late || 0), 1440 - SNAP); // am unteren Rand gehalten: läuft weiter bis 23:45 (längere Termine enden dann am nächsten Tag)
-  if (y > b.bottom) { // Finger unter dem Ende des Rasters: Startzeit läuft in 15-Minuten-Schritten später
-    if (!tp.lateTimer) { const creep = () => { if (!tp?.active || tp.target == null || tp.target >= 1440 - SNAP) { if (tp) tp.lateTimer = 0; return; } tp.late = (tp.late || 0) + SNAP; planDragMove(tp.x, tp.y); tp.lateTimer = setTimeout(creep, 650); }; tp.lateTimer = setTimeout(creep, 800); }
-  } else if (tp.lateTimer) { clearTimeout(tp.lateTimer); tp.lateTimer = 0; }
+  if (x < o.left || x > o.right) { tp.target = null; tp.mark.hidden = true; tp.tip.hidden = true; tp.ov.classList.add("is-off"); return; } // oben und unten nie abbrechen: dort geht die Zeit weiter
+  const t0 = T_START * 60, last = T_END * 60, m = Math.min(b.height, y - b.top) / b.height * SPAN; // m < 0: Finger über dem Anfang des Plans, Zeit folgt ihm (earlyBeyond) bis 0:00
+  const base = m < 0 ? earlyBeyond(-m, b.top, b) : Math.min(last, t0 + Math.round(m / SNAP) * SNAP) + lateBeyond(y, b); // unter dem Ende des Plans ebenso, bis 23:45
+  const start = Math.max(0, Math.min(base, 1440 - SNAP)); // längere Termine enden dann am nächsten Tag
   tp.target = start;
   tp.ov.classList.remove("is-off");
   const blk = tp.dur > 0; // Termin: Block in seiner Dauer; Task (keine Dauer): nur eine Linie
@@ -499,14 +498,14 @@ function planDragMove(x, y) {
   {
     const bb = tp.body.getBoundingClientRect(), mr = tp.mark.getBoundingClientRect(), hw = (tp.tip.offsetWidth || 50) / 2;
     const cx = Math.max(hw + 4, Math.min(innerWidth - hw - 4, bb.left + 40 + (bb.width - 50) / 2));
-    tp.tip.style.transform = `translate(${cx}px, ${Math.max(4, mr.top - tp.tip.offsetHeight - 15)}px) translateX(-50%)`;
+    tp.tip.style.transform = `translate(${cx}px, ${Math.max(4, Math.min(mr.top - tp.tip.offsetHeight - 15, tp.touch ? tp.gy - tp.tip.offsetHeight - 8 : Infinity))}px) translateX(-50%)`; // am Handy über dem Chip, den der Finger hält
   }
 }
 function planDragEnd(drop) {
   if (!tp) return;
   const d = tp;
   tp = null;
-  clearTimeout(d.timer); clearTimeout(d.lateTimer);
+  clearTimeout(d.timer);
   if (!d.active) return;
   d.tip.remove();
   if (!drop && d.chip.isConnected && !reduced()) { // abgebrochen (Esc, Rechtsklick): der Chip gleitet an seinen Platz zurück, der Schatten klingt dabei ab

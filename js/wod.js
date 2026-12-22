@@ -21,8 +21,8 @@ const label = kind => kind === "endurance" ? "Endurance Workout" : "Workout of t
 // Überschrift verlinkt auf BTWB, nur den Startbildschirm (ein Tag oder Workout lässt sich nicht öffnen, siehe HANDOFF): in der Hülle die App über ihren Paketnamen, im Browser die Webseite
 const btwbHref = () => "https://beyondthewhiteboard.com/"; // in der Android-Hülle öffnet applinks.js stattdessen die BTWB-App
 
-// Teamup: Belegung „14/14 [Personen] 1 wartet“ als Link auf den Kurs (rechts im Kopf der Box bzw. in der Zeile ohne WOD)
-const chipHTML = c => c ? `<a class="wod-tu" href="${classLink(c.id)}" target="_blank" rel="noopener" title="Kurs in Teamup öffnen">${c.n}/${c.max}${PPL}${c.wait ? `${c.wait} wartet` : ""}</a>` : "";
+// Teamup: Belegung „14/14 [Personen] 1 wartet“, „2 warten“ als Link auf den Kurs (rechts im Kopf der Box bzw. in der Zeile ohne WOD)
+const chipHTML = c => c ? `<a class="wod-tu" href="${classLink(c.id)}" target="_blank" rel="noopener" title="Kurs in Teamup öffnen">${c.n}/${c.max}${PPL}${c.wait ? `${c.wait} ${c.wait === 1 ? "wartet" : "warten"}` : ""}</a>` : "";
 // Wie lange noch bis zur Anmeldung, in der Sprache der App: „in 4 Tagen“, „in 5 Stunden“, „in 20 Minuten“
 const until = t => { const d = t - Date.now(), rtf = new Intl.RelativeTimeFormat(LANG, { numeric: "always" });
   return d >= 864e5 ? rtf.format(Math.floor(d / 864e5), "day") : d >= 36e5 ? rtf.format(Math.floor(d / 36e5), "hour") : rtf.format(Math.max(1, Math.ceil(d / 6e4)), "minute"); };

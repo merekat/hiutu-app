@@ -218,7 +218,9 @@ export function fitTitleLines(el) {
   const t = el.querySelector(":scope > .txt");
   if (!t) return;
   const full = t.dataset.full ??= t.textContent;
-  const fits = () => t.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= t.clientHeight + 1;
+  // Breite genau messen (Bruchteile von Pixeln): scrollWidth rundet, auf dem Handy (Pixeldichte 2,625) passte „Anruf.“ so scheinbar, wurde aber mit „…“ abgeschnitten
+  const rg = document.createRange();
+  const fits = () => { rg.selectNodeContents(t); return rg.getBoundingClientRect().width <= t.getBoundingClientRect().width + .25 && t.scrollHeight <= t.clientHeight + 1; };
   t.classList.remove("is-hyph"); t.style.maxHeight = "";
   t.textContent = full;
   if (!t.clientWidth || fits()) return; // passt, oder der Titel ist ausgeblendet (schmale Spalte: nur das Icon)
@@ -607,7 +609,7 @@ $view.addEventListener("wheel", e => {
 function slideHeads(toOffset, render) {
   const heads = [...$view.querySelectorAll(".g-head")];
   if (heads.length !== 7 || toOffset === weekOffset || reduced()) return render();
-  const r0 = heads[0].getBoundingClientRect(), r6 = heads[6].getBoundingClientRect(), gap = 2.1;
+  const r0 = heads[0].getBoundingClientRect(), r6 = heads[6].getBoundingClientRect(), gap = 5; // wie column-gap in style.css (.gantt, .head-strip, .g-body)
   const W = r6.right - r0.left, step = W + gap, now = new Date(), base = mondayOf(now);
   const forward = toOffset > weekOffset, a = addDays(base, weekOffset * 7), b = addDays(base, toOffset * 7);
   document.querySelectorAll(".head-clip").forEach(c => c.remove()); // übrig gebliebene Leisten entfernen
@@ -635,7 +637,7 @@ let hd = null;
 function headDragStart() {
   const heads = [...$view.querySelectorAll(".g-head")];
   if (heads.length !== 7) return false;
-  const r0 = heads[0].getBoundingClientRect(), r6 = heads[6].getBoundingClientRect(), gap = 2.1;
+  const r0 = heads[0].getBoundingClientRect(), r6 = heads[6].getBoundingClientRect(), gap = 5; // wie column-gap in style.css (.gantt, .head-strip, .g-body)
   const W = r6.right - r0.left, now = new Date(), monday = addDays(mondayOf(now), weekOffset * 7);
   const clip = Object.assign(document.createElement("div"), { className: "head-clip" });
   Object.assign(clip.style, { left: r0.left + "px", top: r0.top + "px", width: W + "px", height: r0.height + "px" });

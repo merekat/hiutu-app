@@ -16,6 +16,7 @@ import {
   esc,
   EXTRA,
   fmtDay,
+  isNight,
   isoDay,
   layerClosed,
   layerOpen,
@@ -363,7 +364,7 @@ function sheetHTML() {
   const fbtn = (panel, label, val) => `<button type="button" class="sh-fbtn${d.panel === panel ? " is-open" : ""}" data-panel="${panel}"><span>${label}</span><b>${val}</b></button>`;
   const timeBlock = rem
     ? `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Uhrzeit", d.start)}${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : ""}</div>`
-    : (d.dateEnd ? `<div class="sh-note">Ganztägig${d.dateEnd > d.date ? ` · ${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} Tage` : ""}</div>` : `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Von", d.start)}${fbtn("end", "Bis", d.end)}</div>${d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>`);
+    : (d.dateEnd ? `<div class="sh-note">Ganztägig${d.dateEnd > d.date ? ` · ${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} Tage` : ""}</div>` : `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Von", d.start)}${fbtn("end", endLabel(d), d.end)}</div>${d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>`);
   return `<div class="sh-grab"></div>
     <div class="sh-head">
       <div class="sh-seg">
@@ -395,6 +396,7 @@ function sheetHTML() {
 let renderedPanel = null, sheetFresh = [];
 const focusables = () => [...$sheet.querySelectorAll("button, input, textarea")];
 const panelOwner = p => $sheet.querySelector(`.sh-fbtn[data-panel="${p}"], [data-more="${p}"]`);
+const endLabel = d => isNight({ start: d.start, end: d.end }) ? "Bis (nächster Tag)" : "Bis"; // Ende vor dem Beginn: über Mitternacht
 function renderSheet(animate = false) {
   const h0 = $sheet.offsetHeight, calScroll = $sheet.querySelector(".sh-cals")?.scrollLeft;
   const a = document.activeElement, spot = a && a !== $sheet && $sheet.contains(a) ? (a.closest(".dp, .rp, .tp, .ip") ? { panel: renderedPanel } : { i: focusables().indexOf(a) }) : null;
@@ -439,13 +441,13 @@ function applyTime(col, idx) {
   const prev = draft[which];
   draft[which] = `${pad2(h)}:${pad2(m)}`;
   draft.noTime = false;
-  if (which === "start" && draft.type === "event") { // Start ändern: die Dauer bleibt, das Ende wandert mit (Ende ändern verschiebt den Start nicht)
-    const dur = mins(draft.end) - mins(prev);
-    if (dur > 0) draft.end = fmtMin(Math.min(1439, mins(draft.start) + dur));
-    else if (draft.end <= draft.start) draft.end = `${pad2(Math.min(h + 1, 23))}:${pad2(m)}`;
+  if (which === "start" && draft.type === "event") { // Start ändern: die Dauer bleibt, das Ende wandert mit, auch über Mitternacht (Ende ändern verschiebt den Start nicht)
+    const dur = (mins(draft.end) - mins(prev) + 1440) % 1440;
+    draft.end = fmtMin((mins(draft.start) + (dur || 60)) % 1440);
   }
   [...col.children].forEach((c, i) => c.classList.toggle("is-sel", i === idx));
   ["start", "end"].forEach(k => { const b = $sheet.querySelector(`.sh-fbtn[data-panel="${k}"] b`); if (b) b.textContent = draft[k]; });
+  const endLbl = $sheet.querySelector(`.sh-fbtn[data-panel="end"] span`); if (endLbl) endLbl.textContent = endLabel(draft);
 }
 
 function syncDraft() { const t = $sheet.querySelector(".sh-title"); if (t) draft.title = t.value; }

@@ -19,6 +19,7 @@ import {
   eventsForWeek,
   isDemoTask,
   isVideoUrl,
+  isNight,
   isoDay,
   mondayOf,
   occurrenceStart,
@@ -35,7 +36,7 @@ import {
 } from "core";
 import { openDetail, sameEntries } from "detail";
 import { alarmPlan } from "notify";
-import { moveEvent } from "dnd";
+import { moveEvent, nightMove } from "dnd";
 import { nestParents } from "agenda";
 import { icalEntries, parseIcal } from "ical";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
@@ -250,6 +251,18 @@ function unitTests() {
     teamupAppUrl("https://goteamup.com/p/123-studio/e/456-wod/"), teamupAppUrl("https://goteamup.com/p/123/e/456/"), teamupAppUrl("https://goteamup.com/p/123-studio/"), teamupAppUrl("https://example.com/p/1/"), teamupAppUrl("https://goteamup.com/p/123-studio/c/schedule?e=789&date=2026-12-21"),
     appTarget("https://beyondthewhiteboard.com/")?.pkg, appTarget("https://www.goteamup.com/p/9/")?.url, appTarget("https://maps.google.com/")],
     ["teamup:///business/123/schedule/event/456", "teamup:///business/123/schedule/event/456", "teamup:///business/123/schedule", null, "teamup:///business/123/schedule/event/789", "com.beyondthewhiteboard.johnnyutah", "teamup:///business/9/schedule", null]);
+  { // Über Mitternacht: ein Eintrag, zwei Teile (bis 24:00, ab 00:00), Alarm nur zum Beginn, Ziehen verschiebt den ganzen Termin
+    const n0 = EXTRA.length, x = { title: "Nachtschicht", calendar: "Arbeit", date: "2030-01-15", start: "23:00", end: "10:00", notify: 10 };
+    EXTRA.push(x);
+    const parts = eventsForWeek(new Date(2030, 0, 14)).filter(e => e.title === "Nachtschicht");
+    eq("Über Mitternacht: zwei Teile", parts.map(e => [isoDay(e.day), e.start, e.end, !!e.cont, e.occ]), [["2030-01-15", "23:00", "24:00", false, "2030-01-15"], ["2030-01-16", "00:00", "10:00", true, "2030-01-15"]]);
+    eq("Über Mitternacht: ein Alarm zum Beginn", alarmPlan(new Date(2030, 0, 14, 8, 0)).filter(a => a.name === "Nachtschicht").map(a => [a.title, a.body]), [["Nachtschicht in 10 Min", "23:00–10:00"]]);
+    const cont = parts[1], first = parts[0];
+    eq("Über Mitternacht: Ziehen und Länge", [nightMove(cont, new Date(2030, 0, 16), 60), nightMove(first, new Date(2030, 0, 17), 20 * 60), nightMove(cont, new Date(2030, 0, 16), 0, 8 * 60), nightMove(first, new Date(2030, 0, 15), 23 * 60, 1440), nightMove(first, new Date(2030, 0, 15), 13 * 60)],
+      [{ date: "2030-01-16", start: "00:00", end: "11:00" }, { date: "2030-01-17", start: "20:00", end: "07:00" }, { date: "2030-01-15", start: "23:00", end: "08:00" }, { date: "2030-01-15", start: "23:00", end: "24:00" }, { date: "2030-01-15", start: "13:00", end: "24:00" }]);
+    eq("Über Mitternacht: 00:00 als Ende bleibt am selben Tag", [isNight({ start: "23:00", end: "00:00" }), isNight({ start: "23:00", end: "10:00" })], [false, true]);
+    EXTRA.splice(n0);
+  }
   { // Kein Kurs zur Uhrzeit: nur offene Crossfit/Endurance/Yoga, nur wenn der Tag geladen ist und kein Kurs der Art zur Startzeit
     const d = new Date(2030, 0, 15), at = h => new Date(2030, 0, 15, h).getTime();
     const ev = (title, start, status = "planned") => ({ title, calendar: "Sport", day: d, start, status });

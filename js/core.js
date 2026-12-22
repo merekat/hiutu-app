@@ -65,6 +65,8 @@ export function layerOpen(id, close) {
   layers.push({ id, close });
 }
 export const layerCount = () => layers.length;
+// Termin über Mitternacht: Ende vor dem Beginn heißt „am nächsten Tag“ (00:00 als Ende bleibt „bis Mitternacht“)
+export const isNight = x => !!x && !x.allDay && !x.reminder && x.calendar !== ALLDAY_CAL && !!x.start && !!x.end && x.end > "00:00" && x.end < x.start;
 export function layerClosed(id) {
   const i = layers.findIndex(l => l.id === id);
   if (i < 0) return;
@@ -192,11 +194,15 @@ export function eventsForWeek(monday) {
     if (x0.done) return; // in Google abgehakte Erinnerungen zeigen wir nicht an
     const x =x0.calendar === ALLDAY_CAL ? { ...x0, repeat: "yearly" } : x0; // Geburtstage wiederholen sich immer jährlich
     const first = parseDay(x.date), span = x.dateEnd ? Math.round((parseDay(x.dateEnd) - first) / 864e5) : 0;
+    const night = isNight(x); // über Mitternacht: am ersten Tag bis 24:00, am nächsten ab 00:00 (cont), gespeichert als ein Eintrag
     for (let i = 0; i < 7; i++) {
       const d = addDays(monday, i);
+      const prev = night && occurrenceStart(x, first, span, addDays(d, -1));
+      if (prev) out.push({ title: x.title, calendar: x.calendar, status: x.status, icon: x.icon, repeat: x.repeat, notify: x.notify, loc: x.loc, locLink: x.locLink, link: x.link, extra: x0, hideInWeek: x0.inCal === false, occ: isoDay(prev), day: d, allDay: false, reminder: false,
+        start: "00:00", end: x.end, night: true, cont: true });
       const occ = occurrenceStart(x, first, span, d);
       if (!occ) continue;
-      out.push({ title: x.title, calendar: x.calendar, status: x.status, icon: x.icon, repeat: x.repeat, notify: x.reminder ? 0 : x.notify, loc: x.loc, locLink: x.locLink, link: x.link, extra: x0, hideInWeek: x0.inCal === false, occ: isoDay(occ), day: d, allDay: !!x.allDay || x.calendar === ALLDAY_CAL, reminder: !!x.reminder,
+      out.push({ night: night || undefined, title: x.title, calendar: x.calendar, status: x.status, icon: x.icon, repeat: x.repeat, notify: x.reminder ? 0 : x.notify, loc: x.loc, locLink: x.locLink, link: x.link, extra: x0, hideInWeek: x0.inCal === false, occ: isoDay(occ), day: d, allDay: !!x.allDay || x.calendar === ALLDAY_CAL, reminder: !!x.reminder,
         start: x.allDay || x.calendar === ALLDAY_CAL ? null : x.start, end: x.reminder ? x.start : (x.end > x.start ? x.end : "24:00") });
     }
   });

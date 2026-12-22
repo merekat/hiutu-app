@@ -63,8 +63,8 @@ const joinHTML = href => `<${href ? `a href="${esc(href)}" target="_blank" rel="
 const withLink = e => locIsLink(e) ? { ...e, link: e.loc.trim(), loc: "" } : e; // Web-Adresse unter "Ort" (core.js, locIsLink) erscheint als Link
 function detailHTML(e) {
   e = withLink(e);
-  const date = e.day.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
-  const when = e.allDay ? "Ganztägig" : e.reminder ? e.start : `${e.start} – ${e.end}`;
+  const date = (e.night ? parseDay(e.occ) : e.day).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }); // über Mitternacht: der Tag des Beginns, auch im Teil ab 00:00
+  const when = e.allDay ? "Ganztägig" : e.reminder ? e.start : e.night ? `${e.extra.start} – ${e.extra.end} (nächster Tag)` : `${e.start} – ${e.end}`;
   const lead = e.notify == null ? undefined : leads(e.notify).map(n => (NOTIFS.find(([v]) => v === n) || [])[1]).filter(Boolean).join(", ");
   const url = e.link ? safeUrl(e.link) : null;
   const note = e.task?.note || e.extra?.note || ""; // Notiz der Aufgabe bzw. Erinnerung

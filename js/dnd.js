@@ -227,10 +227,19 @@ export function moveEvent(ev, day, startMin, endMin, quiet = false) { // quiet: 
   if (ev.extra?.repeat) return askScope(ev, scope => applyMove(ev, day, startMin, endMin, scope, quiet)); // Serie: erst fragen, welche Termine
   applyMove(ev, day, startMin, endMin, "one", quiet);
 }
+// Termin über Mitternacht gezogen oder in der Länge geändert: Beginn und Ende des ganzen Termins (im Teil ab 00:00 liegt der Beginn am Vortag)
+export function nightMove(ev, day, startMin, endMin) {
+  const s0 = mins(ev.extra.start), total = 1440 - s0 + mins(ev.extra.end);
+  if (endMin != null) return { date: ev.cont ? ev.occ : isoDay(day), start: ev.extra.start, end: fmtMin(endMin) }; // Länge: im ersten Teil endet er dann am selben Tag
+  const t = startMin - (ev.cont ? 1440 - s0 : 0), s = ((t % 1440) + 1440) % 1440, e = s + total; // t: Beginn ab Mitternacht von day, negativ = Vortag
+  return { date: isoDay(addDays(day, Math.floor(t / 1440))), start: fmtMin(s), end: fmtMin(e > 1440 ? e - 1440 : e) };
+}
 // scope: "one" = nur dieses Vorkommen herauslösen, "following" = dieses und alle folgenden, "all" = die ganze Serie (nur bei Serien)
 function applyMove(ev, day, startMin, endMin, scope, quiet) {
   const before = snap(), dur = ev.reminder ? 0 : mins(ev.end) - mins(ev.start);
-  const date = isoDay(day), start = fmtMin(startMin), end = endMin != null ? fmtMin(endMin) : ev.reminder ? start : fmtMin(startMin + dur), x = ev.extra;
+  let date = isoDay(day), start = fmtMin(startMin), end = endMin != null ? fmtMin(endMin) : ev.reminder ? start : fmtMin(startMin + dur);
+  const x = ev.extra;
+  if (ev.night) ({ date, start, end } = nightMove(ev, day, startMin, endMin)); // über Mitternacht: Beginn und Ende des ganzen Termins
   if (x && !x.repeat && !x.dateEnd) Object.assign(x, { date, start, end });
   else if (x?.repeat && (scope === "all" || (scope === "following" && ev.occ <= x.date))) { // ganze Serie: der Start wandert um dieselbe Zahl Tage wie das Vorkommen
     const shift = Math.round((parseDay(date) - parseDay(ev.occ)) / 864e5);

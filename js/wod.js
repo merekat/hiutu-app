@@ -53,7 +53,7 @@ export const tuKind = e => wodKind(e) || (e && !e.allDay && !e.reminder && /yoga
 // Kein Kurs zur Uhrzeit: offener Crossfit-/Endurance-/Yoga-Termin, zu dessen Start es an dem Tag keinen Kurs dieser Art gibt (erst, wenn der Tag geladen ist)
 export function noClass(e) {
   const kind = tuKind(e);
-  if (!kind || !studioId() || e?.status !== "planned" || !e.day || !e.start) return false;
+  if (!kind || !studioId() || e?.status !== "planned" || e.cont || !e.day || !e.start) return false;
   const day = dayOf(e.day);
   return !!classesOn(day, kind) && !classFor(day, e.start, kind);
 }

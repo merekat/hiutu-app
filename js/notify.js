@@ -37,13 +37,13 @@ function checkNotifications() {
   let fired = [];
   try { fired = JSON.parse(localStorage.getItem("fired") || "[]"); } catch {}
   const weeks = [...new Set([0, 1, 7, 14].map(n => mondayOf(addDays(now, n)).getTime()))]; // bis 10 Tage Vorlauf
-  weeks.flatMap(t => eventsForWeek(new Date(t))).forEach(e => leads(e.notify).forEach(n => {
+  weeks.flatMap(t => eventsForWeek(new Date(t))).filter(e => !e.cont).forEach(e => leads(e.notify).forEach(n => { // über Mitternacht: nur zum Beginn
     const at = new Date(e.day);
     at.setHours(0, e.allDay ? 9 * 60 : mins(e.start), 0, 0); // Ganztägig: 9:00 Uhr
     const fire = at.getTime() - n * 60000, key = `${e.title}|${isoDay(e.day)}|${e.start}|${n}`;
     if (now.getTime() >= fire && now.getTime() - fire < 5 * 60000 && !fired.includes(key)) {
       fired.push(key);
-      pushNotice(e.title, e.allDay ? "Ganztägig" : e.reminder ? `Erinnerung · ${e.start}` : `${e.start}–${e.end}${n ? ` (in ${fmtLead(n)})` : ""}`);
+      pushNotice(e.title, e.allDay ? "Ganztägig" : e.reminder ? `Erinnerung · ${e.start}` : `${e.start}–${e.night ? e.extra.end : e.end}${n ? ` (in ${fmtLead(n)})` : ""}`);
     }
   }));
   try { localStorage.setItem("fired", JSON.stringify(fired.slice(-200))); } catch {}
@@ -63,14 +63,14 @@ function tuOpen(now, t1) {
   if (!studioId()) return [];
   const out = [];
   for (let w = mondayOf(now); w.getTime() <= t1 + 11 * 864e5; w = addDays(w, 7))
-    eventsForWeek(w).forEach(e => { if (e.status === "planned" && e.day && e.start && tuKind(e) && e.day.getTime() + 864e5 > now.getTime() && e.day.getTime() <= t1 + 11 * 864e5) out.push(e); });
+    eventsForWeek(w).forEach(e => { if (e.status === "planned" && !e.cont && e.day && e.start && tuKind(e) && e.day.getTime() + 864e5 > now.getTime() && e.day.getTime() <= t1 + 11 * 864e5) out.push(e); });
   return out;
 }
 // Alle Erinnerungen ab now für days Tage, nach Zeit sortiert, höchstens max (Android erlaubt einer App etwa 500 Alarme)
 export function alarmPlan(now = new Date(), days = 30, max = 300) {
   const t0 = now.getTime(), t1 = t0 + days * 864e5, out = [];
   for (let w = mondayOf(now); w.getTime() <= t1 + 11 * 864e5; w = addDays(w, 7)) // Vorlauf bis 10 Tage: Termine bis 11 Tage nach dem Fenster
-    eventsForWeek(w).forEach(e => leads(e.notify).forEach(n => {
+    eventsForWeek(w).filter(e => !e.cont).forEach(e => leads(e.notify).forEach(n => { // über Mitternacht: nur zum Beginn, nicht zum Teil ab 00:00
       const day = isoDay(e.day), start = new Date(e.day);
       start.setHours(0, e.allDay ? 9 * 60 : mins(e.start), 0, 0); // ganztägig: 9:00 Uhr
       const at = start.getTime() - n * 60000;
@@ -79,7 +79,7 @@ export function alarmPlan(now = new Date(), days = 30, max = 300) {
       out.push({
         id: hash(`${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar, ch: e.reminder ? "aufgaben" : "termine",
         title: e.reminder || !n ? e.title : `${e.title} ${inLead(n)}`,
-        body: e.reminder ? "" : e.allDay ? "Ganztägig" : [`${e.start}–${e.end}`, place].filter(Boolean).join(" · "),
+        body: e.reminder ? "" : e.allDay ? "Ganztägig" : [`${e.start}–${e.night ? e.extra.end : e.end}`, place].filter(Boolean).join(" · "),
         act: video ? "join" : e.loc ? "route" : "", url: video || (e.loc ? mapsUrl(e) : ""), day, start: e.start, name: e.title
       });
     }));

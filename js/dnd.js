@@ -54,13 +54,14 @@ function dragTarget(x, y) {
   const body = $view.querySelector(".g-body");
   if (!body) return null;
   const b = body.getBoundingClientRect();
-  if (y < b.top - 80 || y > b.bottom + 24 || x < b.left - 24 || x > b.right + 24) return null; // außerhalb = abbrechen (oben mehr Spielraum: über den Rand ziehen = vor 8 Uhr)
+  if (y < b.top - 80 || x < b.left - 24 || x > b.right + 24) return null; // außerhalb = abbrechen (oben mehr Spielraum: über den Rand ziehen = vor 8 Uhr). Unten nie: dort liegt die Menüleiste, der Finger darf darüber
   const cols = [...body.querySelectorAll(".g-col")];
   let i = cols.findIndex(c => { const r = c.getBoundingClientRect(); return x >= r.left && x < r.right + 2; });
   if (i < 0) i = x < b.left + b.width / 2 ? 0 : cols.length - 1;
-  let start = T_START * 60 + Math.round(((y - dnd.grabDy - b.top) / b.height * SPAN) / SNAP) * SNAP;
+  let start = T_START * 60 + Math.round(((Math.min(y, b.bottom) - dnd.grabDy - b.top) / b.height * SPAN) / SNAP) * SNAP;
   start -= dnd.early || 0; // am oberen Rand gehalten: läuft weiter in die Nacht (siehe dragMove)
-  start = Math.max(0, Math.min(start, T_END * 60 - SNAP)); // auch vor Beginn des Rasters (8 Uhr), bis Mitternacht // auch lange Termine dürfen spät beginnen: das Ende wird bei Mitternacht gekappt
+  start = Math.min(start, T_END * 60 - SNAP) + (dnd.late || 0); // am unteren Rand gehalten: läuft weiter in den Abend, bis Mitternacht
+  start = Math.max(0, Math.min(start, dnd.late ? 1440 - Math.max(SNAP, dnd.dur || 0) : 1440 - SNAP)); // beim Weiterlaufen bleibt die Dauer ganz (Ende spätestens Mitternacht) // auch vor Beginn des Rasters (8 Uhr), bis Mitternacht // auch lange Termine dürfen spät beginnen: das Ende wird bei Mitternacht gekappt
   return { i, start, col: cols[i] };
 }
 
@@ -144,7 +145,9 @@ function dragMove(x, y) {
   if (dnd.resize) return resizeMove(x, y);
   dnd.x = x; dnd.y = y;
   const top = $view.querySelector(".g-body")?.getBoundingClientRect().top;
+  const gb = $view.querySelector(".g-body")?.getBoundingClientRect(), bottom = gb?.bottom;
   if (dnd.early && top != null && y > top + 40) dnd.early = 0; // wieder ins Raster gezogen: Zeit folgt wieder dem Finger
+  if (dnd.late && bottom != null && y < bottom - 60) dnd.late = 0;
   const lift = 25; // der gezogene Chip (Ablage, Termin, Erinnerung) hängt unter dem Zielpunkt, damit er die Markierung im Kalender nicht verdeckt
   const t = dnd.target = dragTarget(x, y);
   if (t && dnd.firstStart == null) dnd.firstStart = t.start; // Ausgangslage (bei Terminen vor 8 Uhr nicht der echte Start): dort loslassen = nichts ändern
@@ -152,7 +155,7 @@ function dragMove(x, y) {
   if (!t) { dnd.drop.remove(); dnd.tip.hidden = true; }
   else {
     if (dnd.drop.parentNode !== t.col) t.col.appendChild(dnd.drop);
-    const vs = Math.max(t.start, T_START * 60), ve = Math.min(t.start + dnd.dur, 1440, T_END * 60), block = ve > vs; // sichtbarer Teil im Raster (vor 8 Uhr: oben abgeschnitten, ganz davor: nur eine Linie am oberen Rand)
+    const vs = Math.min(Math.max(t.start, T_START * 60), T_END * 60), ve = Math.min(t.start + dnd.dur, 1440, T_END * 60), block = ve > vs; // sichtbarer Teil im Raster (vor 8 Uhr: oben abgeschnitten, ganz davor: nur eine Linie am oberen Rand)
     dnd.drop.classList.toggle("is-line", !block); // ohne Dauer (Task, Erinnerung): nur eine Linie statt eines Blocks
     Object.assign(dnd.drop.style, { top: pct(vs) + "%", height: block ? (ve - vs) / SPAN * 100 + "%" : "" });
     dnd.drop.classList.toggle("is-block", block);
@@ -166,6 +169,9 @@ function dragMove(x, y) {
   if (t && top != null && y < top) { // oberen Rand des Rasters halten: Startzeit läuft in 15-Minuten-Schritten früher (bis 0 Uhr), ohne dass der Finger über die Leiste muss
     if (!dnd.earlyTimer) { const creep = () => { if (!dnd?.target || dnd.target.start <= 0) { if (dnd) dnd.earlyTimer = 0; return; } dnd.early = (dnd.early || 0) + SNAP; dragMove(dnd.x, dnd.y); dnd.earlyTimer = setTimeout(creep, 160); }; dnd.earlyTimer = setTimeout(creep, 300); }
   } else if (dnd.earlyTimer) { clearTimeout(dnd.earlyTimer); dnd.earlyTimer = 0; }
+  if (t && bottom != null && (y > bottom - 12 || y > bottom - 70 && t.start - (dnd.late || 0) + (dnd.dur || 0) >= T_END * 60)) { // unteren Rand halten (auch über der Menüleiste) oder Termin stößt unten ans Raster: Startzeit läuft in 15-Minuten-Schritten später, bis Mitternacht
+    if (!dnd.lateTimer) { const creep = () => { if (!dnd?.target || dnd.target.start >= 1440 - Math.max(SNAP, dnd.dur || 0)) { if (dnd) dnd.lateTimer = 0; return; } dnd.late = (dnd.late || 0) + SNAP; dragMove(dnd.x, dnd.y); dnd.lateTimer = setTimeout(creep, 160); }; dnd.lateTimer = setTimeout(creep, 300); }
+  } else if (dnd.lateTimer) { clearTimeout(dnd.lateTimer); dnd.lateTimer = 0; }
   const dir = x < 16 ? -1 : x > innerWidth - 16 ? 1 : 0; // Rand halten = Woche wechseln
   if (!dir) { dnd.edgeDir = 0; clearTimeout(dnd.edgeTimer); }
   else if (dnd.edgeDir !== dir) {
@@ -181,7 +187,7 @@ function endDrag(drop) {
   const d = dnd;
   dnd = null;
   clearTimeout(d.timer);
-  clearTimeout(d.edgeTimer); clearTimeout(d.earlyTimer);
+  clearTimeout(d.edgeTimer); clearTimeout(d.earlyTimer); clearTimeout(d.lateTimer);
   if (!d.active) return;
   const gr = d.ghost?.getBoundingClientRect(); // Ort, an dem der Chip losgelassen wurde: von dort gleitet der Eintrag an seinen Platz
   d.ghost?.remove(); d.tip.remove(); d.drop?.remove();

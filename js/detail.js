@@ -35,7 +35,6 @@ import { renderSearch, resetSearchIndex, searchIndex, searchOpen } from "search"
 import {
   locUrl,
   LOC_SVG,
-  NOTIFS,
   openSheet,
   openTaskSheet,
   reduced,
@@ -62,11 +61,21 @@ const linkify = text => splitLinks(text).map(p => p.url ? `<a href="${esc(p.url)
 // Knopf "Beitreten" (grau wie die Zeilen der Details); als Link (href) oder als Teil einer Link-Zeile
 const joinHTML = href => `<${href ? `a href="${esc(href)}" target="_blank" rel="noopener noreferrer"` : "span"} class="dt-join"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>Beitreten</${href ? "a" : "span"}>`;
 const withLink = e => locIsLink(e) ? { ...e, link: e.loc.trim(), loc: "" } : e; // Web-Adresse unter "Ort" (core.js, locIsLink) erscheint als Link
+// Benachrichtigung kurz, die früheste zuerst: "Bei Beginn", "15 Min. vorher", "1 Tag, 1 Std. und 15 Min. vorher", "1 Std. vorher, bei Beginn"
+const leadUnit = n => n % 1440 === 0 ? (n === 1440 ? "1 Tag" : `${n / 1440} Tage`) : n % 60 === 0 ? `${n / 60} Std.` : `${n} Min.`;
+const andJoin = a => a.length > 1 ? a.slice(0, -1).join(", ") + " und " + a.at(-1) : a[0] || "";
+export const leadText = notify => {
+  const l = [...new Set(leads(notify))].filter(n => typeof n === "number" && n >= 0).sort((a, b) => b - a), before = l.filter(n => n > 0).map(leadUnit);
+  if (!before.length) return l.includes(0) ? "Bei Beginn" : "";
+  return andJoin(before) + " vorher" + (l.includes(0) ? ", bei Beginn" : "");
+};
 function detailHTML(e) {
   e = withLink(e);
   const date = (e.night ? parseDay(e.occ) : e.day).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }); // über Mitternacht: der Tag des Beginns, auch im Teil ab 00:00
-  const when = e.allDay ? "Ganztägig" : e.reminder ? e.start : e.night ? `${e.extra.start} – ${e.extra.end} (nächster Tag)` : `${e.start} – ${e.end}`;
-  const lead = e.notify == null ? undefined : leads(e.notify).map(n => (NOTIFS.find(([v]) => v === n) || [])[1]).filter(Boolean).join(", ");
+  const when = e.allDay ? "Ganztägig" : e.reminder ? (e.start ? e.start + " Uhr" : "") : e.night ? `${e.extra.start} – ${e.extra.end} Uhr (nächster Tag)` : `${e.start} – ${e.end} Uhr`;
+  const lead = e.notify == null ? "" : leadText(e.notify);
+  const rp = e.repeat || e.task?.repeat, rpText = rp ? repeatText(rp) || "Wiederkehrend" : "";
+  const whenLine = [when, when ? rpText.replace(/^\p{Lu}/u, c => c.toLowerCase()) : rpText].filter(Boolean).map(esc).join(" · "); // „18:00 – 19:00 Uhr · wöchentlich“
   const url = e.link ? safeUrl(e.link) : null;
   const note = e.task?.note || e.extra?.note || ""; // Notiz der Aufgabe bzw. Erinnerung
   const locInfo = locUrl(e.loc);
@@ -75,9 +84,9 @@ function detailHTML(e) {
   const rows = [
     e.reminder ? "" : wodSlot(e), // Workout of the Day (bzw. Yoga-Kurs) ganz oben, vor dem Datum (wod.js)
     note ? row(`<path d="M5 7h14M5 12h14M5 17h9"/>`, `<span class="dt-notetxt">${linkify(note)}</span>`) : "", // Notiz steht über dem Done-Feld
-    e.reminder ? "" : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}<small>${when}${e.repeat ? ", " + esc((repeatText(e.repeat) || "wiederkehrend").replace(/^\p{Lu}/u, c => c.toLowerCase())) : ""}</small>`), // Wiederholung steht hinter der Uhrzeit
+    e.reminder && !e.day ? "" : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}${whenLine ? `<small>${whenLine}</small>` : ""}`), // Datum, darunter Uhrzeit und Wiederholung (auch bei Tasks)
     e.reminder ? "" : joinSlot(e), // Crossfit/Endurance/Yoga unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
-    !e.reminder && e.notify != null && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, `${lead === "Keine" ? "Keine Benachrichtigung" : "Benachrichtigung: " + lead}`) : "",
+    !e.reminder && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, esc(lead)) : "", // ohne Benachrichtigung keine Zeile
     e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
     e.loc && locPhone(e.loc) ? `<a class="dt-row dt-link" href="tel:${locPhone(e.loc)}">${svg(LOC_SVG.phone)}<div>${esc(e.loc.trim())}</div></a>` // Telefonnummer: Tipp ruft an
     : e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener">${svg(LOC_SVG.place)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div></a>` : "",

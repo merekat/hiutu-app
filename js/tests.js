@@ -37,8 +37,8 @@ import {
   suggestsList,
   TASKS
 } from "core";
-import { openDetail, sameEntries } from "detail";
-import { alarmPlan, takeActions } from "notify";
+import { leadText, openDetail, sameEntries } from "detail";
+import { alarmPlan, noticeActs, takeActions } from "notify";
 import { moveEvent, nightMove } from "dnd";
 import { nestParents } from "agenda";
 import { icalEntries, parseIcal } from "ical";
@@ -326,6 +326,7 @@ function unitTests() {
     eq("Alarme: Vorlauf, Text, Knopf, Fenster", p.map(a => [a.title, a.body, a.act, new Date(a.at).getHours() + ":" + new Date(a.at).getMinutes()]),
       [["Zahnarzt morgen", "10:00–11:00 · Hauptstr. 5, 10115 Berlin", "route", "10:0"], ["Zahnarzt in 10 Min", "10:00–11:00 · Hauptstr. 5, 10115 Berlin", "route", "9:50"]]);
     eq("Alarme: gleiche ID beim nächsten Planen", plan().map(a => a.id), p.map(a => a.id));
+    eq("Benachrichtigung: Knöpfe je nach Ort und Link", [{ loc: "+49 211 123456" }, { loc: "https://zoom.us/j/1" }, { loc: "Hauptstr. 5, Berlin", link: "https://meet.google.com/x" }, { loc: "https://example.org" }].map(e => Object.keys(noticeActs(e))), [["call"], ["join"], ["join", "route"], []]);
     EXTRA.splice(n0);
   }
   { // Aufträge aus Benachrichtigungs-Knöpfen: Erledigt, Verschieben (nur einmalige), nur wenn der Task an dem Tag noch offen ist; jeder Auftrag einmal
@@ -364,6 +365,7 @@ function unitTests() {
 
   eq("Ort: Telefon, Videolink, Link, Adresse", [locPhone("+49 211 12 34-56"), locPhone("Tel. 0211/123456"), locPhone("Hauptstr. 5"), locPhone("1234"), locKind("0211 123456"), locKind("https://zoom.us/j/123"), locKind("https://example.org/x"), locKind("https://maps.app.goo.gl/abc"), locKind("Hauptstr. 5, Berlin"), locKind(" ")],
     ["+49211123456", "0211123456", "", "", "phone", "video", "link", "place", "place", ""]);
+  eq("Benachrichtigung kurz", [leadText(0), leadText(15), leadText([0, 60]), leadText([1440, 15, 60]), leadText(2880), leadText([])], ["Bei Beginn", "15 Min. vorher", "1 Std. vorher, bei Beginn", "1 Tag, 1 Std. und 15 Min. vorher", "2 Tage vorher", ""]);
   eq("Adresse kürzen", [shortAddr("Hauptfläche (Beispielstr. 23, Berlin, Berlin, 12345, DE)"), shortAddr("Hauptstr. 5 Aufgang 2, 10115 Berlin"), shortAddr("irgendwo")], ["Beispielstr. 23, 12345 Berlin", "Hauptstr. 5, 10115 Berlin", "irgendwo"]);
 
   // iCal-Import (Google-Export): Serien, Auflösung, ganztägig, Mitternacht, Erinnerung (gleitende Zeiten ohne Z: unabhängig von der Zeitzone)

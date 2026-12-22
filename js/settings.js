@@ -148,7 +148,7 @@ const tnLabel = n => { const u = n && n % 1440 === 0 ? 1440 : n && n % 60 === 0 
 function tnHTML(sel, adding = false) {
   const vals = [...new Set([...NOTIFS.filter(([v]) => v !== "").map(([v]) => v), ...sel])].sort((a, b) => a - b);
   return `<div class="st-chips st-tn" data-f="notify" data-val="${esc(JSON.stringify(sel))}">
-    <button type="button" class="st-chip is-sm${sel.length ? "" : " is-on"}" data-tn="">Standard</button>${vals.map(v => `<button type="button" class="st-chip is-sm${sel.includes(v) ? " is-on" : ""}" data-tn="${v}">${tnLabel(v)}</button>`).join("")}
+    <button type="button" class="st-chip is-sm${sel.length ? "" : " is-on"}" data-tn="">Keine</button>${vals.map(v => `<button type="button" class="st-chip is-sm${sel.includes(v) ? " is-on" : ""}" data-tn="${v}">${tnLabel(v)}</button>`).join("")}
     ${adding ? "" : `<button type="button" class="st-chip is-sm is-add" data-act="tnAdd">Custom</button>`}</div>
     ${adding ? `<div class="st-tnadd"><input class="st-in st-num" type="number" min="1" data-tn-n aria-label="Wie lange vorher"><div class="st-seg st-seg-sm">${TN_UNITS.map(([l, f], i) => `<button type="button" class="${i === 1 ? "is-on" : ""}" data-tn-u="${f}">${l}</button>`).join("")}</div><button type="button" class="st-save st-save-sm" data-act="tnOk">Hinzufügen</button><button type="button" class="st-link" data-act="tnNo">Abbrechen</button></div>` : ""}`;
 }

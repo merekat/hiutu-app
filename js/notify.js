@@ -3,10 +3,13 @@
 import { CAL_COLORS } from "cals";
 import {
   addDays,
+  eventLink,
   eventsForWeek,
   isoDay,
   isVideoUrl,
   leads,
+  locKind,
+  locPhone,
   mins,
   mondayOf,
   parseDay,
@@ -63,7 +66,16 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) chec
 const LN = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.LocalNotifications : null;
 const inLead = n => n % 1440 === 0 ? (n === 1440 ? "morgen" : `in ${n / 1440} Tagen`) : n % 60 === 0 ? `in ${n / 60} Std` : `in ${n} Min`;
 const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0) % 2147483646 + 1; }; // feste ID je Erinnerung: gleicher Termin, gleiche ID
-const mapsUrl = e => e.locLink && safeUrl(e.locLink) ? safeUrl(e.locLink).href : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc);
+const mapsUrl = e => e.locLink && safeUrl(e.locLink) ? safeUrl(e.locLink).href : "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(e.loc); // Route zum Ort
+// Knöpfe einer Benachrichtigung je nach Termin: Beitreten (Videocall in Link oder Ort), Anrufen (Telefonnummer im Ort), Route (Adresse im Ort); mehrere möglich
+const ACTS = { join: "Beitreten", call: "Anrufen", route: "Route" };
+export function noticeActs(e) {
+  const v = eventLink(e), tel = locPhone(e.loc), out = {};
+  if (v && isVideoUrl(v)) out.join = v.href;
+  if (tel) out.call = "tel:" + tel;
+  else if (e.loc && locKind(e.loc) === "place") out.route = mapsUrl(e);
+  return out;
+}
 // Eigene offene Teamup-Termine (Crossfit, Endurance, Yoga), deren Anmeldung bis t1 öffnen kann: Beginn ab now, höchstens 11 Tage nach t1 (das Studio öffnet 10 Tage vorher)
 function tuOpen(now, t1) {
   if (!studioId()) return [];
@@ -83,12 +95,12 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
       start.setHours(0, e.allDay ? 9 * 60 : mins(e.start), 0, 0); // ganztägig: 9:00 Uhr
       const at = start.getTime() - n * 60000;
       if (at <= t0 || at > t1) return;
-      const link = safeUrl(e.link), video = link && isVideoUrl(link) ? link.href : "", place = e.loc ? shortAddr(e.loc) : "";
+      const acts = noticeActs(e), place = acts.route ? shortAddr(e.loc) : acts.call ? e.loc.trim() : ""; // Ort im Text: Adresse oder Telefonnummer, kein Link
       out.push({
         id: hash(`${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar, ch: e.reminder ? "aufgaben" : "termine",
         title: e.reminder || !n ? e.title : `${e.title} ${inLead(n)}`,
         body: e.reminder ? "" : e.allDay ? "Ganztägig" : [`${e.start}–${e.night ? e.extra.end : e.end}`, place].filter(Boolean).join(" · "),
-        act: video ? "join" : e.loc ? "route" : "", url: video || (e.loc ? mapsUrl(e) : ""), day, start: e.start, name: e.title,
+        act: Object.keys(acts).join("-"), urls: acts, url: Object.values(acts)[0] || "", day, start: e.start, name: e.title,
         task: e.task?.id || "", occ: e.occ || day, move: !!e.task && !e.task.repeat // Task mit Uhrzeit: eigene Alarme mit Knöpfen (TaskAlarms.java)
       });
     }));
@@ -144,7 +156,7 @@ async function planAlarms() {
     if (old.length) await LN.cancel({ notifications: old.map(o => ({ id: o.id })) });
     if (rest.length) await LN.schedule({ notifications: rest.map(a => ({
       id: a.id, title: a.title, body: a.body, channelId: a.ch, schedule: { at: new Date(a.at), allowWhileIdle: true },
-      iconColor: calHex(a.cal), actionTypeId: a.act || undefined, extra: { day: a.day, start: a.start, title: a.name, url: a.url }
+      iconColor: calHex(a.cal), actionTypeId: a.act || undefined, extra: { day: a.day, start: a.start, title: a.name, url: a.url, urls: a.urls || {} }
     })) });
     planned = sig;
   } catch (err) { console.warn("Alarme", err); }
@@ -154,11 +166,12 @@ if (LN) {
   // Eigene Kanäle mit hoher Wichtigkeit: Ton, Vibration und Aufpoppen (der Standard-Kanal des Plugins vibriert nicht). Android übernimmt Einstellungen eines Kanals nur beim ersten Anlegen;
   // danach gehören sie dem Nutzer (Systemeinstellungen > Apps > Hiutu > Benachrichtigungen). Für neue Vorgaben also eine neue Kanal-ID.
   [["termine", "Termine"], ["aufgaben", "Aufgaben mit Uhrzeit"], ["teamup", "Teamup-Anmeldung"]].forEach(([id, name]) => LN.createChannel({ id, name, importance: 4, vibration: true, visibility: 1 }).catch(() => {}));
-  LN.registerActionTypes({ types: [{ id: "route", actions: [{ id: "route", title: "Route" }] }, { id: "join", actions: [{ id: "join", title: "Beitreten" }] }, { id: "signup", actions: [{ id: "signup", title: "Anmelden" }] }] }).catch(() => {});
+  const combos = [[]]; Object.keys(ACTS).forEach(k => combos.slice().forEach(c => combos.push([...c, k]))); // jede Kombination der Knöpfe als eigener Typ ("join-route" …)
+  LN.registerActionTypes({ types: [...combos.filter(c => c.length).map(c => ({ id: c.join("-"), actions: c.map(k => ({ id: k, title: ACTS[k] })) })), { id: "signup", actions: [{ id: "signup", title: "Anmelden" }] }] }).catch(() => {});
   // Antippen öffnet den Termin, „Route“ und „Beitreten“ den Ort bzw. den Videocall, „Anmelden“ den Kurs in der Teamup-App
   LN.addListener("localNotificationActionPerformed", ({ actionId, notification: { extra: x = {} } }) => {
     if (actionId === "signup" && x.url) { setTimeout(() => openLink(x.url), 300); return; }
-    if ((actionId === "route" || actionId === "join") && x.url) { location.href = x.url; return; }
+    if (actionId in ACTS && (x.urls?.[actionId] || x.url)) { location.href = x.urls?.[actionId] || x.url; return; }
     if (!x.day) return;
     const e = eventsForWeek(mondayOf(parseDay(x.day))).find(e => isoDay(e.day) === x.day && e.start === x.start && e.title === x.title);
     if (e) setTimeout(() => openDetail(e), 300);

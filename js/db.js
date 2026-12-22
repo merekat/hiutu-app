@@ -194,9 +194,23 @@ function liveItems(key, changes) { // Änderungen von anderen Geräten einarbeit
   writeSynced(key, base);
   return true;
 }
+// Aufträge aus Knöpfen in Android-Benachrichtigungen (TaskActionReceiver.java): users/{uid}/actions/{uid des Auftrags} = { task, occ, act, t }.
+// Erst nach dem ersten Abgleich der Einträge (die Tasks sind dann aktuell); jeder Auftrag geht an onActions und wird danach gelöscht.
+const actionFns = [];
+export const onActions = fn => { actionFns.push(fn); };
+function listenActions() {
+  unsubs.push(fb.F.onSnapshot(col("actions"), s => {
+    s.docChanges().forEach(c => {
+      if (c.type !== "added" || c.doc.metadata.hasPendingWrites) return;
+      const a = { uid: c.doc.id, ...c.doc.data() };
+      actionFns.forEach(f => f(a));
+      fb.F.deleteDoc(c.doc.ref).catch(() => {});
+    });
+  }, fail));
+}
 function listen() {
   const pending = new Set(["kv", ...Object.keys(ITEM_KEYS)]);
-  const done = name => { pending.delete(name); if (pending.size) return; ready = true; lastSync = Date.now(); try { localStorage.setItem("db-linked", user.uid); } catch {} set("in"); if (changedAtStart) remoteListeners.forEach(f => f(SYNC_KEYS)); };
+  const done = name => { pending.delete(name); if (pending.size) return; listenActions(); ready = true; lastSync = Date.now(); try { localStorage.setItem("db-linked", user.uid); } catch {} set("in"); if (changedAtStart) remoteListeners.forEach(f => f(SYNC_KEYS)); };
   const startItems = () => Object.keys(ITEM_KEYS).forEach(key => {
     let first = true;
     unsubs.push(fb.F.onSnapshot(col(ITEM_KEYS[key]), { includeMetadataChanges: true }, s => {

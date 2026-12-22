@@ -80,6 +80,22 @@ const stepDay = (d, repeat) => {
   if (parseRepeat(repeat)) { let s = addDays(d, 1); for (let k = 0; k < 4000 && !repeatHits(repeat, d, s); k++) s = addDays(s, 1); return s; } // eigene Regel: nächster Tag, auf den sie trifft
   return repeat === "daily" ? addDays(d, 1) : repeat === "weekly" ? addDays(d, 7) : new Date(d.getFullYear(), d.getMonth() + 1, d.getDate());
 };
+// Auftrag aus einer Benachrichtigung (TaskActionReceiver.java): { task, occ, act: "done" | "move" }. Gilt nur, wenn der Task an diesem Tag noch offen ist
+// (sonst schon erledigt oder anders verschoben). Verschieben: auf den nächsten Tag, gleiche Uhrzeit (nur bei einmaligen Tasks). Liefert true bei einer Änderung.
+export function applyTaskAction(a) {
+  const t = TASKS.find(x => x.id === a?.task);
+  if (!t || t.done || !a.occ) return false;
+  if (t.repeat) {
+    if (a.act !== "done" || t.due > a.occ) return false;
+    t.due = nextDue(t, a.occ);
+  } else {
+    if (t.due !== a.occ) return false;
+    if (a.act === "done") t.done = true;
+    else if (a.act === "move") t.due = isoDay(addDays(parseDay(a.occ), 1));
+    else return false;
+  }
+  return true;
+}
 export function nextDue(t, from) {
   let d = stepDay(parseDay(from || t.due || isoDay(new Date())), t.repeat);
   const today = startOfDay(new Date());

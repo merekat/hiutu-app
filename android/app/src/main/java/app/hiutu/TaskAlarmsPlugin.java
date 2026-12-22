@@ -1,0 +1,27 @@
+package app.hiutu;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import org.json.JSONArray;
+
+// Brücke für notify.js: Alarme der Tasks mit Uhrzeit setzen, Aufträge aus den Knöpfen abholen
+@CapacitorPlugin(name = "TaskAlarms")
+public class TaskAlarmsPlugin extends Plugin {
+    @PluginMethod
+    public void schedule(PluginCall call) {
+        JSArray items = call.getArray("items");
+        TaskAlarms.replace(getContext(), items != null ? items : new JSONArray());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void takeQueue(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("actions", TaskAlarms.takeQueue(getContext()));
+        call.resolve(r);
+    }
+}

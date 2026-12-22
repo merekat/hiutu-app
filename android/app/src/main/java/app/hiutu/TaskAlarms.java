@@ -1,0 +1,136 @@
+package app.hiutu;
+
+import android.app.AlarmManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+// Alarme für Tasks mit Uhrzeit, mit den Knöpfen „Erledigt“ und „Verschieben“ (wirken ohne die App zu öffnen, TaskActionReceiver).
+// Die App übergibt die Liste (TaskAlarmsPlugin.schedule); sie liegt in den SharedPreferences, damit Alarm, Knopf und Neustart (BootReceiver) sie ohne App finden.
+// Eintrag: { id, at, title, body, color, task, occ, move }
+final class TaskAlarms {
+    static final String PREFS = "hiutu-task-alarms", KEY_ITEMS = "items", KEY_QUEUE = "queue", KEY_SHOWN = "shown", CHANNEL = "aufgaben";
+    static final long MISSED_MS = 3600000L; // nach einem Neustart: verpasste Meldungen der letzten Stunde nachholen
+    static final String EXTRA_ID = "id", EXTRA_ACT = "act";
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+
+    static JSONArray items(Context c) {
+        try { return new JSONArray(prefs(c).getString(KEY_ITEMS, "[]")); } catch (Exception e) { return new JSONArray(); }
+    }
+
+    static JSONObject find(Context c, int id) {
+        JSONArray a = items(c);
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && o.optInt("id") == id) return o; }
+        return null;
+    }
+
+    // Neue Liste: alte Alarme weg, neue setzen. Schon gezeigte (bis 2 Tage alt) bleiben gespeichert, ohne Alarm:
+    // die App plant nur Künftiges, ihre Benachrichtigung kann aber noch offen sein, und deren Knöpfe brauchen den Eintrag
+    static void replace(Context c, JSONArray next) {
+        JSONArray old = items(c);
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        long now = System.currentTimeMillis();
+        java.util.Set<Integer> ids = new java.util.HashSet<>();
+        for (int i = 0; i < next.length(); i++) { JSONObject o = next.optJSONObject(i); if (o != null) ids.add(o.optInt("id")); }
+        for (int i = 0; i < old.length(); i++) {
+            JSONObject o = old.optJSONObject(i);
+            if (o == null) continue;
+            am.cancel(alarmIntent(c, o.optInt("id")));
+            long at = o.optLong("at");
+            if (at <= now && at > now - 2 * 86400000L && !ids.contains(o.optInt("id"))) next.put(o);
+        }
+        prefs(c).edit().putString(KEY_ITEMS, next.toString()).apply();
+        scheduleAll(c);
+    }
+
+    static void scheduleAll(Context c) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        JSONArray a = items(c);
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null || o.optLong("at") <= now) continue;
+            PendingIntent pi = alarmIntent(c, o.optInt("id"));
+            try {
+                if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.optLong("at"), pi);
+                else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.optLong("at"), pi);
+            } catch (SecurityException e) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.optLong("at"), pi); }
+        }
+    }
+
+    static PendingIntent alarmIntent(Context c, int id) {
+        Intent i = new Intent(c, TaskAlarmReceiver.class).putExtra(EXTRA_ID, id);
+        return PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static PendingIntent actionIntent(Context c, int id, String act) {
+        Intent i = new Intent(c, TaskActionReceiver.class).setAction("app.hiutu.TASK_" + act).putExtra(EXTRA_ID, id).putExtra(EXTRA_ACT, act);
+        return PendingIntent.getBroadcast(c, id * 2 + (act.equals("done") ? 0 : 1), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    // Nach dem Neustart (BootReceiver): verpasste Meldungen der letzten Stunde zeigen, danach alle künftigen Alarme setzen
+    static void afterBoot(Context c) {
+        long now = System.currentTimeMillis();
+        JSONArray a = items(c);
+        java.util.Set<String> shown = prefs(c).getStringSet(KEY_SHOWN, new java.util.HashSet<>());
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null && o.optLong("at") <= now && o.optLong("at") > now - MISSED_MS && !shown.contains(String.valueOf(o.optInt("id")))) show(c, o);
+        }
+        scheduleAll(c);
+    }
+
+    static void show(Context c, JSONObject o) {
+        java.util.Set<String> shown = new java.util.HashSet<>(prefs(c).getStringSet(KEY_SHOWN, new java.util.HashSet<>()));
+        shown.add(String.valueOf(o.optInt("id")));
+        if (shown.size() > 200) shown.clear(); // nur für „schon gezeigt?“ nach einem Neustart; ältere sind ohnehin außerhalb der Stunde
+        prefs(c).edit().putStringSet(KEY_SHOWN, shown).apply();
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel(CHANNEL) == null) { // die App legt den Kanal sonst selbst an (notify.js); gleiche Vorgaben
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "Aufgaben mit Uhrzeit", NotificationManager.IMPORTANCE_HIGH);
+            ch.enableVibration(true);
+            nm.createNotificationChannel(ch);
+        }
+        int id = o.optInt("id");
+        // Antippen: App öffnen und den Task zeigen (notify.js liest die Adresse über appUrlOpen bzw. getLaunchUrl)
+        Intent open = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("hiutu://task?id=" + android.net.Uri.encode(o.optString("task")) + "&occ=" + o.optString("occ")))
+            .setClass(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL)
+            .setSmallIcon(c.getResources().getIdentifier("ic_stat_hiutu", "drawable", c.getPackageName()))
+            .setContentTitle(o.optString("title"))
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+            .addAction(0, "Erledigt", actionIntent(c, id, "done"));
+        if (!o.optString("body").isEmpty()) b.setContentText(o.optString("body"));
+        try { b.setColor(Color.parseColor(o.optString("color", "#8d93a3"))); } catch (Exception ignored) {}
+        if (o.optBoolean("move")) b.addAction(0, "Verschieben", actionIntent(c, id, "move"));
+        try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException ignored) {} // ohne Erlaubnis für Benachrichtigungen
+    }
+
+    // Auftrag merken, bis die App ihn übernimmt (zusätzlich zu Firestore: so geht nichts verloren, die App erkennt Doppelte an der uid)
+    static synchronized void queue(Context c, JSONObject action) {
+        try {
+            JSONArray q = new JSONArray(prefs(c).getString(KEY_QUEUE, "[]"));
+            q.put(action);
+            prefs(c).edit().putString(KEY_QUEUE, q.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    static synchronized JSONArray takeQueue(Context c) {
+        JSONArray q;
+        try { q = new JSONArray(prefs(c).getString(KEY_QUEUE, "[]")); } catch (Exception e) { q = new JSONArray(); }
+        prefs(c).edit().remove(KEY_QUEUE).apply();
+        return q;
+    }
+}

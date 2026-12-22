@@ -35,7 +35,7 @@ import {
   TASKS
 } from "core";
 import { openDetail, sameEntries } from "detail";
-import { alarmPlan } from "notify";
+import { alarmPlan, takeActions } from "notify";
 import { moveEvent, nightMove } from "dnd";
 import { nestParents } from "agenda";
 import { icalEntries, parseIcal } from "ical";
@@ -46,7 +46,7 @@ import { openSheet, shortAddr } from "sheet";
 import { show } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, planHours, twoLines } from "views";
 import { ensureIds, getSetting, setSetting } from "store";
-import { rolloverTasks } from "tasks";
+import { applyTaskAction, rolloverTasks } from "tasks";
 import { classKind, FEED, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
 import { noClass } from "wod";
 import { appTarget } from "applinks";
@@ -283,6 +283,18 @@ function unitTests() {
       [["Zahnarzt morgen", "10:00–11:00 · Hauptstr. 5, 10115 Berlin", "route", "10:0"], ["Zahnarzt in 10 Min", "10:00–11:00 · Hauptstr. 5, 10115 Berlin", "route", "9:50"]]);
     eq("Alarme: gleiche ID beim nächsten Planen", plan().map(a => a.id), p.map(a => a.id));
     EXTRA.splice(n0);
+  }
+  { // Aufträge aus Benachrichtigungs-Knöpfen: Erledigt, Verschieben (nur einmalige), nur wenn der Task an dem Tag noch offen ist; jeder Auftrag einmal
+    const n0 = TASKS.length, d = isoDay(addDays(new Date(), 2)), d1 = isoDay(addDays(new Date(), 3));
+    TASKS.push({ id: "ta1", title: "Einmal", due: d, time: "09:00", list: "Alltag" }, { id: "ta2", title: "Täglich", due: d, time: "09:00", repeat: "daily", list: "Alltag" }, { id: "ta3", title: "Weg", due: d, time: "09:00", list: "Alltag" });
+    const T = id => TASKS.find(t => t.id === id);
+    const r = [applyTaskAction({ task: "ta1", occ: d, act: "move" }), T("ta1").due, applyTaskAction({ task: "ta1", occ: d, act: "done" }), !!T("ta1").done,
+      applyTaskAction({ task: "ta2", occ: d, act: "move" }), applyTaskAction({ task: "ta2", occ: d, act: "done" }), T("ta2").due, applyTaskAction({ task: "ta2", occ: d, act: "done" }),
+      takeActions([{ uid: "u-test-1", task: "ta3", occ: d, act: "done" }]), !!T("ta3").done];
+    T("ta3").done = false;
+    r.push(takeActions([{ uid: "u-test-1", task: "ta3", occ: d, act: "done" }]), !!T("ta3").done);
+    TASKS.splice(n0);
+    eq("Aufträge: verschieben, schon verschoben, täglich nur erledigen, doppelt nur einmal", r, [true, d1, false, false, false, true, d1, false, true, true, false, false]);
   }
   { // Plan reicht weit voraus; am Ende eine Meldung „Hiutu kurz öffnen“ (einen Tag vor dem letzten geplanten Alarm bzw. dem Ende des Zeitraums)
     const n0 = EXTRA.length;

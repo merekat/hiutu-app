@@ -1,0 +1,36 @@
+package app.hiutu;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import androidx.core.app.NotificationManagerCompat;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.FirebaseFirestore;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.json.JSONObject;
+
+// Knopf in der Benachrichtigung: schließt sie und legt einen Auftrag an (users/{uid}/actions/{uid des Auftrags}), ohne die App zu öffnen.
+// Ausgeführt wird er von der App mit ihrer eigenen Logik (notify.js, applyTaskAction), auf dem Gerät, auf dem sie gerade offen ist.
+public class TaskActionReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context c, Intent i) {
+        int id = i.getIntExtra(TaskAlarms.EXTRA_ID, -1);
+        String act = i.getStringExtra(TaskAlarms.EXTRA_ACT);
+        NotificationManagerCompat.from(c).cancel(id);
+        JSONObject o = TaskAlarms.find(c, id);
+        if (o == null || act == null) return;
+        String uid = UUID.randomUUID().toString();
+        long t = System.currentTimeMillis();
+        try { TaskAlarms.queue(c, new JSONObject().put("uid", uid).put("task", o.optString("task")).put("occ", o.optString("occ")).put("act", act).put("t", t)); } catch (Exception ignored) {}
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) return; // ohne Anmeldung: nur die Warteschlange auf dem Gerät
+        Map<String, Object> doc = new HashMap<>();
+        doc.put("task", o.optString("task")); doc.put("occ", o.optString("occ")); doc.put("act", act); doc.put("t", t);
+        PendingResult pr = goAsync();
+        FirebaseFirestore.getInstance().collection("users").document(user.getUid()).collection("actions").document(uid).set(doc)
+            .addOnCompleteListener(x -> pr.finish());
+    }
+}

@@ -10,11 +10,17 @@ import {
   mins,
   mondayOf,
   parseDay,
-  safeUrl
+  safeUrl,
+  saveExtra,
+  saveTasks
 } from "core";
 import { openDetail } from "detail";
 import { fmtLead, shortAddr } from "sheet";
 import { DATA_V } from "store";
+import { onActions } from "db";
+import { $view, tabs } from "dom";
+import { show } from "shell";
+import { applyTaskAction } from "tasks";
 import { openLink } from "applinks";
 import { classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
 import { tuKind } from "wod";
@@ -82,7 +88,8 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
         id: hash(`${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar, ch: e.reminder ? "aufgaben" : "termine",
         title: e.reminder || !n ? e.title : `${e.title} ${inLead(n)}`,
         body: e.reminder ? "" : e.allDay ? "Ganztägig" : [`${e.start}–${e.night ? e.extra.end : e.end}`, place].filter(Boolean).join(" · "),
-        act: video ? "join" : e.loc ? "route" : "", url: video || (e.loc ? mapsUrl(e) : ""), day, start: e.start, name: e.title
+        act: video ? "join" : e.loc ? "route" : "", url: video || (e.loc ? mapsUrl(e) : ""), day, start: e.start, name: e.title,
+        task: e.task?.id || "", occ: e.occ || day, move: !!e.task && !e.task.repeat // Task mit Uhrzeit: eigene Alarme mit Knöpfen (TaskAlarms.java)
       });
     }));
   // Teamup: Anmeldung öffnet (registrations_open_at) für eigene offene Crossfit-/Endurance-/Yoga-Termine mit passendem Kurs; Knopf „Anmelden“ zum Kurs
@@ -100,7 +107,24 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
     body: `Erinnerungen sind bis ${new Date(until).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" })} geplant. Einmal öffnen, dann plant Hiutu weiter.`, act: "", url: "", day: "", start: "", name: "" });
   return list;
 }
+// Aufträge ausführen; jeder nur einmal (er kommt auf dem Handy doppelt an: Firestore und Warteschlange), gemerkt an seiner uid
+const ACT_DONE = "task-actions-done";
+export function takeActions(list) {
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(ACT_DONE) || "[]"); } catch {}
+  let changed = false;
+  for (const a of [...list].sort((x, y) => (x.t || 0) - (y.t || 0))) {
+    if (!a?.uid || seen.includes(a.uid)) continue;
+    seen.push(a.uid);
+    if (applyTaskAction(a)) changed = true;
+  }
+  try { localStorage.setItem(ACT_DONE, JSON.stringify(seen.slice(-300))); } catch {}
+  if (changed) { saveTasks(); saveExtra(); if ($view.isConnected) show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true); }
+  return changed;
+}
+onActions(a => takeActions([a]));
 const calHex = cal => { const v = getComputedStyle(document.documentElement).getPropertyValue(`--caldot-${cal.toLowerCase()}`).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : CAL_COLORS[cal]; };
+const TA = LN ? window.Capacitor.Plugins?.TaskAlarms : null; // eigenes Plugin: Tasks mit Uhrzeit, „Erledigt“/„Verschieben“ ohne die App zu öffnen
 let planned = "", planV = -1, planning = false;
 async function planAlarms() {
   if (!LN || planning) return;
@@ -114,9 +138,11 @@ async function planAlarms() {
     let p = (await LN.checkPermissions()).display;
     if (p.startsWith("prompt")) p = (await LN.requestPermissions()).display;
     if (p !== "granted") return;
+    const tasks = TA ? list.filter(a => a.task) : [], rest = TA ? list.filter(a => !a.task) : list;
+    if (TA) await TA.schedule({ items: tasks.map(a => ({ id: a.id, at: a.at, title: a.title, body: a.body, color: calHex(a.cal) || "", task: a.task, occ: a.occ, move: a.move })) });
     const old = (await LN.getPending()).notifications;
     if (old.length) await LN.cancel({ notifications: old.map(o => ({ id: o.id })) });
-    if (list.length) await LN.schedule({ notifications: list.map(a => ({
+    if (rest.length) await LN.schedule({ notifications: rest.map(a => ({
       id: a.id, title: a.title, body: a.body, channelId: a.ch, schedule: { at: new Date(a.at), allowWhileIdle: true },
       iconColor: calHex(a.cal), actionTypeId: a.act || undefined, extra: { day: a.day, start: a.start, title: a.name, url: a.url }
     })) });
@@ -138,6 +164,18 @@ if (LN) {
     if (e) setTimeout(() => openDetail(e), 300);
   });
   setTimeout(planAlarms, 1500);
+  // Antippen einer Task-Benachrichtigung (TaskAlarms.java): hiutu://task?id=…&occ=… öffnet die Details dieses Tasks an dem Tag
+  const openTaskUrl = url => {
+    const m = /^hiutu:\/\/task\?id=([^&]*)&occ=(\d{4}-\d{2}-\d{2})/.exec(url || "");
+    if (!m) return;
+    const id = decodeURIComponent(m[1]), e = eventsForWeek(mondayOf(parseDay(m[2]))).find(e => e.task?.id === id && e.occ === m[2]);
+    if (e) setTimeout(() => openDetail(e), 300);
+  };
+  const APP = window.Capacitor.Plugins?.App;
+  APP?.addListener?.("appUrlOpen", ({ url }) => openTaskUrl(url));
+  APP?.getLaunchUrl?.().then(r => openTaskUrl(r?.url)).catch(() => {});
+  // Aufträge aus den Knöpfen: von Firestore (jedes Gerät mit offener App) und aus der Warteschlange des Handys (auch ohne Anmeldung oder Netz)
+  if (TA) { const take = () => TA.takeQueue().then(r => takeActions(r.actions || [])).catch(() => {}); setTimeout(take, 1200); document.addEventListener("visibilitychange", () => { if (!document.hidden) take(); }); }
   let tuT = 0; onClasses(() => { clearTimeout(tuT); tuT = setTimeout(planAlarms, 500); }); // Kurse neu geladen: Anmeldezeiten können sich geändert haben
   setInterval(() => { if (DATA_V !== planV || new Date().getMinutes() === 0) planAlarms(); }, 20000);
   document.addEventListener("visibilitychange", () => { if (document.hidden) planAlarms(); });

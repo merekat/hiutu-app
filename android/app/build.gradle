@@ -36,6 +36,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    implementation 'com.google.firebase:firebase-auth:25.0.0' // gleiche Version wie @capacitor-firebase/authentication: angemeldeter Nutzer für die Aufträge
+    implementation 'com.google.firebase:firebase-firestore:27.3.0' // Aufträge aus Benachrichtigungen (TaskActionReceiver)
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

@@ -38,6 +38,15 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- Tasks mit Uhrzeit: Alarm, Knöpfe „Erledigt“/„Verschieben“, nach dem Neustart neu setzen (TaskAlarms.java) -->
+        <receiver android:name=".TaskAlarmReceiver" android:exported="false" />
+        <receiver android:name=".TaskActionReceiver" android:exported="false" />
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
     <!-- Permissions -->

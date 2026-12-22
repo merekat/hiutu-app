@@ -156,9 +156,9 @@ export const shortAddr = s => {
   const m = inner.match(/^(.+?\s\d+[a-z]?)(?=[\s,]|$)(?!\.)[^,]*,\s*(\d{5}\s+[^,]+)/i);
   return m ? `${m[1]}, ${m[2].trim()}` : s;
 };
-// Symbole für den Ort je nach Inhalt (core.js locKind): leer neutral (Wegweiser), Adresse Marker, Telefon Hörer, Videocall Kamera, andere Web-Adresse Link
+// Symbole für den Ort je nach Inhalt (core.js locKind): leer neutral (Kompass), Adresse Marker, Telefon Hörer, Videocall Kamera, andere Web-Adresse Link
 export const LOC_SVG = {
-  "": `<path d="M12 3v18M12 5.5h6l2.5 2.5-2.5 2.5h-6M12 13H6l-2.5 2.5L6 18h6"/>`,
+  "": `<circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>`, // leer: Kompass (neutral)
   place: `<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>`,
   phone: `<path d="M6.8 3.5h2.5l1.5 4-2 1.3a11 11 0 006.4 6.4l1.3-2 4 1.5v2.5a2 2 0 01-2.2 2A16.5 16.5 0 014.8 5.7a2 2 0 012-2.2z"/>`,
   video: `<rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/>`,

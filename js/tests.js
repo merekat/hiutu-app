@@ -264,7 +264,7 @@ function unitTests() {
   const cf = (w, day) => w.find(e => e.title === "Crossfit" && isoDay(e.day) === day && e.start === "10:00");
   check("Feed: Anmeldung bestätigt den eigenen Termin", cf(fw, "2026-11-19") && cf(fw, "2026-11-19").status === undefined, "Donnerstag 10:00 bleibt offen");
   eq("Feed: bestätigter Termin ist angemeldet (booked), offener nicht", [cf(fw, "2026-11-19")?.booked, cf(fw, "2026-11-20")?.booked], [true, undefined]);
-  eq("Feed: bestätigter Termin bekommt den Teamup-Link", [cf(fw, "2026-11-19")?.link, cf(fw, "2026-11-20")?.link], ["https://goteamup.com/p/1-beispiel/c/schedule?e=1&date=2026-11-19", undefined]);
+  eq("Feed: bestätigter Termin behält Ort und Link des eigenen Termins (nichts aus Teamup)", [cf(fw, "2026-11-19")?.link, cf(fw, "2026-11-19")?.booked], [undefined, true]);
   check("Feed: ohne Anmeldung bleibt der Termin offen", cf(fw, "2026-11-20")?.status === "planned", "Freitag 10:00 ist nicht mehr offen");
   check("Feed: Platzhalter-WODs ersetzt", !fw.some(e => /\bwod\b/i.test(e.title)));
   const nacht = fw.filter(e => e.title === "Nacht").map(e => `${isoDay(e.day)} ${e.start}-${e.end}`);

@@ -257,7 +257,7 @@ export function eventsForWeek(monday) {
     out.filter(w => isWod(w) && !w.reminder && !w.allDay).forEach(w => {
       const mine = out.find(e => e !== w && !isWod(e) && !e.reminder && !e.allDay && e.calendar === w.calendar && sameDay(e.day, w.day) && e.start === w.start);
       if (!mine) return;
-      mine.status = undefined; mine.booked = true; mine.loc = mine.loc || w.loc; mine.link = w.link || mine.link; // der Teamup-Link gehört zum bestätigten Termin; booked: angemeldet (Details)
+      mine.status = undefined; mine.booked = true; // booked: angemeldet (Details). Ort und Link bleiben die des eigenen Termins (nicht die aus Teamup)
       out.splice(out.indexOf(w), 1);
     });
     // Gleicher Titel, gleicher Beginn, gleicher Kalender (z. B. Yoga von Teamup neben dem eigenen): ein Eintrag, bestätigt
@@ -266,9 +266,12 @@ export function eventsForWeek(monday) {
       if (e.reminder || e.allDay || !e.start) continue;
       const k = `${e.title}|${isoDay(e.day)}|${e.start}|${e.calendar}`, first = seen.get(k);
       if (!first) { seen.set(k, e); continue; }
-      if (first.feed || e.feed) first.booked = true; // einer davon kommt aus dem Teamup-Feed: angemeldet
-      first.status = undefined; first.loc = first.loc || e.loc; first.link = e.link || first.link;
-      out.splice(out.indexOf(e), 1);
+      const booked = !!(first.feed || e.feed); // einer davon kommt aus dem Teamup-Feed: angemeldet
+      const [keep, drop] = first.feed && !e.feed ? [e, first] : [first, e]; // der eigene Termin bleibt, mit seinem Ort und Link
+      if (booked) keep.booked = true;
+      keep.status = undefined;
+      out.splice(out.indexOf(drop), 1);
+      if (keep !== first) seen.set(k, keep);
     }
   }
   const hid = calHidden(); // ausgeblendete und gelöschte Kalender
@@ -300,7 +303,7 @@ export function adoptFeed(feed) {
     if (!title) continue;
     buildTemplates();
     const t = TEMPLATES.find(t => t.title === title) || {};
-    EXTRA.push({ id: "f-" + e.feedUid, title, calendar: e.calendar, icon: t.icon, notify: t.notify, loc: e.loc || t.loc, locLink: e.loc ? undefined : t.locLink, link: t.link, date: isoDay(e.day), start: e.start, end: e.end, feedUid: e.feedUid });
+    EXTRA.push({ id: "f-" + e.feedUid, title, calendar: e.calendar, icon: t.icon, notify: t.notify, loc: t.loc, locLink: t.locLink, link: t.link, date: isoDay(e.day), start: e.start, end: e.end, feedUid: e.feedUid });
     done.add(e.feedUid); n++;
   }
   if (n) { saveExtra(); setSetting("feedAdopted", [...done].slice(-300)); }

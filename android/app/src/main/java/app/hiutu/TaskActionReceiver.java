@@ -19,16 +19,19 @@ public class TaskActionReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent i) {
         int id = i.getIntExtra(TaskAlarms.EXTRA_ID, -1);
         String act = i.getStringExtra(TaskAlarms.EXTRA_ACT);
-        NotificationManagerCompat.from(c).cancel(id);
-        JSONObject o = TaskAlarms.find(c, id);
+        int row = i.getIntExtra(TaskAlarms.EXTRA_ROW, -1);
+        JSONObject o;
+        if (row >= 0) o = TaskAlarms.markRow(c, id, row); // Kreis im Überblick/Rückblick: die Meldung bleibt, der Task ist darin abgehakt ({ id: Task, occ })
+        else { NotificationManagerCompat.from(c).cancel(id); o = TaskAlarms.find(c, id); }
         if (o == null || act == null) return;
+        String task = row >= 0 ? o.optString("id") : o.optString("task");
         String uid = UUID.randomUUID().toString();
         long t = System.currentTimeMillis();
-        try { TaskAlarms.queue(c, new JSONObject().put("uid", uid).put("task", o.optString("task")).put("occ", o.optString("occ")).put("act", act).put("t", t)); } catch (Exception ignored) {}
+        try { TaskAlarms.queue(c, new JSONObject().put("uid", uid).put("task", task).put("occ", o.optString("occ")).put("act", act).put("t", t)); } catch (Exception ignored) {}
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) return; // ohne Anmeldung: nur die Warteschlange auf dem Gerät
         Map<String, Object> doc = new HashMap<>();
-        doc.put("task", o.optString("task")); doc.put("occ", o.optString("occ")); doc.put("act", act); doc.put("t", t);
+        doc.put("task", task); doc.put("occ", o.optString("occ")); doc.put("act", act); doc.put("t", t);
         PendingResult pr = goAsync();
         FirebaseFirestore.getInstance().collection("users").document(user.getUid()).collection("actions").document(uid).set(doc)
             .addOnCompleteListener(x -> pr.finish());

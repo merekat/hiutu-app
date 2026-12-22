@@ -135,11 +135,11 @@ export function dayDigest(d) {
   const items = evs.filter(e => !e.reminder).sort((a, b) => !!b.allDay - !!a.allDay || (a.start || "").localeCompare(b.start || ""))
     .map(e => e.allDay ? { k: e.calendar === ALLDAY_CAL ? "bd" : "ev", time: "", title: e.title, color: calHex(e.calendar) || "", line: `Ganztägig · ${e.title}` }
       : { k: "ev", time: e.start, title: e.title, dur: e.cont ? "" : durText(((mins(e.night ? e.extra.end : e.end) - mins(e.start)) + 1440) % 1440 || 1440), color: calHex(e.calendar) || "", line: `${e.start} ${e.title}` });
-  const timed = evs.filter(e => e.reminder).sort((a, b) => a.start.localeCompare(b.start)).map(e => ({ k: "task", title: e.title, time: e.start, imp: !!e.task?.important, line: `${e.start} ○ ${e.title}`, task: e.task }));
-  const loose = TASKS.filter(t => dueOnDay(t, d)).map(t => ({ k: "task", title: t.title, time: "", imp: !!t.important, line: `○ ${t.title}`, task: t }));
+  const timed = evs.filter(e => e.reminder).sort((a, b) => a.start.localeCompare(b.start)).map(e => ({ k: "task", title: e.title, time: e.start, imp: !!e.task?.important, id: e.task?.id || "", occ: iso, line: `${e.start} ○ ${e.title}`, task: e.task }));
+  const loose = TASKS.filter(t => dueOnDay(t, d)).map(t => ({ k: "task", title: t.title, time: "", imp: !!t.important, id: t.id, occ: iso, line: `○ ${t.title}`, task: t }));
   return { events: items, tasks: [...timed, ...loose].sort((a, b) => b.imp - a.imp) }; // wichtige zuerst, sonst nach Uhrzeit, ohne Uhrzeit zuletzt
 }
-const rowsOf = list => list.map(({ k, time = "", title, dur = "", color = "", imp = false }) => ({ k, time: k === "task" ? "" : time, title, dur, color, imp })); // Tasks ohne Uhrzeit dahinter
+const rowsOf = list => list.map(({ k, time = "", title, dur = "", color = "", imp = false, id = "", occ = "" }) => ({ k, time: k === "task" ? "" : time, title, dur, color, imp, id, occ })); // Tasks ohne Uhrzeit dahinter; id/occ: Kreis hakt ab (TaskActionReceiver)
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function digestPlan(now = new Date(), days = DIGEST_DAYS) {
   const on = { day: getSetting("digestDay", false), eve: getSetting("digestEve", false) }, at = { day: getSetting("digestDayAt", 420), eve: getSetting("digestEveAt", 1200) };

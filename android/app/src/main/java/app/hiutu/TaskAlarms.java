@@ -153,7 +153,11 @@ final class TaskAlarms {
                 v = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_task);
                 v.setTextViewText(R.id.digest_text, r.optString("title"));
                 v.setTextViewText(R.id.digest_small, r.optString("time"));
-                if (r.optBoolean("imp")) { v.setImageViewResource(R.id.digest_ring, R.drawable.digest_ring_imp); v.setTextColor(R.id.digest_text, 0xFFC2405A); }
+                if (r.optBoolean("done")) { v.setImageViewResource(R.id.digest_ring, R.drawable.digest_ring_done); v.setTextColor(R.id.digest_text, 0xFF8A93A6); }
+                else {
+                    if (r.optBoolean("imp")) { v.setImageViewResource(R.id.digest_ring, R.drawable.digest_ring_imp); v.setTextColor(R.id.digest_text, 0xFFC2405A); }
+                    if (!r.optString("id").isEmpty()) v.setOnClickPendingIntent(R.id.digest_hit, rowIntent(c, id, i)); // Kreis: abhaken, ohne die App zu öffnen
+                }
             }
             big.addView(R.id.digest_rows, v);
         }
@@ -170,12 +174,40 @@ final class TaskAlarms {
             .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
             .setCustomBigContentView(big)
             .setShowWhen(false)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         try { b.setColor(Color.parseColor(o.optString("color", "#8d93a3"))); } catch (Exception ignored) {}
         if (eve) b.addAction(0, "Alle auf morgen", actionIntent(c, id, "tomorrow"));
         try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException ignored) {}
+    }
+
+    // Kreis vor einem Task im Überblick/Rückblick: eigene Aktion je Zeile (die Aktion unterscheidet die PendingIntents)
+    static final String EXTRA_ROW = "row";
+    static PendingIntent rowIntent(Context c, int id, int row) {
+        Intent i = new Intent(c, TaskActionReceiver.class).setAction("app.hiutu.DIGEST_DONE_" + id + "_" + row).putExtra(EXTRA_ID, id).putExtra(EXTRA_ACT, "done").putExtra(EXTRA_ROW, row);
+        return PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    // Zeile abgehakt: in der gespeicherten Meldung vermerken und sie neu zeigen (gefüllter Kreis). Abends: ist nichts mehr offen, verschwindet sie. Gibt Task und Tag zurück
+    static synchronized JSONObject markRow(Context c, int id, int row) {
+        JSONArray a = items(c);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null || o.optInt("id") != id) continue;
+            JSONArray rows = o.optJSONArray("rows");
+            JSONObject r = rows != null ? rows.optJSONObject(row) : null;
+            if (r == null || r.optBoolean("done")) return null;
+            try { r.put("done", true); } catch (Exception ignored) {}
+            prefs(c).edit().putString(KEY_ITEMS, a.toString()).apply();
+            boolean open = false;
+            for (int k = 0; k < rows.length(); k++) { JSONObject x = rows.optJSONObject(k); if (x != null && x.optString("k").equals("task") && !x.optBoolean("done")) open = true; }
+            if (o.optString("kind").equals("eve") && !open) NotificationManagerCompat.from(c).cancel(id);
+            else showDigest(c, o);
+            return r;
+        }
+        return null;
     }
 
     // Auftrag merken, bis die App ihn übernimmt (zusätzlich zu Firestore: so geht nichts verloren, die App erkennt Doppelte an der uid)

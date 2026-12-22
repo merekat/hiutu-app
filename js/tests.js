@@ -21,12 +21,15 @@ import {
   isVideoUrl,
   isNight,
   isoDay,
+  locKind,
+  locPhone,
   mondayOf,
   occurrenceStart,
   parseDay,
   parseRepeat,
   reloadItems,
   restoreSnap,
+  undoList,
   saveExtra,
   setPattern,
   setTasks,
@@ -40,12 +43,12 @@ import { moveEvent, nightMove } from "dnd";
 import { nestParents } from "agenda";
 import { icalEntries, parseIcal } from "ical";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
-import { mergeItems, orderKeys, planSync } from "db";
+import { mergeItems, orderKeys, planKv } from "db";
 import { closeSettings, DESIGNS, openSettings } from "settings";
 import { openSheet, shortAddr } from "sheet";
 import { show } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, planHours, twoLines } from "views";
-import { ensureIds, getSetting, setSetting } from "store";
+import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
 import { applyTaskAction, rolloverTasks } from "tasks";
 import { classKind, FEED, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
 import { noClass } from "wod";
@@ -96,13 +99,34 @@ function seedTestData() {
   [["Steuerunterlagen sortieren", "Finanzen", 9], ["Keller aufräumen", "Alltag", 6], ["Arzttermin vereinbaren", "Alltag", 4], ["Lauf-Playlist erstellen", "Sport", 3]]
     .forEach(([title, list, carried], k) => TASKS.push({ id: "s" + k, title, done: false, planned: false, list, due: isoDay(new Date()), carried }));
 }
+const J0 = o => JSON.stringify(o), reloadStoreT = k => reloadStore(k);
 function unitTests() {
   eq("Beispiel-Aufgaben erkannt", [{ id: "d3" }, { id: "s0" }, { id: "t1763500000000" }, { id: "x1" }].map(isDemoTask), [true, true, false, false]);
-  // Datenbank-Abgleich (reine Planung, ohne Netz): erste Verbindung = Server gewinnt, danach die neuere Änderung je Schlüssel
-  const L = (v, t) => ({ v, t }), K = ["a", "b", "c", "d"];
-  eq("Abgleich: erstes Verbinden, Server gewinnt", planSync(K, { a: L("1", 9), b: L("1", 9), c: L("1", 9) }, { a: L("2", 1), b: null, d: L("4", 1) }, false).map(x => x[1]), ["pull", "push", "push", "pull"]);
-  eq("Abgleich: verbunden, neuere Änderung gewinnt", planSync(K, { a: L("1", 5), b: L("1", 5), c: L("1", 5) }, { a: L("2", 9), b: L("2", 1), c: L("1", 5), d: L("4", 1) }, true).map(x => x[1]), ["pull", "push", "none", "pull"]);
-  eq("Abgleich: nichts lokal, nichts auf dem Server", planSync(["x"], {}, {}, true), [["x", "none"]]);
+  { // Abgleich von Einstellungen, Listen, Vorlagen … (Dreiwegevergleich gegen den Stand beim letzten Abgleich)
+    const J = o => JSON.stringify(o), P = x => JSON.parse(x);
+    eq("Abgleich: erstes Verbinden, Server gewinnt; nur lokal vorhanden geht hoch", [planKv("1", "2", null, false, true), planKv("1", null, null, false, true), planKv(null, "2", null, true, true)], ["2", "1", "2"]);
+    eq("Abgleich: nur der Server hat geändert, auch wenn die lokale Uhr neuer ist", planKv(J({ a: 1 }), J({ a: 2 }), J({ a: 1 }), true, true), J({ a: 2 }));
+    eq("Abgleich: nur lokal geändert, auch wenn die Server-Uhr neuer ist", planKv(J({ a: 3 }), J({ a: 1 }), J({ a: 1 }), true, false), J({ a: 3 }));
+    eq("Abgleich: altes Gerät ohne BTWB ändert etwas anderes, BTWB bleibt", P(planKv(J({ a: 1, feed: 2 }), J({ a: 1, btwb: "k" }), J({ a: 1 }), true, true)), { a: 1, feed: 2, btwb: "k" });
+    eq("Abgleich: Stand beim letzten Abgleich unbekannt, nichts geht verloren", P(planKv(J({ a: 1, feed: 2 }), J({ a: 1, btwb: "k" }), null, true, true)), { a: 1, feed: 2, btwb: "k" });
+    eq("Abgleich: lokal gelöschte Einstellung bleibt gelöscht", P(planKv(J({ a: 1 }), J({ a: 1, x: 5, y: 1 }), J({ a: 1, x: 5 }), true, true)), { a: 1, y: 1 });
+    eq("Abgleich: beide ändern denselben Wert, der neuere gilt", [P(planKv(J({ a: 2 }), J({ a: 3 }), J({ a: 1 }), true, true)).a, P(planKv(J({ a: 2 }), J({ a: 3 }), J({ a: 1 }), true, false)).a], [2, 3]);
+    eq("Zusammenführen von Listen: beide fügen hinzu, eine löscht", merge3(["a", "b", "c"], ["a", "c", "x"], ["a", "b", "c", "y"]), ["a", "c", "y", "x"]);
+    eq("Zusammenführen von Listen mit Namen: Farbe hier, neue Liste dort", merge3([{ name: "A", color: 1 }], [{ name: "A", color: 2 }], [{ name: "A", color: 1 }, { name: "B", color: 3 }]), [{ name: "A", color: 2 }, { name: "B", color: 3 }]);
+    eq("Zusammenführen von Einträgen: geänderte Felder beider Seiten", merge3([{ id: 1, t: "a", s: 1 }], [{ id: 1, t: "b", s: 1 }], [{ id: 1, t: "a", s: 2 }]), [{ id: 1, t: "b", s: 2 }]);
+    { const S = { a: { v: J({ id: "a", t: "x", loc: "" }), o: 0 } }, l = { id: "a", t: "y", loc: "" }, R = { a: { v: J({ id: "a", t: "x", loc: "Halle" }), o: 0, t: 1 } };
+      eq("Abgleich je Eintrag: Titel hier, Ort dort geändert, beides bleibt", mergeItems([l], S, R, true, 5).list, [{ id: "a", t: "y", loc: "Halle" }]); }
+    eq("Zusammenführen: hier gelöscht, dort geändert, bleibt", merge3([{ id: 1, t: "a" }], [], [{ id: 1, t: "b" }]), [{ id: 1, t: "b" }]);
+  }
+  { // Tab mit altem Stand im Speicher überschreibt nichts, was ein anderer Tab inzwischen gespeichert hat
+    const k = "hide-dummy", keep = localStorage.getItem(k);
+    localStorage.setItem(k, J0(["a"])); readStore(k);
+    localStorage.setItem(k, J0(["a", "b"])); // anderer Tab
+    saveLocal(k, J0(["a", "c"])); // dieser Tab, mit altem Stand ["a"]
+    eq("Alter Tab: eigene Änderung kommt dazu, die des anderen Tabs bleibt", JSON.parse(localStorage.getItem(k)), ["a", "b", "c"]);
+    if (keep == null) localStorage.removeItem(k); else localStorage.setItem(k, keep);
+    readStore(k); reloadStoreT(k);
+  }
   { // Tasks und Termine je Eintrag
     eq("Reihenfolge: bekannte Werte bleiben, neue vorne und dazwischen", orderKeys(["n", "a", "m", "b", "z"], { a: 0, b: 1 }), [-1, 0, 0.5, 1, 2]);
     eq("Reihenfolge: ohne bekannte Werte durchgezählt", orderKeys(["a", "b"], {}), [0, 1]);
@@ -110,12 +134,14 @@ function unitTests() {
     const S = { a: { v: V(A), o: 0 }, b: { v: V(B), o: 1 } };
     const save = mergeItems([C, A, B2], S, S, true, 0);
     eq("Eintrag speichern: nur Neues und Geändertes", [save.put.map(x => x.id).sort(), save.del], [["b", "c"], []]);
-    eq("Eintrag löschen", mergeItems([A], S, S, true, 0).del, ["b"]);
+    eq("Eintrag löschen (ausdrücklich gelöscht)", mergeItems([A], S, S, true, 0, new Set(["b"])).del, ["b"]);
+    { const m = mergeItems([A], S, S, true, 0); eq("Veraltete Liste ohne B löscht nichts, B kommt zurück in die Liste", [m.del, m.list.map(x => x.id)], [[], ["a", "b"]]); }
     const R = { a: { v: V(A), o: 0, t: 1 }, b: { v: V(B2), o: 1, t: 9 }, d: { v: V({ id: "d", title: "D" }), o: 2, t: 9 } };
     const m = mergeItems([A, B, C], S, R, true, 5);
     eq("Abgleich je Eintrag: Server-Änderung und neuer Eintrag kommen an, eigener neuer geht hoch", [m.list.map(x => x.title), m.put.map(x => x.id), m.del], [["A", "B neu", "C", "D"], ["c"], []]);
     eq("Abgleich je Eintrag: auf dem Server gelöscht", mergeItems([A, B], S, { a: R.a }, true, 5).list.map(x => x.id), ["a"]);
     eq("Abgleich je Eintrag: beide geändert, neuere Zeit gewinnt", [mergeItems([A, { id: "b", title: "lokal" }], S, R, true, 5).list[1].title, mergeItems([A, { id: "b", title: "lokal" }], S, R, true, 20).list[1].title], ["B neu", "lokal"]);
+    eq("Abgleich je Eintrag: beim Start fehlt B nur lokal, B bleibt", [mergeItems([A], S, { a: R.a, b: { ...S.b, t: 1 } }, true, 5).list.map(x => x.id), mergeItems([A], S, { a: R.a, b: { ...S.b, t: 1 } }, true, 5, new Set(["b"])).del], [["a", "b"], ["b"]]);
     eq("Abgleich je Eintrag: erstes Verbinden, Server gewinnt", mergeItems([C], {}, R, false, 99).list.map(x => x.id), ["a", "b", "d"]);
     const before = snap();
     EXTRA.push({ id: "rx", title: "Alt" }); saveExtra();
@@ -124,6 +150,24 @@ function unitTests() {
     reloadItems("extra-entries");
     check("Änderung von anderem Gerät: Liste im Speicher angeglichen, gleiches Objekt bleibt", EXTRA.length === 2 && EXTRA[0] === ref && ref.title === "Neu" && EXTRA[1].title === "Fern");
     restoreSnap(before);
+    { // Löschen merken: nur was die eigene Liste hatte und nun fehlt
+      const k = "test-del";
+      trackIds(k, [{ id: 1 }, { id: 2 }], false); trackIds(k, [{ id: 1 }]);
+      const a = [...deletedIds(k)];
+      trackIds(k, [{ id: 1 }, { id: 2 }]);
+      const b = [...deletedIds(k)];
+      trackIds(k, [{ id: 1 }, { id: 2 }, { id: 3 }], false); trackIds(k, [{ id: 1 }, { id: 2 }, { id: 3 }]); trackIds("test-del2", [{ id: 1 }], false); trackIds("test-del2", [{ id: 1 }]);
+      eq("Löschen merken: fehlt eine eigene ID, ist sie gelöscht; wieder da, nicht mehr; nie gesehene nie", [a, b, [...deletedIds("test-del2")]], [["2"], [], []]);
+      trackIds(k, [{ id: 1 }]); clearDeleted(k, ["2", "3"]);
+      eq("Löschen merken: nach dem Löschen auf dem Server vergessen", [...deletedIds(k)], []);
+      const d = JSON.parse(localStorage.getItem("db-deleted") || "{}"); delete d[k]; delete d["test-del2"]; localStorage.setItem("db-deleted", JSON.stringify(d));
+    }
+    { // Rückgängig nimmt nur die eigene Änderung zurück
+      const X = { id: "x", t: 1 }, Y = { id: "y", t: 1 }, Y2 = { id: "y", t: 2 }, N = { id: "n" }, R = { id: "r" };
+      eq("Rückgängig: Löschen von X zurück, später Dazugekommenes R bleibt", undoList([Y, R], [X, Y], [Y]).map(x => x.id), ["x", "y", "r"]);
+      eq("Rückgängig: Neuer Eintrag N weg, R bleibt", undoList([X, N, R], [X], [X, N]).map(x => x.id), ["x", "r"]);
+      eq("Rückgängig: Änderung an Y zurück", undoList([X, Y2, R], [X, Y], [X, Y2]).map(x => x.t ?? "-"), [1, 1, "-"]);
+    }
     const L = [{ id: "x" }, { id: "x" }, {}];
     check("IDs: fehlende und doppelte werden ergänzt, die erste behält ihre", ensureIds(L, "t") && L[0].id === "x" && L[1].id !== "x" && L[2].id && new Set(L.map(x => x.id)).size === 3 && !ensureIds(L, "t"));
   }
@@ -318,6 +362,8 @@ function unitTests() {
     eq("Alarme: Teamup-Anmeldung öffnet", [r, off], [[["Freie Plätze: Crossfit", "Fr 25.01. · 11:00 · 1/14 belegt", "signup", "https://goteamup.com/p/42/e/7/", 15]], []]);
   }
 
+  eq("Ort: Telefon, Videolink, Link, Adresse", [locPhone("+49 211 12 34-56"), locPhone("Tel. 0211/123456"), locPhone("Hauptstr. 5"), locPhone("1234"), locKind("0211 123456"), locKind("https://zoom.us/j/123"), locKind("https://example.org/x"), locKind("https://maps.app.goo.gl/abc"), locKind("Hauptstr. 5, Berlin"), locKind(" ")],
+    ["+49211123456", "0211123456", "", "", "phone", "video", "link", "place", "place", ""]);
   eq("Adresse kürzen", [shortAddr("Hauptfläche (Beispielstr. 23, Berlin, Berlin, 12345, DE)"), shortAddr("Hauptstr. 5 Aufgang 2, 10115 Berlin"), shortAddr("irgendwo")], ["Beispielstr. 23, 12345 Berlin", "Hauptstr. 5, 10115 Berlin", "irgendwo"]);
 
   // iCal-Import (Google-Export): Serien, Auflösung, ganztägig, Mitternacht, Erinnerung (gleitende Zeiten ohne Z: unabhängig von der Zeitzone)
@@ -411,10 +457,19 @@ async function uiTests() {
   await step("Agenda", () => show("today", 0, true));
   await step("Plan", () => show("week", 0, true));
   await step("Tasks", () => show("future", 0, true));
+  await step("Plan: mehr als 3 Erinnerungen zur gleichen Zeit zeigen 2 und ein Plus", async () => {
+    const d = new Date(), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, n0 = TASKS.length;
+    for (let i = 0; i < 4; i++) TASKS.push({ id: "pilltest" + i, title: "Pillentest " + i, due: iso, time: "10:00", list: "Alltag" });
+    try {
+      show("week", 0, true); await sleep(100);
+      const col = document.querySelector(".g-col.is-today"), more = col?.querySelectorAll(".g-event.is-more") || [], pills = col?.querySelectorAll(".g-event.is-reminder:not(.is-more)") || [];
+      if (more.length !== 1 || !more[0].querySelector("svg") || more[0].textContent.trim() || [...pills].filter(p => /Pillentest/.test(p.textContent)).length !== 2) throw new Error(`Plus ${more.length}, Pillen ${pills.length}`);
+    } finally { TASKS.splice(n0); show("week", 0, true); }
+  });
   await step("Suche", () => { click("#bar-search"); const i = document.getElementById("search-in"); i.value = "cross"; i.dispatchEvent(new Event("input")); });
   await step("Suche schließen", () => click(".search-x"));
   await step("Einstellungen", () => openSettings());
-  for (const p of ["general", "cals", "colors", "lists", "templates", "icons", "auto", "import", "sync"]) {
+  for (const p of ["general", "colors", "cals", "templates", "auto", "keys", "sync"]) {
     await step("Einstellungen › " + p, () => click(`.settings .st-row[data-go="${p}"]`));
     if (p === "cals") { // Symbol-Auswahl öffnet direkt unter der Kalenderzeile
       await step("Einstellungen › cals › Symbol", () => { click('.settings [data-act="calIcon"]'); if (!document.querySelector(".settings .st-calrow.is-editing + .st-iconedit .st-picks")) throw new Error("Symbol-Auswahl fehlt unter der Zeile"); });

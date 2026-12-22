@@ -41,7 +41,7 @@ const $panel = Object.assign(document.createElement("section"), { className: "sh
 document.body.append($pscrim, $panel);
 export let panelOpen = false, panelKind = null;
 const staleMin = () => getSetting("staleMin", 3); // ab so vielen Tagen automatischem Nachrücken gilt eine Aufgabe als Altlast (Einstellung)
-const LIST_PALETTE = ["#7b7fd4", "#8d93a3", "#4fa3f7", "#3fb58e", "#f2a33a", "#e45f90", "#b07cd8", "#e5484d", "#26b5c6", "#9c7a54"];
+export const LIST_PALETTE = ["#7b7fd4", "#8d93a3", "#4471c4", "#4fa3f7", "#3fb58e", "#1fb0b4", "#e5b30e", "#f0803c", "#e45f90", "#b07cd8", "#e5484d", "#9c7a54"]; // enthält die Standardfarben der Listen (tasks.js)
 
 const staleTasks = () => TASKS.filter(t => !t.done && (t.carried || 0) >= staleMin()).sort((a, b) => b.carried - a.carried);
 
@@ -122,21 +122,33 @@ function doneHTML() {
   return out + `</ul><button type="button" class="st-link pn-purge-all" data-act="purgeAll">Alle ${list.length} endgültig löschen</button>`;
 }
 
-// ---------- Listen verwalten: umbenennen, Farbe, Reihenfolge, neu, löschen (nur leere) ----------
+// ---------- Listen verwalten: umbenennen, Farbe, Reihenfolge (Griff), neu, löschen (nur leere) ----------
 const openCount = name => TASKS.filter(t => !t.done && listOf(t) === name).length;
-// Die Listenverwaltung steht in den Einstellungen (Seite "Aufgabenlisten"); settings.js nutzt diese drei Bausteine. rerender zeichnet die Seite neu.
-export function listsHTML() {
-  return `<button type="button" class="pn-add" data-act="addlist">+ Neue Liste</button><ul class="pn-list">${TASK_LISTS.map((n, i) => {
+// Die Listenverwaltung steht in den Einstellungen (Seite "Bereiche", unter den Kalendern); settings.js nutzt diese Bausteine. rerender zeichnet die Seite neu.
+export const GRIP = `<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>`; // Griff: Zeile ziehen zum Sortieren (settings.js)
+export function listsHTML(ask, askHTML) { // ask: Liste mit offener Rückfrage zum Löschen, askHTML zeichnet sie (settings.js)
+  return `<button type="button" class="pn-add" data-act="addlist">+ Neue Liste</button><ul class="pn-list st-sortable" data-sort="list">${TASK_LISTS.map(n => {
     const c = openCount(n), canDel = !c && TASK_LISTS.length > 1;
-    return `<li class="pn-lrow" data-name="${esc(n)}">
+    if (n === ask) return `<li class="pn-lask" data-name="${esc(n)}">${askHTML(n, "", "")}</li>`;
+    return `<li class="pn-lrow st-rule st-calrow" data-name="${esc(n)}"><span class="st-grip" title="Ziehen zum Sortieren" aria-hidden="true">${GRIP}</span>
       <button type="button" class="pn-color" data-act="color" style="--c:${TASK_COLORS[n] || "#999"}" aria-label="Farbe ändern"></button>
       <input class="pn-name" value="${esc(n)}" maxlength="24" autocomplete="off" aria-label="Name der Liste">
-      <span class="pn-icos"><button type="button" class="pn-ico" data-act="up" ${i ? "" : "disabled"} aria-label="Nach oben"><svg viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></button>
-      <button type="button" class="pn-ico" data-act="down" ${i < TASK_LISTS.length - 1 ? "" : "disabled"} aria-label="Nach unten"><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
-      <button type="button" class="pn-ico is-del" data-act="dellist" ${canDel ? "" : "disabled"} aria-label="${canDel ? "Liste löschen" : "Nur leere Listen lassen sich löschen"}" title="${canDel ? "Liste löschen" : "Nur leere Listen lassen sich löschen"}">${xSVG}</button></span>
+      <button type="button" class="pn-ico is-del" data-act="dellist" ${canDel ? "" : "disabled"} aria-label="${canDel ? "Liste löschen" : "Nur leere Listen lassen sich löschen"}" title="${canDel ? "Liste löschen" : "Nur leere Listen lassen sich löschen"}">${xSVG}</button>
     </li>`;
   }).join("")}</ul>
   <p class="pn-hint">Die erste Liste ist der Standard für neue Aufgaben. Löschen geht nur bei Listen ohne offene Aufgaben.</p>`;
+}
+export function listsDelete(name) { // nur leere Listen, nach der Rückfrage (settings.js)
+  if (!TASK_LISTS.includes(name) || openCount(name) || TASK_LISTS.length < 2) return;
+  TASK_LISTS.splice(TASK_LISTS.indexOf(name), 1); delete TASK_COLORS[name];
+  saveLists(); refreshBehind();
+}
+export function listsColor(name, hex, quiet) { // Farbe einer Liste (settings.js › Design); quiet: beim Mischen nur speichern, nicht neu zeichnen
+  TASK_COLORS[name] = hex; saveLists(); if (!quiet) refreshBehind();
+}
+export function listsMove(i, to) { // Reihenfolge per Griff (settings.js)
+  const [n] = TASK_LISTS.splice(i, 1); TASK_LISTS.splice(to, 0, n);
+  saveLists(); refreshBehind();
 }
 export function listsRename(input, rerender) {
   const oldName = input.closest(".pn-lrow").dataset.name;
@@ -205,19 +217,12 @@ $panel.addEventListener("click", e => {
     return offerUndo(act === "restore" ? "Zurückgeholt" : "Gelöscht", before);
   }
 });
-// Klick auf Farbe, Pfeile, Löschen oder "Neue Liste"; liefert true, wenn es einer davon war
+// Klick auf Farbe oder "Neue Liste"; liefert true, wenn es einer davon war
 export function listsClick(t, rerender) {
   const btn = t.closest("[data-act]"), act = btn?.dataset.act, name = t.closest(".pn-lrow")?.dataset.name;
   if (act === "color") {
     const cur = LIST_PALETTE.indexOf(TASK_COLORS[name]);
     TASK_COLORS[name] = LIST_PALETTE[(cur + 1) % LIST_PALETTE.length];
-  } else if (act === "up" || act === "down") {
-    const i = TASK_LISTS.indexOf(name), j = i + (act === "up" ? -1 : 1);
-    if (j < 0 || j >= TASK_LISTS.length) return true;
-    [TASK_LISTS[i], TASK_LISTS[j]] = [TASK_LISTS[j], TASK_LISTS[i]];
-  } else if (act === "dellist") {
-    if (openCount(name) || TASK_LISTS.length < 2) return true;
-    TASK_LISTS.splice(TASK_LISTS.indexOf(name), 1); delete TASK_COLORS[name];
   } else if (act === "addlist") {
     let n = "Neue Liste", k = 2;
     while (TASK_LISTS.includes(n)) n = "Neue Liste " + k++;

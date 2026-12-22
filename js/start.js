@@ -12,7 +12,7 @@ import "panels";
 import "agenda";
 import "settings";
 import "applinks";
-import { adoptFeed, isoDay, layerCount, reloadItems } from "core";
+import { adoptFeed, isoDay, layerCount } from "core";
 import { dbStatus, initDb, ITEM_KEYS, onDb, onRemote } from "db";
 import { detailOpen } from "detail";
 import { monthOpen } from "month";
@@ -22,7 +22,7 @@ import { settingsOpen } from "settings";
 import { tabs } from "dom";
 import { sheetOpen } from "sheet";
 import { show, trayOpen, VIEW_HASH } from "shell";
-import { getSetting } from "store";
+import { getSetting, reloadStore, SYNC_KEYS } from "store";
 import { loadAllIcons, onAllIcons } from "icons";
 import { FEED, loadFeed, onFeed } from "teamup";
 import { rolloverTasks } from "tasks";
@@ -69,12 +69,15 @@ const catchUp = () => {
   if (remotePending) { if (idle()) location.reload(); return; }
   if (renderPending && !sheetOpen && !detailOpen) { renderPending = false; show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true); }
 };
-onRemote(keys => {
-  keys.forEach(reloadItems);
+const fromOutside = keys => { // Stand vom Server oder aus einem anderen Tab: Daten im Speicher sofort neu laden, dann neu zeichnen bzw. (Einstellungen …) neu laden
+  keys.forEach(reloadStore);
   if (keys.every(k => k in ITEM_KEYS)) renderPending = true; else remotePending = true;
   catchUp();
-});
+};
+onRemote(fromOutside);
 setInterval(catchUp, 2000);
+// Anderer Tab derselben Adresse hat Tasks oder Termine gespeichert: sofort in die eigene Liste übernehmen (sonst speichert dieser Tab später einen veralteten Stand)
+addEventListener("storage", e => { if (SYNC_KEYS.includes(e.key)) fromOutside([e.key]); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) catchUp(); }); // Hintergrund-Tabs drosseln Zeitgeber: beim Zurückkehren gleich nachziehen
 initDb();
 

@@ -6,7 +6,7 @@
 // kv: je Schlüssel gewinnt die neuere Änderung (t). Einträge: je Eintrag; nur wo beide Seiten denselben Eintrag geändert haben, entscheidet die Zeit. Beim ersten Verbinden eines Geräts gewinnt der Server.
 // Früher lagen auch Tasks und Termine als ein Text unter kv; der wird beim ersten Abgleich einmal in Einzeldokumente übernommen und als kv/legacy-{schlüssel} gesichert.
 // Das Firebase-SDK wird erst nachgeladen, wenn das Gerät schon verbunden war oder man sich anmeldet (Selbsttest und Erststart brauchen kein Netz).
-import { ensureIds, getStamp, SYNC_KEYS, setSaveHook, setStamp } from "store";
+import { clearDeleted, deletedIds, ensureIds, getStamp, merge3, SYNC_KEYS, setSaveHook, setStamp } from "store";
 
 // Konfiguration der Web-App (nicht geheim; geschützt wird über die Firestore-Regeln und die Anmeldung)
 const CONFIG = {
@@ -20,19 +20,23 @@ const CONFIG = {
 const SDK = "https://www.gstatic.com/firebasejs/11.2.0/";
 const NATIVE_AUTH = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.FirebaseAuthentication : null; // Hülle: Plugin @capacitor-firebase/authentication
 
-// Reine Logik (im Selbsttest geprüft): Was geschieht je Schlüssel?
-// local/remote: { schlüssel: { v, t } } (fehlt = nicht vorhanden); linked: Gerät war mit diesem Konto schon verbunden.
-// "pull" = Wert vom Server übernehmen, "push" = lokalen Wert hochladen, "none" = nichts.
-export function planSync(keys, local, remote, linked) {
-  return keys.map(k => {
-    const l = local[k], r = remote[k];
-    if (!r) return [k, l ? "push" : "none"];
-    if (!l) return [k, "pull"];
-    if (!linked) return [k, "pull"]; // erste Verbindung dieses Geräts: der Server gewinnt
-    return [k, r.t > l.t ? "pull" : r.t < l.t ? "push" : "none"];
-  });
+// Reine Logik (im Selbsttest geprüft): neuer Stand eines Werts (Einstellungen, Listen, Vorlagen …) aus lokalem Text lv, Server-Text rv und base,
+// dem Stand beim letzten Abgleich dieses Geräts ("db-base"). Was sich seit base nur auf einer Seite geändert hat, gilt; haben beide geändert, wird je Schlüssel bzw.
+// Element zusammengeführt (store.js merge3; gleicher Wert auf beiden Seiten geändert: der neuere, localNewer). Die Uhrzeiten entscheiden nur noch diesen Fall.
+// linked: Gerät war mit diesem Konto schon verbunden (sonst gewinnt der Server). Ergebnis: der Text, der danach lokal und auf dem Server stehen soll.
+export function planKv(lv, rv, base, linked, localNewer) {
+  if (rv == null) return lv;
+  if (lv == null || !linked) return rv;
+  if (lv === rv) return lv;
+  if (base != null && lv === base) return rv; // nur der Server hat sich geändert
+  if (base != null && rv === base) return lv; // nur lokal geändert
+  const P = x => { if (x == null) return undefined; try { return JSON.parse(x); } catch { return undefined; } };
+  const m = merge3(P(base), P(lv), P(rv), localNewer);
+  return m === undefined ? (localNewer ? lv : rv) : JSON.stringify(m);
 }
 
+// Stand des Abgleichs, steht in jedem geschriebenen Dokument (c). Die Firestore-Regeln können damit Schreibzugriffe alter App-Fassungen ablehnen (siehe PLAN.md).
+const PROTO = 2;
 // Tasks und Termine: Schlüssel → Sammlung je Eintrag
 export const ITEM_KEYS = { "tasks-v2": "tasks", "extra-entries": "entries" };
 const KV_KEYS = SYNC_KEYS.filter(k => !(k in ITEM_KEYS));
@@ -53,9 +57,16 @@ export function orderKeys(ids, known) {
   return o;
 }
 // Abgleich einer Eintragsliste (im Selbsttest geprüft). list: lokale Einträge; synced: { id: { v, o } } beim letzten Abgleich; remote: { id: { v, o, t } };
-// linked: Gerät war schon verbunden; localT: Zeit der letzten lokalen Änderung. Liefert die neue Liste, den neuen Abgleichstand und was hoch- bzw. wegzuschreiben ist.
-// Mit remote = synced ergibt es genau die lokalen Änderungen (fürs Speichern).
-export function mergeItems(list, synced, remote, linked, localT) {
+// linked: Gerät war schon verbunden; localT: Zeit der letzten lokalen Änderung; deleted: IDs, die dieses Gerät ausdrücklich gelöscht hat (store.js trackIds).
+// Liefert die neue Liste, den neuen Abgleichstand und was hoch- bzw. wegzuschreiben ist. Mit remote = synced ergibt es genau die lokalen Änderungen (fürs Speichern).
+// Gelöscht wird auf dem Server nur, was in deleted steht. Fehlt ein Eintrag lokal nur (veraltete Liste), kommt er vom Server zurück in die Liste.
+// Ein Eintrag, auf beiden Seiten seit dem letzten Abgleich (s) geändert: Felder, die nur eine Seite geändert hat, kommen von dort; dasselbe Feld: die neuere Seite
+const joinItem = (s, l, r, localNewer) => {
+  const P = x => { try { return JSON.parse(x); } catch { return undefined; } };
+  const m = merge3(s ? P(s.v) : undefined, P(l.v), P(r.v), localNewer);
+  return m === undefined ? (localNewer ? l : r) : { v: JSON.stringify(m), o: localNewer ? l.o : r.o };
+};
+export function mergeItems(list, synced, remote, linked, localT, deleted = new Set()) {
   const ids = list.map(itemId), lo = orderKeys(ids, Object.fromEntries(Object.entries(synced).map(([k, x]) => [k, x.o])));
   const loc = new Map(ids.map((id, i) => [id, { v: JSON.stringify(list[i]), o: lo[i] }]));
   const out = new Map();
@@ -63,9 +74,9 @@ export function mergeItems(list, synced, remote, linked, localT) {
   else for (const id of new Set([...loc.keys(), ...Object.keys(remote)])) {
     const l = loc.get(id), r = remote[id], s = synced[id];
     const lCh = l && (!s || l.v !== s.v || l.o !== s.o), rCh = r && (!s || r.v !== s.v || r.o !== s.o);
-    if (l && r) out.set(id, !lCh ? r : !rCh ? l : (r.t || 0) > localT ? r : l);
+    if (l && r) out.set(id, !lCh ? r : !rCh ? l : joinItem(s, l, r, (r.t || 0) <= localT)); // beide geändert: je Feld zusammenführen
     else if (l) { if (!s || lCh) out.set(id, l); } // nur lokal: neu (behalten) oder auf dem Server gelöscht (weg, außer lokal geändert)
-    else if (r) { if (!s || rCh) out.set(id, r); } // nur auf dem Server: neu (übernehmen) oder lokal gelöscht (weg, außer dort geändert)
+    else if (r) { if (!s || rCh || !deleted.has(id)) out.set(id, r); } // nur auf dem Server: neu oder lokal bloß nicht vorhanden (übernehmen); ausdrücklich gelöscht (weg, außer dort geändert)
   }
   const put = [...out].filter(([id, x]) => !remote[id] || remote[id].v !== x.v || remote[id].o !== x.o).map(([id, x]) => ({ id, ...x }));
   const del = Object.keys(remote).filter(id => !out.has(id));
@@ -73,7 +84,8 @@ export function mergeItems(list, synced, remote, linked, localT) {
   return { list: sorted.map(([, x]) => JSON.parse(x.v)), synced: Object.fromEntries(sorted.map(([id, x]) => [id, { v: x.v, o: x.o }])), put, del };
 }
 
-const readLocal = () => Object.fromEntries(KV_KEYS.map(k => { const v = localStorage.getItem(k); return [k, v == null ? null : { v, t: getStamp(k) }]; }).filter(([, x]) => x));
+const readBase = () => { try { return JSON.parse(localStorage.getItem("db-base") || "{}"); } catch { return {}; } };
+const setBase = (k, v) => { const b = readBase(); b[k] = v; try { localStorage.setItem("db-base", JSON.stringify(b)); } catch {} };
 const readList = key => { try { const v = JSON.parse(localStorage.getItem(key)); if (Array.isArray(v)) { ensureIds(v, key === "tasks-v2" ? "t" : "e"); return v; } } catch {} return []; };
 const readSynced = key => { try { return JSON.parse(localStorage.getItem("db-items") || "{}")[key] || {}; } catch { return {}; } };
 const writeSynced = (key, m) => { try { const all = JSON.parse(localStorage.getItem("db-items") || "{}"); all[key] = m; localStorage.setItem("db-items", JSON.stringify(all)); } catch {} };
@@ -106,32 +118,71 @@ const allLocal = () => Object.fromEntries(SYNC_KEYS.map(k => [k, localStorage.ge
 let ready = false, unsubs = [];
 const timers = {};
 const fail = e => set("error", e.code === "permission-denied" ? "Keine Berechtigung: Die Firestore-Regeln lassen dieses Konto nicht zu." : e.message);
-function push(key, value, t) {
-  return fb.F.setDoc(fb.F.doc(fb.db, "users", user.uid, "kv", key), { v: value, t }).catch(fail);
+function push(key, value, t = Date.now()) { // Wert hochladen; erst wenn der Server ihn hat, gilt er als abgeglichener Stand (base)
+  return fb.F.setDoc(fb.F.doc(fb.db, "users", user.uid, "kv", key), { v: value, t, c: PROTO }).then(() => setBase(key, value), fail);
 }
-async function writeItems(key, put, del) { // in Paketen (Firestore: höchstens 500 Schreibvorgänge je Paket)
+// Einen Wert mit dem Stand vom Server abgleichen (erster Abgleich und jede Änderung von anderen Geräten). true = lokal geändert
+function syncKv(k, r, linked) {
+  const lv = localStorage.getItem(k), out = planKv(lv, r?.v ?? null, readBase()[k] ?? null, linked, getStamp(k) >= (r?.t || 0));
+  if (out == null) return false;
+  if (out !== lv) { try { localStorage.setItem(k, out); } catch {} setStamp(k, Math.max(getStamp(k), r?.t || 0)); }
+  if (out !== r?.v) push(k, out, Math.max(Date.now(), (r?.t || 0) + 1)); else setBase(k, out);
+  return out !== lv;
+}
+async function writeItems(key, put, del) { // in Paketen (Firestore: höchstens 500 Schreibvorgänge je Paket); danach sind die Löschungen erledigt
   const ops = [...put.map(x => ["put", x]), ...del.map(id => ["del", id])], t = Date.now();
+  let ok = true;
   for (let i = 0; i < ops.length; i += 400) {
     const b = fb.F.writeBatch(fb.db);
-    ops.slice(i, i + 400).forEach(([op, x]) => op === "put" ? b.set(fb.F.doc(fb.db, "users", user.uid, ITEM_KEYS[key], x.id), { v: x.v, o: x.o, t }) : b.delete(fb.F.doc(fb.db, "users", user.uid, ITEM_KEYS[key], x)));
-    await b.commit().catch(fail);
+    ops.slice(i, i + 400).forEach(([op, x]) => op === "put" ? b.set(fb.F.doc(fb.db, "users", user.uid, ITEM_KEYS[key], x.id), { v: x.v, o: x.o, t, c: PROTO }) : b.delete(fb.F.doc(fb.db, "users", user.uid, ITEM_KEYS[key], x)));
+    await b.commit().catch(e => { ok = false; fail(e); });
   }
+  if (ok && del.length) clearDeleted(key, del);
 }
+const delSet = key => new Set([...deletedIds(key)].map(id => id.replace(/\//g, "_")));
 function flushItems(key) { // lokale Änderungen an Tasks/Terminen: nur geänderte Einträge schreiben
-  const synced = readSynced(key), m = mergeItems(readList(key), synced, synced, true, 0);
+  const synced = readSynced(key), list = readList(key), m = mergeItems(list, synced, synced, true, 0, delSet(key));
+  if (m.list.length !== list.length) { // der Liste fehlte etwas, das nie gelöscht wurde (veralteter Tab): zurück in die Liste und in die Ansicht
+    try { localStorage.setItem(key, JSON.stringify(m.list)); } catch {}
+    remoteListeners.forEach(f => f([key]));
+  }
   if (!m.put.length && !m.del.length) return;
   writeSynced(key, m.synced);
   writeItems(key, m.put, m.del);
+}
+// ---------- Sicherungen in der Datenbank ----------
+// users/{uid}/backups/{id} = { v: alle abgeglichenen Werte als Text, t, n: [Termine, Tasks] }. h-00 … h-23: je Stunde die erste Sicherung (überschrieben, also die
+// letzten 24 Stunden); d-JJJJ-MM-TT: die erste jedes Tages, 14 Tage lang. Zurückholen: Einstellungen › Konto (ergänzt nur Fehlendes).
+const BACKUP_DAYS = 14, pad = n => String(n).padStart(2, "0"), dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+function autoBackup() {
+  if (!ready || !user || !fb) return;
+  const now = new Date(), day = dayKey(now), hour = day + "T" + pad(now.getHours());
+  let last = {}; try { last = JSON.parse(localStorage.getItem("db-backup") || "{}"); } catch {}
+  if (last.uid === user.uid && last.h === hour) return;
+  const v = JSON.stringify(allLocal());
+  if (v.length > 900000) return; // Firestore: höchstens 1 MB je Dokument
+  const data = { c: PROTO, v, t: Date.now(), n: [readList("extra-entries").length, readList("tasks-v2").length] }, uid = user.uid;
+  const b = fb.F.writeBatch(fb.db), ref = id => fb.F.doc(fb.db, "users", uid, "backups", id);
+  b.set(ref("h-" + pad(now.getHours())), data);
+  if (last.uid !== uid || last.d !== day) {
+    b.set(ref("d-" + day), data);
+    for (let k = BACKUP_DAYS; k < BACKUP_DAYS + 7; k++) b.delete(ref("d-" + dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - k)))); // ältere Tage weg
+  }
+  b.commit().then(() => { try { localStorage.setItem("db-backup", JSON.stringify({ uid, d: day, h: hour })); } catch {} }).catch(() => {});
+}
+setInterval(autoBackup, 10 * 60 * 1000);
+export async function listBackups() { // alle Sicherungen, neueste zuerst
+  if (!user || !fb) return [];
+  const s = await fb.F.getDocs(col("backups")), out = [];
+  s.forEach(d => { const x = d.data(); if (typeof x.v === "string") out.push({ id: d.id, t: x.t || 0, n: x.n || [], v: x.v }); });
+  return out.sort((a, b) => b.t - a.t);
 }
 // lokale Änderung → nach kurzer Pause hochladen (Änderungen in schneller Folge werden zusammengefasst)
 setSaveHook(key => {
   if (!ready) return;
   clearTimeout(timers[key]);
-  timers[key] = setTimeout(() => key in ITEM_KEYS ? flushItems(key) : push(key, localStorage.getItem(key), getStamp(key)), 700);
+  timers[key] = setTimeout(() => { key in ITEM_KEYS ? flushItems(key) : push(key, localStorage.getItem(key)); autoBackup(); }, 700);
 });
-function apply(key, r) { // Wert vom Server lokal übernehmen
-  try { localStorage.setItem(key, r.v); setStamp(key, r.t); return true; } catch { return false; }
-}
 function backup() { // lokale Daten als Datei sichern (nur auf Klick)
   const all = allLocal();
   if (!Object.keys(all).length) return;
@@ -147,12 +198,8 @@ export function exportBackup() { backup(); }
 // Erster Abgleich der Einstellungen (kv). legacy: alte Gesamttexte von Tasks/Terminen für die einmalige Übernahme.
 let legacy = {}, changedAtStart = false, linkedAtStart = false;
 function firstKv(remote) {
-  const local = readLocal(), plan = planSync(KV_KEYS, local, remote, linkedAtStart);
-  if (!linkedAtStart && plan.some(([k, a]) => a === "pull" && local[k])) stashLocal();
-  for (const [k, act] of plan) {
-    if (act === "pull") changedAtStart = apply(k, remote[k]) || changedAtStart;
-    else if (act === "push") push(k, local[k].v, local[k].t || Date.now());
-  }
+  if (!linkedAtStart && KV_KEYS.some(k => remote[k] && localStorage.getItem(k) != null && localStorage.getItem(k) !== remote[k].v)) stashLocal(); // erste Verbindung: Server gewinnt, lokaler Stand bleibt als Sicherung
+  for (const k of KV_KEYS) changedAtStart = syncKv(k, remote[k], linkedAtStart) || changedAtStart;
 }
 function firstItems(key, remote) {
   let list = readList(key), synced = readSynced(key);
@@ -164,29 +211,32 @@ function firstItems(key, remote) {
     synced = {};
   }
   if (!linkedAtStart && Object.keys(remote).length && list.length) stashLocal();
-  const m = mergeItems(list, synced, remote, linkedAtStart, getStamp(key));
+  const m = mergeItems(list, synced, remote, linkedAtStart, getStamp(key), delSet(key));
   if (JSON.stringify(m.list) !== JSON.stringify(readList(key))) { try { localStorage.setItem(key, JSON.stringify(m.list)); } catch {} changedAtStart = true; }
   writeSynced(key, m.synced);
   writeItems(key, m.put, m.del);
   if (old) { // alten Gesamttext als Sicherung umbenennen, damit er nach dem Leeren der Liste nicht wieder auflebt
     const b = fb.F.writeBatch(fb.db);
-    b.set(fb.F.doc(fb.db, "users", user.uid, "kv", "legacy-" + key), { v: old.v, t: old.t });
+    b.set(fb.F.doc(fb.db, "users", user.uid, "kv", "legacy-" + key), { v: old.v, t: old.t, c: PROTO });
     b.delete(fb.F.doc(fb.db, "users", user.uid, "kv", key));
     b.commit().catch(fail);
   }
 }
 function liveItems(key, changes) { // Änderungen von anderen Geräten einarbeiten
   const synced = readSynced(key), list = readList(key);
-  const cur = mergeItems(list, synced, synced, true, 0); // lokale, noch nicht geschriebene Änderungen bleiben erhalten
+  const cur = mergeItems(list, synced, synced, true, 0, delSet(key)); // lokale, noch nicht geschriebene Änderungen bleiben erhalten
   const m = new Map(Object.entries(cur.synced).map(([id, x]) => [id, x]));
   const base = { ...synced };
   let ch = false;
   changes.forEach(c => {
     const id = c.doc.id, x = c.doc.data();
-    if (c.type === "removed") { if (base[id]) { delete base[id]; m.delete(id); ch = true; } return; }
+    const l = m.get(id), lCh = l && (!base[id] || l.v !== base[id].v); // lokal geändert und noch nicht hochgeladen
+    if (c.type === "removed") { if (base[id]) { delete base[id]; if (!lCh) m.delete(id); ch = true; } return; } // dort gelöscht: weg, außer hier gerade geändert
     if (typeof x.v !== "string") return;
     if (base[id]?.v === x.v && base[id]?.o === x.o) return;
-    base[id] = { v: x.v, o: x.o }; m.set(id, { v: x.v, o: x.o }); ch = true;
+    const r = { v: x.v, o: x.o };
+    m.set(id, lCh ? joinItem(base[id], l, { ...r, t: x.t }, false) : r); // hier auch geändert: je Feld zusammenführen
+    base[id] = r; ch = true;
   });
   if (!ch) return false;
   const sorted = [...m].sort((a, b) => a[1].o - b[1].o);
@@ -210,7 +260,7 @@ function listenActions() {
 }
 function listen() {
   const pending = new Set(["kv", ...Object.keys(ITEM_KEYS)]);
-  const done = name => { pending.delete(name); if (pending.size) return; listenActions(); ready = true; lastSync = Date.now(); try { localStorage.setItem("db-linked", user.uid); } catch {} set("in"); if (changedAtStart) remoteListeners.forEach(f => f(SYNC_KEYS)); };
+  const done = name => { pending.delete(name); if (pending.size) return; listenActions(); ready = true; lastSync = Date.now(); try { localStorage.setItem("db-linked", user.uid); } catch {} set("in"); autoBackup(); if (changedAtStart) remoteListeners.forEach(f => f(SYNC_KEYS)); };
   const startItems = () => Object.keys(ITEM_KEYS).forEach(key => {
     let first = true;
     unsubs.push(fb.F.onSnapshot(col(ITEM_KEYS[key]), { includeMetadataChanges: true }, s => {
@@ -242,8 +292,8 @@ function listen() {
     s.docChanges().forEach(c => {
       if (c.type === "removed" || c.doc.metadata.hasPendingWrites) return;
       const x = c.doc.data(), key = c.doc.id;
-      if (!KV_KEYS.includes(key) || typeof x.v !== "string" || (x.t || 0) <= getStamp(key)) return;
-      if (apply(key, { v: x.v, t: x.t || 0 })) ch.push(key);
+      if (!KV_KEYS.includes(key) || typeof x.v !== "string") return;
+      if (syncKv(key, { v: x.v, t: x.t || 0 }, true)) ch.push(key);
     });
     lastSync = Date.now(); emit();
     if (ch.length) remoteListeners.forEach(f => f(ch));

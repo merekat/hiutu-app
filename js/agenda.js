@@ -44,7 +44,6 @@ import {
   suppressClickUntil
 } from "dnd";
 import { $view } from "dom";
-import { helpOpen } from "help";
 import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
 import { freeSlots, GAP_STEP, panelOpen, renderPanel } from "panels";
@@ -257,7 +256,7 @@ export function agendaHTML(now) {
 }
 
 setInterval(() => { // Jetzt-Markierung, laufender und nächster Termin wandern mit
-  if (!isTodayAgenda() || tp?.active || sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen || helpOpen) return;
+  if (!isTodayAgenda() || tp?.active || sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen) return;
   if (document.activeElement && document.activeElement !== document.body) return; // Fokus nicht wegnehmen
   show("today", 0, true);
 }, 60000);
@@ -287,7 +286,7 @@ export const agendaShift = d => agendaGo(agendaOffset + d);
 let sw = null;
 document.addEventListener("pointerdown", e => {
   const clip = e.target.closest(".a-strip-clip");
-  if (!clip || e.button > 0 || sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen || helpOpen) return;
+  if (!clip || e.button > 0 || sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen) return;
   sw = { clip, track: clip.firstElementChild, x0: e.clientX, y0: e.clientY, t0: Date.now(), w: clip.clientWidth, dx: 0, drag: false };
 });
 document.addEventListener("pointermove", e => {
@@ -529,7 +528,7 @@ function planDragEnd(drop) {
   offerUndo(moved ? "Verschoben" : "Eingeplant", before);
 }
 document.addEventListener("pointerdown", e => {
-  if (e.button > 0 || tp || sheetOpen || monthOpen || detailOpen || panelOpen || searchOpen || helpOpen) return;
+  if (e.button > 0 || tp || sheetOpen || monthOpen || detailOpen || panelOpen || searchOpen) return;
   const chip = e.target.closest(".a-chip.is-task, .a-card, .g-event.is-sugg"); // Tasks ohne Uhrzeit (Chips unten), Vorschläge, eingeplante Tasks und Termine (Karten in der Liste)
   if (!chip || e.target.closest(".a-check, .a-linkchip, .a-sok, .a-sno") || !$view.contains(chip)) return;
   if (chip.classList.contains("g-event")) e.stopPropagation(); // Vorschlag im Raster: nicht zusätzlich das Raster-Ziehen (Plan) auslösen
@@ -587,7 +586,7 @@ function agNote(msg) {
 }
 document.getElementById("bar-agtasks").addEventListener("click", () => agSetMode(!agMode));
 document.addEventListener("keydown", e => { // Esc beendet den Vorschlagsmodus (nachrangig: offene Fenster und Ziehen schließen zuerst)
-  if (e.key === "Escape" && agMode && !(sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen || helpOpen || tp?.active)) agSetMode(false);
+  if (e.key === "Escape" && agMode && !(sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen || tp?.active)) agSetMode(false);
 });
 
 // ---------- Platz 2 der Leiste in der Agenda: Tagesplan (Zeitraster) ein-/ausschalten ----------

@@ -2,7 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { calIcon, FIXED_CAL_ICON } from "cals";
 import { FA } from "fa-icons";
-import { bumpData, getSetting, saveLocal, setSetting } from "store";
+import { bumpData, getSetting, readStore, saveLocal, setSetting } from "store";
 // Icon-Auswahl: [Emoji oder "fa:Name", Stichwörter]. Die ersten 31 sind die Vorschläge ohne Suchbegriff.
 const P = c => String.fromCodePoint(c, 0x1F3FB); // Person mit hellem Hautton
 const LIFT = "\u{1F3CB}\u{1F3FB}\u200D\u2642\uFE0F";
@@ -235,21 +235,25 @@ function migrateLegacyRules(list) {
   try { saveLocal("icon-rules-v2", JSON.stringify(list)); bumpData(); } catch {}
   return list;
 }
+let iconRulesRaw; // Zwischenspeicher gilt, solange der gespeicherte Text gleich bleibt
 export const loadIconRules = () => {
-  if (iconRulesCache) return iconRulesCache;
+  const raw = readStore("icon-rules-v2");
+  if (iconRulesCache && raw === iconRulesRaw) return iconRulesCache;
+  iconRulesRaw = raw; userCompiled = null;
   try {
-    iconRulesCache = JSON.parse(localStorage.getItem("icon-rules-v2"));
+    iconRulesCache = JSON.parse(raw);
     if (!Array.isArray(iconRulesCache)) { iconRulesCache = (JSON.parse(localStorage.getItem("icon-rules-v1") || "[]")).map(r => ({ ...r, words: (r.words || []).map(w => w.endsWith("*") ? w : w + "*") })); saveLocal("icon-rules-v2", JSON.stringify(iconRulesCache)); localStorage.removeItem("icon-rules-v1"); }
   } catch { iconRulesCache = []; }
   iconRulesCache = migrateLegacyRules(iconRulesCache);
   // eigene Bild-Symbole (Medienlogos, "img:…") gibt es nicht mehr: solche Zuordnungen fallen weg
   if (iconRulesCache.some(r => r.icon?.startsWith("img:"))) saveIconRules(iconRulesCache.filter(r => !r.icon?.startsWith("img:")));
+  iconRulesRaw = localStorage.getItem("icon-rules-v2");
   return iconRulesCache;
 };
-export const saveIconRules = list => { iconRulesCache = list; userCompiled = null; bumpData(); try { saveLocal("icon-rules-v2", JSON.stringify(list)); } catch {} };
+export const saveIconRules = list => { iconRulesCache = list; userCompiled = null; bumpData(); try { saveLocal("icon-rules-v2", JSON.stringify(list)); } catch {} iconRulesRaw = undefined; };
 // Früher gelöschte Standard-Zuordnungen (Positionen in LEGACY_ICON_RULES); wird nur noch von der Migration gelesen
 let iconOffCache = null;
-const loadIconOff = () => { if (!iconOffCache) { try { iconOffCache = new Set(JSON.parse(localStorage.getItem("icon-off-v1") || "[]")); } catch { iconOffCache = new Set(); } } return iconOffCache; };
+const loadIconOff = () => { try { iconOffCache = new Set(JSON.parse(readStore("icon-off-v1") || "[]")); } catch { iconOffCache = new Set(); } return iconOffCache; };
 const firstHit = (list, t) => list.find(([res]) => res.some(re => re.test(t)))?.[1];
 export const titleIcon = title => {
   const t = norm(title || "");

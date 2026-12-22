@@ -21,17 +21,20 @@ import { panelOpen } from "panels";
 import { searchOpen } from "search";
 import { newTaskSheet, reduced, sheetOpen } from "sheet";
 import { show, taskOf } from "shell";
-import { bumpData, getSetting, saveLocal } from "store";
+import { bumpData, getSetting, onStoreReload, readStore, saveLocal } from "store";
 import { offerUndo } from "undo";
 // ---------- Seite 3: Tasks (To-Do-Liste) ----------
 // Listen wie in Google Tasks; "Wichtig" ist eine Metaliste (alle mit Stern markierten Aufgaben, listenübergreifend)
 // Listen und ihre Farben (unter "Listen verwalten" änderbar, gespeichert in "task-lists"); die erste Liste ist der Standard
 export const TASK_LISTS = ["Alltag", "Arbeit", "Sport", "Finanzen", "Shopping", "Geschenke"];
 export const TASK_COLORS = { Alltag: "#7b7fd4", Arbeit: "#8d93a3", Sport: "#4471c4", Finanzen: "#e5b30e", Shopping: "#1fb0b4", Geschenke: "#f0803c" };
-try {
-  const saved = JSON.parse(localStorage.getItem("task-lists"));
-  if (Array.isArray(saved) && saved.length) { TASK_LISTS.splice(0, TASK_LISTS.length, ...saved.map(x => x.name)); saved.forEach(x => { TASK_COLORS[x.name] = x.color; }); }
-} catch {}
+const loadLists = () => { // gespeicherte Listen übernehmen (beim Start und wenn ein anderer Tab oder das Konto sie geändert hat); dieselben Objekte bleiben
+  try {
+    const saved = JSON.parse(readStore("task-lists"));
+    if (Array.isArray(saved) && saved.length) { TASK_LISTS.splice(0, TASK_LISTS.length, ...saved.map(x => x.name)); saved.forEach(x => { TASK_COLORS[x.name] = x.color; }); bumpData(); }
+  } catch {}
+};
+loadLists(); onStoreReload("task-lists", loadLists);
 export const saveLists = () => { bumpData(); try { saveLocal("task-lists", JSON.stringify(TASK_LISTS.map(n => ({ name: n, color: TASK_COLORS[n] })))); } catch {} };
 export const META_LIST = "Wichtig";
 export const listOf = t => TASK_LISTS.includes(t.list) ? t.list : TASK_LISTS[0];
@@ -78,7 +81,7 @@ export function tasksHTML() {
 // Wiederkehrende Aufgaben: Abhaken setzt die Fälligkeit auf den nächsten Termin nach heute (bzw. nach dem abgehakten Vorkommen); die Aufgabe bleibt in der Liste.
 const stepDay = (d, repeat) => {
   if (parseRepeat(repeat)) { let s = addDays(d, 1); for (let k = 0; k < 4000 && !repeatHits(repeat, d, s); k++) s = addDays(s, 1); return s; } // eigene Regel: nächster Tag, auf den sie trifft
-  return repeat === "daily" ? addDays(d, 1) : repeat === "weekly" ? addDays(d, 7) : new Date(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  return repeat === "daily" ? addDays(d, 1) : repeat === "weekly" ? addDays(d, 7) : repeat === "yearly" ? new Date(d.getFullYear() + 1, d.getMonth(), d.getDate()) : new Date(d.getFullYear(), d.getMonth() + 1, d.getDate());
 };
 // Auftrag aus einer Benachrichtigung (TaskActionReceiver.java): { task, occ, act: "done" | "move" }. Gilt nur, wenn der Task an diesem Tag noch offen ist
 // (sonst schon erledigt oder anders verschoben). Verschieben: auf den nächsten Tag, gleiche Uhrzeit (nur bei einmaligen Tasks). Liefert true bei einer Änderung.

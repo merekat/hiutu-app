@@ -42,7 +42,6 @@ import { closeMonth, monthOpen, shiftMonth } from "month";
 import { panelOpen } from "panels";
 import { searchOpen } from "search";
 import { settingsOpen } from "settings";
-import { helpOpen } from "help";
 import { openTaskSheet, reduced, sheetOpen, SPRING_TOGGLE } from "sheet";
 import { taskGestureUntil } from "task-gestures";
 import {
@@ -473,7 +472,7 @@ export function planTask(task, day, start) {
 
 // Tastenkürzel der App ruhen, solange ein Fenster offen ist oder in ein Feld geschrieben wird (Pfeile bewegen dann nur den Cursor)
 const typing = () => { const a = document.activeElement; return !!a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || a.isContentEditable); };
-export const keysBlocked = () => monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen || settingsOpen || helpOpen || typing();
+export const keysBlocked = () => monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen || settingsOpen || typing();
 function step(d) {
   if (keysBlocked()) return;
   const i = tabs.findIndex(t => t.getAttribute("aria-selected") === "true") + d;
@@ -521,7 +520,7 @@ document.addEventListener("keydown", e => {
 // Strg+1 / 2 / 3: Reiter wechseln, auch aus Eingabefeldern (nicht bei offenen Fenstern)
 document.addEventListener("keydown", e => {
   if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.repeat || e.key < "1" || e.key > "3") return;
-  if (monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen || settingsOpen || helpOpen) return;
+  if (monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen || settingsOpen) return;
   e.preventDefault();
   const cur = tabs.findIndex(t => t.getAttribute("aria-selected") === "true");
   if (cur !== +e.key - 1) show(tabs[+e.key - 1].dataset.view);

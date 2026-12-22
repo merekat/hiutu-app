@@ -43,7 +43,7 @@ export let T_START = 8, T_END = 21, SPAN = 13 * 60;
 export const planHours = () => { const s = Math.min(22, Math.max(0, Math.round(getSetting("planStart", 8)))), e = Math.min(24, Math.max(s + 2, Math.round(getSetting("planEnd", 21)))); return [s, e]; }; // mindestens 2 Stunden
 export const loadHours = () => { [T_START, T_END] = planHours(); SPAN = (T_END - T_START) * 60; };
 loadHours();
-const MAX_PILLS = 4; // so viele Task-Pillen stehen höchstens nebeneinander (die letzte davon kann die Sammelpille "+N" sein)
+const MAX_PILLS = 3; // so viele Task-Pillen stehen höchstens nebeneinander (die letzte davon kann die Sammelpille „+“ sein)
 export const pct = m => (m - T_START * 60) / SPAN * 100;
 
 // Titel im Plan (eine Zeile): was nacheinander probiert wird, bis etwas passt. Erst so viele ganze Wörter wie möglich (bis zum ersten Komma,
@@ -165,7 +165,7 @@ export function ganttColHTML(evs, d, now, i, nowLine, minMin = 0) {
   let group = [];
   [...remList.filter(e => { const m = mins(e.start); return m >= T_START * 60 && m <= T_END * 60; }), null].forEach(e => {
     if (e && group.length && mins(e.start) - mins(group[group.length - 1].start) < 20) return group.push(e);
-    if (group.length > MAX_PILLS) { // zu viele zur gleichen Zeit: die ersten bleiben, aus dem Rest wird eine Sammelpille "+N"
+    if (group.length > MAX_PILLS) { // zu viele zur gleichen Zeit: die ersten bleiben, aus dem Rest wird eine Sammelpille mit Plus
       const rest = group.slice(MAX_PILLS - 1);
       group.forEach((g, i) => slot.set(g, i < MAX_PILLS - 1 ? [i, MAX_PILLS] : i === MAX_PILLS - 1 ? [i, MAX_PILLS, rest] : null));
     } else group.forEach((g, i) => slot.set(g, [i, group.length]));
@@ -175,7 +175,7 @@ export function ganttColHTML(evs, d, now, i, nowLine, minMin = 0) {
   const rems = remList.map(e => {
     const sl = slot.get(e);
     if (sl === null) return ""; // steckt in der Sammelpille
-    if (sl?.[2]) return `<div class="g-event is-reminder is-more" style="--ri:${sl[0]};--rn:${sl[1]};top:${pct(mins(e.start))}%;--c:${CAL_COLORS.Tasks}" title="${esc(sl[2].map(x => x.title).join(", "))}"><span class="txt">+${sl[2].length}</span></div>`;
+    if (sl?.[2]) return `<div class="g-event is-reminder is-more" style="--ri:${sl[0]};--rn:${sl[1]};top:${pct(mins(e.start))}%;--c:${CAL_COLORS.Tasks}" title="${esc(sl[2].map(x => x.title).join(", "))}" aria-label="${sl[2].length} weitere"><i class="ico">${iconHTML("fa:plus")}</i></div>`;
     const m = mins(e.start), before = m < T_START * 60, after = m > T_END * 60, [ri, rn] = slot.get(e) || [0, 1], pin = before ? `is-pin-top" style="--pi:${pinTop++};` : after ? `is-pin-bot" style="--pi:${pinBot++};` : `" style="--ri:${ri};--rn:${rn};`;
     return `<div data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button" class="g-event is-reminder has-ico${e.task?.important ? " is-imp" : ""}${pin ? " " + pin : `" style="`}top:${before ? 0 : after ? 100 : pct(m)}%;--c:${CAL_COLORS[e.calendar]}"><i class="ico">${iconHTML(e.icon || CAL_ICONS[e.calendar])}</i><span class="txt">${before ? "↑ " : after ? "↓ " : ""}${esc(e.title)}</span></div>`;
   }).join("");

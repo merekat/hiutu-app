@@ -3,7 +3,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { ALLDAY_CAL, calHidden, calName, calOrder, CAL_COLORS } from "cals";
 import { titleIcon } from "icons";
-import { bumpData, ensureIds, getSetting, saveLocal, setSetting } from "store";
+import { bumpData, ensureIds, getSetting, onStoreReload, readStore, saveLocal, setSetting, trackIds } from "store";
 import { FEED_CAL, feedActive, feedTuples } from "teamup";
 import { buildTemplates, TEMPLATES } from "templates";
 // Visual-first Mockup: Daten sind erfunden und später durch die Google Calendar API ersetzbar.
@@ -40,20 +40,23 @@ export let EXTRA = [];
 try { EXTRA = JSON.parse(localStorage.getItem("extra-entries") || "[]"); } catch {}
 if (!Array.isArray(EXTRA)) EXTRA = [];
 if (ensureIds(EXTRA, "e")) try { localStorage.setItem("extra-entries", JSON.stringify(EXTRA)); } catch {} // ältere Einträge ohne ID: einmal nachtragen
+trackIds("extra-entries", EXTRA, false); readStore("extra-entries");
 // Ausgeblendete Vorkommen der Platzhalter-Daten (wenn sie verschoben wurden): "titel|tag|start"
 export let HIDE = new Set();
-try { HIDE = new Set(JSON.parse(localStorage.getItem("hide-dummy") || "[]")); } catch {}
+const loadHide = () => { let a = []; try { a = JSON.parse(readStore("hide-dummy") || "[]"); } catch {} HIDE.clear(); (Array.isArray(a) ? a : []).forEach(h => HIDE.add(h)); bumpData(); };
+loadHide(); onStoreReload("hide-dummy", loadHide); // derselbe Set bleibt (andere Module halten ihn)
 export const saveHide = () => { bumpData(); try { saveLocal("hide-dummy", JSON.stringify([...HIDE])); } catch {} };
-export const saveExtra = () => { bumpData(); ensureIds(EXTRA, "e"); try { saveLocal("extra-entries", JSON.stringify(EXTRA)); } catch {} };
+export const saveExtra = () => { bumpData(); ensureIds(EXTRA, "e"); trackIds("extra-entries", EXTRA); try { saveLocal("extra-entries", JSON.stringify(EXTRA)); } catch {} };
 // Aufgaben (Seite 3 / Wochenplanung). planned = schon als Termin in die Woche gezogen
 export let TASKS = null;
 export const setTasks = v => { TASKS = v; }; // eine importierte Variable darf nur ihre eigene Datei zuweisen: andere nutzen diese Funktion
 try { TASKS = JSON.parse(localStorage.getItem("tasks-v2")); } catch {}
 if (!Array.isArray(TASKS)) TASKS = [];
 if (ensureIds(TASKS, "t")) try { localStorage.setItem("tasks-v2", JSON.stringify(TASKS)); } catch {}
+trackIds("tasks-v2", TASKS, false); readStore("tasks-v2");
 TASKS.forEach(t => { if (t.done && t.doneAt == null) t.doneAt = 0; }); // vor dem Erledigt-Archiv abgehakt: Zeitpunkt unbekannt
 // Speichern stempelt neu Abgehakte mit dem Zeitpunkt (für das Erledigt-Archiv) und entfernt ihn beim Zurückholen
-export const saveTasks = () => { const now = Date.now(); ensureIds(TASKS, "t"); TASKS.forEach(t => { if (t.done && t.doneAt == null) t.doneAt = now; else if (!t.done && t.doneAt != null) delete t.doneAt; }); bumpData(); try { saveLocal("tasks-v2", JSON.stringify(TASKS)); } catch {} };
+export const saveTasks = () => { const now = Date.now(); ensureIds(TASKS, "t"); trackIds("tasks-v2", TASKS); TASKS.forEach(t => { if (t.done && t.doneAt == null) t.doneAt = now; else if (!t.done && t.doneAt != null) delete t.doneAt; }); bumpData(); try { saveLocal("tasks-v2", JSON.stringify(TASKS)); } catch {} };
 // Zurück-Geste (Android): schließt das oberste Menü statt die App. Jedes offene Menü belegt einen Verlaufseintrag.
 const layers = [];
 let layerViaPop = false, layerSkip = 0, layerBack = null;
@@ -96,20 +99,40 @@ export function closeLayer(scrim, el, done) {
   b.onfinish = () => { done(); a.cancel(); b.cancel(); };
 }
 // Zustand für "Rückgängig" (undo.js): Termine, ausgeblendete Platzhalter, Aufgaben
-export const snap = () => JSON.stringify([EXTRA, [...HIDE], TASKS]);
-export function restoreSnap(s) { const [ex, hi, ts] = JSON.parse(s); EXTRA = ex; HIDE = new Set(hi); TASKS = ts; saveExtra(); saveHide(); saveTasks(); }
+export const snap = () => { ensureIds(EXTRA, "e"); ensureIds(TASKS, "t"); return JSON.stringify([EXTRA, [...HIDE], TASKS]); };
+// Rückgängig: mit after (Stand direkt nach der Änderung) nimmt es nur diese Änderung zurück. Was seitdem dazukam oder sich änderte (anderes Gerät, anderer Tab), bleibt.
+// Ohne after: ganzer Stand von damals (nur für den Selbsttest, der seine Testdaten so wieder entfernt).
+export function restoreSnap(before, after) {
+  const [bx, bh, bt] = JSON.parse(before);
+  if (!after) { EXTRA = bx; HIDE.clear(); bh.forEach(h => HIDE.add(h)); TASKS = bt; }
+  else {
+    const [ax, ah, at] = JSON.parse(after);
+    EXTRA = undoList(EXTRA, bx, ax); TASKS = undoList(TASKS, bt, at);
+    ah.filter(h => !bh.includes(h)).forEach(h => HIDE.delete(h)); bh.filter(h => !ah.includes(h)).forEach(h => HIDE.add(h));
+  }
+  saveExtra(); saveHide(); saveTasks();
+}
+export function undoList(cur, before, after) { // cur ohne die Änderung before → after: neu Angelegte weg, Geänderte zurück, Gelöschte an ihrer alten Stelle wieder da
+  const id = x => String(x.id), B = new Map(before.map(x => [id(x), x])), A = new Map(after.map(x => [id(x), x]));
+  const out = cur.filter(x => !(A.has(id(x)) && !B.has(id(x)))).map(x => { const b = B.get(id(x)), a = A.get(id(x)); return b && a && JSON.stringify(a) !== JSON.stringify(b) ? b : x; });
+  before.forEach((b, i) => { if (!A.has(id(b)) && !out.some(x => id(x) === id(b))) out.splice(Math.min(i, out.length), 0, b); });
+  return out;
+}
 // Änderungen von anderen Geräten (db.js hat sie in localStorage geschrieben) sofort in die Listen im Speicher übernehmen. Sonst schreibt das nächste Speichern
 // die alte Liste zurück und löscht damit, was gerade angekommen ist. Einträge mit gleicher ID bleiben dasselbe Objekt (offene Menüs halten Verweise darauf).
 export function reloadItems(key) {
-  let fresh; try { fresh = JSON.parse(localStorage.getItem(key)); } catch {}
+  let fresh; try { fresh = JSON.parse(readStore(key)); } catch {}
   if (!Array.isArray(fresh)) return;
   const old = key === "tasks-v2" ? TASKS : key === "extra-entries" ? EXTRA : null;
   if (!old) return;
   const byId = new Map(old.map(x => [String(x.id), x]));
   const next = fresh.map(f => { const o = byId.get(String(f.id)); if (!o) return f; Object.keys(o).forEach(k => delete o[k]); return Object.assign(o, f); });
   if (key === "tasks-v2") TASKS = next; else EXTRA = next;
+  trackIds(key, next, false);
   bumpData();
 }
+onStoreReload("extra-entries", () => reloadItems("extra-entries"));
+onStoreReload("tasks-v2", () => reloadItems("tasks-v2"));
 // Nur http(s)-Links zulassen
 export function safeUrl(s) {
   try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : "https://" + s); return /^https?:$/.test(u.protocol) ? u : null; } catch { return null; }
@@ -121,6 +144,10 @@ export const locIsLink = e => { const l = (e.loc || "").trim(); return !e.link &
 export const eventLink = e => { const l = e.link || (locIsLink(e) ? e.loc.trim() : ""); return l ? safeUrl(l) : null; };
 // Videocall-Link (Zoom, Teams, Meet, Webex …): bekommt den Knopf "Beitreten"
 export const isVideoUrl = url => !!url && /(^|\.)(zoom\.us|zoom\.com|teams\.microsoft\.com|teams\.live\.com|meet\.google\.com|webex\.com|whereby\.com|meet\.jit\.si|gotomeeting\.com|meet\.goto\.com|join\.skype\.com)$/i.test(url.hostname);
+// Ort als Telefonnummer ("+49 211 123456", "Tel. 0211/12 34 56"): Wählnummer für tel:, sonst ""
+export const locPhone = loc => { const m = /^(?:tel(?:efon)?\.?:?\s*)?(\+?[\d\s()\/.-]+)$/i.exec((loc || "").trim()); const n = m ? m[1].replace(/[^\d+]/g, "").replace(/(?!^)\+/g, "") : ""; return n.replace("+", "").length >= 5 ? n : ""; };
+// Art des Orts fürs Symbol: phone, video (Videocall-Link), link (andere Web-Adresse), place (Adresse, Karten-Link), "" (leer)
+export const locKind = loc => { const l = (loc || "").trim(); if (!l) return ""; if (locPhone(l)) return "phone"; if (isWebUrl(l) && !isMapsUrl(l)) return isVideoUrl(safeUrl(l)) ? "video" : "link"; return "place"; };
 // Benachrichtigung: eine Vorlaufzeit (Zahl, Minuten) oder mehrere (Liste)
 export const leads = n => n == null ? [] : Array.isArray(n) ? n : [n];
 // Links in Freitext (Notizen): http(s)://, www. und einfache Domains wie google.com (nur gängige Endungen, damit "z.B." kein Link wird; E-Mail-Adressen nicht)
@@ -261,6 +288,7 @@ export const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", 
 // mit Ort, Link und Benachrichtigung der gleichnamigen Vorlage. Danach bestätigt der Feed ihn wie jeden eigenen Termin. Nur ab heute; jede Anmeldung höchstens einmal
 // (Einstellung "feedAdopted": wer den angelegten Termin löscht, bekommt ihn nicht wieder). Aufruf nach jedem Abruf (start.js).
 export const feedOwnTitle = name => /endurance/i.test(name) ? "Endurance" : /yoga/i.test(name) ? "Yoga" : /wod/i.test(name) ? "Crossfit" : "";
+// Feste ID je Feed-Termin ("f-" + UID): Legen zwei Geräte ihn gleichzeitig an, bleibt es ein Termin.
 export function adoptFeed(feed) {
   if (!feedActive()) return 0;
   const today = startOfDay(new Date()), done = new Set(getSetting("feedAdopted", [])), weeks = new Set();
@@ -272,7 +300,7 @@ export function adoptFeed(feed) {
     if (!title) continue;
     buildTemplates();
     const t = TEMPLATES.find(t => t.title === title) || {};
-    EXTRA.push({ title, calendar: e.calendar, icon: t.icon, notify: t.notify, loc: e.loc || t.loc, locLink: e.loc ? undefined : t.locLink, link: t.link, date: isoDay(e.day), start: e.start, end: e.end, feedUid: e.feedUid });
+    EXTRA.push({ id: "f-" + e.feedUid, title, calendar: e.calendar, icon: t.icon, notify: t.notify, loc: e.loc || t.loc, locLink: e.loc ? undefined : t.locLink, link: t.link, date: isoDay(e.day), start: e.start, end: e.end, feedUid: e.feedUid });
     done.add(e.feedUid); n++;
   }
   if (n) { saveExtra(); setSetting("feedAdopted", [...done].slice(-300)); }

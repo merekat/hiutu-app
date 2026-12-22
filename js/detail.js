@@ -14,6 +14,7 @@ import {
   layerOpen,
   leads,
   locIsLink,
+  locPhone,
   parseDay,
   safeUrl,
   saveExtra,
@@ -32,8 +33,8 @@ import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
 import { renderSearch, resetSearchIndex, searchIndex, searchOpen } from "search";
 import {
-  closeFx,
   locUrl,
+  LOC_SVG,
   NOTIFS,
   openSheet,
   openTaskSheet,
@@ -74,14 +75,12 @@ function detailHTML(e) {
   const rows = [
     e.reminder ? "" : wodSlot(e), // Workout of the Day (bzw. Yoga-Kurs) ganz oben, vor dem Datum (wod.js)
     note ? row(`<path d="M5 7h14M5 12h14M5 17h9"/>`, `<span class="dt-notetxt">${linkify(note)}</span>`) : "", // Notiz steht über dem Done-Feld
-    e.reminder
-      ? `<button type="button" class="dt-check" aria-label="Erledigt"><span class="dt-check-t">Erledigt</span><span class="dt-circle"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>`
-      : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}<small>${when}</small>`),
+    e.reminder ? "" : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}<small>${when}${e.repeat ? ", " + esc((repeatText(e.repeat) || "wiederkehrend").replace(/^\p{Lu}/u, c => c.toLowerCase())) : ""}</small>`), // Wiederholung steht hinter der Uhrzeit
     e.reminder ? "" : joinSlot(e), // Crossfit/Endurance/Yoga unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
-    e.repeat ? row(`<path d="M4 12a8 8 0 0113.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 01-13.7 5.6L4 15.5M4 20v-4.5h4.5"/>`, `${repeatText(e.repeat) || "Wiederkehrend"}`) : "",
     !e.reminder && e.notify != null && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, `${lead === "Keine" ? "Keine Benachrichtigung" : "Benachrichtigung: " + lead}`) : "",
-    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${svg(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`)}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
-    e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener">${svg(`<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>`)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div></a>` : "",
+    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
+    e.loc && locPhone(e.loc) ? `<a class="dt-row dt-link" href="tel:${locPhone(e.loc)}">${svg(LOC_SVG.phone)}<div>${esc(e.loc.trim())}</div></a>` // Telefonnummer: Tipp ruft an
+    : e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener">${svg(LOC_SVG.place)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div></a>` : "",
   ].join("");
   const ico = e.reminder ? (e.icon || CAL_ICONS.Tasks) : iconFor(e);
   return `<div class="sh-grab"></div>
@@ -89,7 +88,7 @@ function detailHTML(e) {
       ${groupItems && detailMode === "view" ? `<button type="button" class="dt-back" aria-label="Zurück zur Liste"><svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg></button>` : ""}
       <span class="dt-ico${e.task?.important ? " is-imp" : ""}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}">${iconHTML(ico || "📅")}</span>
       <div class="dt-title"><b>${esc(shortTitle(e))}</b><span><i class="${e.task?.important ? "is-imp" : ""}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}"></i>${esc(calName(e.calendar))}${stateText(e)}</span></div>
-      <button type="button" class="sh-x" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      ${e.reminder ? `<button type="button" class="dt-check" aria-label="Erledigt"><span class="dt-circle"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>` : ""}
     </div>
     ${detailMode === "scope" ? `<div class="dt-ask">Welche Termine ändern?</div>
     <div class="dt-choices is-edit">
@@ -123,7 +122,6 @@ function groupHTML(items) {
     <div class="dt-head">
       <span class="dt-ico" data-cal="${e0.calendar}" style="--c:${CAL_COLORS[e0.calendar]}">${iconHTML(iconFor(e0) || "📅")}</span>
       <div class="dt-title"><b>${items.length} Termine</b><span><i data-cal="${e0.calendar}" style="--c:${CAL_COLORS[e0.calendar]}"></i>${esc(calName(e0.calendar))} · ${e0.start} – ${end}</span></div>
-      <button type="button" class="sh-x" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="dt-rows">${rows}</div>`;
 }
@@ -257,7 +255,6 @@ function completeReminder(ev, keep = false) {
 }
 $detail.addEventListener("click", e => {
   const t = e.target;
-  if (t.closest(".sh-x")) return closeFx(t.closest(".sh-x"), closeDetail);
   const alt = t.closest(".tu-alt"); // Kein Kurs zur Uhrzeit: mit einem Klick auf eine Kurszeit des Tages verschieben (Dauer bleibt)
   if (alt && detailEv) {
     const ev = detailEv, at = alt.dataset.at, [h, m] = at.split(":").map(Number);

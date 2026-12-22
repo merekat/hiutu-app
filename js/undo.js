@@ -1,9 +1,8 @@
 // Rückgängig: Hinweis mit Knopf (5 Sekunden), Strg+Z und Esc. Merkt bis zu 40 Schritte.
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
-import { EVREFS, isoDay, restoreSnap } from "core";
+import { EVREFS, isoDay, restoreSnap, snap } from "core";
 import { detailOpen } from "detail";
 import { $view, tabs } from "dom";
-import { helpOpen } from "help";
 import { monthOpen } from "month";
 import { panelOpen, renderPanel } from "panels";
 import { searchOpen } from "search";
@@ -32,7 +31,7 @@ function hideUndo() {
 export function offerUndo(msg, before) {
   hideUndo();
   undoBefore = before;
-  UNDO_STACK.push(before); if (UNDO_STACK.length > UNDO_MAX) UNDO_STACK.shift();
+  UNDO_STACK.push(typeof before === "string" ? { before, after: snap() } : before); if (UNDO_STACK.length > UNDO_MAX) UNDO_STACK.shift();
   const t = $undo = document.createElement("div");
   t.className = "undo";
   t.innerHTML = `<span>${msg}</span><button type="button">Rückgängig</button>`;
@@ -52,7 +51,7 @@ function doUndo() {
   const evInfo = el => { const e = EVREFS[+el.dataset.ev]; return e ? { k: [e.title, e.calendar, e.reminder ? 1 : 0, e.task ? e.task.id : ""].join("|"), at: isoDay(e.day) + " " + (e.start || "") } : null; };
   const oldEv = new Map();
   $view.querySelectorAll(".g-event").forEach(el => { const i = evInfo(el); if (i) (oldEv.get(i.k) || oldEv.set(i.k, []).get(i.k)).push({ at: i.at, r: el.getBoundingClientRect() }); });
-  restoreSnap(prev);
+  restoreSnap(prev.before, prev.after); // nur die eigene Änderung, nicht den ganzen alten Stand
   hideUndo();
   if (panelOpen) renderPanel(); // offenes Fenster (Altlasten, Lücken füllen) zeigt den alten Stand wieder
   if (trayOpen) {
@@ -91,10 +90,10 @@ function doUndo() {
   }
 }
 document.addEventListener("keydown", e => { // Esc bei sichtbarem Rückgängig-Hinweis: rückgängig machen (vor allen anderen Esc-Aktionen, außer ein Fenster ist offen)
-  if (e.key !== "Escape" || !undoBefore || !$undo || helpOpen || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key !== "Escape" || !undoBefore || !$undo || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
   if (monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen) return;
   e.preventDefault(); e.stopImmediatePropagation(); doUndo();
 }, true);
 document.addEventListener("keydown", e => { // Strg+Z geht beliebig oft zurück (auch nachdem der Hinweis verschwunden ist), nicht in Eingabefeldern und nicht bei offenen Fenstern
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && UNDO_STACK.length && !/INPUT|TEXTAREA/.test(e.target.tagName) && !(sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen || helpOpen)) { e.preventDefault(); doUndo(); }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && UNDO_STACK.length && !/INPUT|TEXTAREA/.test(e.target.tagName) && !(sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen)) { e.preventDefault(); doUndo(); }
 });

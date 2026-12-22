@@ -23,7 +23,6 @@ import {
 } from "core";
 import { askScope, detailOpen } from "detail";
 import { $view, tabs } from "dom";
-import { helpOpen } from "help";
 import { iconHTML } from "icons";
 import { monthOpen } from "month";
 import { panelOpen } from "panels";
@@ -477,7 +476,7 @@ document.addEventListener("click", e => { if (dnd?.sticky) { e.preventDefault();
 // Eintrag mit Tab fokussieren, dann Alt+↑/↓ = 15 Minuten früher/später, Alt+←/→ = ein Tag früher/später. Strg+Z nimmt Schritt für Schritt zurück.
 document.addEventListener("keydown", e => {
   if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return;
-  if (sheetOpen || monthOpen || detailOpen || panelOpen || searchOpen || helpOpen || settingsOpen || dnd?.active || (typeof tp !== "undefined" && tp?.active)) return;
+  if (sheetOpen || monthOpen || detailOpen || panelOpen || searchOpen || settingsOpen || dnd?.active || (typeof tp !== "undefined" && tp?.active)) return;
   const el = document.activeElement?.closest?.(".g-event, .a-card");
   const ev = el && EVREFS[+el.dataset.ev];
   if (!ev || ev.allDay || !ev.start) return;

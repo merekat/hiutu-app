@@ -21,6 +21,7 @@ import {
   layerClosed,
   layerOpen,
   leads,
+  locKind,
   mins,
   mondayOf,
   pad2,
@@ -74,7 +75,7 @@ const ROW = 32; // Zeilenhöhe der Zeitwahl
 const TP_REPS = 9, TP_MID = 4; // Zeitwahl endlos: so viele Durchläufe stehen untereinander, der mittlere ist der Start
 
 // Wiederholen: ohne Auswahl = nie
-const REPEATS = [["daily", "Täglich"], ["weekly", "Wöchentlich"], ["monthly", "Monatlich"]];
+const REPEATS = [["daily", "Täglich"], ["weekly", "Wöchentlich"], ["monthly", "Monatlich"], ["yearly", "Jährlich"]];
 const REPEAT_LABEL = { daily: "Täglich", weekly: "Wöchentlich", monthly: "Monatlich", yearly: "Jährlich" };
 const WD_SHORT = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], WD_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const UNITS = { d: ["Tag", "Tage", "Täglich"], w: ["Woche", "Wochen", "Wöchentlich"], m: ["Monat", "Monate", "Monatlich"] };
@@ -86,7 +87,7 @@ export function repeatText(r) {
   return c.days ? `${base}: ${WD_ORDER.filter(k => c.days.includes(k)).map(k => WD_SHORT[k]).join(", ")}` : c.last ? `${base}: letzter Tag` : base;
 }
 const repeatLabel = v => repeatText(v) || "Nie";
-const PRESET_RULE = { daily: "1d", weekly: "1w", monthly: "1m" };
+const PRESET_RULE = { daily: "1d", weekly: "1w", monthly: "1m", yearly: "12m" };
 // Klick im Wiederholen-Fenster (Vorgabe, "Eigene", Zahl, Einheit, Wochentag): ändert den Entwurf; true = war einer davon
 function rpClick(d, t) {
   const rp = t.closest("[data-rp]");
@@ -155,6 +156,14 @@ export const shortAddr = s => {
   const m = inner.match(/^(.+?\s\d+[a-z]?)(?=[\s,]|$)(?!\.)[^,]*,\s*(\d{5}\s+[^,]+)/i);
   return m ? `${m[1]}, ${m[2].trim()}` : s;
 };
+// Symbole für den Ort je nach Inhalt (core.js locKind): leer neutral (Wegweiser), Adresse Marker, Telefon Hörer, Videocall Kamera, andere Web-Adresse Link
+export const LOC_SVG = {
+  "": `<path d="M12 3v18M12 5.5h6l2.5 2.5-2.5 2.5h-6M12 13H6l-2.5 2.5L6 18h6"/>`,
+  place: `<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>`,
+  phone: `<path d="M6.8 3.5h2.5l1.5 4-2 1.3a11 11 0 006.4 6.4l1.3-2 4 1.5v2.5a2 2 0 01-2.2 2A16.5 16.5 0 014.8 5.7a2 2 0 012-2.2z"/>`,
+  video: `<rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/>`,
+  link: `<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`,
+};
 // Der Ort darf auch ein eingefügter (Maps-)Link sein: Anzeige gekürzt, Tipp ruft ihn direkt auf
 export function locUrl(text) {
   const s = (text || "").trim();
@@ -174,7 +183,7 @@ export function locUrl(text) {
 // Kleines Fenster für Ort bzw. Link (überlagert das Menü; das Icon wird eingefärbt, sobald etwas drinsteht)
 const ipHTML = k => `<div class="ip">
   <div class="ip-lbl">${k === "loc" ? "Ort" : "Link"}</div>
-  <div class="ip-row"><input class="ip-in" data-k="${k}" placeholder="${k === "loc" ? "z. B. Hauptstraße 12, Düsseldorf" : "https://…"}" value="${esc(draft[k])}" maxlength="${k === "loc" ? 120 : 300}" autocomplete="off"${k === "link" ? " inputmode=\"url\"" : ""}><button type="button" class="ip-ok">Fertig</button></div>
+  <div class="ip-row"><input class="ip-in" data-k="${k}" placeholder="${k === "loc" ? "Adresse, Telefon oder Link" : "https://…"}" value="${esc(draft[k])}" maxlength="${k === "loc" ? 120 : 300}" autocomplete="off"${k === "link" ? " inputmode=\"url\"" : ""}><button type="button" class="ip-ok">Fertig</button></div>
 </div>`;
 
 // Kleines Fenster für die Wiederholung (nichts vorausgewählt; die gewählte Option erneut antippen = nie)
@@ -376,7 +385,7 @@ function sheetHTML() {
     <div class="sh-anchor"><div class="sh-titlebox${rem ? " no-tools has-star" : ""}">
       <input class="sh-title" placeholder="Titel" value="${esc(d.title)}" maxlength="60" autocomplete="off">
       ${rem ? `<button type="button" class="tk-star${d.important ? " is-on" : ""}${d.inCal ? "" : " is-locked"}" data-rimp aria-label="Wichtig" aria-pressed="${!!d.important}">${starSVG}</button>` : `<div class="sh-tools">
-        <button type="button" class="sh-tool${d.panel === "loc" ? " is-open" : ""}${d.loc.trim() ? " is-set" : ""}" data-more="loc" aria-label="Ort"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
+        <button type="button" class="sh-tool${d.panel === "loc" ? " is-open" : ""}${d.loc.trim() ? " is-set" : ""}" data-more="loc" aria-label="Ort"><svg viewBox="0 0 24 24">${LOC_SVG[locKind(d.loc)]}</svg></button>
         <button type="button" class="sh-tool${d.panel === "link" ? " is-open" : ""}${d.link.trim() ? " is-set" : ""}" data-more="link" aria-label="Link"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/></svg></button>
       </div>`}
     </div>${!rem && (d.panel === "loc" || d.panel === "link") ? ipHTML(d.panel) : ""}</div>
@@ -579,7 +588,9 @@ $sheet.addEventListener("input", e => {
   } else if (e.target.matches(".ip-in")) {
     const k = e.target.dataset.k;
     draft[k] = e.target.value;
-    $sheet.querySelector(`[data-more="${k}"]`)?.classList.toggle("is-set", !!e.target.value.trim()); // Icon sofort einfärben
+    const tool = $sheet.querySelector(`[data-more="${k}"]`);
+    tool?.classList.toggle("is-set", !!e.target.value.trim()); // Icon sofort einfärben
+    if (tool && k === "loc") tool.querySelector("svg").innerHTML = LOC_SVG[locKind(draft.loc)]; // und je nach Inhalt Marker, Telefon oder Kamera
 
   } else if (e.target.matches(".sh-q")) {
     draft.query = e.target.value;

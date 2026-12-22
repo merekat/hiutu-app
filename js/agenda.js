@@ -53,7 +53,7 @@ import { searchOpen } from "search";
 import { openTaskSheet, reduced, sheetOpen, xSVG } from "sheet";
 import { hideCoveredHours, placeX, show, snapEvents } from "shell";
 import { checkSVG, listOf, nextDue, TASK_LISTS } from "tasks";
-import { offerUndo } from "undo";
+import { offerUndo, showNote } from "undo";
 import {
   ganttColHTML,
   isPast,
@@ -577,15 +577,7 @@ function agSetMode(on) {
   b.blur(); // kein Tastaturfokus-Rahmen am Knopf (sonst erscheint er nach Esc orange umrandet)
   if (fromGrid) return agSwap(); // vom Raster zurück zur Liste: animierter Wechsel
   if ($view.querySelector(".agenda")) show("today", 0, true);
-  if (on && !agSuggestions(agendaDay()).length) agNote(agCands().length ? `${agendaOffset === 0 ? "Heute" : "An diesem Tag"} ist keine freie Zeit für Vorschläge.` : "Keine offenen Aufgaben ohne Datum."); // sonst sieht der Knopf kaputt aus
-}
-// Kurzer Hinweis unten (wie die Rückgängig-Leiste, aber ohne Knopf)
-function agNote(msg) {
-  document.querySelectorAll(".undo.is-note").forEach(n => n.remove());
-  const t = Object.assign(document.createElement("div"), { className: "undo is-note", innerHTML: `<span>${msg}</span>` });
-  document.body.appendChild(t);
-  if (!reduced()) t.animate([{ opacity: 0, transform: "translate(-50%, 10px)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 220, easing: "ease-out" });
-  setTimeout(() => t.remove(), 3500);
+  if (on && !agSuggestions(agendaDay()).length) showNote(agCands().length ? `${agendaOffset === 0 ? "Heute" : "An diesem Tag"} ist keine freie Zeit für Vorschläge.` : "Keine offenen Aufgaben ohne Datum."); // sonst sieht der Knopf kaputt aus
 }
 document.getElementById("bar-agtasks").addEventListener("click", () => agSetMode(!agMode));
 document.addEventListener("keydown", e => { // Esc beendet den Vorschlagsmodus (nachrangig: offene Fenster und Ziehen schließen zuerst)

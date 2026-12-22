@@ -228,6 +228,10 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 @container (max-width: 44px) { .g-event.is-reminder .ico { font-size: 9px; } }
 @media (min-width: 360px) { .g-event.is-reminder { height: 24px; } } /* ab 360px (alle aktuellen iPhones) steht der Titel dabei: Platz für das Icon mit weißem Rand */
 @media (min-width: 700px) { .g-event.is-reminder { padding: 0 8px; } }
+@media (pointer: coarse) { /* Handy, beim Tippen einer neuen Aufgabe: die Leiste würde über der Tastatur das Eingabefeld verdecken; die übrigen Listen klappen weg (foldOthers in tasks.js) */
+  body:has(.imp-in:focus) .bar { display: none; }
+  .tasks .imp-box:has(.imp-in:focus) > .imp-body > div { -webkit-mask-image: none; mask-image: none; } /* kein weißer Verlauf über der Tastatur */
+}
 @media (max-width: 699px) { .g-event.is-reminder:not(.is-more) { justify-content: center; } .g-event.is-reminder .txt { display: none; } .g-event.is-reminder:not(.is-more) .ico { margin-right: 0; } } /* Handy: Tasks im Plan nur als Icon, Titel erst auf größeren Bildschirmen */
 @container (min-width: 45px) { .g-event.is-reminder .ico { display: block; margin-right: 4px; font-size: 11px; } }
 .g-event.is-reminder { color: #fff; }
@@ -565,7 +569,7 @@ body:has(.tray:not([hidden])) .undo, body:has(.tray:not([hidden])) .pick-hint { 
 .dt-row svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .dt-row div { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; }
 .dt-row small { font-size: 12px; color: var(--muted); }
-.dt-link { color: var(--seg-active); }
+.dt-link { color: var(--seg-active); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } /* lange drücken kopiert (detail.js): ohne Textauswahl und Menü des Systems */
 .dt-link small { color: var(--muted); }
 /* Liste eines Sammeltermins (detail.js, groupHTML): Zeilen wie die Detailzeilen, antippbar; Zurück-Knopf in den daraus geöffneten Details */
 .dt-back { flex: none; width: 34px; height: 34px; margin-right: -2px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); background: color-mix(in srgb, var(--seg-track) 70%, transparent); }
@@ -719,6 +723,8 @@ body.is-dnd, body.is-dnd * { cursor: grabbing !important; }
 main.scroll { padding-bottom: 0; } /* die Liste reicht bis an die Leiste: das angeschnittene Stück der nächsten Liste verschwindet sauber dahinter, ohne helles Band dazwischen */
 main.scroll .tasks { height: 100%; display: flex; flex-direction: column; overflow: hidden; margin: 0 -12px; padding: 0 12px; } /* seitlich Luft für die Schatten der Karten */
 .tasks > .imp-box { flex: none; }
+.tasks > .imp-box.is-folded { display: none; } /* Handy, beim Tippen einer neuen Aufgabe: nur die Liste, in die getippt wird */
+.tasks.is-typing > .imp-box.is-open { max-height: none !important; flex: 0 1 auto; min-height: 0; } /* sie darf den ganzen Platz über der Tastatur nutzen (statt der von shell.js gesetzten Höhe) */
 .tasks > .imp-box.is-open { display: flex; flex-direction: column; }
 .tasks > .imp-box.is-open > .imp-body { flex: 1 1 auto; min-height: 0; }
 .tasks .imp-box.more-down > .imp-body > div { -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); } /* weiter unten kommt noch etwas */
@@ -861,7 +867,9 @@ main.scroll::-webkit-scrollbar { display: none; }
 /* Neue Aufgabe direkt in der Liste */
 .imp-add { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 2px 7px; font-size: 14px; color: var(--muted); }
 .imp-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.imp-in { display: block; box-sizing: border-box; width: 100%; height: 36px; margin: 0; padding: 0 10px; border: var(--bw) solid var(--seg-active); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; outline: none; }
+.imp-in { display: block; box-sizing: border-box; width: 100%; height: 36px; margin: 0; padding: 0 10px 0 24px; border: var(--bw) solid var(--seg-active); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; outline: none; animation: imp-in-open .2s ease-out; }
+@keyframes imp-in-open { from { border-color: transparent; background-color: transparent; } } /* aus „+ Neue Aufgabe“: nur Rahmen und Fläche blenden ein; der Text steht schon an der Stelle der Beschriftung (padding-left), nichts verschiebt sich */
+@media (prefers-reduced-motion: reduce) { .imp-in { animation: none; } }
 .imp-box.is-drop { box-shadow: inset 0 0 0 2px var(--seg-active), 0 6px 22px rgba(120, 70, 110, .12); }
 
 /* Zeilen: nicht markierbar (langes Drücken zieht), Zeilen mit Fälligkeitspunkt und Wiederholungszeichen */

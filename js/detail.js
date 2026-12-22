@@ -44,7 +44,7 @@ import {
 } from "sheet";
 import { show } from "shell";
 import { nextDue } from "tasks";
-import { offerUndo } from "undo";
+import { offerUndo, showNote } from "undo";
 import { feedActive } from "teamup";
 import { joinSlot, wodSlot } from "wod";
 import { shortTitle, SPAN, T_END, T_START } from "views";
@@ -87,9 +87,9 @@ function detailHTML(e) {
     e.reminder && !e.day ? "" : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}${whenLine ? `<small>${whenLine}</small>` : ""}`), // Datum, darunter Uhrzeit und Wiederholung (auch bei Tasks)
     e.reminder ? "" : joinSlot(e), // Crossfit/Endurance/Yoga unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
     !e.reminder && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, esc(lead)) : "", // ohne Benachrichtigung keine Zeile
-    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
-    e.loc && locPhone(e.loc) ? `<a class="dt-row dt-link" href="tel:${locPhone(e.loc)}">${svg(LOC_SVG.phone)}<div>${esc(e.loc.trim())}</div></a>` // Telefonnummer: Tipp ruft an
-    : e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener">${svg(LOC_SVG.place)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div></a>` : "",
+    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer" data-copy="${esc(e.link.trim())}">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
+    e.loc && locPhone(e.loc) ? `<a class="dt-row dt-link" href="tel:${locPhone(e.loc)}" data-copy="${esc(e.loc.trim())}">${svg(LOC_SVG.phone)}<div>${esc(e.loc.trim())}</div></a>` // Telefonnummer: Tipp ruft an
+    : e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener" data-copy="${esc(e.loc.trim())}">${svg(LOC_SVG.place)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div></a>` : "",
   ].join("");
   const ico = e.reminder ? (e.icon || CAL_ICONS.Tasks) : iconFor(e);
   return `<div class="sh-grab"></div>
@@ -325,6 +325,22 @@ $detail.addEventListener("click", e => {
 $detail.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("[data-gi]")) { e.preventDefault(); e.stopPropagation(); e.target.click(); } }); // Zeile der Liste per Tastatur öffnen
 let detailDragY = null;
 $detail.addEventListener("pointerdown", e => { detailDragY = e.target.closest(".sh-grab") ? e.clientY : null; });
+// Ort, Telefonnummer, Link: lange drücken kopiert den Text in die Zwischenablage (kurz tippen öffnet ihn wie bisher)
+let copyHold = null, copyUntil = 0;
+$detail.addEventListener("pointerdown", e => {
+  const a = e.target.closest("[data-copy]");
+  if (!a || e.button > 0) return;
+  copyHold = { x: e.clientX, y: e.clientY, t: setTimeout(() => {
+    copyHold = null; copyUntil = Date.now() + 800; // der folgende Klick öffnet nichts
+    const text = a.dataset.copy, done = () => { navigator.vibrate?.(15); showNote(locPhone(text) ? "Telefonnummer kopiert" : /^https?:/i.test(text) ? "Link kopiert" : "Adresse kopiert"); };
+    (navigator.clipboard?.writeText(text) || Promise.reject()).then(done, () => { const t = Object.assign(document.createElement("textarea"), { value: text }); document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); done(); });
+  }, 500) };
+});
+const dropHold = () => { if (copyHold) { clearTimeout(copyHold.t); copyHold = null; } };
+$detail.addEventListener("pointermove", e => { if (copyHold && Math.hypot(e.clientX - copyHold.x, e.clientY - copyHold.y) > 8) dropHold(); });
+["pointerup", "pointercancel"].forEach(t => $detail.addEventListener(t, dropHold));
+$detail.addEventListener("click", e => { if (Date.now() < copyUntil && e.target.closest("[data-copy]")) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+$detail.addEventListener("contextmenu", e => { if (e.target.closest("[data-copy]")) e.preventDefault(); }); // langes Drücken: kein Menü des Systems
 document.addEventListener("pointerup", e => { if (detailDragY != null && e.clientY - detailDragY > 50) closeDetail(); detailDragY = null; });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(); });
 // Herunterziehen (Touch, schmal): ganz oben gescrollt folgt das Fenster dem Finger; weit genug oder schnell gezogen schließt es, sonst federt es zurück.

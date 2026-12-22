@@ -28,6 +28,14 @@ function hideUndo() {
   if (t) t.animate([{ opacity: 1, transform: "translate(-50%, 0)" }, { opacity: 0, transform: "translate(-50%, 8px)" }], { duration: 180, fill: "forwards" }).onfinish = () => t.remove();
 }
 // before: Zustand aus snap() oder eine Funktion, die den alten Zustand selbst wiederherstellt
+// Kurzer Hinweis unten (wie die Rückgängig-Leiste, aber ohne Knopf)
+export function showNote(msg) {
+  document.querySelectorAll(".undo.is-note").forEach(n => n.remove());
+  const t = Object.assign(document.createElement("div"), { className: "undo is-note", innerHTML: `<span>${msg}</span>` });
+  document.body.appendChild(t);
+  if (!reduced()) t.animate([{ opacity: 0, transform: "translate(-50%, 10px)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 220, easing: "ease-out" });
+  setTimeout(() => t.remove(), 3500);
+}
 export function offerUndo(msg, before) {
   hideUndo();
   undoBefore = before;

@@ -529,7 +529,7 @@ document.addEventListener("keydown", e => {
 });
 
 let sx, sy, onDates = false, canPull = false, fromEdge = false;
-const EDGE = 1 / 3; // Plan: Bildschirm in Drittel: Wischen im linken/rechten Drittel wechselt den Reiter, im mittleren die Woche
+const EDGE = .15; // Plan: Wischen, das in den äußeren 15 % links oder rechts beginnt, wechselt den Reiter, überall sonst die Woche
 document.addEventListener("touchstart", e => {
   if (e.target.closest(".tray, .bar, .a-grid-tasks")) { sx = null; return; } // Ablage und Task-Reihe im Tagesplan scrollen selbst, Leiste wechselt keine Seiten
   sx = e.touches[0].clientX; sy = e.touches[0].clientY;

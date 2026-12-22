@@ -61,7 +61,7 @@ function taskBox(key, icon, tasks, count, state) {
   return `<section class="task-card imp-box${open ? " is-open" : ""}" data-box="${key}">
     <button type="button" class="imp-head" aria-expanded="${open}">${icon}<span class="imp-label">${key}${count ? `<small>${count}</small>` : ""}</span><svg class="imp-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
     ${hid ? `<button type="button" class="nocal-head" aria-expanded="${hidOpen}" aria-label="Im Kalender ausgeblendete Aufgaben">${eyeOffSVG}<small>${hid}</small></button>` : ""}<!-- kleine Displays: Schalter für die ausgeblendeten Aufgaben im Kopf statt eigener Trennzeile -->
-    <div class="imp-body"><div>${tasks.length ? taskListHTML(key, tasks, state) : `<p class="imp-empty">Keine Aufgaben.</p>`}<button type="button" class="imp-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neue Aufgabe</button></div></div>
+    <div class="imp-body"><div><button type="button" class="imp-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neue Aufgabe</button>${tasks.length ? taskListHTML(key, tasks, state) : `<p class="imp-empty">Keine Aufgaben.</p>`}</div></div><!-- Eingabe für neue Aufgaben oben, über der Liste -->
   </section>`;
 }
 export function tasksHTML() {
@@ -230,31 +230,65 @@ export function paintLock() { // nach jedem Neuzeichnen: Sperre und markierten E
   rows[i].classList.add("is-kb");
   rows[i].scrollIntoView({ block: "nearest" });
 }
-// Neue Aufgabe direkt in der Liste: Eingabefeld statt „+ Neue Aufgabe“; Enter legt an und bleibt für die nächste offen, Esc bricht ab
+// Neue Aufgabe direkt in der Liste: Eingabefeld statt „+ Neue Aufgabe“; Enter legt an und bleibt für die nächste offen, Esc bricht ab.
+// Handy: Beim Tippen klappen die übrigen Listen weg und die Liste rückt nach oben (die Tastatur verdeckt sonst die Eingabe); Abschicken schließt die Tastatur,
+// die anderen Listen klappen wieder auf und schieben die Liste zurück an ihren Platz.
+const FOLD = { duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)" };
+const foldFrame = el => { const c = getComputedStyle(el); return { height: el.offsetHeight + "px", marginTop: c.marginTop, paddingTop: c.paddingTop, paddingBottom: c.paddingBottom, opacity: 1 }; };
+const FOLDED = { height: "0px", marginTop: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0 };
+function foldOthers(box) {
+  const list = box.closest(".tasks");
+  list.scrollTop = 0;
+  list.classList.add("is-typing");
+  [...list.querySelectorAll(":scope > .imp-box")].filter(b => b !== box).forEach(b => {
+    if (reduced()) return b.classList.add("is-folded");
+    b.style.overflow = "hidden";
+    const a = b.animate([foldFrame(b), FOLDED], { ...FOLD, fill: "forwards" });
+    a.onfinish = () => { b.classList.add("is-folded"); b.style.overflow = ""; a.cancel(); };
+  });
+}
+function unfoldOthers(list, key) { // list: die (ggf. neu gezeichnete) Liste; alle Listen außer key klappen aus dem Nichts auf
+  list.classList.remove("is-typing");
+  [...list.querySelectorAll(":scope > .imp-box")].filter(b => b.dataset.box !== key).forEach(b => {
+    b.getAnimations().forEach(a => a.cancel());
+    b.classList.remove("is-folded");
+    if (reduced()) return;
+    b.style.overflow = "hidden";
+    b.animate([FOLDED, foldFrame(b)], FOLD).onfinish = () => { b.style.overflow = ""; };
+  });
+}
 export function startAdd(box) {
   const btn = box?.querySelector(".imp-add");
   if (!btn || $view.querySelector(".imp-in")) return;
-  const key = box.dataset.box;
+  const key = box.dataset.box, phone = matchMedia("(pointer: coarse)").matches && innerWidth < 700;
   const inp = document.createElement("input");
-  inp.className = "imp-in"; inp.placeholder = "Neue Aufgabe"; inp.enterKeyHint = "done"; inp.autocomplete = "off";
+  inp.className = "imp-in"; inp.placeholder = "Neue Aufgabe"; inp.enterKeyHint = phone ? "send" : "done"; inp.autocomplete = "off";
   inp.style.height = btn.getBoundingClientRect().height + "px"; // genau so hoch wie der Knopf: die Listen darunter rutschen nicht
   btn.replaceWith(inp);
   inp.focus();
-  inp.scrollIntoView({ block: "nearest" });
+  if (phone) foldOthers(box); else inp.scrollIntoView({ block: "nearest" });
   let closed = false;
   const finish = (commit, again) => {
     if (closed) return; closed = true;
     const title = inp.value.trim();
     if (commit && title) {
-      TASKS.push({ id: "t" + Date.now(), title, done: false, planned: false, list: key === META_LIST ? TASK_LISTS[0] : key, important: key === META_LIST || undefined }); // „Wichtig“ ist nur eine Sicht: neue Aufgabe landet in der ersten Liste, mit Stern
+      TASKS.unshift({ id: "t" + Date.now(), title, done: false, planned: false, list: key === META_LIST ? TASK_LISTS[0] : key, important: key === META_LIST || undefined }); // „Wichtig“ ist nur eine Sicht: neue Aufgabe landet in der ersten Liste, mit Stern. Vorn eingefügt: steht direkt unter der Eingabe (bei gleichem Rang)
       saveTasks();
       refreshTasks();
-      if (again) startAdd([...$view.querySelectorAll(".imp-box")].find(b => b.dataset.box === key));
-    } else if (inp.isConnected) inp.replaceWith(btn);
+      const nl = $view.querySelector(".tasks");
+      if (phone && nl) unfoldOthers(nl, key);
+      if (again && !phone) startAdd([...$view.querySelectorAll(".imp-box")].find(b => b.dataset.box === key));
+    } else {
+      if (phone && box.isConnected) unfoldOthers(box.closest(".tasks"), key);
+      if (!inp.isConnected) return;
+      if (reduced()) return inp.replaceWith(btn);
+      inp.value = ""; // zurück zu „+ Neue Aufgabe“: umgekehrter Übergang, dann der Knopf
+      inp.animate([{}, { borderColor: "transparent", backgroundColor: "transparent" }], { duration: 180, easing: "ease-in", fill: "forwards" }).onfinish = () => inp.isConnected && inp.replaceWith(btn);
+    }
   };
   inp.addEventListener("keydown", e => {
     e.stopPropagation(); // Pfeiltasten bewegen nur den Cursor
-    if (e.key === "Enter") { e.preventDefault(); finish(true, true); }
+    if (e.key === "Enter") { e.preventDefault(); finish(true, true); if (phone) inp.blur(); } // Handy: Abschicken schließt die Tastatur
     else if (e.key === "Escape") { e.preventDefault(); finish(false); }
   });
   inp.addEventListener("blur", () => setTimeout(() => finish(true, false), 0));

@@ -248,9 +248,9 @@ function planFade(ev, then) {
 }
 function completeReminder(ev, keep = false) {
   const label = keep ? "Entfernt" : "Erledigt";
-  if (ev.task) { // Aufgabe im Kalender: Done = erledigt (Serie: nur dieses Vorkommen), Entfernen = nur Uhrzeit weg, bleibt in der Liste
+  if (ev.task) { // Aufgabe im Kalender: Done = erledigt (Serie: nur dieses Vorkommen), Entplanen = Uhrzeit und Datum weg (Serie: Datum bleibt, es trägt die Wiederholung), bleibt in der Liste
     const before = snap(), t = ev.task;
-    if (keep) { t.time = undefined; t.planned = false; }
+    if (keep) { t.time = undefined; t.planned = false; if (!t.repeat) t.due = undefined; }
     else if (t.repeat) { if (ev.occ <= isoDay(new Date())) t.due = nextDue(t, ev.occ); else (t.skip = t.skip || []).push(ev.occ); } // heute/vergangen: nächste Fälligkeit; künftiges Vorkommen: nur dieses überspringen
     else t.done = true;
     saveTasks();

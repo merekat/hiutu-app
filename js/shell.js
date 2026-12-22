@@ -47,6 +47,7 @@ import { openTaskSheet, reduced, sheetOpen, SPRING_TOGGLE } from "sheet";
 import { taskGestureUntil } from "task-gestures";
 import {
   boxState,
+  bySuggest,
   completeRow,
   listOf,
   lockBox,
@@ -377,8 +378,8 @@ document.querySelector(".bar").before($tray);
 const $barPlan = document.getElementById("bar-plan"), $barTpl = document.getElementById("bar-tpl");
 
 const fmtDur = m => m % 60 ? (m >= 60 ? `${Math.floor(m / 60)}:${pad2(m % 60)} Std.` : `${m} Min.`) : `${m / 60} Std.`;
-// Ablage im Plan: offene, nicht terminierte Tasks, die wichtigen zuerst; ohne ausgeblendete und ohne Listen, aus denen nichts vorgeschlagen wird (wie die Agenda, z. B. Geschenke)
-export const trayTasks = () => TASKS.filter(t => !t.done && !t.planned && !t.time && t.inCal !== false && suggestsList(listOf(t))).sort((a, b) => !!b.important - !!a.important);
+// Ablage im Plan: offene, nicht terminierte Tasks in der Reihenfolge der Vorschläge (bySuggest: wichtige zuerst, Alltag vorn, Shopping hinten); ohne ausgeblendete und ohne Listen, aus denen nichts vorgeschlagen wird (wie die Agenda, z. B. Geschenke)
+export const trayTasks = () => TASKS.filter(t => !t.done && !t.planned && !t.time && t.inCal !== false && suggestsList(listOf(t))).sort(bySuggest);
 export function renderTray() {
   if (trayMode === "templates") {
     buildTemplates();

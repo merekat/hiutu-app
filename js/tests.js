@@ -40,16 +40,17 @@ import {
 import { leadText, openDetail, sameEntries } from "detail";
 import { alarmPlan, noticeActs, takeActions } from "notify";
 import { moveEvent, nightMove } from "dnd";
-import { nestParents } from "agenda";
+import { agSuggestions, nestParents } from "agenda";
+import { freeSlots } from "panels";
 import { icalEntries, parseIcal } from "ical";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
 import { mergeItems, orderKeys, planKv } from "db";
 import { closeSettings, DESIGNS, openSettings } from "settings";
 import { openSheet, shortAddr } from "sheet";
 import { show, trayTasks } from "shell";
-import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, planHours, twoLines } from "views";
+import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, planHours, T_START, twoLines } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
-import { applyTaskAction, listHidden, rolloverTasks } from "tasks";
+import { applyTaskAction, bySuggest, listHidden, rolloverTasks } from "tasks";
 import { classKind, FEED, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
 import { noClass } from "wod";
 import { appTarget } from "applinks";
@@ -496,6 +497,22 @@ async function uiTests() {
   await step("Vorschlagslisten: Geschenke standardmäßig aus, Alltag an", () => { if (suggestsList("Geschenke") || !suggestsList("Alltag")) throw new Error("falscher Standard"); });
   await step("Anzeigen: „Nur Kalender“ und „Versteckt“ stehen in der Liste hinter dem Augen-Symbol, „Überall“ offen", () => {
     if (!listHidden({ noList: true }) || !listHidden({ inCal: false }) || listHidden({})) throw new Error("falsch einsortiert");
+  });
+  await step("Vorschläge: wichtige zuerst, dann Alltag, Shopping zuletzt", () => {
+    const l = [{ id: "s", list: "Shopping", carried: 5 }, { id: "f", list: "Finanzen" }, { id: "a", list: "Alltag" }, { id: "i", list: "Shopping", important: true }].sort(bySuggest).map(t => t.id).join("");
+    if (l !== "iafs") throw new Error("Reihenfolge " + l);
+  });
+  await step("Agenda-Vorschläge: reihum auf die Pausen verteilt, nicht alle in die erste", () => {
+    const d = new Date(); d.setDate(d.getDate() + 1);
+    const tk = ["a", "b"].map(x => ({ id: "tq" + x, title: "Vorschlag " + x, done: false, list: "Alltag", important: true }));
+    TASKS.push(...tk);
+    try {
+      const gaps = freeSlots(new Date(d.getFullYear(), d.getMonth(), d.getDate(), T_START, 0)).filter(([a, b]) => b - a >= 60);
+      if (gaps.length < 2) return; // nur eine Pause: nichts zu verteilen
+      const mine = agSuggestions(d, 12).filter(x => x.task.id.startsWith("tq")).map(x => x.start);
+      const gapOf = m => gaps.findIndex(([a, b]) => m >= a && m < b);
+      if (mine.length < 2 || gapOf(mine[0]) === gapOf(mine[1])) throw new Error("beide in derselben Pause: " + mine.join(","));
+    } finally { tk.forEach(x => TASKS.splice(TASKS.indexOf(x), 1)); }
   });
   await step("Ablage im Plan: ohne Geschenke und ohne ausgeblendete Tasks", () => {
     const add = [{ id: "tz1", title: "G", list: "Geschenke", done: false }, { id: "tz2", title: "A", list: "Alltag", done: false }, { id: "tz3", title: "H", list: "Alltag", done: false, inCal: false }];

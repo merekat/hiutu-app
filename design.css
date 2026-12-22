@@ -202,7 +202,8 @@ html:not([data-design="sonnenaufgang"]) .imp-box.is-locked, html:not([data-desig
 html:not([data-design="sonnenaufgang"]) .bar { background: var(--ds-bar-bg); box-shadow: var(--ds-bar-shadow); border-radius: var(--ds-r-bar); backdrop-filter: none; -webkit-backdrop-filter: none; }
 html:not([data-design="sonnenaufgang"]) .bar-btn { border-radius: min(calc(var(--ds-r-bar) - 6px), 14px); }
 html:not([data-design="sonnenaufgang"]) .bar-add { background: var(--ds-fab-bg); color: var(--ds-fab-fg); box-shadow: var(--ds-fab-shadow); border-radius: var(--ds-r-fab); }
-html:not([data-design="sonnenaufgang"]) .task-chip { border-radius: var(--ds-r-task); box-shadow: inset 0 0 0 1px var(--line); }
+html:not([data-design="sonnenaufgang"]) .task-chip { border-radius: var(--ds-r-task); box-shadow: none; } /* Ablage (Tasks und Vorlagen): ohne Rand, wie die Einträge im Plan */
+html:not([data-design="sonnenaufgang"]) .task-chip:not([data-tpl]):not(.is-imp) { background: var(--ds-task-bg, var(--surface)); color: var(--ds-task-fg, var(--fg)); } /* Tasks: grau wie im Plan, wichtige rosé (siehe .is-imp) */
 
 .dt-title i[data-cal] { background: var(--cdot, var(--c)); } /* Kalenderpunkt der Detailansicht: Mittelton (--caldot-…), wo das Design einen hat */
 .g-drop[data-cal] { --drop: var(--c); } /* Ablage beim Verschieben in der Farbe des Kalenders (dnd.js) */

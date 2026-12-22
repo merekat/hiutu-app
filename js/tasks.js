@@ -37,6 +37,9 @@ const loadLists = () => { // gespeicherte Listen übernehmen (beim Start und wen
 loadLists(); onStoreReload("task-lists", loadLists);
 export const saveLists = () => { bumpData(); try { saveLocal("task-lists", JSON.stringify(TASK_LISTS.map(n => ({ name: n, color: TASK_COLORS[n] })))); } catch {} };
 export const META_LIST = "Wichtig";
+// Reihenfolge der Vorschläge (Agenda: Tasks einfügen, Plan: Ablage): wichtige zuerst, dann Alltag, dann die übrigen Listen, Shopping zuletzt; innerhalb davon oft verschobene zuerst, dann nach Listenreihenfolge
+const LIST_PULL = { Alltag: 0, Shopping: 2 };
+export const bySuggest = (a, b) => !!b.important - !!a.important || (LIST_PULL[listOf(a)] ?? 1) - (LIST_PULL[listOf(b)] ?? 1) || (b.carried || 0) - (a.carried || 0) || TASK_LISTS.indexOf(listOf(a)) - TASK_LISTS.indexOf(listOf(b));
 export const listOf = t => TASK_LISTS.includes(t.list) ? t.list : TASK_LISTS[0];
 export const checkSVG = `<svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>`;
 export const starSVG = `<svg viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>`;

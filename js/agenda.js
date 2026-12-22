@@ -50,9 +50,9 @@ import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
 import { freeSlots, GAP_STEP, panelOpen, renderPanel } from "panels";
 import { searchOpen } from "search";
-import { openTaskSheet, reduced, sheetOpen, xSVG } from "sheet";
+import { openTaskSheet, reduced, sheetOpen } from "sheet";
 import { hideCoveredHours, placeX, show, snapEvents } from "shell";
-import { checkSVG, listOf, nextDue, TASK_LISTS } from "tasks";
+import { bySuggest, checkSVG, listOf, nextDue } from "tasks";
 import { offerUndo, showNote } from "undo";
 import {
   ganttColHTML,
@@ -89,11 +89,10 @@ const linkChip = (u, cls) => `<a class="a-linkchip ${cls}${isVideoUrl(u) ? " is-
     ? `<svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>Beitreten`
     : `<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/></svg>${esc(u.host.replace(/^www\./, ""))}`}</a>`;
 // ---------- Tasks aus den Listen in die Agenda holen (Platz 3 der Leiste) ----------
-// Kandidaten: offene Aufgaben ohne Datum und Uhrzeit (wichtige zuerst, dann oft verschobene, dann nach Liste). Vorschlagszeiten kommen aus den freien Lücken des Tages.
+// Kandidaten: offene Aufgaben ohne Datum und Uhrzeit (Reihenfolge: bySuggest in tasks.js, Alltag vorn, Shopping hinten). Vorschlagszeiten kommen aus den freien Lücken des Tages.
 export let agMode = false; // Vorschläge sichtbar
-const agDismissed = new Set(); // in dieser Sitzung verworfene Vorschläge
-const agCands = () => TASKS.filter(t => !t.done && !t.time && !t.due && t.inCal !== false && suggestsList(listOf(t)) && !agDismissed.has(t.id))
-  .sort((a, b) => !!b.important - !!a.important || (b.carried || 0) - (a.carried || 0) || TASK_LISTS.indexOf(listOf(a)) - TASK_LISTS.indexOf(listOf(b)));
+const agCands = () => TASKS.filter(t => !t.done && !t.time && !t.due && t.inCal !== false && suggestsList(listOf(t)))
+  .sort(bySuggest);
 export function agTimes(day, n = 12) { // freie Startzeiten des Tages, reihum über die Lücken verteilt
   const nowD = new Date(), isT = sameDay(day, nowD);
   if (!isT && day < startOfDay(nowD)) return [];
@@ -110,10 +109,12 @@ const taskDur = t => { const D = taskDurs(); return /anruf|call|antwort|schreib|
 // Vorschläge: die wichtigsten Kandidaten in die frühesten passenden Lücken. Jede Aufgabe braucht ihre Dauer am Stück und belegt sie,
 // das Zeitfenster ihrer Liste muss passen, Sport-Aufgaben bevorzugt direkt nach einem Sport-Termin, nicht zur Zeit eines anderen Tasks.
 // minBlock: Mindestabstand in Minuten (im Raster so groß, dass die Pillen nicht übereinanderliegen)
-function agSuggestions(day, n = 4, minBlock = 30) {
+export function agSuggestions(day, n = 4, minBlock = 30) {
   const nowD = new Date(), isT = sameDay(day, nowD);
   if (!isT && day < startOfDay(nowD)) return [];
-  const slots = freeSlots(isT ? nowD : new Date(day.getFullYear(), day.getMonth(), day.getDate(), T_START, 0));
+  const slots = freeSlots(isT ? nowD : new Date(day.getFullYear(), day.getMonth(), day.getDate(), T_START, 0)).map(([a, b], g) => [a, b, g]); // g: welche Pause
+  const G = slots.length;
+  let turn = 0; // Pause, die als Nächste dran ist: Vorschläge reihum auf die Pausen verteilen, nicht alle in die erste
   const taskTimes = TASKS.filter(k => !k.done && k.time && k.due === isoDay(day)).map(k => mins(k.time));
   const sportEnds = eventsForWeek(mondayOf(day)).filter(e => sameDay(e.day, day) && !e.allDay && !e.reminder && e.calendar === "Sport").map(e => mins(e.end)).sort((a, b) => a - b);
   const weekend = day.getDay() === 0 || day.getDay() === 6, out = [];
@@ -127,14 +128,15 @@ function agSuggestions(day, n = 4, minBlock = 30) {
       const sl = slots.find(([s, x]) => e >= s - 15 && e < x), st = sl && Math.ceil(Math.max(e, sl[0], w.from) / 15) * 15;
       if (sl && free(sl, st)) { hit = { sl, st }; break; }
     }
-    if (!hit) for (const sl of slots) {
+    if (!hit) for (const sl of [...slots].sort((a, b) => (a[2] - turn + G) % G - (b[2] - turn + G) % G || a[0] - b[0])) { // ab der Pause, die dran ist, jeweils ihr frühester Platz
       for (let st = Math.ceil(Math.max(sl[0], w.from) / 15) * 15; st + need <= Math.min(sl[1], w.to); st += 15) if (free(sl, st)) { hit = { sl, st }; break; }
       if (hit) break;
     }
     if (!hit) continue;
     out.push({ task: t, start: hit.st });
-    const [s, e] = hit.sl; // die Lücke ist ab jetzt um die Dauer des Vorschlags kleiner
-    slots.splice(slots.indexOf(hit.sl), 1, ...[[s, hit.st], [hit.st + need, e]].filter(([a, b]) => b - a >= 15)); // mindestens 30 Min. Abstand, damit sich Vorschläge nicht überdecken
+    const [s, e, g] = hit.sl; // die Lücke ist ab jetzt um die Dauer des Vorschlags kleiner
+    slots.splice(slots.indexOf(hit.sl), 1, ...[[s, hit.st, g], [hit.st + need, e, g]].filter(([a, b]) => b - a >= 15));
+    turn = (g + 1) % G; // mindestens 30 Min. Abstand, damit sich Vorschläge nicht überdecken
   }
   return out.sort((a, b) => a.start - b.start);
 }
@@ -213,8 +215,8 @@ export function agendaHTML(now) {
       parts.push(nowRow(bridge(i, true, ends.filter(p => items[p].t > nm)))); nowDone = true; // auch Klammern, deren Endmarke gleich folgt, laufen durch die Jetzt-Zeile
       ends.filter(p => items[p].t > nm).forEach(p => parts.push(endRow(p)));
     } else ends.forEach(p => parts.push(endRow(p)));
-    if (it.sugg) { // Vorschlag aus den Tasks: blasse, gestrichelte Karte; Haken übernimmt, Kreuz verwirft
-      parts.push(`<div class="a-item is-sugg"><div class="a-time"><b>${esc(e.start)}</b></div><div class="a-card is-task is-sugg" data-sugg="${it.sugg.id}" data-s="${s}" data-cal="Tasks" tabindex="0" role="button"><i class="a-ico">${iconHTML(it.sugg.icon || iconFor({ calendar: "Tasks", title: it.sugg.title }))}</i><span class="a-txt"><b>${esc(it.sugg.title)}</b></span><button type="button" tabindex="-1" class="a-sno" aria-label="Verwerfen">${xSVG}</button><button type="button" tabindex="-1" class="a-sok" aria-label="Übernehmen">${checkSVG}</button></div></div>`);
+    if (it.sugg) { // Vorschlag aus den Tasks: Karte wie ein Task (wichtig rosé, sonst grau), ohne Rand; „Hinzufügen“ plant ihn ein, ein Tipp woanders beendet den Vorschlagsmodus
+      parts.push(`<div class="a-item is-sugg"><div class="a-time"><b>${esc(e.start)}</b></div><div class="a-card is-task is-sugg${it.sugg.important ? " is-imp" : ""}" data-sugg="${it.sugg.id}" data-s="${s}" data-cal="Tasks" tabindex="0" role="button"><i class="a-ico">${iconHTML(it.sugg.icon || iconFor({ calendar: "Tasks", title: it.sugg.title }))}</i><span class="a-txt"><b>${esc(it.sugg.title)}</b></span><button type="button" class="a-sadd">Hinzufügen</button></div></div>`);
       return;
     }
     const live = isToday && !task && s <= nm && nm < t; // läuft gerade
@@ -395,29 +397,22 @@ $view.addEventListener("click", e => {
   const off = e.target.closest("[data-a-off]");
   if (off) return agendaGo(+off.dataset.aOff);
   const gs = e.target.closest(".g-event.is-sugg");
-  if (gs) { // Vorschlag im Raster
+  if (gs) { // Vorschlag im Raster: Tipp auf die Pille plant ihn ein
     e.stopPropagation();
     const task = TASKS.find(x => x.id === gs.dataset.sugg);
     if (!task) return;
-    if (e.target.closest(".a-sno")) { agDismissed.add(task.id); return show("today", 0, true); }
     if (gs.classList.contains("is-accepting")) return;
     gs.classList.add("is-accepting");
     return void setTimeout(() => agSchedule(task, +gs.dataset.s), reduced() ? 0 : 240);
   }
-  const sok = e.target.closest(".a-sok"), sno = e.target.closest(".a-sno");
-  if (sok || sno) { // Vorschlag übernehmen oder verwerfen
+  const sadd = e.target.closest(".a-card .a-sadd");
+  if (sadd) { // Hinzufügen: die Karte wird zum eingeplanten Task, dann wird neu gezeichnet
     e.stopPropagation();
-    const card = (sok || sno).closest(".a-card"), task = TASKS.find(x => x.id === card.dataset.sugg);
-    if (!task) return;
-    if (sok) { // Übernehmen: die gestrichelte Karte füllt sich zum echten Task, dann wird neu gezeichnet
-      if (card.classList.contains("is-accepting")) return;
-      card.classList.add("is-accepting");
-      return void setTimeout(() => agSchedule(task, +card.dataset.s), reduced() ? 0 : 240);
-    }
-    agDismissed.add(task.id); return show("today", 0, true);
+    const card = sadd.closest(".a-card"), task = TASKS.find(x => x.id === card.dataset.sugg);
+    if (!task || card.classList.contains("is-accepting")) return;
+    card.classList.add("is-accepting");
+    return void setTimeout(() => agSchedule(task, +card.dataset.s), reduced() ? 0 : 240);
   }
-  const sg = e.target.closest(".a-card.is-sugg"); // Karte selbst: Aufgabe öffnen
-  if (sg) { const task = TASKS.find(x => x.id === sg.dataset.sugg); if (task) openTaskSheet(task); return; }
   const chk = e.target.closest(".a-check");
   if (chk) {
     e.stopPropagation(); // nicht zusätzlich die Details öffnen
@@ -533,7 +528,7 @@ function planDragEnd(drop) {
 document.addEventListener("pointerdown", e => {
   if (e.button > 0 || tp || sheetOpen || monthOpen || detailOpen || panelOpen || searchOpen) return;
   const chip = e.target.closest(".a-chip.is-task, .a-card, .g-event.is-sugg"); // Tasks ohne Uhrzeit (Chips unten), Vorschläge, eingeplante Tasks und Termine (Karten in der Liste)
-  if (!chip || e.target.closest(".a-check, .a-linkchip, .a-sok, .a-sno") || !$view.contains(chip)) return;
+  if (!chip || e.target.closest(".a-check, .a-linkchip, .a-sadd") || !$view.contains(chip)) return;
   if (chip.classList.contains("g-event")) e.stopPropagation(); // Vorschlag im Raster: nicht zusätzlich das Raster-Ziehen (Plan) auslösen
   let task = null, ev = null;
   if (chip.dataset.sugg) task = TASKS.find(t => t.id === chip.dataset.sugg);
@@ -580,6 +575,13 @@ function agSetMode(on) {
   if (on && !agSuggestions(agendaDay()).length) showNote(agCands().length ? `${agendaOffset === 0 ? "Heute" : "An diesem Tag"} ist keine freie Zeit für Vorschläge.` : "Keine offenen Aufgaben ohne Datum."); // sonst sieht der Knopf kaputt aus
 }
 document.getElementById("bar-agtasks").addEventListener("click", () => agSetMode(!agMode));
+// Vorschlagsmodus: ein Tipp irgendwo außer auf „Hinzufügen“ (bzw. eine Vorschlags-Pille im Raster) beendet ihn, die Vorschläge verschwinden.
+// Der Tipp selbst geht normal weiter (Karte öffnen, Reiter wechseln …).
+document.addEventListener("click", e => {
+  if (!agMode || sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen || Date.now() < suppressClickUntil) return;
+  if (e.target.closest(".a-sadd, .g-event.is-sugg, #bar-agtasks")) return;
+  setTimeout(() => { if (agMode) agSetMode(false); }, 0); // erst danach: der Tipp selbst wirkt normal weiter (z. B. öffnet der gerade eingeplante Task seine Details)
+}, true);
 document.addEventListener("keydown", e => { // Esc beendet den Vorschlagsmodus (nachrangig: offene Fenster und Ziehen schließen zuerst)
   if (e.key === "Escape" && agMode && !(sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen || tp?.active)) agSetMode(false);
 });
@@ -615,7 +617,7 @@ export function agGridAfter() {
     const col = g.querySelector(".g-col"), pxMin = g.querySelector(".g-body").getBoundingClientRect().height / SPAN;
     const block = Math.max(30, Math.ceil(32 / Math.max(pxMin, .1) / 15) * 15); // Pillenhöhe samt Luft in Minuten: Vorschläge überdecken sich nicht
     agSuggestions(agendaDay(), 4, block).forEach(({ task, start }) => {
-      const el = Object.assign(document.createElement("div"), { className: "g-event is-reminder has-ico is-sugg", innerHTML: `<i class="ico">${iconHTML(task.icon || iconFor({ calendar: "Tasks", title: task.title }))}</i><span class="txt">${esc(task.title)}</span><button type="button" tabindex="-1" class="a-sno" aria-label="Verwerfen">${xSVG}</button>` });
+      const el = Object.assign(document.createElement("div"), { className: "g-event is-reminder has-ico is-sugg" + (task.important ? " is-imp" : ""), innerHTML: `<i class="ico">${iconHTML(task.icon || iconFor({ calendar: "Tasks", title: task.title }))}</i><span class="txt">${esc(task.title)}</span><button type="button" class="a-sadd">Hinzufügen</button>` });
       Object.assign(el.dataset, { sugg: task.id, s: start, cal: "Tasks" });
       el.style.top = pct(start) + "%";
       col.appendChild(el);

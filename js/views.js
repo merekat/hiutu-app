@@ -166,25 +166,26 @@ export function ganttColHTML(evs, d, now, i, nowLine, minMin = 0) {
   // Liegt eine Erinnerung ganz auf einem Termin, wird sie weiß (is-over); liegt sie nur teilweise darauf, bleibt sie farbig mit Rand in Hintergrundfarbe (is-ringed).
   // Höhe der Pille in Minuten: etwa 30 (24 px bei knapp 50 px je Stunde); x0: linker Rand der Pille als Anteil der Spalte (Termine beginnen bei lane * 22 %)
   const remOver = (m, x0) => { const on = items.filter(o => o.s < m + 30 && o.t > m); return !on.length ? "" : on.some(o => o.s <= m && o.t >= m + 30 && o.lane * .22 <= x0 + .001) ? " is-over" : " is-ringed"; };
-  // Erinnerungen vor 8 bzw. nach 21 Uhr hängen oben bzw. unten am Rand des Rasters (mit Pfeil), mehrere übereinander
+  // Erinnerungen vor 8 bzw. nach 21 Uhr hängen oben bzw. unten am Rand des Rasters (mit Pfeil), neben Tasks dort (km)
   // Erinnerungen zur gleichen (bzw. fast gleichen) Zeit stehen nebeneinander (--ri von --rn), statt sich zu überdecken
-  const remList = evs.filter(e => e.reminder && sameDay(e.day, d)).sort((a, b) => mins(a.start) - mins(b.start)), slot = new Map();
+  // Vor 8 / nach 21 Uhr zählen beim Nebeneinanderlegen als Pille am Rand (oben ab 8:00, unten ab 20:30), damit sie sich nicht mit einem Task um 20:30 überdecken
+  const km = e => Math.min(Math.max(mins(e.start), T_START * 60), T_END * 60 - 30);
+  const remList = evs.filter(e => e.reminder && sameDay(e.day, d)).sort((a, b) => km(a) - km(b) || mins(a.start) - mins(b.start)), slot = new Map();
   let group = [];
-  [...remList.filter(e => { const m = mins(e.start); return m >= T_START * 60 && m <= T_END * 60; }), null].forEach(e => {
-    if (e && group.length && mins(e.start) - mins(group[group.length - 1].start) < 20) return group.push(e);
+  [...remList, null].forEach(e => {
+    if (e && group.length && km(e) - km(group[group.length - 1]) < 20) return group.push(e);
     if (group.length > MAX_PILLS) { // zu viele zur gleichen Zeit: die ersten bleiben, aus dem Rest wird eine Sammelpille mit Plus (Tippen: Liste der übrigen, detail.js openGroup)
       const rest = group.slice(MAX_PILLS - 1);
       group.forEach((g, i) => slot.set(g, i < MAX_PILLS - 1 ? [i, MAX_PILLS] : i === MAX_PILLS - 1 ? [i, MAX_PILLS, rest] : null));
     } else group.forEach((g, i) => slot.set(g, [i, group.length]));
     group = e ? [e] : [];
   });
-  let pinTop = 0, pinBot = 0;
   const rems = remList.map(e => {
     const sl = slot.get(e);
     if (sl === null) return ""; // steckt in der Sammelpille
-    if (sl?.[2]) return `<div data-group="${sl[2].map(ref).join(",")}" tabindex="0" role="button" class="g-event is-reminder is-more" style="--ri:${sl[0]};--rn:${sl[1]};top:${pct(mins(e.start))}%;--c:${CAL_COLORS.Tasks}" title="${esc(sl[2].map(x => x.title).join(", "))}" aria-label="${sl[2].length} weitere"><i class="ico">${iconHTML("fa:plus")}</i></div>`;
-    const m = mins(e.start), before = m < T_START * 60, after = m > T_END * 60, [ri, rn] = slot.get(e) || [0, 1], pin = before ? `is-pin-top" style="--pi:${pinTop++};` : after ? `is-pin-bot" style="--pi:${pinBot++};` : `" style="--ri:${ri};--rn:${rn};`;
-    return `<div data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button" class="g-event is-reminder has-ico${e.task?.important ? " is-imp" : ""}${before || after ? "" : remOver(m, ri / rn)}${pin ? " " + pin : `" style="`}top:${before ? 0 : after ? 100 : pct(m)}%;--c:${CAL_COLORS[e.calendar]}"><i class="ico">${iconHTML(e.icon || CAL_ICONS[e.calendar])}</i><span class="txt">${before ? "↑ " : after ? "↓ " : ""}${esc(e.title)}</span></div>`;
+    if (sl?.[2]) return `<div data-group="${sl[2].map(ref).join(",")}" tabindex="0" role="button" class="g-event is-reminder is-more" style="--ri:${sl[0]};--rn:${sl[1]};top:${pct(km(e))}%;--c:${CAL_COLORS.Tasks}" title="${esc(sl[2].map(x => x.title).join(", "))}" aria-label="${sl[2].length} weitere"><i class="ico">${iconHTML("fa:plus")}</i></div>`;
+    const m = mins(e.start), before = m < T_START * 60, after = m > T_END * 60, [ri, rn] = slot.get(e) || [0, 1], pin = `${before ? "is-pin-top" : after ? "is-pin-bot" : ""}" style="--ri:${ri};--rn:${rn};`;
+    return `<div data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button" class="g-event is-reminder has-ico${e.task?.important ? " is-imp" : ""}${before || after ? "" : remOver(m, ri / rn)}${pin ? " " + pin : `" style="`}top:${pct(km(e))}%;--c:${CAL_COLORS[e.calendar]}"><i class="ico">${iconHTML(e.icon || CAL_ICONS[e.calendar])}</i>${before || after ? `<span class="pin-ar" aria-hidden="true">${before ? "↑" : "↓"}</span>` : ""}<span class="txt">${esc(e.title)}</span></div>`; // Pfeil eigenes Element: am Handy ist der Titel ausgeblendet, der Pfeil bleibt
   }).join("");
   const today = sameDay(d, now);
   return `<div class="g-col${today ? " is-today" : ""}${[0, 6].includes(d.getDay()) ? " is-weekend" : ""}">${blocks}${rems}${today ? nowLine : ""}</div>`;

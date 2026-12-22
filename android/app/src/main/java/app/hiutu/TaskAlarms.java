@@ -117,17 +117,26 @@ final class TaskAlarms {
         // Antippen: App öffnen und den Task zeigen (notify.js liest die Adresse über appUrlOpen bzw. getLaunchUrl)
         Intent open = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("hiutu://task?id=" + android.net.Uri.encode(o.optString("task")) + "&occ=" + o.optString("occ")))
             .setClass(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        int col = parseColor(o.optString("color"), 0xFF8D93A3);
+        // Eigene Knöpfe (sketch.html › Knöpfe, Variante 1) im aufgeklappten Layout und im Pop-up; eingeklappt zeigt Android ohnehin keine Knöpfe
+        String[][] kb = o.optBoolean("move") ? new String[][] { { "done", "Erledigt" }, { "move", "Verschieben" } } : new String[][] { { "done", "Erledigt" } };
+        android.widget.RemoteViews big = new android.widget.RemoteViews(c.getPackageName(), R.layout.notif_task);
+        big.setTextViewText(R.id.nt_title, o.optString("title"));
+        if (o.optString("body").isEmpty()) big.setViewVisibility(R.id.nt_body, android.view.View.GONE); else big.setTextViewText(R.id.nt_body, o.optString("body"));
+        buttons(c, big, id, col, kb);
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(c.getResources().getIdentifier("ic_stat_hiutu", "drawable", c.getPackageName()))
             .setContentTitle(o.optString("title"))
+            .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomBigContentView(big)
+            .setCustomHeadsUpContentView(big)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setColor(col)
             .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
-            .addAction(0, "Erledigt", actionIntent(c, id, "done"));
+            .extend(watch(c, id, kb));
         if (!o.optString("body").isEmpty()) b.setContentText(o.optString("body"));
-        try { b.setColor(Color.parseColor(o.optString("color", "#8d93a3"))); } catch (Exception ignored) {}
-        if (o.optBoolean("move")) b.addAction(0, "Verschieben", actionIntent(c, id, "move"));
         try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException ignored) {} // ohne Erlaubnis für Benachrichtigungen
     }
 
@@ -190,9 +199,37 @@ final class TaskAlarms {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        try { b.setColor(Color.parseColor(o.optString("color", "#8d93a3"))); } catch (Exception ignored) {}
-        if (eve) b.addAction(0, "Alle auf morgen", actionIntent(c, id, "tomorrow"));
+        int col = parseColor(o.optString("color"), 0xFF8D93A3);
+        b.setColor(col);
+        if (eve) { String[][] kb = { { "tomorrow", "Alle auf morgen" } }; big.setViewVisibility(R.id.kb_row, android.view.View.VISIBLE); buttons(c, big, id, col, kb); b.extend(watch(c, id, kb)); }
         try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException ignored) {}
+    }
+
+    static int parseColor(String s, int def) { try { return Color.parseColor(s); } catch (Exception e) { return def; } }
+    static int mix(int a, int b, float t) { // t Anteil von a
+        return 0xFF000000 | (Math.round(Color.red(a) * t + Color.red(b) * (1 - t)) << 16) | (Math.round(Color.green(a) * t + Color.green(b) * (1 - t)) << 8) | Math.round(Color.blue(a) * t + Color.blue(b) * (1 - t));
+    }
+    // Eigene Knöpfe: getönte Pille, blass im Ton der Meldung (wie das Aquarell-Design): Fläche 12 % der Farbe auf Weiß, Schrift und Symbol mittel (dunkle Farben aufgehellt, helle abgedunkelt)
+    static void buttons(Context c, android.widget.RemoteViews parent, int id, int col, String[][] kb) {
+        int bg = mix(col, 0xFFFFFFFF, .12f);
+        double lum = (0.2126 * Color.red(col) + 0.7152 * Color.green(col) + 0.0722 * Color.blue(col)) / 255;
+        int fg = lum < .25 ? mix(col, 0xFFFFFFFF, .82f) : mix(col, 0xFF000000, .78f);
+        for (String[] k : kb) {
+            android.widget.RemoteViews v = new android.widget.RemoteViews(c.getPackageName(), R.layout.kb_btn);
+            v.setInt(R.id.kb_bg, "setColorFilter", bg);
+            v.setImageViewResource(R.id.kb_ico, k[0].equals("done") ? R.drawable.kb_ic_done : k[0].equals("move") ? R.drawable.kb_ic_move : R.drawable.kb_ic_tomorrow);
+            v.setInt(R.id.kb_ico, "setColorFilter", fg);
+            v.setTextViewText(R.id.kb_text, k[1]);
+            v.setTextColor(R.id.kb_text, fg);
+            v.setOnClickPendingIntent(R.id.kb_hit, actionIntent(c, id, k[0]));
+            parent.addView(R.id.kb_row, v);
+        }
+    }
+    // Smartwatch: zeigt keine eigenen Layouts, darum dort dieselben Aktionen als Android-Aktionen (nur auf der Uhr, am Handy nicht doppelt)
+    static NotificationCompat.WearableExtender watch(Context c, int id, String[][] kb) {
+        NotificationCompat.WearableExtender w = new NotificationCompat.WearableExtender();
+        for (String[] k : kb) w.addAction(new NotificationCompat.Action(0, k[1], actionIntent(c, id, k[0])));
+        return w;
     }
 
     // Kreis vor einem Task im Überblick/Rückblick: eigene Aktion je Zeile (die Aktion unterscheidet die PendingIntents)

@@ -183,8 +183,9 @@ function relaxLanes() {
       });
       el._l = indent < 0 ? 0 : Math.min(62, indent);
     });
-    // Gleichzeitige Tasks stehen nebeneinander (--ri von --rn): die Gruppe teilt sich den Platz ab der größten Einrückung
-    const pills = [...col.querySelectorAll(".g-event.is-reminder:not(.is-pin-top):not(.is-pin-bot)")];
+    // Gleichzeitige Tasks stehen nebeneinander (--ri von --rn): die Gruppe teilt sich den Platz ab der größten Einrückung. Auch die am Rand (vor 8 / nach 21 Uhr): sie teilen sich die Zeile mit Tasks um 8 bzw. 20:30
+    col.querySelectorAll(".g-event.is-reminder.is-pin-top, .g-event.is-reminder.is-pin-bot").forEach(el => { el._l = 0; });
+    const pills = [...col.querySelectorAll(".g-event.is-reminder")];
     pills.forEach((el, k) => {
       const rn = +el.style.getPropertyValue("--rn") || 1, ri = +el.style.getPropertyValue("--ri") || 0;
       const first = pills[k - ri], group = first ? pills.slice(k - ri, k - ri + rn) : [el];

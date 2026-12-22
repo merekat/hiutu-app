@@ -68,7 +68,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) chec
 // Die Hülle plant jede Erinnerung der nächsten 30 Tage als exakten Alarm (Plugin LocalNotifications); er kommt auch bei geschlossener App
 // und nach einem Neustart (das Plugin setzt die Alarme dann selbst wieder). Neu geplant wird beim Start, nach jeder Änderung und beim Verlassen der App.
 const LN = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.LocalNotifications : null;
-const inLead = n => n % 1440 === 0 ? (n === 1440 ? "morgen" : `in ${n / 1440} Tagen`) : n % 60 === 0 ? `in ${n / 60} Std` : `in ${n} Min`;
+export const inLead = n => n % 1440 === 0 ? (n === 1440 ? "morgen" : `in ${n / 1440} Tagen`) : n % 60 === 0 ? `in ${n / 60} ${n === 60 ? "Stunde" : "Stunden"}` : `in ${n} ${n === 1 ? "Minute" : "Minuten"}`; // ausgeschrieben: in der Meldung ist Platz
 const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0) % 2147483646 + 1; }; // feste ID je Erinnerung: gleicher Termin, gleiche ID
 const mapsUrl = e => e.locLink && safeUrl(e.locLink) ? safeUrl(e.locLink).href : "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(e.loc); // Route zum Ort
 // Knöpfe einer Benachrichtigung je nach Termin: Beitreten (Videocall in Link oder Ort), Anrufen (Telefonnummer im Ort), Route (Adresse im Ort); mehrere möglich

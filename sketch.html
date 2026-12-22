@@ -99,13 +99,25 @@
   .qs { padding: 14px 16px; border-radius: 22px; background: #fff; display: grid; gap: 4px; }
   .qs-r { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eee; } .qs-m { padding: 8px 0 10px; border-bottom: 1px solid #eee; }
   .ic-row2 { display: flex; flex-wrap: wrap; gap: 16px; }
+  /* Knöpfe der Meldungen: eigene (im Layout) gegen Android-Aktionen (nur Text). Blass wie das Aquarell-Design */
+  .acts-now { display: flex; gap: 24px; margin-top: 12px; } .acts-now span { color: #6a4fa3; font-weight: 500; font-size: 14px; }
+  .kb { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .kb span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 99px; font-weight: 500; font-size: 13px; white-space: nowrap; color: var(--kfg); }
+  .kb svg { width: 12px; height: 12px; fill: currentColor; flex: none; opacity: .85; }
+  .kb1 span { background: var(--kbg); }
+  .kv { width: min(1100px, 100%); display: grid; grid-template-columns: 130px 1fr 1fr; gap: 14px 16px; align-items: start; }
+  .kv > b { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #6b6a80; } .kv > b small { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; color: #8b8a9e; margin-top: 3px; }
+  .kv .lab { padding-top: 16px; }
+  .hu { box-shadow: 0 6px 22px rgba(30, 40, 70, .16); }
+  @media (max-width: 760px) { .kv { grid-template-columns: 1fr; } .kv > b:not(.lab) { display: none; } }
 </style>
 </head>
 <body>
-<nav class="pick"><div><b>Skizze</b><button type="button" data-p="m">Benachrichtigungen</button><button type="button" data-p="wod">WOD</button><button type="button" data-p="ic">Icons</button><button type="button" data-p="tu">Kontingent</button></div><div id="tupick" hidden><b>Variante</b></div></nav>
+<nav class="pick"><div><b>Skizze</b><button type="button" data-p="m">Benachrichtigungen</button><button type="button" data-p="wod">WOD</button><button type="button" data-p="ic">Icons</button><button type="button" data-p="tu">Kontingent</button><button type="button" data-p="kn">Knöpfe</button></div><div id="tupick" hidden><b>Variante</b></div></nav>
 <main id="m"></main>
 <main id="ic" hidden></main>
 <main id="tu" hidden></main>
+<main id="kn" hidden></main>
 <!-- WOD-Skizze im eigenen Rahmen: nutzt die echten Stile der App (style.css, design.css), ohne die Skizze der Benachrichtigungen zu stören -->
 <iframe id="wod" title="WOD in den Details" hidden></iframe>
 <template id="wod-src">
@@ -334,7 +346,7 @@ const I = n => { if (n === "logo") return LOGO; const [w, h, d] = FA[n]; return 
 const tint = x => ({ c: x, b: `color-mix(in srgb, ${x} 14%, #fff)` });
 const C = { work: { c: "#3d4657", b: "#e6e9ef", k: "#97a0b2" }, priv: { c: "#145e63", b: "#d3eef0", k: "#4fb3bb" }, sport: { c: "#1d437a", b: "#e3edf8", k: "#6f9be0" },
   bday: { c: "#7a1f62", b: "#f6d6ee", k: "#d877bd" }, task: { c: "#4a5366", b: "#eceff4", i: "#848da0" }, imp: { c: "#c2405a", b: "#fde3e8" }, sys: { c: "#5a5870", b: "#eceef2" },
-  day: tint("#d9822b"), eve: tint("#2c3e78") }; // Tasks wie im Plan (--ds-task-*, wichtige --ds-task-imp-bg); Überblick morgens Sonnenaufgang-Orange, Rückblick abends Nachtblau
+  day: tint("#c2405a"), eve: tint("#2c3e78") }; // Tasks wie im Plan (--ds-task-*, wichtige --ds-task-imp-bg); Überblick morgens Rot, Rückblick abends Nachtblau
 // Kopfzeile nur „Hiutu“: kein Zusatz (subText), keine Uhrzeit (setShowWhen(false), Kotlin)
 const n = ({ t, b = "", body = "", sym, cal = "task", acts = [], chev = "⌃", cls = "" }) =>
   `<div class="n ${cls}" style="--c:${C[cal].c};--cb:${C[cal].b}${C[cal].i ? `;--ci:${C[cal].i}` : ""}"><div class="si">${I(sym)}</div><div class="hd"><b>Hiutu</b><span class="chev">${chev}</span></div>
@@ -352,8 +364,8 @@ const kt = () => ` <span class="tag">Kotlin</span>`;
 document.getElementById("m").innerHTML = `
 <div class="col">
   ${sec("1 · Termin", "zum Beginn oder früher (je Termin)", "Symbol = Icon des Termins (wie in der App), Farbe = Kalender. „Beitreten“ bei Link zu einem Videocall, „Route“ bei Ort.",
-    n({ t: "Redaktionskonferenz in 10 Min", b: "15:00–16:30", sym: "users", cal: "work", acts: ["Beitreten"] })
-    + n({ t: "Zahnarzt in 1 Std", b: "09:30–10:30 · Hauptstr. 5", sym: "tooth", cal: "priv", acts: ["Route"] }))}
+    n({ t: "Redaktionskonferenz in 10 Minuten", b: "15:00–16:30", sym: "users", cal: "work", acts: ["Beitreten"] })
+    + n({ t: "Zahnarzt in 1 Stunde", b: "09:30–10:30 · Hauptstr. 5", sym: "tooth", cal: "priv", acts: ["Route"] }))}
   <h2>2 · Task mit Uhrzeit</h2><p class="why">Wie bei Google: Titel = Task, darunter die Knöpfe. „Erledigt“ hakt ab, ohne die App zu öffnen (Kotlin); „Verschieben“ öffnet in der App ein Fenster mit Zeit und Tag. Wichtige: Glocke und Knöpfe in Rosé-Rot, sonst grau wie im Plan.</p>
   <div class="shade">${n({ t: "Steuererklärung abschicken", sym: "bell", cal: "imp", acts: ["Erledigt", "Verschieben"] })
     + n({ t: "Geschenk für Anna besorgen", sym: "bell", cal: "task", acts: ["Erledigt", "Verschieben"] })}</div>
@@ -366,7 +378,7 @@ document.getElementById("m").innerHTML = `
   ${sec("5 · Teamup: Anmeldung offen", "zum Zeitpunkt, ab dem man sich anmelden kann (10 Tage vorher)", "„Anmelden“ öffnet den Kurs in der alten Teamup-App (sonst Browser).",
     n({ t: "Freie Plätze: Crossfit", b: "Do 31.12. · 11:00 · 1/14 belegt", sym: "dumbbell", cal: "sport", acts: ["Anmelden"] }))}
   ${sec("5b · Crossfit startet", "normale Termin-Erinnerung (Vorlage: 45 Min vorher)", "Wie Meldung 1, in der Farbe von Sport. „Route“ öffnet den Ort in Maps.",
-    n({ t: "Crossfit in 45 Min", b: "16:45–17:45 · Beispielstr. 23", sym: "dumbbell", cal: "sport", acts: ["Route"] }))}
+    n({ t: "Crossfit in 45 Minuten", b: "16:45–17:45 · Beispielstr. 23", sym: "dumbbell", cal: "sport", acts: ["Route"] }))}
   ${sec("6 · Teamup: Termin entfällt", "selten", "„Aus Kalender entfernen“ löscht ohne die App zu öffnen (Kotlin). Antippen öffnet den Termin in Hiutu.",
     n({ t: "Crossfit Mi 23.12. entfällt", b: "16:45–17:45", sym: "calendar-xmark", cal: "sport", acts: ["Aus Kalender entfernen"] }))}
   ${sec("7 · Geburtstag", "am Vortag", "",
@@ -450,17 +462,43 @@ const renderTu = () => {
 document.getElementById("tupick").insertAdjacentHTML("beforeend", Object.keys(TU).map(k => `<button type="button" data-tu="${k}">${k}</button>`).join(""));
 document.addEventListener("click", e => { const b = e.target.closest("[data-tu]"); if (b) { tuV = b.dataset.tu; localStorage.setItem("sk-tu", tuV); renderTu(); } });
 renderTu();
+// ── Knöpfe in den Meldungen: Android-Aktionen (nur Text, Farbe gibt Android vor) gegen eigene Knöpfe im Layout. 1–3: Gestaltung der eigenen
+const KC = { eve: ["#eceff8", "#4b5a8c", "#d3d9ee"], imp: ["#fcedf0", "#b5506a", "#f3cdd5"], priv: ["#e4f3f4", "#2f7f86", "#c3e4e6"], work: ["#eff1f5", "#5b6578", "#dadee6"] }; // Fläche, Schrift, Linie: blass wie Aquarell
+// Entschieden 2026-12-22: Variante 1 (getönte Pille), gebaut in TaskAlarms.buttons; Termine folgen, wenn ihre Meldungen in TaskAlarms.java umgezogen sind
+const KI = { "Alle auf morgen": "forward", "Erledigt": "circle-check", "Verschieben": "calendar-day", "Route": "location-arrow", "Beitreten": "video", "Anrufen": "phone" };
+const kbtn = (v, cal, acts) => { const [bg, fg, ln] = KC[cal]; return `<div class="kb kb1" style="--kbg:${bg};--kfg:${fg};--kln:${ln}">${acts.map(a => `<span>${I(KI[a] || "check")}${a}</span>`).join("")}</div>`; };
+const acts = (own, v, cal, a) => own ? kbtn(v, cal, a) : `<div class="acts-now">${a.map(x => `<span>${x}</span>`).join("")}</div>`;
+// Zustände: eingeklappt (ohne Knöpfe, bei beiden gleich), aufgeklappt, Pop-up oben (Heads-up: Android zeigt es aufgeklappt mit Aktionen; eigene Knöpfe dort über ein eigenes Pop-up-Layout)
+const card = (x, state, own, v, cls = "") => {
+  const h = n({ t: x.t, b: state === "zu" ? x.sum : x.b, body: state === "auf" ? x.body : "", sym: x.sym, cal: x.cal, chev: state === "zu" ? "⌄" : "⌃", cls });
+  return state === "zu" ? h : h.replace(/<\/div>$/, `${acts(own, v, x.cal, x.acts)}</div>`);
+};
+const KX = [
+  { t: "Offen von heute", sum: "3 Tasks", b: "", body: evening(), sym: "moon", cal: "eve", acts: ["Alle auf morgen"] },
+  { t: "Zahnarzt in 1 Stunde", sum: "09:30–10:30 · Hauptstr. 5", b: "09:30–10:30 · Hauptstr. 5", body: "", sym: "tooth", cal: "priv", acts: ["Route", "Anrufen"] },
+  { t: "Steuererklärung abschicken", sum: "", b: "", body: "", sym: "bell", cal: "imp", acts: ["Erledigt", "Verschieben"] },
+];
+const renderKb = () => {
+  const v = 1, col = own => `<div class="shade">${KX.map(x => card(x, "auf", own, v)).join("")}</div>`;
+  document.getElementById("kn").innerHTML = `<div class="ic-wrap" style="width:min(1100px,100%)"><h2>Eigene Knöpfe<em>Blasse Fläche im Ton des Kalenders, Schrift mittel, kein Rand (gebaut für Tasks und Abendrückblick)</em></h2>
+    <p class="why">Links, was Android heute zeigt: Aktionen als Text unter dem Inhalt, Farbe kommt vom System (hier Violett). Rechts unsere: als Teil des eigenen Layouts, Farbe vom Kalender. In beiden Fällen gibt es Knöpfe nur aufgeklappt und im Pop-up; eingeklappt zeigt Android bei keiner Meldung Knöpfe.</p>
+    <div class="kv"><b></b><b>Android-Aktionen<small>heute</small></b><b>Eigene Knöpfe<small>neu</small></b>
+      <b class="lab">Aufgeklappt<small>in der Leiste</small></b>${col(false)}${col(true)}
+      <b class="lab">Pop-up<small>kommt oben herein (Termine, Tasks)</small></b><div class="shade" style="background:none;padding:0">${card(KX[1], "hu", false, v, "hu")}</div><div class="shade" style="background:none;padding:0">${card(KX[1], "hu", true, v, "hu")}</div>
+      <b class="lab">Eingeklappt<small>beide gleich, ohne Knöpfe</small></b><div class="shade">${KX.slice(0, 2).map(x => card(x, "zu", false, v)).join("")}</div><div class="shade">${KX.slice(0, 2).map(x => card(x, "zu", true, v)).join("")}</div></div></div>`;
+};
+renderKb();
 </script>
 <script>
 // Umschalter: #wod in der Adresse öffnet die WOD-Skizze
-const $wod = document.getElementById("wod"), $m = document.getElementById("m"), $ic = document.getElementById("ic"), $tu = document.getElementById("tu"), $tup = document.getElementById("tupick");
+const $wod = document.getElementById("wod"), $m = document.getElementById("m"), $ic = document.getElementById("ic"), $tu = document.getElementById("tu"), $tup = document.getElementById("tupick"), $kn = document.getElementById("kn");
 const pick = p => {
-  $m.hidden = p !== "m"; $wod.hidden = p !== "wod"; $ic.hidden = p !== "ic"; $tu.hidden = $tup.hidden = p !== "tu";
+  $m.hidden = p !== "m"; $wod.hidden = p !== "wod"; $ic.hidden = p !== "ic"; $tu.hidden = $tup.hidden = p !== "tu"; $kn.hidden = p !== "kn";
   document.querySelectorAll(".pick [data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === p));
   history.replaceState(null, "", p === "m" ? location.pathname : "#" + p);
 };
 document.querySelectorAll(".pick [data-p]").forEach(b => b.onclick = () => pick(b.dataset.p));
-pick(["#wod", "#ic", "#tu"].includes(location.hash) ? location.hash.slice(1) : "m");
+pick(["#wod", "#ic", "#tu", "#kn"].includes(location.hash) ? location.hash.slice(1) : "m");
 </script>
 </body>
 </html>

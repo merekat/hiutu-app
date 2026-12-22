@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Task mit Uhrzeit, aufgeklappt und als Pop-up: Titel, Text, darunter die eigenen Knöpfe (TaskAlarms.show) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+  <TextView android:id="@+id/nt_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end" android:textAppearance="@style/TextAppearance.Compat.Notification.Title" android:textSize="15sp"/>
+  <TextView android:id="@+id/nt_body" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end" android:textAppearance="@style/TextAppearance.Compat.Notification"/>
+  <LinearLayout android:id="@+id/kb_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal"/>
+</LinearLayout>

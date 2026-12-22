@@ -226,6 +226,7 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 .g-event.is-more { justify-content: center; opacity: .85; }
 .g-event.is-reminder.is-more { padding: 0; } .g-event.is-reminder.is-more .ico { display: block; margin: 0; } /* Sammelpille: nur ein Plus, mittig */
 .g-event.is-reminder .txt { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.g-event.is-reminder .pin-ar { flex: none; margin-right: 3px; font-size: 10px; font-weight: 700; line-height: 1; } /* vor 8 / nach 21 Uhr: Pfeil zum Rand, auch wenn nur das Icon steht */
 .g-event.is-reminder .ico { font-size: 9px; }
 @container (max-width: 44px) { .g-event.is-reminder .ico { font-size: 9px; } }
 @media (min-width: 360px) { .g-event.is-reminder { height: 24px; } } /* ab 360px (alle aktuellen iPhones) steht der Titel dabei: Platz für das Icon mit weißem Rand */
@@ -234,6 +235,7 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
   body:has(.imp-in:focus) .bar { display: none; }
   .tasks .imp-box:has(.imp-in:focus) > .imp-body > div { -webkit-mask-image: none; mask-image: none; } /* kein weißer Verlauf über der Tastatur */
 }
+@media (max-width: 699px) { .g-event.is-reminder .pin-ar { position: absolute; z-index: 1; right: -2px; width: 11px; height: 11px; margin: 0; border-radius: 50%; background: var(--fg); color: var(--bg); font-size: 7px; display: grid; place-items: center; box-shadow: 0 0 0 1.5px var(--bg); } .g-event.is-reminder.is-pin-bot .pin-ar { bottom: -3px; } .g-event.is-reminder.is-pin-top .pin-ar { top: -3px; } .g-event.is-reminder:has(.pin-ar) { overflow: visible; } } /* Handy (nur Icon): Plakette an der Ecke, dunkler Kreis mit hellem Pfeil (sketch.html › Pfeil, Variante 3); das Icon bleibt frei und mittig */
 @media (max-width: 699px) { .g-event.is-reminder:not(.is-more) { justify-content: center; } .g-event.is-reminder .txt { display: none; } .g-event.is-reminder:not(.is-more) .ico { margin-right: 0; } } /* Handy: Tasks im Plan nur als Icon, Titel erst auf größeren Bildschirmen */
 @container (min-width: 45px) { .g-event.is-reminder .ico { display: block; margin-right: 4px; font-size: 11px; } }
 .g-event.is-reminder { color: #fff; }
@@ -929,8 +931,8 @@ main.scroll::-webkit-scrollbar { display: none; }
 /* Angeheftete Erinnerungen (vor 8 bzw. nach 21 Uhr) am Rand des Rasters, mehrere gestapelt */
 .g-event.is-reminder { --rh: 15px; }
 @media (min-width: 360px) { .g-event.is-reminder { --rh: 24px; } }
-.g-event.is-pin-top { margin-top: calc(var(--pi, 0) * (var(--rh) + 2px)); border-top-left-radius: 3px; border-top-right-radius: 3px; }
-.g-event.is-pin-bot { margin-top: calc(-1 * (var(--pi, 0) + 1) * (var(--rh) + 2px)); border-bottom-left-radius: 3px; border-bottom-right-radius: 3px; }
+.g-event.is-pin-top { border-top-left-radius: 3px; border-top-right-radius: 3px; }
+.g-event.is-pin-bot { border-bottom-left-radius: 3px; border-bottom-right-radius: 3px; } /* liegt wie ein Task um 20:30 (km in views.js), damit beide auf einer Höhe stehen */
 
 /* Stern vor "Wichtig": gleiche Farbe wie der Name */
 .imp-star { width: 20px; height: 20px; margin-left: -3px; color: var(--star, currentColor); fill: currentColor; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }

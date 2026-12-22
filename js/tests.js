@@ -39,7 +39,7 @@ import {
   TASKS
 } from "core";
 import { leadText, openDetail, sameEntries } from "detail";
-import { alarmPlan, digestPlan, noticeActs, takeActions } from "notify";
+import { alarmPlan, digestPlan, inLead, noticeActs, takeActions } from "notify";
 import { moveEvent, moveTask, nightMove } from "dnd";
 import { agSuggestions, nestParents } from "agenda";
 import { freeSlots } from "panels";
@@ -221,6 +221,16 @@ function unitTests() {
     const el = [...box.querySelectorAll(".g-event")], z = n => +el.find(x => x.textContent.includes(n)).style.zIndex;
     check("Plan: später begonnener Termin liegt oben und grenzt sich ab", z("Test") > z("Redaktions") && el.find(x => x.textContent.includes("Test")).classList.contains("is-ringed"));
   }
+  { // Task nach 21 Uhr: Pfeil nach unten als eigenes Element (am Handy ist der Titel ausgeblendet)
+    const d = new Date(2026, 11, 23), box = document.createElement("div");
+    box.innerHTML = ganttColHTML([{ title: "Spät", calendar: "Tasks", day: d, start: "21:30", end: "21:30", allDay: false, reminder: true }, { title: "Früh", calendar: "Tasks", day: d, start: "06:30", end: "06:30", allDay: false, reminder: true }], d, new Date(2026, 11, 20), 0, false);
+    const ar = t => [...box.querySelectorAll(".is-reminder")].find(x => x.textContent.includes(t))?.querySelector(".pin-ar")?.textContent;
+    check("Plan: Task vor 8 / nach 21 Uhr mit Pfeil außerhalb des Titels", ar("Spät") === "↓" && ar("Früh") === "↑");
+    box.innerHTML = ganttColHTML([{ title: "A", calendar: "Tasks", day: d, start: "20:30", end: "20:30", allDay: false, reminder: true }, { title: "B", calendar: "Tasks", day: d, start: "21:30", end: "21:30", allDay: false, reminder: true }], d, new Date(2026, 11, 20), 0, false);
+    const rn = [...box.querySelectorAll(".is-reminder")].map(x => x.style.getPropertyValue("--rn") + "/" + x.style.getPropertyValue("--ri")).join();
+    eq("Plan: Task um 20:30 und nach 21 Uhr nebeneinander", rn, "2/0,2/1");
+    eq("Meldung: Vorlauf ausgeschrieben", [1, 10, 60, 120, 1440, 2880].map(inLead).join(), "in 1 Minute,in 10 Minuten,in 1 Stunde,in 2 Stunden,morgen,in 2 Tagen");
+  }
   // dazu Test 16–17:15: Crossfit liegt ganz in der Redaktionskonferenz und hängt dort, nicht am später begonnenen Test
   check("Agenda: umfassender Termin vor zuletzt begonnenem", JSON.stringify(nestParents([{ s: 480, t: 960 }, { s: 900, t: 1065 }, { s: 960, t: 1035 }, { s: 1005, t: 1065 }])) === "[-1,0,1,1]");
   check("Teamup: kein WOD-Eintrag übrig", !wk.some(e => /\bwod\b/i.test(e.title)));
@@ -303,7 +313,7 @@ function unitTests() {
     EXTRA.push(x);
     const parts = eventsForWeek(new Date(2030, 0, 14)).filter(e => e.title === "Nachtschicht");
     eq("Über Mitternacht: zwei Teile", parts.map(e => [isoDay(e.day), e.start, e.end, !!e.cont, e.occ]), [["2030-01-15", "23:00", "24:00", false, "2030-01-15"], ["2030-01-16", "00:00", "10:00", true, "2030-01-15"]]);
-    eq("Über Mitternacht: ein Alarm zum Beginn", alarmPlan(new Date(2030, 0, 14, 8, 0)).filter(a => a.name === "Nachtschicht").map(a => [a.title, a.body]), [["Nachtschicht in 10 Min", "23:00–10:00 Uhr"]]);
+    eq("Über Mitternacht: ein Alarm zum Beginn", alarmPlan(new Date(2030, 0, 14, 8, 0)).filter(a => a.name === "Nachtschicht").map(a => [a.title, a.body]), [["Nachtschicht in 10 Minuten", "23:00–10:00 Uhr"]]);
     const cont = parts[1], first = parts[0];
     eq("Über Mitternacht: Ziehen und Länge", [nightMove(cont, new Date(2030, 0, 16), 60), nightMove(first, new Date(2030, 0, 17), 20 * 60), nightMove(cont, new Date(2030, 0, 16), 0, 8 * 60), nightMove(first, new Date(2030, 0, 15), 23 * 60, 1440), nightMove(first, new Date(2030, 0, 15), 13 * 60)],
       [{ date: "2030-01-16", start: "00:00", end: "11:00" }, { date: "2030-01-17", start: "20:00", end: "07:00" }, { date: "2030-01-15", start: "23:00", end: "08:00" }, { date: "2030-01-15", start: "23:00", end: "24:00" }, { date: "2030-01-15", start: "13:00", end: "24:00" }]);
@@ -335,7 +345,7 @@ function unitTests() {
     const now = new Date(2030, 0, 14, 8, 0), plan = () => alarmPlan(now).filter(a => a.name === "Zahnarzt");
     const p = plan();
     eq("Alarme: Vorlauf, Text, Knopf, Fenster", p.map(a => [a.title, a.body, a.act, new Date(a.at).getHours() + ":" + new Date(a.at).getMinutes()]),
-      [["Zahnarzt morgen", "10:00–11:00 Uhr · Hauptstr. 5, 10115 Berlin", "route", "10:0"], ["Zahnarzt in 10 Min", "10:00–11:00 Uhr · Hauptstr. 5, 10115 Berlin", "route", "9:50"]]);
+      [["Zahnarzt morgen", "10:00–11:00 Uhr · Hauptstr. 5, 10115 Berlin", "route", "10:0"], ["Zahnarzt in 10 Minuten", "10:00–11:00 Uhr · Hauptstr. 5, 10115 Berlin", "route", "9:50"]]);
     eq("Alarme: gleiche ID beim nächsten Planen", plan().map(a => a.id), p.map(a => a.id));
     EXTRA.push({ title: "Telefonat", calendar: "Privat", date: "2030-01-15", start: "12:00", end: "12:30", notify: [10], loc: "+49 211 123456" });
     eq("Alarm mit Telefonnummer: Nummer nur im Knopf, nicht im Text", alarmPlan(now).filter(a => a.name === "Telefonat").map(a => [a.body, a.act]), [["12:00–12:30 Uhr", "call"]]);

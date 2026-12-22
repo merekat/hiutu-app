@@ -45,10 +45,10 @@ import { pct, SPAN, T_END, T_START, weekOffset } from "views";
 export const SNAP = 15;
 // Über und unter dem Plan geht die Zeit weiter: Der Platz bis zum oberen Bildschirmrand steht für T_START bis 0:00, der bis zur Unterkante der Menüleiste für T_END bis 23:45.
 // Dort wird also schneller verschoben (nie langsamer als im Raster). over = Minuten, um die der Beginn bei normaler Übersetzung vor T_START läge, room = Platz über dem Raster in Pixeln (unabhängig davon, wo der Termin gegriffen ist).
-const REACH = 2 / 3, EARLY_REACH = .4; // 23:45 nach zwei Dritteln des Wegs zur Unterkante der Menüleiste, 0:00 schon nach 40 % des Platzes über dem Raster
+const REACH = 2 / 3, EARLY_REACH = .5; // 23:45 nach zwei Dritteln des Wegs zur Unterkante der Menüleiste, 0:00 nach der Hälfte des Platzes über dem Raster
 export function earlyBeyond(over, room, b) {
   const t0 = T_START * 60, gain = Math.max(1, t0 / Math.max(1, room * EARLY_REACH * SPAN / b.height));
-  return Math.max(0, t0 - Math.round(over * gain / SNAP) * SNAP);
+  return Math.max(0, t0 - Math.round(over * gain / SNAP) * SNAP); // over ungerundet: erst nach der Übersetzung runden, sonst springt die Zeit um ein Vielfaches von 15 Minuten
 }
 export function lateBeyond(y, b) { // Minuten über T_END hinaus, Finger unter dem Raster
   if (y <= b.bottom) return 0;
@@ -75,9 +75,9 @@ function dragTarget(x, y) {
   // bis zum Ende des Plans (Einstellung, T_END) abgelegt werden können, ohne dass der Finger das Raster verlässt. Im Raster bleibt der Beginn zwischen
   // Anfang und Ende des Plans; über den Anfang geschoben folgt die Zeit weiter dem Finger (earlyBeyond), unter das Ende ebenso (lateBeyond), bis 0:00 bzw. 23:45.
   const fm = T_START * 60 + (Math.min(y, b.bottom) - b.top) / b.height * SPAN, g = Math.max(0, dnd.grabDy) / b.height * SPAN, W = g + 45, end = T_END * 60;
-  const raw = Math.round((fm - g * Math.min(1, Math.max(0, (end - fm) / W))) / SNAP) * SNAP; // ungekappt: liegt er vor T_START, ist der Beginn des Termins über den oberen Rand geschoben
+  const exact = fm - g * Math.min(1, Math.max(0, (end - fm) / W)), raw = Math.round(exact / SNAP) * SNAP; // ungekappt: liegt er vor T_START, ist der Beginn des Termins über den oberen Rand geschoben
   const t0 = T_START * 60; // Beginn über den oberen Rand geschoben: Zeit folgt weiter dem Finger (earlyBeyond), bis 0:00 am oberen Bildschirmrand
-  let start = (raw < t0 ? earlyBeyond(t0 - raw, b.top, b) : Math.min(raw, end) + lateBeyond(y, b));
+  let start = (exact < t0 ? earlyBeyond(t0 - exact, b.top, b) : Math.min(raw, end) + lateBeyond(y, b));
   start = Math.max(0, Math.min(start, 1440 - SNAP)); // reicht der Termin über Mitternacht, endet er am nächsten Tag (applyMove)
   return { i, start, raw, col: cols[i] };
 }

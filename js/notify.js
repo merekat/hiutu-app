@@ -52,7 +52,7 @@ function checkNotifications() {
     const fire = at.getTime() - n * 60000, key = `${e.title}|${isoDay(e.day)}|${e.start}|${n}`;
     if (now.getTime() >= fire && now.getTime() - fire < 5 * 60000 && !fired.includes(key)) {
       fired.push(key);
-      pushNotice(e.title, e.allDay ? "Ganztägig" : e.reminder ? `Erinnerung · ${e.start}` : `${e.start}–${e.night ? e.extra.end : e.end}${n ? ` (in ${fmtLead(n)})` : ""}`);
+      pushNotice(e.title, e.allDay ? "Ganztägig" : e.reminder ? `Erinnerung · ${e.start} Uhr` : `${e.start}–${e.night ? e.extra.end : e.end} Uhr${n ? ` (in ${fmtLead(n)})` : ""}`);
     }
   }));
   try { localStorage.setItem("fired", JSON.stringify(fired.slice(-200))); } catch {}
@@ -95,11 +95,11 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
       start.setHours(0, e.allDay ? 9 * 60 : mins(e.start), 0, 0); // ganztägig: 9:00 Uhr
       const at = start.getTime() - n * 60000;
       if (at <= t0 || at > t1) return;
-      const acts = noticeActs(e), place = acts.route ? shortAddr(e.loc) : acts.call ? e.loc.trim() : ""; // Ort im Text: Adresse oder Telefonnummer, kein Link
+      const acts = noticeActs(e), place = acts.route ? shortAddr(e.loc) : ""; // Ort im Text: nur eine Adresse; Telefonnummer und Link stecken in den Knöpfen
       out.push({
         id: hash(`${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar, ch: e.reminder ? "aufgaben" : "termine",
         title: e.reminder || !n ? e.title : `${e.title} ${inLead(n)}`,
-        body: e.reminder ? "" : e.allDay ? "Ganztägig" : [`${e.start}–${e.night ? e.extra.end : e.end}`, place].filter(Boolean).join(" · "),
+        body: e.reminder ? "" : e.allDay ? "Ganztägig" : [`${e.start}–${e.night ? e.extra.end : e.end} Uhr`, place].filter(Boolean).join(" · "),
         act: Object.keys(acts).join("-"), urls: acts, url: Object.values(acts)[0] || "", day, start: e.start, name: e.title,
         task: e.task?.id || "", occ: e.occ || day, move: !!e.task && !e.task.repeat // Task mit Uhrzeit: eigene Alarme mit Knöpfen (TaskAlarms.java)
       });

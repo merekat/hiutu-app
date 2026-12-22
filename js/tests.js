@@ -300,7 +300,7 @@ function unitTests() {
     EXTRA.push(x);
     const parts = eventsForWeek(new Date(2030, 0, 14)).filter(e => e.title === "Nachtschicht");
     eq("Über Mitternacht: zwei Teile", parts.map(e => [isoDay(e.day), e.start, e.end, !!e.cont, e.occ]), [["2030-01-15", "23:00", "24:00", false, "2030-01-15"], ["2030-01-16", "00:00", "10:00", true, "2030-01-15"]]);
-    eq("Über Mitternacht: ein Alarm zum Beginn", alarmPlan(new Date(2030, 0, 14, 8, 0)).filter(a => a.name === "Nachtschicht").map(a => [a.title, a.body]), [["Nachtschicht in 10 Min", "23:00–10:00"]]);
+    eq("Über Mitternacht: ein Alarm zum Beginn", alarmPlan(new Date(2030, 0, 14, 8, 0)).filter(a => a.name === "Nachtschicht").map(a => [a.title, a.body]), [["Nachtschicht in 10 Min", "23:00–10:00 Uhr"]]);
     const cont = parts[1], first = parts[0];
     eq("Über Mitternacht: Ziehen und Länge", [nightMove(cont, new Date(2030, 0, 16), 60), nightMove(first, new Date(2030, 0, 17), 20 * 60), nightMove(cont, new Date(2030, 0, 16), 0, 8 * 60), nightMove(first, new Date(2030, 0, 15), 23 * 60, 1440), nightMove(first, new Date(2030, 0, 15), 13 * 60)],
       [{ date: "2030-01-16", start: "00:00", end: "11:00" }, { date: "2030-01-17", start: "20:00", end: "07:00" }, { date: "2030-01-15", start: "23:00", end: "08:00" }, { date: "2030-01-15", start: "23:00", end: "24:00" }, { date: "2030-01-15", start: "13:00", end: "24:00" }]);
@@ -324,8 +324,10 @@ function unitTests() {
     const now = new Date(2030, 0, 14, 8, 0), plan = () => alarmPlan(now).filter(a => a.name === "Zahnarzt");
     const p = plan();
     eq("Alarme: Vorlauf, Text, Knopf, Fenster", p.map(a => [a.title, a.body, a.act, new Date(a.at).getHours() + ":" + new Date(a.at).getMinutes()]),
-      [["Zahnarzt morgen", "10:00–11:00 · Hauptstr. 5, 10115 Berlin", "route", "10:0"], ["Zahnarzt in 10 Min", "10:00–11:00 · Hauptstr. 5, 10115 Berlin", "route", "9:50"]]);
+      [["Zahnarzt morgen", "10:00–11:00 Uhr · Hauptstr. 5, 10115 Berlin", "route", "10:0"], ["Zahnarzt in 10 Min", "10:00–11:00 Uhr · Hauptstr. 5, 10115 Berlin", "route", "9:50"]]);
     eq("Alarme: gleiche ID beim nächsten Planen", plan().map(a => a.id), p.map(a => a.id));
+    EXTRA.push({ title: "Telefonat", calendar: "Privat", date: "2030-01-15", start: "12:00", end: "12:30", notify: [10], loc: "+49 211 123456" });
+    eq("Alarm mit Telefonnummer: Nummer nur im Knopf, nicht im Text", alarmPlan(now).filter(a => a.name === "Telefonat").map(a => [a.body, a.act]), [["12:00–12:30 Uhr", "call"]]);
     eq("Benachrichtigung: Knöpfe je nach Ort und Link", [{ loc: "+49 211 123456" }, { loc: "https://zoom.us/j/1" }, { loc: "Hauptstr. 5, Berlin", link: "https://meet.google.com/x" }, { loc: "https://example.org" }].map(e => Object.keys(noticeActs(e))), [["call"], ["join"], ["join", "route"], []]);
     EXTRA.splice(n0);
   }

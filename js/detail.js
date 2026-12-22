@@ -325,22 +325,35 @@ $detail.addEventListener("click", e => {
 $detail.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("[data-gi]")) { e.preventDefault(); e.stopPropagation(); e.target.click(); } }); // Zeile der Liste per Tastatur öffnen
 let detailDragY = null;
 $detail.addEventListener("pointerdown", e => { detailDragY = e.target.closest(".sh-grab") ? e.clientY : null; });
-// Ort, Telefonnummer, Link: lange drücken kopiert den Text in die Zwischenablage (kurz tippen öffnet ihn wie bisher)
+// Ort, Telefonnummer, Link: lange drücken kopiert den Text in die Zwischenablage (kurz tippen öffnet ihn wie bisher).
+// Handy (App): Android meldet langes Drücken als contextmenu und bricht die Berührung ab; ohne Bedienung darf der WebView nicht in die Zwischenablage
+// schreiben, darum übernimmt das die Hülle (CopyPlugin.java). Browser: Maus halten, kopiert beim Loslassen (dann gilt es als Bedienung).
+const COPY = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.Copy : null;
 let copyHold = null, copyUntil = 0;
+const copyText = text => {
+  copyUntil = Date.now() + 800; // der folgende Klick öffnet nichts
+  const ok = () => showNote(locPhone(text) ? "Telefonnummer kopiert" : /^https?:/i.test(text) ? "Link kopiert" : "Adresse kopiert"), fail = () => showNote("Kopieren nicht möglich");
+  if (COPY) return COPY.text({ text }).then(ok, fail);
+  const old = () => { const t = Object.assign(document.createElement("textarea"), { value: text }); t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(t); t.select(); const r = document.execCommand("copy"); t.remove(); r ? ok() : fail(); };
+  navigator.clipboard?.writeText ? navigator.clipboard.writeText(text).then(ok, old) : old();
+};
+$detail.addEventListener("contextmenu", e => { // langes Drücken (Touch) bzw. Rechtsklick
+  const a = e.target.closest("[data-copy]");
+  if (!a) return;
+  e.preventDefault();
+  if (copyHold?.mouse) return; // Maus: kopiert beim Loslassen
+  copyText(a.dataset.copy);
+});
 $detail.addEventListener("pointerdown", e => {
   const a = e.target.closest("[data-copy]");
-  if (!a || e.button > 0) return;
-  copyHold = { x: e.clientX, y: e.clientY, t: setTimeout(() => {
-    copyHold = null; copyUntil = Date.now() + 800; // der folgende Klick öffnet nichts
-    const text = a.dataset.copy, done = () => { navigator.vibrate?.(15); showNote(locPhone(text) ? "Telefonnummer kopiert" : /^https?:/i.test(text) ? "Link kopiert" : "Adresse kopiert"); };
-    (navigator.clipboard?.writeText(text) || Promise.reject()).then(done, () => { const t = Object.assign(document.createElement("textarea"), { value: text }); document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); done(); });
-  }, 500) };
+  if (!a || e.pointerType !== "mouse" || e.button > 0) return;
+  const h = copyHold = { a, x: e.clientX, y: e.clientY, held: false, mouse: true };
+  h.t = setTimeout(() => { h.held = true; }, 500);
 });
-const dropHold = () => { if (copyHold) { clearTimeout(copyHold.t); copyHold = null; } };
+const dropHold = e => { const h = copyHold; copyHold = null; if (!h) return; clearTimeout(h.t); if (h.held && e?.type === "pointerup") copyText(h.a.dataset.copy); };
 $detail.addEventListener("pointermove", e => { if (copyHold && Math.hypot(e.clientX - copyHold.x, e.clientY - copyHold.y) > 8) dropHold(); });
-["pointerup", "pointercancel"].forEach(t => $detail.addEventListener(t, dropHold));
+$detail.addEventListener("pointerup", e => { if (e.pointerType === "mouse") dropHold(e); });
 $detail.addEventListener("click", e => { if (Date.now() < copyUntil && e.target.closest("[data-copy]")) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-$detail.addEventListener("contextmenu", e => { if (e.target.closest("[data-copy]")) e.preventDefault(); }); // langes Drücken: kein Menü des Systems
 document.addEventListener("pointerup", e => { if (detailDragY != null && e.clientY - detailDragY > 50) closeDetail(); detailDragY = null; });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(); });
 // Herunterziehen (Touch, schmal): ganz oben gescrollt folgt das Fenster dem Finger; weit genug oder schnell gezogen schließt es, sonst federt es zurück.

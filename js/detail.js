@@ -88,7 +88,7 @@ function detailHTML(e) {
     e.reminder && !e.day ? "" : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}${whenLine ? `<small>${whenLine}</small>` : ""}`), // Datum, darunter Uhrzeit und Wiederholung (auch bei Tasks)
     e.reminder ? "" : joinSlot(e), // Crossfit/Endurance/Yoga unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
     !e.reminder && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, esc(lead)) : "", // ohne Benachrichtigung keine Zeile
-    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer" data-copy="${esc(e.link.trim())}">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}</div>${isVideoUrl(url) ? joinHTML() : ""}${COPY_BTN}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
+    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer" data-copy="${esc(e.link.trim())}">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}</div>${COPY_BTN}${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
     e.loc && locPhone(e.loc) ? `<a class="dt-row dt-link" href="tel:${locPhone(e.loc)}" data-copy="${esc(e.loc.trim())}">${svg(LOC_SVG.phone)}<div>${esc(e.loc.trim())}</div>${COPY_BTN}</a>` // Telefonnummer: Tipp ruft an
     : e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener" data-copy="${esc(e.loc.trim())}">${svg(LOC_SVG.place)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div>${COPY_BTN}</a>` : "",
   ].join("");
@@ -411,7 +411,7 @@ function newEntryAt(x, y) {
   if (i < 0) i = x < b.left + b.width / 2 ? 0 : cols.length - 1;
   let m = T_START * 60 + Math.round(((y - b.top) / b.height * SPAN) / SNAP) * SNAP;
   m = Math.max(T_START * 60, Math.min(m, T_END * 60 - SNAP));
-  openSheet(null, { date: isoDay(gridDay(i)), start: fmtMin(m), end: fmtMin(Math.min(m + 60, 1440)) });
+  openSheet(null, { slot: true, date: isoDay(gridDay(i)), start: fmtMin(m), end: fmtMin(Math.min(m + 60, 1440)) });
 }
 
 // Task im Fenster geöffnet (Enter auf dem Eintrag): ein weiteres Enter hakt ihn ab (nicht, wenn gerade ein Knopf oder Feld den Fokus hat)

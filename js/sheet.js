@@ -372,7 +372,7 @@ function sheetHTML() {
   const chip = c => `<button type="button" class="sh-chip is-cal${d.calendar === c ? " is-on" : ""}" data-pick="${c}" data-cal="${c}" style="--c:${CAL_COLORS[c]}">${esc(calName(c))}</button>`; // ganzer Chip in der Kalenderfarbe
   const fbtn = (panel, label, val) => `<button type="button" class="sh-fbtn${d.panel === panel ? " is-open" : ""}" data-panel="${panel}"><span>${label}</span><b>${val}</b></button>`;
   const timeBlock = rem
-    ? `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Uhrzeit", d.start)}${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : ""}</div>`
+    ? `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Uhrzeit", d.noTime || d.noDate ? "Keine" : d.start)}${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : ""}</div>`
     : (d.dateEnd ? `<div class="sh-note">Ganztägig${d.dateEnd > d.date ? ` · ${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} Tage` : ""}</div>` : `<div class="sh-anchor"><div class="sh-times">${fbtn("start", "Von", d.start)}${fbtn("end", endLabel(d), d.end)}</div>${d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>`);
   return `<div class="sh-grab"></div>
     <div class="sh-head">
@@ -390,7 +390,7 @@ function sheetHTML() {
       </div>`}
     </div>${!rem && (d.panel === "loc" || d.panel === "link") ? ipHTML(d.panel) : ""}</div>
     ${rem ? `<div class="sh-cals">${TASK_LISTS.map(l => `<button type="button" class="sh-chip${d.list === l ? " is-on" : ""}" data-tlist="${l}"><i style="--c:${TASK_COLORS[l]}"></i>${l}</button>`).join("")}</div>` : `<div class="sh-cals">${calOrder().filter(c => c !== "Tasks").map(chip).join("")}</div>`}
-    <div class="sh-anchor"><div class="sh-times">${fbtn("date", "Datum", fmtRange(d))}${fbtn("repeat", "Wiederholen", repeatLabel(d.calendar === ALLDAY_CAL ? "yearly" : d.repeat))}</div>${d.panel === "date" ? dpHTML() : d.panel === "repeat" && d.calendar !== ALLDAY_CAL ? rpHTML() : ""}</div>
+    <div class="sh-anchor"><div class="sh-times">${fbtn("date", "Datum", rem && d.noDate ? "Kein Datum" : fmtRange(d))}${fbtn("repeat", "Wiederholen", repeatLabel(d.calendar === ALLDAY_CAL ? "yearly" : d.repeat))}</div>${d.panel === "date" ? dpHTML() : d.panel === "repeat" && d.calendar !== ALLDAY_CAL ? rpHTML() : ""}</div>
     ${timeBlock}
     ${rem ? "" : `<div class="sh-notify-block"><div class="sh-lbl">Benachrichtigung</div>
     <div class="sh-cals sh-opts">${NOTIFS.map(([v, l]) => `<button type="button" class="sh-chip${(v === "" ? d.notify == null : leads(d.notify).includes(v)) ? " is-on" : ""}" data-notify="${v}">${l}</button>`).join("")}</div></div>`}
@@ -449,7 +449,7 @@ function applyTime(col, idx) {
   if (col.dataset.k === "h") h = v; else m = v;
   const prev = draft[which];
   draft[which] = `${pad2(h)}:${pad2(m)}`;
-  draft.noTime = false;
+  draft.noTime = false; draft.noDate = false; // eine Uhrzeit braucht ein Datum: ohne Datum gilt dann das vorbelegte (heute)
   if (which === "start" && draft.type === "event") { // Start ändern: die Dauer bleibt, das Ende wandert mit, auch über Mitternacht (Ende ändern verschiebt den Start nicht)
     const dur = (mins(draft.end) - mins(prev) + 1440) % 1440;
     draft.end = fmtMin((mins(draft.start) + (dur || 60)) % 1440);
@@ -479,6 +479,7 @@ export function openSheet(x = null, pre = null, occ = null) {
     Object.assign(draft, { occ, date: occ, dateEnd: x.dateEnd ? isoDay(addDays(parseDay(occ), span)) : null });
   }
   if (pre) Object.assign(draft, pre);
+  draft.noDate = draft.noTime = !x && !draft.slot; // „Tasks“ im Plus-Menü: Datum und Uhrzeit nur, wenn im Kalender an eine Stelle getippt wurde (slot); Plus-Knopf: leer
   if (draft.calendar === ALLDAY_CAL && draft.type === "event" && !draft.dateEnd) { draft.dateEnd = draft.date; draft.autoAllDay = true; }
   renderSheet();
   $scrim.hidden = $sheet.hidden = false;
@@ -516,8 +517,8 @@ function saveDraft() {
   if (!d.title.trim()) { title.focus(); title.classList.add("is-bad"); return; }
   if (rem) { // "Tasks" im Plus-Menü: wird eine Aufgabe mit Datum und Uhrzeit (Erinnerungen gibt es nicht mehr)
     if (d.editing) { const i = EXTRA.indexOf(d.editing); if (i >= 0) { EXTRA.splice(i, 1); saveExtra(); } }
-    TASKS.unshift({ id: "t" + Date.now(), title: d.title.trim(), done: false, planned: true, list: d.list, important: d.important && d.inCal ? true : undefined,
-      inCal: d.inCal ? undefined : false, note: d.note.trim() || undefined, icon: d.icon || undefined, repeat: d.repeat || undefined, due: d.date, time: d.start });
+    TASKS.unshift({ id: "t" + Date.now(), title: d.title.trim(), done: false, planned: !d.noDate && !d.noTime, list: d.list, important: d.important && d.inCal ? true : undefined,
+      inCal: d.inCal ? undefined : false, note: d.note.trim() || undefined, icon: d.icon || undefined, repeat: d.repeat || undefined, due: d.noDate ? undefined : d.date, time: d.noDate || d.noTime ? undefined : d.start });
     saveTasks();
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
     closeSheet();
@@ -792,16 +793,16 @@ const tpDragEnd = () => {
 };
 $sheet.addEventListener("pointerup", tpDragEnd);
 $sheet.addEventListener("pointercancel", tpDragEnd);
-// Aufgaben-Menü: Rechtsklick auf Fällig, Uhrzeit oder Wiederholen leert das jeweilige Feld
-$sheet.addEventListener("contextmenu", e => {
-  if (draft?.type !== "task") return;
+// Aufgaben-Menü und „Tasks“ im Plus-Menü: Rechtsklick (Handy: lange drücken) auf Datum, Uhrzeit oder Wiederholen leert das jeweilige Feld
+$sheet.addEventListener("contextmenu", e => { // Handy: langes Drücken löst ebenfalls contextmenu aus
+  if (draft?.type !== "task" && draft?.type !== "reminder") return;
   const fb = e.target.closest(".sh-fbtn[data-panel]");
   if (!fb) return;
   e.preventDefault();
   syncDraft();
   const p = fb.dataset.panel, hadErr = !!draft.showErr;
   draft.showErr = false;
-  if (p === "date") draft.noDate = true; else if (p === "start") draft.noTime = true; else if (p === "repeat") draft.repeat = "";
+  if (p === "date") { draft.noDate = true; if (draft.type === "reminder") draft.noTime = true; } else if (p === "start") draft.noTime = true; else if (p === "repeat") draft.repeat = ""; else return; // ohne Datum keine Uhrzeit
   draft.panel = null;
   renderSheet(hadErr);
 });
@@ -923,7 +924,7 @@ document.addEventListener("pointerup", () => {
   const { a, b } = rangeDrag;
   rangeDrag = null;
   const [lo, hi] = a <= b ? [a, b] : [b, a];
-  syncDraft();
+  syncDraft(); draft.noDate = false;
   if (draft.type === "task") { draft.date = lo; draft.dateEnd = null; draft.noDate = false; draft.panel = null; return renderSheet(true); } // Aufgaben: ein Tag, kein Zeitraum
   clearTimeout(tapTimer);
   const finish = () => { draft.panel = null; renderSheet(true); };

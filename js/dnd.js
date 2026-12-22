@@ -420,7 +420,7 @@ function endMk(open) {
   lastDragEnd = Date.now(); suppressClickUntil = Date.now() + 400;
   if (!open) return;
   const [lo, hi] = mkRange(m.y, m);
-  openSheet(null, { date: isoDay(gridDay(m.i)), start: fmtMin(lo), end: fmtMin(hi) });
+  openSheet(null, { slot: true, date: isoDay(gridDay(m.i)), start: fmtMin(lo), end: fmtMin(hi) });
 }
 document.addEventListener("pointerdown", e => {
   if (e.button > 0 || sheetOpen || monthOpen || detailOpen || dnd || searchOpen) return;

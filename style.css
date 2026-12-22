@@ -583,11 +583,10 @@ body:has(.tray:not([hidden])) .undo, body:has(.tray:not([hidden])) .pick-hint { 
 .dt-join { flex: none; height: 28px; padding: 0 10px 0 8px; border-radius: 9px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; line-height: 1; text-decoration: none; color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); } /* Beitreten: gleiche Form wie in der Agenda (.a-linkchip.is-join); in den Details grau wie die Zeilen */
 .dt-row .dt-join svg, .a-linkchip.is-join svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; }
 .dt-row .dt-chev { width: 16px; height: 16px; }
-.dt-link:has(.dt-join) > div { flex: 1; } /* Videocall-Link: Knopf "Beitreten" rechts in der Zeile */
+.dt-link .dt-join { margin-left: auto; } /* Videocall-Link: Knopf "Beitreten" rechts in der Zeile (das Kopieren-Symbol steht direkt hinter dem Eintrag) */
 .dt-copy { display: none; } /* Kopieren-Symbol nur am Desktop; am Handy kopiert langes Drücken */
 @media (hover: hover) and (pointer: fine) {
-  .dt-link[data-copy] > div { flex: 1; }
-  .dt-copy { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -4px -4px 0; border-radius: 8px; color: var(--muted); }
+  .dt-copy { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -4px 0 -4px -6px; border-radius: 8px; color: var(--muted); }
   .dt-copy:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
   .dt-row .dt-copy svg { width: 16px; height: 16px; stroke: currentColor; }
 }

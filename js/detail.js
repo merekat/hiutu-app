@@ -213,7 +213,8 @@ $dscrim.addEventListener("click", () => closeDetail());
 $detail.addEventListener("scroll", () => $detail.classList.toggle("is-scrolled", $detail.scrollTop > 2), { passive: true }); // langes Workout: Kopf bekommt beim Scrollen einen weichen Schatten
 // Einzeltermine, die aus derselben Quelle stammen (z. B. eine Google-Serie, die als lauter Einzeltermine importiert wurde): gleiche Import-Kennung vor "|", sonst gleicher Titel, Kalender, Wochentag, Ort und gleiche Zeit
 const icsUid = x => (x.ics || "").split("|")[0];
-export const sameEntries = x => EXTRA.filter(y => y === x || (!y.repeat && !y.reminder && (icsUid(x) ? icsUid(y) === icsUid(x) : !y.ics && y.title === x.title && parseDay(y.date).getDay() === parseDay(x.date).getDay() && (y.loc || "") === (x.loc || "") && y.calendar === x.calendar && !!y.allDay === !!x.allDay && y.start === x.start && y.end === x.end)));
+// Einzeltermine derselben importierten Serie (gleiche Kennung aus der ICS-Datei). Selbst angelegte Termine gehören nie zusammen, auch bei gleichem Titel und gleicher Zeit.
+export const sameEntries = x => EXTRA.filter(y => y === x || (!!icsUid(x) && !y.repeat && !y.reminder && icsUid(y) === icsUid(x)));
 // Löschen: "all" entfernt den Eintrag/die Serie, "group" alle gleichen Einzeltermine, "one" blendet nur diesen Termin aus, "following" beendet die Serie davor
 function deleteEntry(ev, mode, label = "Gelöscht", also) {
   const x = ev.extra, i = EXTRA.indexOf(x), before = snap();

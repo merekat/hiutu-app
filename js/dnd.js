@@ -61,7 +61,7 @@ function dragTarget(x, y) {
   let start = T_START * 60 + Math.round(((Math.min(y, b.bottom) - dnd.grabDy - b.top) / b.height * SPAN) / SNAP) * SNAP;
   start -= dnd.early || 0; // am oberen Rand gehalten: läuft weiter in die Nacht (siehe dragMove)
   start = Math.min(start, T_END * 60 - SNAP) + (dnd.late || 0); // am unteren Rand gehalten: läuft weiter in den Abend, bis Mitternacht
-  start = Math.max(0, Math.min(start, dnd.late ? 1440 - Math.max(SNAP, dnd.dur || 0) : 1440 - SNAP)); // beim Weiterlaufen bleibt die Dauer ganz (Ende spätestens Mitternacht) // auch vor Beginn des Rasters (8 Uhr), bis Mitternacht // auch lange Termine dürfen spät beginnen: das Ende wird bei Mitternacht gekappt
+  start = Math.max(0, Math.min(start, 1440 - SNAP)); // auch vor Beginn des Rasters (8 Uhr), bis 23:45; reicht der Termin dann über Mitternacht, endet er am nächsten Tag (applyMove)
   return { i, start, col: cols[i] };
 }
 
@@ -170,7 +170,7 @@ function dragMove(x, y) {
     if (!dnd.earlyTimer) { const creep = () => { if (!dnd?.target || dnd.target.start <= 0) { if (dnd) dnd.earlyTimer = 0; return; } dnd.early = (dnd.early || 0) + SNAP; dragMove(dnd.x, dnd.y); dnd.earlyTimer = setTimeout(creep, 160); }; dnd.earlyTimer = setTimeout(creep, 300); }
   } else if (dnd.earlyTimer) { clearTimeout(dnd.earlyTimer); dnd.earlyTimer = 0; }
   if (t && bottom != null && (y > bottom - 12 || y > bottom - 70 && t.start - (dnd.late || 0) + (dnd.dur || 0) >= T_END * 60)) { // unteren Rand halten (auch über der Menüleiste) oder Termin stößt unten ans Raster: Startzeit läuft in 15-Minuten-Schritten später, bis Mitternacht
-    if (!dnd.lateTimer) { const creep = () => { if (!dnd?.target || dnd.target.start >= 1440 - Math.max(SNAP, dnd.dur || 0)) { if (dnd) dnd.lateTimer = 0; return; } dnd.late = (dnd.late || 0) + SNAP; dragMove(dnd.x, dnd.y); dnd.lateTimer = setTimeout(creep, 160); }; dnd.lateTimer = setTimeout(creep, 300); }
+    if (!dnd.lateTimer) { const creep = () => { if (!dnd?.target || dnd.target.start >= 1440 - SNAP) { if (dnd) dnd.lateTimer = 0; return; } dnd.late = (dnd.late || 0) + SNAP; dragMove(dnd.x, dnd.y); dnd.lateTimer = setTimeout(creep, 160); }; dnd.lateTimer = setTimeout(creep, 300); }
   } else if (dnd.lateTimer) { clearTimeout(dnd.lateTimer); dnd.lateTimer = 0; }
   const dir = x < 16 ? -1 : x > innerWidth - 16 ? 1 : 0; // Rand halten = Woche wechseln
   if (!dir) { dnd.edgeDir = 0; clearTimeout(dnd.edgeTimer); }
@@ -207,7 +207,7 @@ function endDrag(drop) {
   if (d.task) planTask(d.task, day, t.start);
   else if (d.tpl) planTemplate(d.tpl, day, t.start);
   else if (isoDay(day) === isoDay(d.ev.day) && (t.start === mins(d.ev.start) || t.start === d.firstStart)) { if (gr && d.el.isConnected && !reduced()) glideEvent(d.el, gr, 300); return; } // keine Änderung: zurück an den Platz
-  else moveEvent(d.ev, day, t.start, d.dur && t.start + d.dur > 1440 ? 1440 : undefined); // über Mitternacht hinaus: Ende bei 24:00
+  else moveEvent(d.ev, day, t.start); // Dauer bleibt; reicht er über Mitternacht, endet er am nächsten Tag (applyMove)
   landAt(title, day, t.start, gr);
 }
 // Nach dem Ablegen: der Eintrag gleitet vom Loslass-Ort an seinen neuen Platz (wie beim Rückgängigmachen)
@@ -242,7 +242,8 @@ export function nightMove(ev, day, startMin, endMin) {
 // scope: "one" = nur dieses Vorkommen herauslösen, "following" = dieses und alle folgenden, "all" = die ganze Serie (nur bei Serien)
 function applyMove(ev, day, startMin, endMin, scope, quiet) {
   const before = snap(), dur = ev.reminder ? 0 : mins(ev.end) - mins(ev.start);
-  let date = isoDay(day), start = fmtMin(startMin), end = endMin != null ? fmtMin(endMin) : ev.reminder ? start : fmtMin(startMin + dur);
+  const over = startMin + dur; // ohne neue Dauer: reicht der Termin über Mitternacht, endet er am nächsten Tag (Ende < Beginn, core.js isNight)
+  let date = isoDay(day), start = fmtMin(startMin), end = endMin != null ? fmtMin(endMin) : ev.reminder ? start : over > 1440 && dur < 1440 ? fmtMin(over - 1440) : fmtMin(over);
   const x = ev.extra;
   if (ev.night) ({ date, start, end } = nightMove(ev, day, startMin, endMin)); // über Mitternacht: Beginn und Ende des ganzen Termins
   if (x && !x.repeat && !x.dateEnd) Object.assign(x, { date, start, end });

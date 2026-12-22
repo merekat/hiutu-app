@@ -387,7 +387,7 @@ function unitTests() {
   eq("Import: Serie erscheint, ausgelassener Tag nicht", [mon, addDays(mon, 7)].map(m => eventsForWeek(m).filter(e => e.title === "Wöchentlich").map(e => isoDay(e.day))), [["2026-11-16"], []]);
   restoreSnap(icsBefore);
   EXTRA.push({ title: "Zwei", calendar: "Privat", date: "2026-11-17", start: "10:00", end: "11:00", ics: "x|2026-11-17" }, { title: "Zwei", calendar: "Privat", date: "2026-12-01", start: "10:00", end: "11:00", ics: "x|2026-12-01" }, { title: "Zwei", calendar: "Privat", date: "2026-12-01", start: "12:00", end: "13:00", ics: "y|2026-12-01" }, { title: "Alt", calendar: "Privat", date: "2026-11-17", start: "09:00", end: "10:00" }, { title: "Alt", calendar: "Privat", date: "2026-12-01", start: "09:00", end: "10:00" }, { title: "Alt", calendar: "Privat", date: "2026-12-02", start: "09:00", end: "10:00" });
-  eq("Gleiche Einzeltermine: nach Import-Kennung bzw. Titel + Zeit", [sameEntries(EXTRA.find(x => x.ics === "x|2026-11-17")).length, sameEntries(EXTRA.find(x => x.title === "Alt")).length], [2, 2]);
+  eq("Gleiche Einzeltermine: nur nach Import-Kennung, nie nach Titel und Zeit", [sameEntries(EXTRA.find(x => x.ics === "x|2026-11-17")).length, sameEntries(EXTRA.find(x => x.title === "Alt")).length], [2, 1]);
   restoreSnap(icsBefore);
 
   // Mitternachtsregel
@@ -523,6 +523,16 @@ async function uiTests() {
       if (x.date !== "2026-01-06" || x.start !== "10:00" || x.end !== "11:00") throw new Error(`Serie nicht verschoben: ${x.date} ${x.start}`);
     });
     for (let i = EXTRA.length - 1; i >= 0; i--) if (EXTRA[i].title === "Serientest2") EXTRA.splice(i, 1);
+  }
+  { // Langer Termin spät verschoben: endet am nächsten Tag statt gekappt oder gesperrt
+    const x = { title: "Spättest", calendar: "Privat", date: "2026-01-14", start: "16:00", end: "24:00" };
+    EXTRA.push(x);
+    const ev = eventsForWeek(parseDay("2026-01-12")).find(e => e.title === "Spättest");
+    await step("Verschieben über Mitternacht", () => {
+      moveEvent(ev, parseDay("2026-01-14"), 20 * 60 + 30, undefined, true);
+      if (x.start !== "20:30" || x.end !== "04:30") throw new Error(`falsch: ${x.start}–${x.end}`);
+    });
+    for (let i = EXTRA.length - 1; i >= 0; i--) if (EXTRA[i].title === "Spättest") EXTRA.splice(i, 1);
   }
   await step("Ziehen: Rechtsklick bricht ab", () => { // Maus: links gedrückt ziehen, dann zweite Taste (Rechtsklick) = abbrechen, nichts ändert sich
     show("week", 0, true);

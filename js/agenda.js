@@ -482,17 +482,17 @@ function planDragMove(x, y) {
   applyGhost(tp, `translate(${x - Math.min(tp.grabDx, 100)}px, ${gy}px) scale(1.03)`, dragTilt(x, tp.ov.querySelector(".g-col")?.getBoundingClientRect()));
   const o = tp.ov.getBoundingClientRect(), b = tp.body.getBoundingClientRect();
   if (x < o.left || x > o.right || y < o.top) { tp.target = null; tp.mark.hidden = true; tp.tip.hidden = true; tp.ov.classList.add("is-off"); clearTimeout(tp.lateTimer); tp.lateTimer = 0; return; } // unten nie abbrechen: dort liegt die Menüleiste
-  const last = T_END * 60 - Math.max(SNAP, tp.dur), base = Math.max(T_START * 60, Math.min(last, T_START * 60 + Math.round((Math.max(0, Math.min(b.height, y - b.top)) / b.height * SPAN) / SNAP) * SNAP));
-  if (tp.late && y < b.bottom - 60) tp.late = 0; // wieder ins Raster gezogen: Zeit folgt wieder dem Finger
+  const last = T_END * 60, base = Math.max(T_START * 60, Math.min(last, T_START * 60 + Math.round((Math.max(0, Math.min(b.height, y - b.top)) / b.height * SPAN) / SNAP) * SNAP));
+  if (tp.late && y < b.bottom) tp.late = 0; // wieder ins Raster gezogen: Zeit folgt wieder dem Finger
   const start = Math.min(base + (tp.late || 0), 1440 - SNAP); // am unteren Rand gehalten: läuft weiter bis 23:45 (längere Termine enden dann am nächsten Tag)
-  if (y > b.bottom - 12 || y > b.bottom - 70 && base >= last) { // unteren Rand halten oder Termin stößt unten an: Startzeit läuft in 15-Minuten-Schritten später
-    if (!tp.lateTimer) { const creep = () => { if (!tp?.active || tp.target == null || tp.target >= 1440 - SNAP) { if (tp) tp.lateTimer = 0; return; } tp.late = (tp.late || 0) + SNAP; planDragMove(tp.x, tp.y); tp.lateTimer = setTimeout(creep, 160); }; tp.lateTimer = setTimeout(creep, 300); }
+  if (y > b.bottom) { // Finger unter dem Ende des Rasters: Startzeit läuft in 15-Minuten-Schritten später
+    if (!tp.lateTimer) { const creep = () => { if (!tp?.active || tp.target == null || tp.target >= 1440 - SNAP) { if (tp) tp.lateTimer = 0; return; } tp.late = (tp.late || 0) + SNAP; planDragMove(tp.x, tp.y); tp.lateTimer = setTimeout(creep, 650); }; tp.lateTimer = setTimeout(creep, 800); }
   } else if (tp.lateTimer) { clearTimeout(tp.lateTimer); tp.lateTimer = 0; }
   tp.target = start;
   tp.ov.classList.remove("is-off");
   const blk = tp.dur > 0; // Termin: Block in seiner Dauer; Task (keine Dauer): nur eine Linie
   tp.mark.hidden = false; tp.mark.classList.toggle("is-block", blk);
-  tp.mark.style.top = pct(Math.min(start, last)) + "%"; tp.mark.style.height = blk ? tp.dur / SPAN * 100 + "%" : ""; // nach dem Raster: Markierung bleibt unten, die Uhrzeit läuft weiter
+  tp.mark.style.top = pct(Math.max(T_START * 60, Math.min(start, T_END * 60 - (blk ? tp.dur : 0)))) + "%"; tp.mark.style.height = blk ? tp.dur / SPAN * 100 + "%" : ""; // nach dem Raster: Markierung bleibt unten, die Uhrzeit läuft weiter
   markDark(tp.mark, tp.ov); // vor dunklen Terminen: helles Violett
   tp.tip.textContent = fmtMin(start);
   tp.tip.hidden = false;

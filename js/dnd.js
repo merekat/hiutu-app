@@ -58,9 +58,12 @@ function dragTarget(x, y) {
   const cols = [...body.querySelectorAll(".g-col")];
   let i = cols.findIndex(c => { const r = c.getBoundingClientRect(); return x >= r.left && x < r.right + 2; });
   if (i < 0) i = x < b.left + b.width / 2 ? 0 : cols.length - 1;
-  let start = T_START * 60 + Math.round(((Math.min(y, b.bottom) - dnd.grabDy - b.top) / b.height * SPAN) / SNAP) * SNAP;
+  // Minute unter dem Finger minus Griffabstand. Kurz vor dem Ende des Rasters schrumpft der Griffabstand, damit auch lange oder unten gegriffene Termine
+  // bis 21:00 abgelegt werden können, ohne dass der Finger das Raster verlässt (darunter läuft die Zeit von selbst weiter, siehe dragMove)
+  const fm = T_START * 60 + (Math.min(y, b.bottom) - b.top) / b.height * SPAN, g = Math.max(0, dnd.grabDy) / b.height * SPAN, W = g + 45, end = T_END * 60;
+  let start = Math.round((fm - g * Math.min(1, Math.max(0, (end - fm) / W))) / SNAP) * SNAP;
   start -= dnd.early || 0; // am oberen Rand gehalten: läuft weiter in die Nacht (siehe dragMove)
-  start = Math.min(start, T_END * 60 - SNAP) + (dnd.late || 0); // am unteren Rand gehalten: läuft weiter in den Abend, bis Mitternacht
+  start = Math.min(start, T_END * 60) + (dnd.late || 0); // am unteren Rand gehalten: läuft weiter in den Abend, bis Mitternacht
   start = Math.max(0, Math.min(start, 1440 - SNAP)); // auch vor Beginn des Rasters (8 Uhr), bis 23:45; reicht der Termin dann über Mitternacht, endet er am nächsten Tag (applyMove)
   return { i, start, col: cols[i] };
 }
@@ -147,7 +150,7 @@ function dragMove(x, y) {
   const top = $view.querySelector(".g-body")?.getBoundingClientRect().top;
   const gb = $view.querySelector(".g-body")?.getBoundingClientRect(), bottom = gb?.bottom;
   if (dnd.early && top != null && y > top + 40) dnd.early = 0; // wieder ins Raster gezogen: Zeit folgt wieder dem Finger
-  if (dnd.late && bottom != null && y < bottom - 60) dnd.late = 0;
+  if (dnd.late && bottom != null && y < bottom) dnd.late = 0; // zurück ins Raster: Zeit folgt wieder dem Finger
   const lift = 25; // der gezogene Chip (Ablage, Termin, Erinnerung) hängt unter dem Zielpunkt, damit er die Markierung im Kalender nicht verdeckt
   const t = dnd.target = dragTarget(x, y);
   if (t && dnd.firstStart == null) dnd.firstStart = t.start; // Ausgangslage (bei Terminen vor 8 Uhr nicht der echte Start): dort loslassen = nichts ändern
@@ -169,8 +172,8 @@ function dragMove(x, y) {
   if (t && top != null && y < top) { // oberen Rand des Rasters halten: Startzeit läuft in 15-Minuten-Schritten früher (bis 0 Uhr), ohne dass der Finger über die Leiste muss
     if (!dnd.earlyTimer) { const creep = () => { if (!dnd?.target || dnd.target.start <= 0) { if (dnd) dnd.earlyTimer = 0; return; } dnd.early = (dnd.early || 0) + SNAP; dragMove(dnd.x, dnd.y); dnd.earlyTimer = setTimeout(creep, 160); }; dnd.earlyTimer = setTimeout(creep, 300); }
   } else if (dnd.earlyTimer) { clearTimeout(dnd.earlyTimer); dnd.earlyTimer = 0; }
-  if (t && bottom != null && (y > bottom - 12 || y > bottom - 70 && t.start - (dnd.late || 0) + (dnd.dur || 0) >= T_END * 60)) { // unteren Rand halten (auch über der Menüleiste) oder Termin stößt unten ans Raster: Startzeit läuft in 15-Minuten-Schritten später, bis Mitternacht
-    if (!dnd.lateTimer) { const creep = () => { if (!dnd?.target || dnd.target.start >= 1440 - SNAP) { if (dnd) dnd.lateTimer = 0; return; } dnd.late = (dnd.late || 0) + SNAP; dragMove(dnd.x, dnd.y); dnd.lateTimer = setTimeout(creep, 160); }; dnd.lateTimer = setTimeout(creep, 300); }
+  if (t && bottom != null && y > bottom) { // Finger unter dem Ende des Rasters (über der Menüleiste): Startzeit läuft in 15-Minuten-Schritten später, bis 23:45
+    if (!dnd.lateTimer) { const creep = () => { if (!dnd?.target || dnd.target.start >= 1440 - SNAP) { if (dnd) dnd.lateTimer = 0; return; } dnd.late = (dnd.late || 0) + SNAP; dragMove(dnd.x, dnd.y); dnd.lateTimer = setTimeout(creep, 650); }; dnd.lateTimer = setTimeout(creep, 800); } // langsam genug, um bei der gewünschten Zeit loszulassen
   } else if (dnd.lateTimer) { clearTimeout(dnd.lateTimer); dnd.lateTimer = 0; }
   const dir = x < 16 ? -1 : x > innerWidth - 16 ? 1 : 0; // Rand halten = Woche wechseln
   if (!dir) { dnd.edgeDir = 0; clearTimeout(dnd.edgeTimer); }

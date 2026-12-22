@@ -89,6 +89,14 @@ const setBase = (k, v) => { const b = readBase(); b[k] = v; try { localStorage.s
 const readList = key => { try { const v = JSON.parse(localStorage.getItem(key)); if (Array.isArray(v)) { ensureIds(v, key === "tasks-v2" ? "t" : "e"); return v; } } catch {} return []; };
 const readSynced = key => { try { return JSON.parse(localStorage.getItem("db-items") || "{}")[key] || {}; } catch { return {}; } };
 const writeSynced = (key, m) => { try { const all = JSON.parse(localStorage.getItem("db-items") || "{}"); all[key] = m; localStorage.setItem("db-items", JSON.stringify(all)); } catch {} };
+// Abgleichstand nach einem vom Server bestätigten Schreiben (im Selbsttest geprüft): geschriebene Einträge rein, gelöschte raus.
+// Erst nach der Bestätigung: lehnt der Server ab (Regeln), gilt der Eintrag nicht als abgeglichen und wird beim nächsten Abgleich nicht lokal gelöscht
+export function applyWritten(synced, put, del) {
+  const s = { ...synced };
+  put.forEach(x => { s[x.id] = { v: x.v, o: x.o }; });
+  del.forEach(id => { delete s[id]; });
+  return s;
+}
 
 // ---------- Zustand für die Einstellungen ----------
 // state: "off" (nicht verbunden) | "loading" | "in" (angemeldet, Abgleich läuft/fertig) | "error"
@@ -135,7 +143,9 @@ async function writeItems(key, put, del) { // in Paketen (Firestore: höchstens 
   for (let i = 0; i < ops.length; i += 400) {
     const b = fb.F.writeBatch(fb.db);
     ops.slice(i, i + 400).forEach(([op, x]) => op === "put" ? b.set(fb.F.doc(fb.db, "users", user.uid, ITEM_KEYS[key], x.id), { v: x.v, o: x.o, t, c: PROTO }) : b.delete(fb.F.doc(fb.db, "users", user.uid, ITEM_KEYS[key], x)));
-    await b.commit().catch(e => { ok = false; fail(e); });
+    const part = ops.slice(i, i + 400);
+    await b.commit().then(() => writeSynced(key, applyWritten(readSynced(key), part.filter(([op]) => op === "put").map(([, x]) => x), part.filter(([op]) => op === "del").map(([, x]) => x))),
+      e => { ok = false; fail(e); });
   }
   if (ok && del.length) clearDeleted(key, del);
 }
@@ -147,8 +157,7 @@ function flushItems(key) { // lokale Änderungen an Tasks/Terminen: nur geänder
     remoteListeners.forEach(f => f([key]));
   }
   if (!m.put.length && !m.del.length) return;
-  writeSynced(key, m.synced);
-  writeItems(key, m.put, m.del);
+  writeItems(key, m.put, m.del); // merkt den Abgleichstand erst nach der Bestätigung (applyWritten)
 }
 // ---------- Sicherungen in der Datenbank ----------
 // users/{uid}/backups/{id} = { v: alle abgeglichenen Werte als Text, t, n: [Termine, Tasks] }. h-00 … h-23: je Stunde die erste Sicherung (überschrieben, also die
@@ -213,7 +222,7 @@ function firstItems(key, remote) {
   if (!linkedAtStart && Object.keys(remote).length && list.length) stashLocal();
   const m = mergeItems(list, synced, remote, linkedAtStart, getStamp(key), delSet(key));
   if (JSON.stringify(m.list) !== JSON.stringify(readList(key))) { try { localStorage.setItem(key, JSON.stringify(m.list)); } catch {} changedAtStart = true; }
-  writeSynced(key, m.synced);
+  writeSynced(key, Object.fromEntries(Object.entries(remote).map(([id, r]) => [id, { v: r.v, o: r.o }]))); // abgeglichen ist, was der Server hat; Geschriebenes kommt nach der Bestätigung dazu
   writeItems(key, m.put, m.del);
   if (old) { // alten Gesamttext als Sicherung umbenennen, damit er nach dem Leeren der Liste nicht wieder auflebt
     const b = fb.F.writeBatch(fb.db);
@@ -300,9 +309,17 @@ function listen() {
   }, fail));
 }
 function stopListening() { unsubs.forEach(u => u()); unsubs = []; ready = false; }
+// Anderes Konto als zuletzt: neu anfangen. Die Einträge des alten Kontos verschwinden vom Gerät (sie liegen auf dessen Server), der lokale Stand bleibt als Sicherung im Browser
+export function resetForAccount() {
+  stashLocal();
+  Object.keys(ITEM_KEYS).forEach(key => { try { localStorage.setItem(key, "[]"); } catch {} clearDeleted(key, [...deletedIds(key)]); });
+  ["db-items", "db-base"].forEach(k => localStorage.removeItem(k));
+}
 function syncNow() {
   stopListening();
-  legacy = {}; changedAtStart = false; linkedAtStart = localStorage.getItem("db-linked") === user.uid;
+  const prev = localStorage.getItem("db-linked"), other = !!prev && prev !== user.uid;
+  if (other) resetForAccount();
+  legacy = {}; changedAtStart = other; linkedAtStart = prev === user.uid;
   listen();
 }
 

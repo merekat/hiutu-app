@@ -18,7 +18,7 @@ import org.json.JSONObject;
 // Eintrag: { id, at, title, body, color, task, occ, move }; Tagesüberblick/Abendrückblick zusätzlich { kind: "day" | "eve", lines: [...] } (showDigest)
 final class TaskAlarms {
     static final String PREFS = "hiutu-task-alarms", KEY_ITEMS = "items", KEY_QUEUE = "queue", KEY_SHOWN = "shown", CHANNEL = "aufgaben";
-    static final long MISSED_MS = 3600000L; // nach einem Neustart: verpasste Meldungen der letzten Stunde nachholen
+    static final long MISSED_MS = 3600000L; // nach einem Neustart oder Neuplanen: verpasste Meldungen der letzten Stunde nachholen
     static final String EXTRA_ID = "id", EXTRA_ACT = "act";
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
@@ -49,6 +49,7 @@ final class TaskAlarms {
             if (at <= now && at > now - 2 * 86400000L && !ids.contains(o.optInt("id"))) next.put(o);
         }
         prefs(c).edit().putString(KEY_ITEMS, next.toString()).apply();
+        showMissed(c); // fällig, aber noch nicht gezeigt (die App plante genau zwischen Termin und Zustellung neu, die ihren Alarm eben gelöscht hat)
         scheduleAll(c);
     }
 
@@ -61,7 +62,8 @@ final class TaskAlarms {
             if (o == null || o.optLong("at") <= now) continue;
             PendingIntent pi = alarmIntent(c, o.optInt("id"));
             try {
-                if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.optLong("at"), pi);
+                // canScheduleExactAlarms gibt es erst ab Android 12 (API 31); davor sind exakte Alarme ohne Erlaubnis erlaubt
+                if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.optLong("at"), pi);
                 else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.optLong("at"), pi);
             } catch (SecurityException e) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.optLong("at"), pi); }
         }
@@ -79,6 +81,12 @@ final class TaskAlarms {
 
     // Nach dem Neustart (BootReceiver): verpasste Meldungen der letzten Stunde zeigen, danach alle künftigen Alarme setzen
     static void afterBoot(Context c) {
+        showMissed(c);
+        scheduleAll(c);
+    }
+
+    // Fällige Meldungen der letzten Stunde, die noch nicht gezeigt wurden
+    static void showMissed(Context c) {
         long now = System.currentTimeMillis();
         JSONArray a = items(c);
         java.util.Set<String> shown = prefs(c).getStringSet(KEY_SHOWN, new java.util.HashSet<>());
@@ -86,13 +94,17 @@ final class TaskAlarms {
             JSONObject o = a.optJSONObject(i);
             if (o != null && o.optLong("at") <= now && o.optLong("at") > now - MISSED_MS && !shown.contains(String.valueOf(o.optInt("id")))) show(c, o);
         }
-        scheduleAll(c);
     }
 
     static void show(Context c, JSONObject o) {
         java.util.Set<String> shown = new java.util.HashSet<>(prefs(c).getStringSet(KEY_SHOWN, new java.util.HashSet<>()));
         shown.add(String.valueOf(o.optInt("id")));
-        if (shown.size() > 200) shown.clear(); // nur für „schon gezeigt?“ nach einem Neustart; ältere sind ohnehin außerhalb der Stunde
+        if (shown.size() > 200) { // nur für „schon gezeigt?“ (showMissed): behalten, was noch gespeichert ist (gezeigte bis 2 Tage), sonst käme eine eben gezeigte doppelt
+            java.util.Set<String> keep = new java.util.HashSet<>();
+            JSONArray a = items(c);
+            for (int i = 0; i < a.length(); i++) { JSONObject x = a.optJSONObject(i); if (x != null) keep.add(String.valueOf(x.optInt("id"))); }
+            shown.retainAll(keep);
+        }
         prefs(c).edit().putStringSet(KEY_SHOWN, shown).apply();
         if (!o.optString("kind").isEmpty()) { showDigest(c, o); return; }
         NotificationManager nm = c.getSystemService(NotificationManager.class);
@@ -147,8 +159,8 @@ final class TaskAlarms {
                 v = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_ev);
                 v.setTextViewText(R.id.digest_time, r.optString("time"));
                 v.setTextViewText(R.id.digest_text, r.optString("title"));
-                v.setTextViewText(R.id.digest_small, r.optString("dur"));
-                try { v.setInt(R.id.digest_bar, "setBackgroundColor", Color.parseColor(r.optString("color", "#97a0b2"))); } catch (Exception ignored) { v.setInt(R.id.digest_bar, "setBackgroundColor", 0xFF97A0B2); }
+                int bar; try { bar = Color.parseColor(r.optString("color", "#97a0b2")); } catch (Exception ignored) { bar = 0xFF97A0B2; }
+                v.setInt(R.id.digest_bar, "setColorFilter", bar); // abgerundeter Balken (digest_bar.xml) in Kalenderfarbe
             } else {
                 v = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_task);
                 v.setTextViewText(R.id.digest_text, r.optString("title"));

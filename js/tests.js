@@ -25,6 +25,7 @@ import {
   locPhone,
   mondayOf,
   occurrenceStart,
+  pad2,
   parseDay,
   parseRepeat,
   reloadItems,
@@ -39,21 +40,22 @@ import {
 } from "core";
 import { leadText, openDetail, sameEntries } from "detail";
 import { alarmPlan, digestPlan, noticeActs, takeActions } from "notify";
-import { moveEvent, nightMove } from "dnd";
+import { moveEvent, moveTask, nightMove } from "dnd";
 import { agSuggestions, nestParents } from "agenda";
 import { freeSlots } from "panels";
 import { icalEntries, parseIcal } from "ical";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
-import { mergeItems, orderKeys, planKv } from "db";
+import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings } from "settings";
 import { openSheet, shortAddr } from "sheet";
 import { show, trayTasks } from "shell";
-import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, planHours, T_START, twoLines } from "views";
+import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, planHours, T_START, twoLines } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
-import { applyTaskAction, bySuggest, listHidden, rolloverTasks } from "tasks";
-import { classKind, FEED, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
+import { applyTaskAction, bySuggest, listHidden, nextDue, rolloverTasks } from "tasks";
+import { classKind, FEED, loadClasses, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
 import { noClass } from "wod";
 import { appTarget } from "applinks";
+import { offerUndo } from "undo";
 import { heroNote, lbsKg, parseWod, wodHead, wodKind, wodLine } from "btwb";
 
 const results = [];
@@ -308,6 +310,14 @@ function unitTests() {
     eq("Über Mitternacht: 00:00 als Ende bleibt am selben Tag", [isNight({ start: "23:00", end: "00:00" }), isNight({ start: "23:00", end: "10:00" })], [false, true]);
     EXTRA.splice(n0);
   }
+  { // Zwei gleichnamige Tasks zur selben Zeit (auch ausgeblendete): je ein Alarm
+    const n0 = TASKS.length;
+    TASKS.push({ id: "tA", title: "Shake", due: "2030-01-15", time: "17:45", inCal: false }, { id: "tB", title: "Shake", due: "2030-01-15", time: "17:45", inCal: false });
+    const plan = alarmPlan(new Date(2030, 0, 14, 8, 0)), ids = plan.filter(a => a.name === "Shake").map(a => a.id);
+    eq("Alarme: gleichnamige Tasks zur selben Zeit getrennt", [ids.length, new Set(ids).size], [2, 2]);
+    eq("Alarme: jeder hat Kalender und Kanal (sonst bricht das Planen ab)", plan.filter(a => typeof a.cal !== "string" || !a.ch).length, 0);
+    TASKS.splice(n0);
+  }
   { // Kein Kurs zur Uhrzeit: nur offene Crossfit/Endurance/Yoga, nur wenn der Tag geladen ist und kein Kurs der Art zur Startzeit
     const d = new Date(2030, 0, 15), at = h => new Date(2030, 0, 15, h).getTime();
     const ev = (title, start, status = "planned") => ({ title, calendar: "Sport", day: d, start, status });
@@ -343,6 +353,35 @@ function unitTests() {
     r.push(takeActions([{ uid: "u-test-1", task: "ta3", occ: d, act: "done" }]), !!T("ta3").done);
     TASKS.splice(n0);
     eq("Aufträge: verschieben, schon verschoben, täglich nur erledigen, doppelt nur einmal", r, [true, d1, false, false, false, true, d1, false, true, true, false, false]);
+  }
+  { // Erledigt aus der Meldung kommt erst nach dem Nachrücken an (offline über Mitternacht): gilt trotzdem; Verschieben dann nicht mehr
+    const n0 = TASKS.length, y = isoDay(addDays(new Date(), -1)), today = isoDay(new Date());
+    TASKS.push({ id: "tr1", title: "Gestern", due: today, carried: 1, list: "Alltag" }, { id: "tr2", title: "Gestern 2", due: today, carried: 1, list: "Alltag" });
+    const T = id => TASKS.find(t => t.id === id);
+    const r = [applyTaskAction({ task: "tr1", occ: y, act: "done" }), !!T("tr1").done, applyTaskAction({ task: "tr2", occ: y, act: "move" }), T("tr2").due];
+    TASKS.splice(n0);
+    eq("Aufträge nach dem Nachrücken: erledigt ja, verschieben nein", r, [true, true, false, today]);
+  }
+  eq("Wiederkehrende Tasks: am Monatsletzten bleibt Monatsletzter, sonst in kürzeren Monaten der Letzte; 29.2. → 28.2.",
+    [nextDue({ repeat: "monthly" }, "2031-01-31"), nextDue({ repeat: "monthly" }, "2031-03-31"), nextDue({ repeat: "monthly" }, "2031-02-28"), nextDue({ repeat: "monthly" }, "2031-01-30"), nextDue({ repeat: "yearly" }, "2032-02-29"), nextDue({ repeat: "monthly" }, "2031-01-15"), nextDue({ repeat: "weekly" }, "2031-01-15")],
+    ["2031-02-28", "2031-04-30", "2031-03-31", "2031-02-28", "2033-02-28", "2031-02-15", "2031-01-22"]);
+  eq("Serie ab dem 30.: im Februar der Letzte, danach wieder der 30.", ["2031-02-28", "2031-03-30", "2031-03-31"].map(d => !!occurrenceStart({ repeat: "monthly" }, parseDay("2031-01-30"), 0, parseDay(d))), [true, true, false]);
+  { // Abgleichstand erst nach bestätigtem Schreiben: geschriebene rein, gelöschte raus, Rest bleibt
+    const S = { a: { v: "1", o: 0 }, b: { v: "2", o: 1 } };
+    eq("Abgleich: Stand nach bestätigtem Schreiben", applyWritten(S, [{ id: "c", v: "3", o: 2 }, { id: "a", v: "1b", o: 0 }], ["b"]), { a: { v: "1b", o: 0 }, c: { v: "3", o: 2 } });
+    { // Kontowechsel: Einträge und Abgleichstand des alten Kontos weg, lokaler Stand als Sicherung
+      const keys = ["tasks-v2", "extra-entries", "db-items", "db-base", "db-prelink-backup"], keep = Object.fromEntries(keys.map(k => [k, localStorage.getItem(k)]));
+      localStorage.setItem("db-items", "{\"tasks-v2\":{}}"); localStorage.setItem("db-base", "{}");
+      resetForAccount();
+      eq("Kontowechsel: neu anfangen", [localStorage.getItem("tasks-v2"), localStorage.getItem("extra-entries"), localStorage.getItem("db-items"), localStorage.getItem("db-base"), !!localStorage.getItem("db-prelink-backup")], ["[]", "[]", null, null, true]);
+      keys.forEach(k => keep[k] == null ? localStorage.removeItem(k) : localStorage.setItem(k, keep[k]));
+    }
+    eq("Abgleich: Ausgangsstand bleibt unverändert", S.b, { v: "2", o: 1 });
+  }
+  { // Plan: Termin ganz vor Beginn des Rasters erscheint nicht als Block am Rasterbeginn (auch mit Mindesthöhe)
+    const day = new Date(2026, 11, 22), hh = h => pad2(h) + ":00", E = (a, b) => ({ day, start: hh(a), end: hh(b), title: "X", calendar: "Arbeit" });
+    const r = [E(T_START - 2, T_START - 1), E(T_START - 1, T_START + 1)].map(e => layoutDay([e], 25).map(it => [it.s, it.t]));
+    eq("Plan: früher Termin fällt weg, überlappender beginnt am Raster", r, [[], [[T_START * 60, (T_START + 1) * 60]]]);
   }
   { // Plan reicht weit voraus; am Ende eine Meldung „Hiutu kurz öffnen“ (einen Tag vor dem letzten geplanten Alarm bzw. dem Ende des Zeitraums)
     const n0 = EXTRA.length;
@@ -385,6 +424,14 @@ function unitTests() {
   eq("Import: ganztägig über mehrere Tage", [ib("Reise")[0]?.date, ib("Reise")[0]?.dateEnd, ib("Reise")[0]?.allDay], ["2026-11-20", "2026-11-22", true]);
   eq("Import: über Mitternacht geteilt", ib("Nacht").map(x => `${x.date} ${x.start}-${x.end}`), ["2026-11-21 23:30-24:00", "2026-11-22 00:00-00:30"]);
   eq("Import: Erinnerung aus VALARM", ib("Mit Alarm")[0]?.notify, 15);
+  { // BYSETPOS (letzter Werktag), BYDAY bei täglich und jährlich (4. Donnerstag im November)
+    const R = (uid, start, title, rule) => ["BEGIN:VEVENT", "UID:" + uid, "DTSTART:" + start, "DTEND:" + start.replace(/T(\d\d)/, (_, h) => "T" + String(+h + 1).padStart(2, "0")), "SUMMARY:" + title, "RRULE:" + rule, "END:VEVENT"];
+    const txt = ["BEGIN:VCALENDAR", ...R("p", "20261130T090000", "Letzter Werktag", "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=3"),
+      ...R("q", "20261116T090000", "Mo und Mi", "FREQ=DAILY;BYDAY=MO,WE;COUNT=3"), ...R("r", "20261126T090000", "Thanksgiving", "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH;COUNT=2"), "END:VCALENDAR"].join("\r\n");
+    const x = icalEntries(parseIcal(txt), "Privat", { today: parseDay("2026-11-16"), ahead: 800 }), d = t => x.entries.filter(e => e.title === t).map(e => e.date);
+    eq("Import: BYSETPOS und BYDAY bei täglich/jährlich", [d("Letzter Werktag"), d("Mo und Mi"), d("Thanksgiving")],
+      [["2026-11-30", "2026-12-31", "2027-01-29"], ["2026-11-16", "2026-11-18", "2026-11-23"], ["2026-11-26", "2027-11-25"]]);
+  }
   const icsBefore = snap();
   EXTRA.push(...ib("Wöchentlich"));
   eq("Import: Serie erscheint, ausgelassener Tag nicht", [mon, addDays(mon, 7)].map(m => eventsForWeek(m).filter(e => e.title === "Wöchentlich").map(e => isoDay(e.day))), [["2026-11-16"], []]);
@@ -567,6 +614,44 @@ async function uiTests() {
     });
     for (let i = EXTRA.length - 1; i >= 0; i--) if (EXTRA[i].title === "Serientest2") EXTRA.splice(i, 1);
   }
+  { // Wiederkehrenden Task im Kalender ziehen: Rückfrage ohne „folgende“; nur dieses Mal = einmaliger Task, Serie überspringt den Tag; ganze Serie = Anker wandert mit
+    const mon = mondayOf(addDays(new Date(), 14)), d0 = isoDay(mon), occ = isoDay(addDays(mon, 2)), to = addDays(mon, 3), before = snap();
+    const t = { id: "tmv", title: "Serie Task", done: false, list: "Alltag", due: d0, time: "09:00", repeat: "daily", planned: true };
+    TASKS.push(t);
+    const ev = () => eventsForWeek(mon).find(e => e.task === t && e.occ === occ);
+    await step("Wiederkehrender Task ziehen: Rückfrage", () => {
+      moveEvent(ev(), to, 600);
+      if (!document.querySelector('.detail [data-scope="one"]') || document.querySelector('.detail [data-scope="following"]')) throw new Error("Rückfrage falsch");
+      click('.detail [data-scope="one"]');
+      const one = TASKS.find(x => x.title === "Serie Task" && !x.repeat);
+      if (t.due !== d0 || !(t.skip || []).includes(occ) || !one || one.due !== isoDay(to) || one.time !== "10:00") throw new Error(`nur dieses Mal: ${t.due} ${t.skip} ${one?.due} ${one?.time}`);
+    });
+    restoreSnap(before); const t2 = TASKS.find(x => x.id === "tmv") || t;
+    if (!TASKS.includes(t2)) TASKS.push(t2);
+    moveTask({ task: t2, occ }, to, 600, "all", true);
+    eq("Wiederkehrender Task: ganze Serie verschiebt den Anker um dieselben Tage", [t2.due, t2.time], [isoDay(addDays(mon, 1)), "10:00"]);
+    restoreSnap(before);
+  }
+  await step("Teamup-Kurse ohne Netz: kein erneuter Abruf gleich nach dem Fehler", async () => {
+    const f0 = window.fetch; let n = 0;
+    window.fetch = () => { n++; return Promise.reject(new TypeError("offline")); };
+    const had = getSetting("teamupStudio", undefined);
+    setSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule");
+    try { const day = addDays(new Date(), 40); await loadClasses([day]); await loadClasses([day]); }
+    finally { window.fetch = f0; setSetting("teamupStudio", had); }
+    if (n !== 1) throw new Error("Abrufe: " + n);
+  });
+  await step("Esc in den Einstellungen macht nichts rückgängig", () => {
+    const before = snap();
+    TASKS.push({ id: "tesc", title: "Esc", done: false, list: "Alltag" });
+    offerUndo("Test", before);
+    openSettings(true);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const still = TASKS.some(x => x.id === "tesc");
+    closeSettings(true);
+    restoreSnap(before);
+    if (!still) throw new Error("Esc hat rückgängig gemacht");
+  });
   { // Langer Termin spät verschoben: endet am nächsten Tag statt gekappt oder gesperrt
     const x = { title: "Spättest", calendar: "Privat", date: "2026-01-14", start: "16:00", end: "24:00" };
     EXTRA.push(x);

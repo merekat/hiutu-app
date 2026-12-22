@@ -386,7 +386,9 @@ function agendaAway(row, done) {
 function agendaDone(t, occ) {
   const before = snap();
   let msg = "Erledigt";
-  if (t.repeat) { t.due = nextDue(t, occ || t.due); const n = parseDay(t.due); msg = `↻ ${fmtDay(n)}, ${n.getDate()}.${n.getMonth() + 1}.`; }
+  // Serie: heute/vergangen oder das fällige Vorkommen → nächste Fälligkeit; ein späteres Vorkommen nur überspringen (wie in den Details), sonst fielen die dazwischen weg
+  if (t.repeat && occ && occ > isoDay(new Date()) && occ !== t.due) (t.skip = t.skip || []).push(occ);
+  else if (t.repeat) { t.due = nextDue(t, occ || t.due); const n = parseDay(t.due); msg = `↻ ${fmtDay(n)}, ${n.getDate()}.${n.getMonth() + 1}.`; }
   else t.done = true;
   saveTasks(); saveExtra();
   show("today", 0, true);
@@ -420,7 +422,7 @@ $view.addEventListener("click", e => {
     card.classList.add("is-done");
     const ev = card.dataset.ev != null ? EVREFS[+card.dataset.ev] : null, t = ev ? ev.task : TASKS.find(x => x.id === card.dataset.task);
     if (!t) return;
-    return void agendaAway(card.closest(".a-item") || card, () => agendaDone(t, ev?.occ));
+    return void agendaAway(card.closest(".a-item") || card, () => agendaDone(t, ev ? ev.occ : isoDay(agendaDay()))); // Chip ohne Uhrzeit: das Vorkommen dieses Tages
   }
   const un = e.target.closest(".a-chip[data-task]");
   if (un) { const t = TASKS.find(x => x.id === un.dataset.task); if (t) openTaskSheet(t); }
@@ -519,6 +521,7 @@ function planDragEnd(drop) {
     if (d.target !== mins(d.ev.start)) moveEvent(d.ev, agendaDay(), d.target); // über Mitternacht hinaus: endet am nächsten Tag
     return;
   }
+  if (d.task.repeat && d.occEv) return void moveEvent(d.occEv, agendaDay(), d.target); // Vorkommen eines wiederkehrenden Tasks: nur dieses Mal oder die Serie (Rückfrage), nicht den Anker umsetzen
   const before = snap(), moved = !!d.task.time;
   d.task.due = isoDay(agendaDay()); d.task.time = fmtMin(d.target); d.task.planned = true; d.task.carried = undefined;
   saveTasks();
@@ -530,13 +533,13 @@ document.addEventListener("pointerdown", e => {
   const chip = e.target.closest(".a-chip.is-task, .a-card, .g-event.is-sugg"); // Tasks ohne Uhrzeit (Chips unten), Vorschläge, eingeplante Tasks und Termine (Karten in der Liste)
   if (!chip || e.target.closest(".a-check, .a-linkchip, .a-sadd") || !$view.contains(chip)) return;
   if (chip.classList.contains("g-event")) e.stopPropagation(); // Vorschlag im Raster: nicht zusätzlich das Raster-Ziehen (Plan) auslösen
-  let task = null, ev = null;
+  let task = null, ev = null, occEv = null;
   if (chip.dataset.sugg) task = TASKS.find(t => t.id === chip.dataset.sugg);
   else if (chip.dataset.task) task = TASKS.find(t => t.id === chip.dataset.task);
-  else { const x = EVREFS[+chip.dataset.ev]; if (x && !x.allDay && x.start) { if (x.task) task = x.task; else ev = x; } }
+  else { const x = EVREFS[+chip.dataset.ev]; if (x && !x.allDay && x.start) { if (x.task) { task = x.task; occEv = x; } else ev = x; } }
   if (!task && !ev) return;
   const r = chip.getBoundingClientRect(), touch = e.pointerType === "touch";
-  tp = { task, ev, dur: ev ? mins(ev.end) - mins(ev.start) : 0, chip, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, grabDx: e.clientX - r.left, grabDy: r.height / 2, w: r.width, h: r.height, active: false, touch };
+  tp = { task, ev, occEv, dur: ev ? mins(ev.end) - mins(ev.start) : 0, chip, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, grabDx: e.clientX - r.left, grabDy: r.height / 2, w: r.width, h: r.height, active: false, touch };
   if (touch) tp.timer = setTimeout(planDragStart, HOLD_MS);
 });
 document.addEventListener("pointermove", e => {

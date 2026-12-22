@@ -6,6 +6,7 @@ import { $view, tabs } from "dom";
 import { monthOpen } from "month";
 import { panelOpen, renderPanel } from "panels";
 import { searchOpen } from "search";
+import { settingsOpen } from "settings";
 import { reduced, sheetOpen } from "sheet";
 import {
   $tray,
@@ -99,9 +100,9 @@ function doUndo() {
 }
 document.addEventListener("keydown", e => { // Esc bei sichtbarem Rückgängig-Hinweis: rückgängig machen (vor allen anderen Esc-Aktionen, außer ein Fenster ist offen)
   if (e.key !== "Escape" || !undoBefore || !$undo || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-  if (monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen) return;
+  if (monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen || settingsOpen) return; // Esc schließt dann das Fenster bzw. die Einstellungen
   e.preventDefault(); e.stopImmediatePropagation(); doUndo();
 }, true);
 document.addEventListener("keydown", e => { // Strg+Z geht beliebig oft zurück (auch nachdem der Hinweis verschwunden ist), nicht in Eingabefeldern und nicht bei offenen Fenstern
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && UNDO_STACK.length && !/INPUT|TEXTAREA/.test(e.target.tagName) && !(sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen)) { e.preventDefault(); doUndo(); }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && UNDO_STACK.length && !/INPUT|TEXTAREA/.test(e.target.tagName) && !(sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen || settingsOpen)) { e.preventDefault(); doUndo(); }
 });

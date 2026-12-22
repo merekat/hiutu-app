@@ -183,10 +183,13 @@ try {
 // Eigene Wiederholung steht als Text in repeat: Zahl + d/w/m (Tage/Wochen/Monate), bei Wochen optional ":" + Wochentage (0 = So … 6 = Sa), z. B. "2w" (alle 2 Wochen), "1w:135" (jede Woche Mo, Mi, Fr)
 export const parseRepeat = r => { const m = /^(\d+)([dwm])(?::([0-6]+|L))?$/.exec(r || ""); return m && +m[1] > 0 && !(m[3] === "L" && m[2] !== "m") ? { n: +m[1], unit: m[2], last: m[3] === "L", days: m[3] && m[3] !== "L" ? [...new Set([...m[3]].map(Number))] : null } : null; }; // "…m:L" = jeweils am letzten Tag des Monats
 export const buildRepeat = (n, unit, days, last) => `${n}${unit}${unit === "w" && days?.length ? ":" + [...days].sort().join("") : unit === "m" && last ? ":L" : ""}`;
+const monthEnd = d => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+// Monatstag einer Serie im Monat von s: am letzten Tag begonnen = immer der Monatsletzte; sonst derselbe Tag, in kürzeren Monaten der Monatsletzte (31. → 30.4., 28.2.)
+const sameMonthDay = (first, s) => first.getDate() === monthEnd(first) ? s.getDate() === monthEnd(s) : s.getDate() === Math.min(first.getDate(), monthEnd(s));
 const mondayIdx = d => Math.round(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime() / 864e5); // Tagesnummer des Montags der Woche (unabhängig von der Wochenstart-Einstellung)
 const customHits = (c, first, s) => c.unit === "d" ? Math.round((s - first) / 864e5) % c.n === 0
   : c.unit === "w" ? ((mondayIdx(s) - mondayIdx(first)) / 7) % c.n === 0 && (c.days || [first.getDay()]).includes(s.getDay())
-  : ((s.getFullYear() - first.getFullYear()) * 12 + s.getMonth() - first.getMonth()) % c.n === 0 && (c.last ? s.getDate() === new Date(s.getFullYear(), s.getMonth() + 1, 0).getDate() : s.getDate() === first.getDate());
+  : ((s.getFullYear() - first.getFullYear()) * 12 + s.getMonth() - first.getMonth()) % c.n === 0 && (c.last ? s.getDate() === monthEnd(s) : sameMonthDay(first, s));
 // Trifft die Wiederholungsregel (ohne Ende/Ausnahmen) am Tag s, wenn die Serie am Tag first beginnt? Nur für Tage ab first sinnvoll.
 export const repeatHits = (repeat, first, s) => {
   const c = parseRepeat(repeat);
@@ -194,8 +197,8 @@ export const repeatHits = (repeat, first, s) => {
     : c ? customHits(c, first, s)
     : repeat === "daily" ? true
     : repeat === "weekly" ? s.getDay() === first.getDay()
-    : repeat === "monthly" ? s.getDate() === first.getDate()
-    : s.getMonth() === first.getMonth() && s.getDate() === first.getDate();
+    : repeat === "monthly" ? sameMonthDay(first, s)
+    : s.getMonth() === first.getMonth() && (first.getMonth() === 1 ? sameMonthDay(first, s) : s.getDate() === first.getDate()); // 29.2. → in anderen Jahren 28.2.
 };
 const startsOn = (x, first, s) => s >= first && (!x.until || isoDay(s) <= x.until) && !(x.skip && x.skip.includes(isoDay(s))) && repeatHits(x.repeat, first, s);
 // Startet an oder vor Tag d ein Vorkommen, das d noch belegt (mehrtägige Einträge belegen span+1 Tage)? Liefert dessen Starttag.

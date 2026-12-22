@@ -274,9 +274,9 @@ const PAGES = {
       ${app ? "" : `<p class="pn-hint">Diese Meldungen kommen nur in der Android-App.</p>`}
       <div class="st-list">
         ${switchRow("digestDay", "Tagesüberblick", "Morgens: Termine und Tasks des Tages. Antippen öffnet die Agenda.", false)}
-        ${setBox("Uhrzeit des Tagesüberblicks", "", t("digestDayAt", 420))}
+        ${setBox("Uhrzeit des Tagesüberblicks", "", t("digestDayAt", 480))}
         ${switchRow("digestEve", "Abendrückblick", "Abends, nur wenn Tasks des Tages offen sind. „Alle auf morgen“ verschiebt sie, ohne die App zu öffnen.", false)}
-        ${setBox("Uhrzeit des Abendrückblicks", "", t("digestEveAt", 1200))}
+        ${setBox("Uhrzeit des Abendrückblicks", "", t("digestEveAt", 1260))}
       </div>`;
   },
   auto() {
@@ -545,6 +545,7 @@ $set.addEventListener("change", e => {
   const el = e.target.closest("[data-sk]"); if (!el) return;
   const k = el.dataset.sk, kind = el.dataset.kind;
   let v = kind === "min" ? (() => { const [h, m] = el.value.split(":").map(Number); return h * 60 + m; })() : kind === "num" ? Math.max(Number(el.min) || 0, Number(el.value) || 0) : el.value.trim();
+  if (Number.isNaN(v)) return keepScroll(); // Uhrzeit-Feld geleert: nichts speichern, das Feld zeigt wieder den alten Wert
   if (el.dataset.sp) { const base = k === "windows" ? listWindows() : k === "durs" ? taskDurs() : getSetting(k, {}), o = JSON.parse(JSON.stringify(base)), ps = el.dataset.sp.split("."); let tg = o; ps.slice(0, -1).forEach(p => { tg = tg[p] ??= {}; }); tg[ps.at(-1)] = v; setSetting(k, o); }
   else setSetting(k, v);
   if (k === "teamupUrl") loadFeed(true); // neue Adresse: sofort abrufen

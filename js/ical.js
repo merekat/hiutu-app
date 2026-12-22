@@ -65,36 +65,46 @@ export function parseIcal(text) {
   return out;
 }
 
-// n-ter Wochentag eines Monats (n > 0 vom Anfang, n < 0 vom Ende), sonst null
-function nthWeekday(y, m, wd, n) {
-  if (n > 0) { const f = new Date(y, m, 1), d = 1 + (wd - f.getDay() + 7) % 7 + (n - 1) * 7; return d <= new Date(y, m + 1, 0).getDate() ? new Date(y, m, d) : null; }
-  const l = new Date(y, m + 1, 0), d = l.getDate() - (l.getDay() - wd + 7) % 7 + (n + 1) * 7;
-  return d >= 1 ? new Date(y, m, d) : null;
-}
 const byDays = r => (r.BYDAY || "").split(",").map(x => /^([+-]?\d+)?(SU|MO|TU|WE|TH|FR|SA)$/.exec(x.trim())).filter(Boolean).map(m => ({ n: +(m[1] || 0), wd: WD.indexOf(m[2]) }));
+// Tage mit dem Wochentag b.wd von a bis vor z (Monat oder Jahr); b.n: nur der n-te (negativ: vom Ende), 0: alle
+const weekdaysIn = (a, z, b) => { const l = []; for (let d = a; d < z; d = addD(d, 1)) if (d.getDay() === b.wd) l.push(d); return b.n ? [l[b.n > 0 ? b.n - 1 : l.length + b.n]].filter(Boolean) : l; };
+// Tage eines Zeitraums sortiert, ohne Doppel; BYSETPOS: nur die an diesen Stellen (1 = erster, -1 = letzter, z. B. „letzter Werktag im Monat“)
+const setPos = (days, r) => {
+  const l = [...new Set(days.map(d => d.getTime()))].sort((a, b) => a - b).map(t => new Date(t));
+  if (!r.BYSETPOS) return l;
+  const pick = new Set(r.BYSETPOS.split(",").map(Number).map(p => l[p > 0 ? p - 1 : l.length + p]).filter(Boolean));
+  return l.filter(d => pick.has(d));
+};
 
 // Tage (Mitternacht), an denen die Wiederholung beginnt, von from bis to; Zählung (COUNT) beginnt immer beim ersten Termin
 function expandDays(ev, r, from, to) {
   const s0 = dayOf(ev.s), iv = Math.max(1, +(r.INTERVAL || 1)), until = r.UNTIL ? untilDay(r.UNTIL) : null, cnt = r.COUNT ? +r.COUNT : Infinity, bd = byDays(r);
   const out = []; let n = 0, guard = 0, stop = false;
   const take = c => { // Kandidat in zeitlicher Reihenfolge
-    if (c < s0) return;
+    if (stop || c < s0) return;
     if (++n > cnt || c > to || (until && isoOf(c) > until)) { stop = true; return; }
     if (c >= from) out.push(c);
   };
-  if (r.FREQ === "DAILY") for (let k = 0; !stop && guard++ < 5000; k += iv) take(addD(s0, k));
+  if (r.FREQ === "DAILY") for (let k = 0; !stop && guard++ < 5000; k += iv) { const d = addD(s0, k); if (!bd.length || bd.some(b => b.wd === d.getDay())) take(d); } // BYDAY: nur an diesen Wochentagen
   else if (r.FREQ === "WEEKLY") {
     const mon = addD(s0, -((s0.getDay() + 6) % 7)), wds = bd.length ? bd.map(b => b.wd) : [s0.getDay()];
-    for (let w = 0; !stop && guard++ < 1500; w += iv) for (const wd of [1, 2, 3, 4, 5, 6, 0]) if (wds.includes(wd) && !stop) take(addD(mon, w * 7 + (wd + 6) % 7));
+    for (let w = 0; !stop && guard++ < 1500; w += iv) setPos([1, 2, 3, 4, 5, 6, 0].filter(wd => wds.includes(wd)).map(wd => addD(mon, w * 7 + (wd + 6) % 7)), r).forEach(take);
   } else if (r.FREQ === "MONTHLY") {
     for (let k = 0; !stop && guard++ < 1200; k += iv) {
-      const y = s0.getFullYear(), m = s0.getMonth() + k, days = [];
-      if (bd.length) bd.forEach(b => { if (b.n) { const d = nthWeekday(y, m, b.wd, b.n); if (d) days.push(d); } else for (let d = 1; d <= 31; d++) { const x = new Date(y, m, d); if (x.getMonth() === ((m % 12) + 12) % 12 && x.getDay() === b.wd) days.push(x); } });
-      else (r.BYMONTHDAY ? r.BYMONTHDAY.split(",").map(Number) : [s0.getDate()]).forEach(d => { const x = d > 0 ? new Date(y, m, d) : new Date(y, m + 1, d + 1); if (x.getMonth() === ((m % 12) + 12) % 12) days.push(x); });
-      days.sort((a, b) => a - b).forEach(d => { if (!stop) take(d); });
+      const y = s0.getFullYear(), m = s0.getMonth() + k, a = new Date(y, m, 1), z = new Date(y, m + 1, 1), days = [];
+      if (bd.length) bd.forEach(b => days.push(...weekdaysIn(a, z, b)));
+      else (r.BYMONTHDAY ? r.BYMONTHDAY.split(",").map(Number) : [s0.getDate()]).forEach(d => { const x = d > 0 ? new Date(y, m, d) : new Date(y, m + 1, d + 1); if (x.getMonth() === a.getMonth()) days.push(x); });
+      setPos(days, r).forEach(take);
     }
   } else if (r.FREQ === "YEARLY") {
-    for (let k = 0; !stop && guard++ < 300; k += iv) { const mo = r.BYMONTH ? +r.BYMONTH - 1 : s0.getMonth(), d = new Date(s0.getFullYear() + k, mo, s0.getDate()); if (d.getMonth() === mo) take(d); }
+    const mos = r.BYMONTH ? r.BYMONTH.split(",").map(x => +x - 1) : [s0.getMonth()];
+    for (let k = 0; !stop && guard++ < 300; k += iv) {
+      const y = s0.getFullYear() + k, days = [];
+      if (bd.length && r.BYMONTH) mos.forEach(mo => bd.forEach(b => days.push(...weekdaysIn(new Date(y, mo, 1), new Date(y, mo + 1, 1), b)))); // z. B. 4. Donnerstag im November
+      else if (bd.length) bd.forEach(b => days.push(...weekdaysIn(new Date(y, 0, 1), new Date(y + 1, 0, 1), b))); // ohne Monat: n-ter Wochentag des Jahres
+      else mos.forEach(mo => { const d = new Date(y, mo, s0.getDate()); if (d.getMonth() === mo) days.push(d); });
+      setPos(days, r).forEach(take);
+    }
   }
   return out;
 }

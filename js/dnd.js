@@ -37,6 +37,7 @@ import {
   shiftWeek,
   show
 } from "shell";
+import { nextDue } from "tasks";
 import { TEMPLATES } from "templates";
 import { offerUndo } from "undo";
 import { pct, SPAN, T_END, T_START, weekOffset } from "views";
@@ -229,15 +230,28 @@ function landAt(title, day, start, from) {
 // Eigene Einträge ohne Wiederholung werden direkt verschoben. Bei Serien und Platzhaltern wird nur dieses
 // Vorkommen herausgelöst: das Original verschwindet, an der neuen Stelle entsteht ein einzelner Eintrag.
 export function moveEvent(ev, day, startMin, endMin, quiet = false) { // quiet: ohne „Rückgängig“-Meldung (Kurszeit in den Details gewählt)
-  if (ev.task) { // Aufgabe im Kalender: Datum und Uhrzeit der Aufgabe ändern
-    const before = snap();
-    ev.task.due = isoDay(day); ev.task.time = fmtMin(startMin);
-    saveTasks();
-    show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
-    return quiet || offerUndo("Verschoben", before);
+  if (ev.task) { // Aufgabe im Kalender: Datum und Uhrzeit der Aufgabe ändern; wiederkehrende: erst fragen, nur dieses Mal oder die ganze Serie
+    if (ev.task.repeat && ev.occ) return askScope(ev, scope => moveTask(ev, day, startMin, scope, quiet), () => show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true));
+    return moveTask(ev, day, startMin, "all", quiet);
   }
   if (ev.extra?.repeat) return askScope(ev, scope => applyMove(ev, day, startMin, endMin, scope, quiet), () => show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true)); // Serie: erst fragen, welche Termine; abgebrochen: neu zeichnen (der gezogene Termin steht sonst an der neuen Stelle bzw. Länge)
   applyMove(ev, day, startMin, endMin, "one", quiet);
+}
+// Task im Kalender verschieben. Serie: "one" löst dieses Vorkommen als einmaligen Task heraus (die Serie überspringt den Tag),
+// sonst wandert die Fälligkeit (der Anker der Serie) um dieselbe Zahl Tage wie das Vorkommen, frühere Vorkommen bleiben also erhalten
+export function moveTask(ev, day, startMin, scope, quiet = false) {
+  const before = snap(), t = ev.task, date = isoDay(day), time = fmtMin(startMin);
+  if (!t.repeat) { t.due = date; t.time = time; }
+  else if (scope === "one") {
+    if (ev.occ === t.due) t.due = nextDue(t, ev.occ); else (t.skip = t.skip || []).push(ev.occ);
+    TASKS.push({ ...t, id: "t" + Date.now(), repeat: undefined, skip: undefined, until: undefined, due: date, time, planned: true });
+  } else {
+    t.due = isoDay(addDays(parseDay(t.due), Math.round((parseDay(date) - parseDay(ev.occ || t.due)) / 864e5)));
+    t.time = time;
+  }
+  saveTasks();
+  show(tabs.find(x => x.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+  return quiet || offerUndo("Verschoben", before);
 }
 // Termin über Mitternacht gezogen oder in der Länge geändert: Beginn und Ende des ganzen Termins (im Teil ab 00:00 liegt der Beginn am Vortag)
 export function nightMove(ev, day, startMin, endMin) {

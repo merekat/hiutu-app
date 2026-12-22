@@ -534,9 +534,9 @@ document.addEventListener("keydown", e => {
 });
 
 let sx, sy, onDates = false, canPull = false, fromEdge = false;
-const EDGE = .15; // Plan: Wischen, das in den äußeren 15 % links oder rechts beginnt, wechselt den Reiter, überall sonst die Woche
+const EDGE = .25; // Plan: Wischen, das in den äußeren 25 % links oder rechts beginnt, wechselt den Reiter, überall sonst die Woche
 document.addEventListener("touchstart", e => {
-  if (sheetOpen || detailOpen || searchOpen || panelOpen) { sx = null; return; } // Geste gehört dem offenen Menü (auch wenn es beim Loslassen schon zu ist, z. B. Detail nach unten weggewischt: kein Sprung zu heute)
+  if (sheetOpen || detailOpen || searchOpen || panelOpen || settingsOpen) { sx = null; return; } // Geste gehört dem offenen Menü (auch wenn es beim Loslassen schon zu ist, z. B. Detail nach unten weggewischt: kein Sprung zu heute)
   if (e.target.closest(".tray, .bar, .a-grid-tasks")) { sx = null; return; } // Ablage und Task-Reihe im Tagesplan scrollen selbst, Leiste wechselt keine Seiten
   sx = e.touches[0].clientX; sy = e.touches[0].clientY;
   fromEdge = sx < innerWidth * EDGE || sx > innerWidth * (1 - EDGE);
@@ -548,7 +548,7 @@ document.addEventListener("touchend", e => {
   if (Date.now() - lastDragEnd < 600) { sx = null; return; } // nach einem Drag kein Seitenwechsel
   const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
   sx = null;
-  if (sheetOpen || detailOpen || searchOpen || panelOpen) return;
+  if (sheetOpen || detailOpen || searchOpen || panelOpen || settingsOpen) return;
   if (monthOpen) {
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) shiftMonth(dx < 0 ? 1 : -1);
     else if (dy < -60 && Math.abs(dy) > Math.abs(dx) * 1.5) closeMonth();
@@ -585,7 +585,7 @@ const stepList = d => {
 };
 document.addEventListener("touchstart", e => { bsy = e.target.closest(".tasks") && !e.target.closest(".imp-in") ? e.touches[0].clientY : null; bsDir = 0; }, { passive: true });
 document.addEventListener("touchmove", e => {
-  if (bsy == null || monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen || Date.now() < taskGestureUntil) return;
+  if (bsy == null || monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen || settingsOpen || Date.now() < taskGestureUntil) return;
   const y = e.touches[0].clientY, dy = y - bsy, d = dy < 0 ? 1 : -1;
   if (Math.abs(dy) < (bsDir ? 160 : 60) || (bsDir && d !== bsDir)) return;
   if (!stepList(d)) return; // oberste Liste bzw. letzte Seite: es passiert nichts

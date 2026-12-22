@@ -32,8 +32,13 @@ public class TaskActionReceiver extends BroadcastReceiver {
         if (user == null) return; // ohne Anmeldung: nur die Warteschlange auf dem Gerät
         Map<String, Object> doc = new HashMap<>();
         doc.put("task", task); doc.put("occ", o.optString("occ")); doc.put("act", act); doc.put("t", t);
+        // goAsync: höchstens ~8 s (Android meldet nach 10 s „App reagiert nicht“). Offline bestätigt Firestore nie;
+        // der Auftrag liegt dann schon in der Warteschlange und Firestore sendet ihn später selbst
         PendingResult pr = goAsync();
+        java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable finish = () -> { if (done.compareAndSet(false, true)) pr.finish(); };
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(finish, 8000);
         FirebaseFirestore.getInstance().collection("users").document(user.getUid()).collection("actions").document(uid).set(doc)
-            .addOnCompleteListener(x -> pr.finish());
+            .addOnCompleteListener(x -> finish.run());
     }
 }

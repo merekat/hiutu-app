@@ -101,7 +101,7 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
       if (at <= t0 || at > t1) return;
       const acts = noticeActs(e), place = acts.route ? shortAddr(e.loc) : ""; // Ort im Text: nur eine Adresse; Telefonnummer und Link stecken in den Knöpfen
       out.push({
-        id: hash(`${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar, ch: e.reminder ? "aufgaben" : "termine",
+        id: hash(`${e.task ? e.task.id + "|" : ""}${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar, ch: e.reminder ? "aufgaben" : "termine", // Task-ID in der ID: zwei gleichnamige Tasks zur selben Zeit bekommen je eine Meldung
         title: e.reminder || !n ? e.title : `${e.title} ${inLead(n)}`,
         body: e.reminder ? "" : e.allDay ? "Ganztägig" : [`${e.start}–${e.night ? e.extra.end : e.end} Uhr`, place].filter(Boolean).join(" · "),
         act: Object.keys(acts).join("-"), urls: acts, url: Object.values(acts)[0] || "", day, start: e.start, name: e.title,
@@ -128,21 +128,20 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
 // Gezeigt werden sie von TaskAlarms.java (Kanal „ueberblick“, leise); kind: "day" | "eve"
 export const DIGEST_DAYS = 30;
 const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
-// Zeilen für das Layout in TaskAlarms.java (sketch.html, Meldung 3/4): bd = Geburtstag, ev = Termin (Zeit, Balken in Kalenderfarbe, Titel, Dauer), task = Kreis und Titel
-const durText = m => m < 60 ? `${m} Min` : m % 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} Std` : `${m / 60} Std`;
+// Zeilen für das Layout in TaskAlarms.java (sketch.html, Meldung 3/4): bd = Geburtstag, ev = Termin (Zeit, Balken in Kalenderfarbe, Titel), task = Kreis und Titel
 export function dayDigest(d) {
   const iso = isoDay(d), evs = eventsForWeek(mondayOf(d)).filter(e => isoDay(e.day) === iso && !e.hideInWeek);
   const items = evs.filter(e => !e.reminder).sort((a, b) => !!b.allDay - !!a.allDay || (a.start || "").localeCompare(b.start || ""))
     .map(e => e.allDay ? { k: e.calendar === ALLDAY_CAL ? "bd" : "ev", time: "", title: e.title, color: calHex(e.calendar) || "", line: `Ganztägig · ${e.title}` }
-      : { k: "ev", time: e.start, title: e.title, dur: e.cont ? "" : durText(((mins(e.night ? e.extra.end : e.end) - mins(e.start)) + 1440) % 1440 || 1440), color: calHex(e.calendar) || "", line: `${e.start} ${e.title}` });
+      : { k: "ev", time: e.start, title: e.title, color: calHex(e.calendar) || "", line: `${e.start} ${e.title}` });
   const timed = evs.filter(e => e.reminder).sort((a, b) => a.start.localeCompare(b.start)).map(e => ({ k: "task", title: e.title, time: e.start, imp: !!e.task?.important, id: e.task?.id || "", occ: iso, line: `${e.start} ○ ${e.title}`, task: e.task }));
   const loose = TASKS.filter(t => dueOnDay(t, d)).map(t => ({ k: "task", title: t.title, time: "", imp: !!t.important, id: t.id, occ: iso, line: `○ ${t.title}`, task: t }));
   return { events: items, tasks: [...timed, ...loose].sort((a, b) => b.imp - a.imp) }; // wichtige zuerst, sonst nach Uhrzeit, ohne Uhrzeit zuletzt
 }
-const rowsOf = list => list.map(({ k, time = "", title, dur = "", color = "", imp = false, id = "", occ = "" }) => ({ k, time: k === "task" ? "" : time, title, dur, color, imp, id, occ })); // Tasks ohne Uhrzeit dahinter; id/occ: Kreis hakt ab (TaskActionReceiver)
+const rowsOf = list => list.map(({ k, time = "", title, color = "", imp = false, id = "", occ = "" }) => ({ k, time: k === "task" ? "" : time, title, color, imp, id, occ })); // Tasks ohne Uhrzeit dahinter; id/occ: Kreis hakt ab (TaskActionReceiver)
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function digestPlan(now = new Date(), days = DIGEST_DAYS) {
-  const on = { day: getSetting("digestDay", false), eve: getSetting("digestEve", false) }, at = { day: getSetting("digestDayAt", 420), eve: getSetting("digestEveAt", 1200) };
+  const on = { day: getSetting("digestDay", false), eve: getSetting("digestEve", false) }, at = { day: getSetting("digestDayAt", 480), eve: getSetting("digestEveAt", 1260) };
   const out = [];
   if (!on.day && !on.eve) return out;
   for (let i = 0; i < days; i++) {
@@ -194,7 +193,7 @@ async function planAlarms() {
     if (p !== "granted") return;
     const tasks = TA ? list.filter(a => a.task) : [], rest = TA ? list.filter(a => !a.task) : list;
     if (TA) await TA.schedule({ items: [...tasks.map(a => ({ id: a.id, at: a.at, title: a.title, body: a.body, color: calHex(a.cal) || "", task: a.task, occ: a.occ, move: a.move })),
-      ...dg.map(a => ({ ...a, color: a.kind === "day" ? "#d9822b" : "#2c3e78" }))] }); // Überblick morgens Sonnenaufgang-Orange, Rückblick abends Nachtblau (sketch.html)
+      ...dg.map(a => ({ ...a, color: a.kind === "day" ? "#c2405a" : "#2c3e78" }))] }); // Kreis des kleinen Symbols: morgens Rot wie wichtige Tasks in der Meldung (TaskAlarms), abends Nachtblau; zu helle Töne dunkelt Android ab, abends Nachtblau (sketch.html › Icons)
     const old = (await LN.getPending()).notifications;
     if (old.length) await LN.cancel({ notifications: old.map(o => ({ id: o.id })) });
     if (rest.length) await LN.schedule({ notifications: rest.map(a => ({

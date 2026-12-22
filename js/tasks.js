@@ -5,7 +5,6 @@ import {
   esc,
   isoDay,
   parseDay,
-  parseRepeat,
   repeatHits,
   saveExtra,
   saveTasks,
@@ -83,9 +82,14 @@ export function tasksHTML() {
   </div>`;
 }
 // Wiederkehrende Aufgaben: Abhaken setzt die Fälligkeit auf den nächsten Termin nach heute (bzw. nach dem abgehakten Vorkommen); die Aufgabe bleibt in der Liste.
+// Monatlich/jährlich und eigene Regeln: nächster Tag, auf den die Regel trifft (wie im Kalender: ein 31. überspringt kürzere Monate, der 29.2. die Jahre ohne;
+// so bleibt der Tag im Monat erhalten, statt über den 3. des Folgemonats dauerhaft zu verrutschen)
 const stepDay = (d, repeat) => {
-  if (parseRepeat(repeat)) { let s = addDays(d, 1); for (let k = 0; k < 4000 && !repeatHits(repeat, d, s); k++) s = addDays(s, 1); return s; } // eigene Regel: nächster Tag, auf den sie trifft
-  return repeat === "daily" ? addDays(d, 1) : repeat === "weekly" ? addDays(d, 7) : repeat === "yearly" ? new Date(d.getFullYear() + 1, d.getMonth(), d.getDate()) : new Date(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  if (repeat === "daily") return addDays(d, 1);
+  if (repeat === "weekly") return addDays(d, 7);
+  let s = addDays(d, 1);
+  for (let k = 0; k < 4000 && !repeatHits(repeat, d, s); k++) s = addDays(s, 1);
+  return s;
 };
 // Auftrag aus einer Benachrichtigung (TaskActionReceiver.java): { task, occ, act: "done" | "move" }. Gilt nur, wenn der Task an diesem Tag noch offen ist
 // (sonst schon erledigt oder anders verschoben). Verschieben: auf den nächsten Tag, gleiche Uhrzeit (nur bei einmaligen Tasks). Liefert true bei einer Änderung.
@@ -101,7 +105,9 @@ export function applyTaskAction(a) {
     if (a.act !== "done" || t.due > a.occ) return false;
     t.due = nextDue(t, a.occ);
   } else {
-    if (t.due !== a.occ) return false;
+    // Nach Mitternacht kann rolloverTasks den Task schon auf heute gezogen haben, bevor der Auftrag ankommt (Warteschlange, Firestore): „Erledigt“ gilt dann trotzdem
+    const rolled = a.act === "done" && a.occ < t.due && t.due === isoDay(new Date()) && t.carried > 0;
+    if (t.due !== a.occ && !rolled) return false;
     if (a.act === "done") t.done = true;
     else if (a.act === "move") t.due = isoDay(addDays(parseDay(a.occ), 1));
     else return false;

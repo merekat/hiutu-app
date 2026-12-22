@@ -103,7 +103,7 @@ function detailHTML(e) {
     ${detailMode === "scope" ? `<div class="dt-ask">Welche Termine ändern?</div>
     <div class="dt-choices is-edit">
       <button type="button" data-scope="one">Nur diesen Termin<small>${esc(parseDay(e.occ).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" }))}</small></button>
-      <button type="button" data-scope="following">Diesen und alle folgenden</button>
+      ${e.task ? "" : `<button type="button" data-scope="following">Diesen und alle folgenden</button>`}<!-- Tasks: nur dieses Mal oder die ganze Serie -->
       <button type="button" data-scope="all">Alle Termine</button>
     </div>
     <button type="button" class="dt-cancel dt-scope-cancel">Abbrechen</button>` : detailMode === "delete" ? `<div class="dt-ask">Welche Termine löschen?</div>
@@ -124,14 +124,14 @@ function groupHTML(items) {
   const e0 = items[0], same = items.every(x => iconFor(x) === iconFor(e0)), end = items.reduce((m, x) => x.end > m ? x.end : m, e0.end);
   const rows = items.map((x, k) => {
     const url = withLink(x).link ? safeUrl(withLink(x).link) : null;
-    return `<div class="dt-row dt-gitem" data-gi="${k}" tabindex="0" role="button">${same ? "" : `<span class="dt-gico" data-cal="${x.calendar}" style="--c:${CAL_COLORS[x.calendar]}">${iconHTML(iconFor(x) || "📅")}</span>`}<div><b>${esc(shortTitle(x))}</b><small>${x.start} – ${x.end}</small></div>${isVideoUrl(url)
+    return `<div class="dt-row dt-gitem" data-gi="${k}" tabindex="0" role="button">${same ? "" : `<span class="dt-gico" data-cal="${x.calendar}" style="--c:${CAL_COLORS[x.calendar]}">${iconHTML(iconFor(x) || "📅")}</span>`}<div><b>${esc(shortTitle(x))}</b><small>${x.reminder ? x.start : `${x.start} – ${x.end}`}</small></div>${isVideoUrl(url)
       ? joinHTML(url.href)
       : `<svg class="dt-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg>`}</div>`;
   }).join("");
   return `<div class="sh-grab"></div>
     <div class="dt-head">
       <span class="dt-ico" data-cal="${e0.calendar}" style="--c:${CAL_COLORS[e0.calendar]}">${iconHTML(iconFor(e0) || "📅")}</span>
-      <div class="dt-title"><b>${items.length} Termine</b><span><i data-cal="${e0.calendar}" style="--c:${CAL_COLORS[e0.calendar]}"></i>${esc(calName(e0.calendar))} · ${e0.start} – ${end}</span></div>
+      <div class="dt-title"><b>${items.length} ${items.every(x => x.reminder) ? "Tasks" : "Termine"}</b><span><i data-cal="${e0.calendar}" style="--c:${CAL_COLORS[e0.calendar]}"></i>${esc(calName(e0.calendar))} · ${e0.reminder ? e0.start : `${e0.start} – ${end}`}</span></div>
     </div>
     <div class="dt-rows">${rows}</div>`;
 }

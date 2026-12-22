@@ -112,7 +112,7 @@ const CLASSES = "teamup-classes", CL_FRESH = 2 * 60e3;
 export const studioId = () => /\/p\/(\d+)/.exec(String(getSetting("teamupStudio", TEAMUP_STUDIO)))?.[1] || "";
 let classes = {};
 try { classes = JSON.parse(localStorage.getItem(CLASSES) || "{}") || {}; } catch { classes = {}; }
-const clBusy = new Map(), clListeners = [];
+const clBusy = new Map(), clListeners = [], clFailed = new Map(), CL_RETRY = 60e3; // nach einem Fehler (kein Netz) denselben Tag erst nach einer Minute wieder abrufen: sonst lädt jede Meldung (onClasses) gleich neu, eine Endlosschleife
 export const onClasses = fn => { clListeners.push(fn); };
 const ms = s => Date.parse(s) || 0;
 // Kurs zum eigenen Termin: gleiche Startzeit, Name passend zur Art. Crossfit: Workouts of the Day und TeamWODs („WOD“, „TeamWOD“), nie Endurance;
@@ -144,7 +144,7 @@ export function teamupAppUrl(href) {
 // Tage laden, falls nötig (ein Abruf für die ganze Spanne); meldet sich danach bei onClasses mit jedem Tag
 export function loadClasses(days) {
   const id = studioId();
-  const keys = [...new Set(days.map(isoOf))].filter(k => !clBusy.has(k) && !(classes[k] && Date.now() - classes[k].at < CL_FRESH)).sort();
+  const keys = [...new Set(days.map(isoOf))].filter(k => !clBusy.has(k) && !(classes[k] && Date.now() - classes[k].at < CL_FRESH) && !(Date.now() - (clFailed.get(k) || 0) < CL_RETRY)).sort();
   if (!id || !keys.length) return Promise.resolve();
   const from = new Date(+keys[0].slice(0, 4), +keys[0].slice(5, 7) - 1, +keys[0].slice(8, 10)), last = keys.at(-1);
   const to = new Date(+last.slice(0, 4), +last.slice(5, 7) - 1, +last.slice(8, 10) + 1);
@@ -170,7 +170,8 @@ export function loadClasses(days) {
       const min = isoOf(new Date(Date.now() - 2 * 864e5)); // Vergangenes braucht keine Belegung mehr
       for (const k of Object.keys(classes)) if (k < min) delete classes[k];
       try { localStorage.setItem(CLASSES, JSON.stringify(classes)); } catch {}
-    } catch {} // ohne Verbindung bleibt der letzte Stand (oder nichts)
+      keys.forEach(k => clFailed.delete(k));
+    } catch { keys.forEach(k => clFailed.set(k, Date.now())); } // ohne Verbindung bleibt der letzte Stand (oder nichts)
     finally { keys.forEach(k => clBusy.delete(k)); }
     keys.forEach(k => clListeners.forEach(fn => fn(k)));
   })();

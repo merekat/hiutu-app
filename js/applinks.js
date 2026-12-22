@@ -22,7 +22,8 @@ export async function openLink(href) {
   const t = AL && appTarget(href);
   if (t) try {
     const resend = t.pkg === TEAMUP && t.url.includes("/event/");
-    if (OV && (await AL.canOpenUrl({ url: t.pkg })).value) { await OV.open({ url: t.url, resend: resend ? RESEND_MS : 0 }); return; }
+    // Overlay-Plugin nur für Adressen (es öffnet per ACTION_VIEW); BTWB ist nur ein Paketname, den startet AppLauncher
+    if (OV && t.url !== t.pkg && (await AL.canOpenUrl({ url: t.pkg })).value) { await OV.open({ url: t.url, resend: resend ? RESEND_MS : 0 }); return; }
     if ((await AL.canOpenUrl({ url: t.pkg })).value && (await AL.openUrl({ url: t.url })).completed) {
       // Die alte Teamup-App übergeht beim Kaltstart den Kurs im Link und zeigt den Stundenplan von heute; läuft sie schon, öffnet sie den Kurs.
       // Darum den Link nach 0,4 s noch einmal schicken: Dann läuft die App, und sie öffnet den Kurs (am Gerät geprüft 2026-12-22; sofort: zu früh, nach 2,5 s: blockiert).

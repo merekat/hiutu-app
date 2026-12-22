@@ -326,7 +326,7 @@ function taskSheetClick(e) {
   if (star) { d.important = !d.important; star.classList.toggle("is-on", d.important); star.setAttribute("aria-pressed", String(d.important)); return; }
   if (t.closest("[data-tclear-time]")) { syncDraft(); d.noTime = true; return d.panel || hadErr ? (d.panel = null, renderSheet(true)) : patchWhen(); }
   const tpi = t.closest(".tp-i");
-  if (tpi) { if (Date.now() < tpNoClick) return; const col = tpi.parentElement; col.scrollTo({ top: [...col.children].indexOf(tpi) * ROW, behavior: "smooth" }); return; }
+  if (tpi) return tpPick(tpi);
   if (t.closest(".tp-ok")) { syncDraft(); d.panel = null; return renderSheet(hadErr); }
   if (t.closest("[data-tclear]")) { syncDraft(); d.noDate = d.noTime = true; return d.panel || hadErr ? (d.panel = null, renderSheet(true)) : patchWhen(); }
   const fb = t.closest(".sh-fbtn[data-panel]");
@@ -434,6 +434,7 @@ function renderSheet(animate = false) {
   if (cals) { if (calScroll != null) cals.scrollLeft = calScroll; else cals.querySelector(".is-on")?.scrollIntoView({ inline: "nearest", block: "nearest" }); }
   $sheet.querySelectorAll(".tp-col").forEach(col => {
     col.scrollTop = Number(col.dataset.idx) * ROW;
+    col._panel = draft.panel; col._idx = Number(col.dataset.idx); // für commitTime: zu welchem Feld das Rad gehört und wo es steht
     col.addEventListener("scroll", () => { clearTimeout(col._t); col._t = setTimeout(() => commitTime(col), 80); }, { passive: true });
   });
   markTimeCol();
@@ -444,15 +445,25 @@ function renderSheet(animate = false) {
 }
 
 function commitTime(col) {
-  if (!draft.panel) return;
+  if (!draft.panel || !col.isConnected || col._panel !== draft.panel) return; // Zeitgeber eines schon ersetzten Rads (z. B. nach dem Wechsel Von → Bis) schreibt nichts mehr
   const len = col.children.length / TP_REPS, idx = Math.max(0, Math.min(col.children.length - 1, Math.round(col.scrollTop / ROW)));
+  if (idx === col._idx) return; // nicht bewegt (z. B. die Ausgangslage beim Öffnen): „Uhrzeit: Keine“ bleibt Keine
+  col._idx = idx;
   applyTime(col, idx);
   if (idx < 3 * len || idx >= 6 * len) { // zu weit vom Mittelpunkt: unsichtbar in die mittlere Runde springen
     const to = TP_MID * len + idx % len;
+    col._idx = to;
     col.scrollTop = to * ROW;
     [...col.children].forEach((c, i) => c.classList.toggle("is-sel", i === to));
   }
 }
+// Tipp auf eine Zeile im Rad: dorthin gleiten (commitTime übernimmt); steht sie schon in der Mitte, gleich übernehmen (z. B. 09 bei „Uhrzeit: Keine“)
+const tpPick = item => {
+  if (Date.now() < tpNoClick) return;
+  const col = item.parentElement, i = [...col.children].indexOf(item);
+  if (i === Math.round(col.scrollTop / ROW)) { col._idx = i; applyTime(col, i); }
+  else col.scrollTo({ top: i * ROW, behavior: "smooth" });
+};
 function applyTime(col, idx) {
   const which = draft.panel;
   const v = Number(col.children[idx].dataset.v);
@@ -769,7 +780,7 @@ $sheet.addEventListener("click", e => {
     syncDraft(); draft.date = day.dataset.date; draft.dateEnd = null; draft.panel = null; return renderSheet();
   }
   const item = t.closest(".tp-i");
-  if (item) { if (Date.now() < tpNoClick) return; const col = item.parentElement; col.scrollTo({ top: [...col.children].indexOf(item) * ROW, behavior: "smooth" }); return; }
+  if (item) return tpPick(item);
   if (t.closest(".tp-ok")) { syncDraft(); draft.panel = null; return renderSheet(); }
 });
 // Uhrzeit-Rad mit der Maus ziehen (Touch scrollt ohnehin): während des Ziehens ohne Einrasten, beim Loslassen mit etwas Schwung auf die nächste Zeile
@@ -840,7 +851,7 @@ document.addEventListener("keydown", e => {
 // Neue Aufgabe im vollen Menü; box = Name der offenen Liste (bei „Wichtig“: erste Liste, mit Stern)
 export const newTaskSheet = box => openTaskSheet({ id: "t" + Date.now(), title: "", done: false, planned: false, list: TASK_LISTS.includes(box) ? box : TASK_LISTS[0], important: box === META_LIST || undefined }, true);
 document.querySelector(".bar-add").addEventListener("click", () => {
-  if (tabs.findIndex(x => x.getAttribute("aria-selected") === "true") === 2) newTaskSheet(TASK_LISTS.find(l => boxState()[l])); // auf Tasks: neue Aufgabe
+  if (tabs.findIndex(x => x.getAttribute("aria-selected") === "true") === 2) { const st = boxState(); newTaskSheet([META_LIST, ...TASK_LISTS].find(k => k in st ? !!st[k] : k === META_LIST)); } // auf Tasks: neue Aufgabe in der offenen Box („Wichtig“: mit Stern; offen wie in tasks.js taskBox)
   else if (tabs[0].getAttribute("aria-selected") === "true") { // Agenda: neuer Eintrag am gezeigten Tag, Uhrzeit in der ersten freien Lücke (heute: in der nächsten freien ab jetzt)
     const day = agendaDay(), pre = { date: isoDay(day) }, free = agTimes(day, 1)[0];
     if (free != null) { pre.start = fmtMin(free); pre.end = fmtMin(Math.min(free + 60, 1439)); }

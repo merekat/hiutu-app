@@ -47,7 +47,7 @@ import { icalEntries, parseIcal } from "ical";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
 import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings } from "settings";
-import { openSheet, shortAddr } from "sheet";
+import { openSheet, shortAddr, takeShownTime } from "sheet";
 import { show, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, planHours, T_START, twoLines } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
@@ -229,6 +229,8 @@ function unitTests() {
     box.innerHTML = ganttColHTML([{ title: "A", calendar: "Tasks", day: d, start: "20:30", end: "20:30", allDay: false, reminder: true }, { title: "B", calendar: "Tasks", day: d, start: "21:30", end: "21:30", allDay: false, reminder: true }], d, new Date(2026, 11, 20), 0, false);
     const rn = [...box.querySelectorAll(".is-reminder")].map(x => x.style.getPropertyValue("--rn") + "/" + x.style.getPropertyValue("--ri")).join();
     eq("Plan: Task um 20:30 und nach 21 Uhr nebeneinander", rn, "2/0,2/1");
+    { const d = { panel: "start", noTime: true, noDate: true, start: "09:00" }; takeShownTime(d); check("Zeitrad: Fertig bei „Uhrzeit: Keine“ übernimmt die angezeigte Zeit", !d.noTime && !d.noDate && d.start === "09:00"); }
+    { const d = { panel: "date", noTime: true, noDate: false }; takeShownTime(d); check("Zeitrad: Fertig in anderem Feld lässt „Keine“ stehen", d.noTime); }
     eq("Meldung: Vorlauf ausgeschrieben", [1, 10, 60, 120, 1440, 2880].map(inLead).join(), "in 1 Minute,in 10 Minuten,in 1 Stunde,in 2 Stunden,morgen,in 2 Tagen");
   }
   // dazu Test 16–17:15: Crossfit liegt ganz in der Redaktionskonferenz und hängt dort, nicht am später begonnenen Test

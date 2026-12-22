@@ -327,7 +327,7 @@ function taskSheetClick(e) {
   if (t.closest("[data-tclear-time]")) { syncDraft(); d.noTime = true; return d.panel || hadErr ? (d.panel = null, renderSheet(true)) : patchWhen(); }
   const tpi = t.closest(".tp-i");
   if (tpi) return tpPick(tpi);
-  if (t.closest(".tp-ok")) { syncDraft(); d.panel = null; return renderSheet(hadErr); }
+  if (t.closest(".tp-ok")) { syncDraft(); takeShownTime(d); d.panel = null; return renderSheet(hadErr); }
   if (t.closest("[data-tclear]")) { syncDraft(); d.noDate = d.noTime = true; return d.panel || hadErr ? (d.panel = null, renderSheet(true)) : patchWhen(); }
   const fb = t.closest(".sh-fbtn[data-panel]");
   if (fb) {
@@ -444,6 +444,8 @@ function renderSheet(animate = false) {
   sheetFresh.forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-out" }));
 }
 
+// „Fertig“ im Zeitrad bei „Uhrzeit: Keine“: die angezeigte Zeit (09:00) gilt als gewählt, auch ohne Drehen (eine Uhrzeit braucht ein Datum: dann das vorbelegte)
+export const takeShownTime = d => { if (d.panel === "start" && d.noTime) { d.noTime = false; d.noDate = false; } };
 function commitTime(col) {
   if (!draft.panel || !col.isConnected || col._panel !== draft.panel) return; // Zeitgeber eines schon ersetzten Rads (z. B. nach dem Wechsel Von → Bis) schreibt nichts mehr
   const len = col.children.length / TP_REPS, idx = Math.max(0, Math.min(col.children.length - 1, Math.round(col.scrollTop / ROW)));
@@ -781,7 +783,7 @@ $sheet.addEventListener("click", e => {
   }
   const item = t.closest(".tp-i");
   if (item) return tpPick(item);
-  if (t.closest(".tp-ok")) { syncDraft(); draft.panel = null; return renderSheet(); }
+  if (t.closest(".tp-ok")) { syncDraft(); takeShownTime(draft); draft.panel = null; return renderSheet(); }
 });
 // Uhrzeit-Rad mit der Maus ziehen (Touch scrollt ohnehin): während des Ziehens ohne Einrasten, beim Loslassen mit etwas Schwung auf die nächste Zeile
 let tpDrag = null, tpNoClick = 0;

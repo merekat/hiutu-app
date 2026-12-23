@@ -26,6 +26,7 @@
   --cal-privat: #4a3a63; --calfg-privat: #ffffff;
   --cal-seminare: #bba4af; --calfg-seminare: #2b0b3a; --cal-reisen: #f2c35b; --calfg-reisen: #2b0b3a;
   --cal-geburtstage: #f7c52d; --calfg-geburtstage: #2b0b3a; --cal-tasks: #e2506a; --calfg-tasks: #ffffff;
+  --cal-feiertage: #9fb3e8; --calfg-feiertage: #1d2a55; /* jüdische Feiertage (nur Hebräisch) */
   --ds-font: "Nunito", "Segoe UI", system-ui, sans-serif;
   --ds-num-size: 18px; --ds-num-weight: 700; --ds-time-size: 12.5px; --ds-time-weight: 600;
   --ds-head-size: 16px; --ds-head-weight: 700; --ds-card-weight: 700;
@@ -83,6 +84,7 @@ html[data-design="pastell"] {
   --cal-privat: #d3eef0; --calfg-privat: #145e63;           /* Petrol */
   --cal-reisen: #feebb9; --calfg-reisen: #6e4800;           /* Goldgelb, pastellig */
   --cal-geburtstage: #f6d6ee; --calfg-geburtstage: #7a1f62; /* Fuchsia (Vorschlag) */
+  --cal-feiertage: #dbe3f8; --calfg-feiertage: #2c3e78; --caldot-feiertage: #7d93d6;
   --cal-seminare: #fad6db; --calfg-seminare: #822c3a;       /* Calling Services (vorläufig) */
   --cal-tasks: #fad6db; --calfg-tasks: #822c3a;             /* Alerted Events, im Ton von Calling Services */
   /* Kalenderpunkte (Plus-Menü, Detailansicht): kräftiger Mittelton je Kalender, die Pastellfläche wäre auf Weiß kaum zu sehen */
@@ -121,6 +123,7 @@ body { background: linear-gradient(180deg, var(--g1) 0%, var(--g2) 42%, var(--g3
 [data-cal="Seminare"] { --c: var(--cal-seminare) !important; --cdot: var(--caldot-seminare, var(--cal-seminare)); --cfg: var(--calfg-seminare); color: var(--calfg-seminare); }
 [data-cal="Reisen"] { --c: var(--cal-reisen) !important; --cdot: var(--caldot-reisen, var(--cal-reisen)); --cfg: var(--calfg-reisen); color: var(--calfg-reisen); }
 [data-cal="Geburtstage"] { --c: var(--cal-geburtstage) !important; --cdot: var(--caldot-geburtstage, var(--cal-geburtstage)); --cfg: var(--calfg-geburtstage); color: var(--calfg-geburtstage); }
+[data-cal="Feiertage"] { --c: var(--cal-feiertage) !important; --cdot: var(--caldot-feiertage, var(--cal-feiertage)); --cfg: var(--calfg-feiertage); color: var(--calfg-feiertage); }
 [data-cal="Tasks"] { --c: var(--cal-tasks) !important; --cfg: var(--calfg-tasks); }
 /* Navigationsleiste */
 .bar { background: rgba(255, 255, 255, .72); backdrop-filter: blur(14px); box-shadow: 0 8px 26px rgba(120, 50, 70, .12); }
@@ -154,11 +157,11 @@ html:not([data-design="sonnenaufgang"]) .a-day.is-today:not(.is-sel) b { color: 
 html:not([data-design="sonnenaufgang"]) .a-card:not(.is-task):not(.is-planned), html:not([data-design="sonnenaufgang"]) .a-chip:not(.is-task) {
   background: linear-gradient(135deg, color-mix(in srgb, var(--c) var(--ds-tint), #ffffff), color-mix(in srgb, var(--c) var(--ds-tint2), #ffffff)); color: var(--ds-card-fg, var(--cfg, var(--fg)));
   border-radius: var(--ds-r-card); box-shadow: 0 6px 14px color-mix(in srgb, var(--c) var(--ds-glow), transparent), var(--ds-card-shadow);
-  padding-left: var(--ds-pad-card); padding-right: var(--ds-pad-card);
+  padding-inline-start: var(--ds-pad-card); padding-inline-end: var(--ds-pad-card);
 }
 html:not([data-design="sonnenaufgang"]) .a-card:not(.is-task) .a-txt b, html:not([data-design="sonnenaufgang"]) .a-chip:not(.is-task) span { font-weight: var(--ds-card-weight); }
 html:not([data-design="sonnenaufgang"]) .a-item.is-next .a-tag, html:not([data-design="sonnenaufgang"]) .a-item.is-live .a-tag { color: inherit; opacity: .85; } /* auf der Kalenderfläche in deren Schriftfarbe */
-html:not([data-design="sonnenaufgang"]) .a-card.is-task, html:not([data-design="sonnenaufgang"]) .a-chip.is-task { background: var(--ds-task-bg, var(--c)); color: var(--ds-task-fg); border-radius: var(--ds-r-task); box-shadow: none; padding-left: var(--ds-pad-task); padding-right: var(--ds-pad-task); }
+html:not([data-design="sonnenaufgang"]) .a-card.is-task, html:not([data-design="sonnenaufgang"]) .a-chip.is-task { background: var(--ds-task-bg, var(--c)); color: var(--ds-task-fg); border-radius: var(--ds-r-task); box-shadow: none; padding-inline-start: var(--ds-pad-task); padding-inline-end: var(--ds-pad-task); }
 html:not([data-design="sonnenaufgang"]) .a-card.is-planned { color: color-mix(in srgb, var(--cfg, var(--fg)) var(--ds-plan-cfg), var(--fg)); background: color-mix(in srgb, var(--c) var(--ds-plan-atint), #ffffff); box-shadow: inset 0 0 0 var(--ds-plan-ring) var(--c); backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: var(--ds-r-card); }
 html:not([data-design="sonnenaufgang"]) .a-card:focus-visible, html:not([data-design="sonnenaufgang"]) .a-chip:focus-visible { outline-color: var(--seg-active); }
 html:not([data-design="sonnenaufgang"]) .a-ico { display: none; } /* Agenda ohne Symbole (Plan und Tasks behalten sie) */
@@ -195,7 +198,7 @@ html:not([data-design="sonnenaufgang"]) .g-col { border-radius: var(--ds-r-event
 html:not([data-design="sonnenaufgang"]) .g-col.is-today { --colbg: var(--page-today); background-color: transparent; }
 
 /* Tasks */
-html:not([data-design="sonnenaufgang"]) .tasks .task-card, html:not([data-design="sonnenaufgang"]) .task-card { padding-left: var(--ds-pad-box); padding-right: var(--ds-pad-box); border-radius: var(--ds-r-box); background: var(--surface); box-shadow: var(--ds-box-shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html:not([data-design="sonnenaufgang"]) .tasks .task-card, html:not([data-design="sonnenaufgang"]) .task-card { padding-inline-start: var(--ds-pad-box); padding-inline-end: var(--ds-pad-box); border-radius: var(--ds-r-box); background: var(--surface); box-shadow: var(--ds-box-shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
 html:not([data-design="sonnenaufgang"]) .imp-head { font-size: var(--ds-head-size); font-weight: var(--ds-head-weight); }
 html:not([data-design="sonnenaufgang"]) .imp-box.is-locked, html:not([data-design="sonnenaufgang"]) .imp-box.is-drop { box-shadow: inset 0 0 0 2px var(--seg-active); }
 

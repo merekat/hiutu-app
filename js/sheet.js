@@ -6,43 +6,16 @@ import {
   ALLDAY_CAL,
   calName,
   calOrder,
+  writableCals,
   CAL_COLORS,
   CAL_ICONS,
   FIXED_CAL_ICON
 } from "cals";
-import {
-  addDays,
-  buildRepeat,
-  closeLayer,
-  esc,
-  EVREFS,
-  EXTRA,
-  fmtDay,
-  isNight,
-  isoDay,
-  layerClosed,
-  layerOpen,
-  leads,
-  locKind,
-  mins,
-  mondayOf,
-  pad2,
-  parseDay,
-  parseRepeat,
-  sameDay,
-  saveExtra,
-  saveTasks,
-  setTasks,
-  sheetIn,
-  sheetOut,
-  snap,
-  splitLinks,
-  TASKS
-} from "core";
+import { addDays, buildRepeat, closeLayer, esc, EVREFS, EXTRA, fmtDay, isNight, isoDay, isWeekend, layerClosed, layerOpen, leads, locKind, mins, mondayOf, pad2, parseDay, parseRepeat, sameDay, saveExtra, saveTasks, setTasks, sheetIn, sheetOut, snap, splitLinks, TASKS } from "core";
 import { detailOpen } from "detail";
 import { fmtMin } from "dnd";
 import { tabs } from "dom";
-import { LOCALE, T, tr } from "i18n";
+import { dirX, LOCALE, T, tr } from "i18n";
 import {
   DEFAULT_ICON,
   iconFor,
@@ -79,16 +52,17 @@ export const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matc
 // Wiederholen: ohne Auswahl = nie
 const REPEATS = [["daily", T("Täglich")], ["weekly", T("Wöchentlich")], ["monthly", T("Monatlich")], ["yearly", T("Jährlich")]];
 const REPEAT_LABEL = { daily: T("Täglich"), weekly: T("Wöchentlich"), monthly: T("Monatlich"), yearly: T("Jährlich") };
-const WD_SHORT = tr({ de: ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] }), WD_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const WD_SHORT = tr({ de: ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], he: ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"] }), WD_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const UNITS = tr({
   de: { d: ["Tag", "Tage", "Täglich"], w: ["Woche", "Wochen", "Wöchentlich"], m: ["Monat", "Monate", "Monatlich"] },
-  en: { d: ["Day", "Days", "Daily"], w: ["Week", "Weeks", "Weekly"], m: ["Month", "Months", "Monthly"] }
+  en: { d: ["Day", "Days", "Daily"], w: ["Week", "Weeks", "Weekly"], m: ["Month", "Months", "Monthly"] },
+  he: { d: ["יום", "ימים", "כל יום"], w: ["שבוע", "שבועות", "כל שבוע"], m: ["חודש", "חודשים", "כל חודש"] }
 });
 // Klartext einer Wiederholungsregel (Vorgaben und eigene Regeln wie "2w:13"); leer, wenn unbekannt
 export function repeatText(r) {
   const c = parseRepeat(r);
   if (!c) return REPEAT_LABEL[r] || "";
-  const base = c.n === 1 ? UNITS[c.unit][2] : tr({ de: `Alle ${c.n} ${UNITS[c.unit][1]}`, en: `Every ${c.n} ${UNITS[c.unit][1].toLowerCase()}` });
+  const base = c.n === 1 ? UNITS[c.unit][2] : tr({ de: `Alle ${c.n} ${UNITS[c.unit][1]}`, en: `Every ${c.n} ${UNITS[c.unit][1].toLowerCase()}`, he: `כל ${c.n} ${UNITS[c.unit][1]}` });
   return c.days ? `${base}: ${WD_ORDER.filter(k => c.days.includes(k)).map(k => WD_SHORT[k]).join(", ")}` : c.last ? `${base}: ${T("letzter Tag")}` : base;
 }
 const repeatLabel = v => repeatText(v) || T("Nie");
@@ -118,7 +92,7 @@ function rpClick(d, t) {
   return true;
 }
 export const NOTIFS = [["", T("Keine")], [0, T("Startzeit")], [5, T("5 Min.")], [15, T("15 Min.")], [30, T("30 Min.")], [45, T("45 Min.")], [60, T("1 Stunde")], [1440, T("1 Tag")], [10080, T("7 Tage")], [14400, T("10 Tage")]];
-export const fmtLead = n => n >= 1440 ? tr({ de: `${n / 1440} Tage`, en: `${n / 1440} ${n === 1440 ? "day" : "days"}` }) : n >= 60 ? tr({ de: `${n / 60} ${n === 60 ? "Stunde" : "Stunden"}`, en: `${n / 60} ${n === 60 ? "hour" : "hours"}` }) : tr({ de: `${n} Min.`, en: `${n} min` }); // Stunden ausgeschrieben
+export const fmtLead = n => n >= 1440 ? tr({ de: `${n / 1440} Tage`, en: `${n / 1440} ${n === 1440 ? "day" : "days"}`, he: n === 1440 ? "יום" : `${n / 1440} ימים` }) : n >= 60 ? tr({ de: `${n / 60} ${n === 60 ? "Stunde" : "Stunden"}`, en: `${n / 60} ${n === 60 ? "hour" : "hours"}`, he: n === 60 ? "שעה" : `${n / 60} שעות` }) : tr({ de: `${n} Min.`, en: `${n} min`, he: `${n} דק׳` }); // Stunden ausgeschrieben
 // Auto-Icon: ein Suchbegriff im Icon-Feld hat Vorrang vor dem Titel
 const queryIcon = () => draft.query.trim() ? searchIcons(draft.query)[0] : undefined;
 const autoIcon = () => draft.type === "reminder" || draft.type === "task" ? CAL_ICONS.Tasks : FIXED_CAL_ICON[draft.calendar] || queryIcon() || iconFor({ title: draft.title, calendar: draft.calendar });
@@ -127,7 +101,8 @@ const fmtRange = d => {
   const a = parseDay(d.date), b = parseDay(d.dateEnd), mon = x => x.toLocaleDateString(LOCALE, { month: "short" });
   return tr({
     de: a.getMonth() === b.getMonth() ? `${a.getDate()}.–${b.getDate()}. ${mon(b)}` : `${a.getDate()}. ${mon(a)} – ${b.getDate()}. ${mon(b)}`,
-    en: a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${mon(b)}` : `${a.getDate()} ${mon(a)} – ${b.getDate()} ${mon(b)}`
+    en: a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${mon(b)}` : `${a.getDate()} ${mon(a)} – ${b.getDate()} ${mon(b)}`,
+    he: a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${mon(b)}` : `${a.getDate()} ${mon(a)} – ${b.getDate()} ${mon(b)}`
   });
 };
 const fmtDate = iso => parseDay(iso).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" }).replace(".,", ",");
@@ -142,7 +117,7 @@ function dpHTML() {
       const lo = draft.date, hi = draft.dateEnd, multi = hi && hi > lo; // hi === lo = ganztägig für einen Tag
       const cls = ["dp-day", d.getMonth() !== first.getMonth() ? "is-other" : "", iso === lo && !multi ? "is-sel" : "",
         multi && iso >= lo && iso <= hi ? "is-range" : "", multi && iso === lo ? "is-range-a" : "", multi && iso === hi ? "is-range-b" : "",
-        sameDay(d, today) ? "is-today" : "", [0, 6].includes(d.getDay()) ? "is-weekend" : ""].join(" ");
+        sameDay(d, today) ? "is-today" : "", isWeekend(d) ? "is-weekend" : ""].join(" ");
       return `<button type="button" class="${cls}" data-date="${iso}" tabindex="-1">${d.getDate()}</button>`; // per Pfeiltasten gewählt, nicht per Tab
     }).join("");
   }
@@ -399,7 +374,7 @@ function sheetHTML() {
   const fbtn = (panel, label, val) => `<button type="button" class="sh-fbtn${d.panel === panel ? " is-open" : ""}" data-panel="${panel}"><span>${label}</span><b>${val}</b></button>`;
   const timeBlock = rem
     ? `<div class="sh-anchor"><div class="sh-times">${fbtn("start", T("Uhrzeit"), d.noTime ? T("Keine") : d.start)}${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : d.panel === "show" ? showHTML() : ""}</div>`
-    : (d.dateEnd ? `<div class="sh-note">${T("Ganztägig")}${d.dateEnd > d.date ? ` · ${tr({ de: `${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} Tage`, en: `${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} days` })}` : ""}</div>` : `<div class="sh-anchor"><div class="sh-times">${fbtn("start", T("Von"), d.start)}${fbtn("end", endLabel(d), d.end)}</div>${d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>`);
+    : (d.dateEnd ? `<div class="sh-note">${T("Ganztägig")}${d.dateEnd > d.date ? ` · ${tr({ de: `${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} Tage`, en: `${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} days`, he: `${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} ימים` })}` : ""}</div>` : `<div class="sh-anchor"><div class="sh-times">${fbtn("start", T("Von"), d.start)}${fbtn("end", endLabel(d), d.end)}</div>${d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>`);
   return `<div class="sh-grab"></div>
     <div class="sh-head">
       <div class="sh-seg">
@@ -415,7 +390,7 @@ function sheetHTML() {
         <button type="button" class="sh-tool${d.panel === "link" ? " is-open" : ""}${d.link.trim() ? " is-set" : ""}" data-more="link" aria-label="${T("Link")}"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/></svg></button>
       </div>`}
     </div>${!rem && (d.panel === "loc" || d.panel === "link") ? ipHTML(d.panel) : ""}</div>
-    ${rem ? `<div class="sh-cals">${TASK_LISTS.map(l => `<button type="button" class="sh-chip${d.list === l ? " is-on" : ""}" data-tlist="${l}"><i style="--c:${TASK_COLORS[l]}"></i>${esc(listName(l))}</button>`).join("")}</div>` : `<div class="sh-cals">${calOrder().filter(c => c !== "Tasks").map(chip).join("")}</div>`}
+    ${rem ? `<div class="sh-cals">${TASK_LISTS.map(l => `<button type="button" class="sh-chip${d.list === l ? " is-on" : ""}" data-tlist="${l}"><i style="--c:${TASK_COLORS[l]}"></i>${esc(listName(l))}</button>`).join("")}</div>` : `<div class="sh-cals">${writableCals().map(chip).join("")}</div>`}
     <div class="sh-anchor"><div class="sh-times">${fbtn("date", T("Datum"), rem && d.noDate ? T("Kein Datum") : fmtRange(d)).replace("sh-fbtn", rem && d.showErr && d.noDate && !d.noTime ? "sh-fbtn is-bad" : "sh-fbtn")}${fbtn("repeat", T("Wiederholen"), repeatLabel(d.calendar === ALLDAY_CAL ? "yearly" : d.repeat))}</div>${d.panel === "date" ? dpHTML() : d.panel === "repeat" && d.calendar !== ALLDAY_CAL ? rpHTML() : ""}</div>
     ${timeBlock}
     ${rem && d.showErr && d.noDate && !d.noTime ? `<div class="tk-err">${T("Zur Uhrzeit fehlt das Datum.")}</div>` : ""}
@@ -687,7 +662,7 @@ function setSheetType(type, dir) {
   renderSheet(true); // Höhe gleitet, Neues blendet ein; die Pille federt
   if (!reduced()) { // Pille federt wie beim Toggle oben
     const pill = { pseudoElement: "::before" };
-    $sheet.querySelector(".sh-seg").animate([{ transform: `translateX(${from * 100}%)` }, { transform: `translateX(${to * 100}%)` }], { ...pill, duration: 700, easing: SPRING_TOGGLE });
+    $sheet.querySelector(".sh-seg").animate([{ transform: `translateX(${from * 100 * dirX}%)` }, { transform: `translateX(${to * 100 * dirX}%)` }], { ...pill, duration: 700, easing: SPRING_TOGGLE });
     $sheet.querySelector(".sh-seg").animate([{ scale: "1 1" }, { scale: "1.2 .88", offset: .25 }, { scale: ".95 1.06", offset: .6 }, { scale: "1 1" }], { ...pill, duration: 550, easing: "ease-out" });
   }
   $sheet.querySelector(".sh-title")?.focus({ preventScroll: true });
@@ -704,7 +679,8 @@ $sheet.addEventListener("touchend", e => {
   const t = e.changedTouches[0], dx = t.clientX - shX, dy = t.clientY - shY;
   shX = null;
   if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx) * .6) return;
-  setSheetType(dx < 0 ? "reminder" : "event", dx < 0 ? 1 : -1);
+  const fwd = dx * dirX < 0; // RTL: Erinnerung steht links, also nach rechts wischen
+  setSheetType(fwd ? "reminder" : "event", fwd ? 1 : -1);
 }, { passive: true });
 $sheet.addEventListener("click", e => {
   const t = e.target;

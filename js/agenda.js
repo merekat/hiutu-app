@@ -1,34 +1,7 @@
 // Seite 1: Agenda – Tagesliste: Termine und Tasks untereinander, mit zeitlichen Hervorhebungen (jetzt, läuft, als Nächstes, Lücken)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { CAL_COLORS } from "cals";
-import {
-  addDays,
-  esc,
-  eventsForWeek,
-  EVREFS,
-  FLOW,
-  fmtDay,
-  fmtShort,
-  HOLD_MS,
-  isoDay,
-  listWindows,
-  suggestsList,
-  mins,
-  mondayOf,
-  occurrenceStart,
-  pad2,
-  parseDay,
-  ref,
-  eventLink,
-  isVideoUrl,
-  sameDay,
-  saveExtra,
-  saveTasks,
-  snap,
-  startOfDay,
-  taskDurs,
-  TASKS
-} from "core";
+import { addDays, esc, eventLink, eventsForWeek, EVREFS, FLOW, fmtDay, fmtShort, HOLD_MS, isoDay, isVideoUrl, isWeekend, listWindows, mins, mondayOf, occurrenceStart, pad2, parseDay, ref, sameDay, saveExtra, saveTasks, snap, startOfDay, suggestsList, taskDurs, TASKS } from "core";
 import { detailOpen } from "detail";
 import {
   applyGhost,
@@ -47,7 +20,7 @@ import {
   suppressClickUntil
 } from "dnd";
 import { $view } from "dom";
-import { T, tr } from "i18n";
+import { dirX, hebTag, T, tr } from "i18n";
 import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
 import { freeSlots, GAP_STEP, panelOpen, renderPanel } from "panels";
@@ -75,14 +48,14 @@ export const agendaDay = (now = new Date()) => addDays(startOfDay(now), agendaOf
 export const dueOnDay = (t, day) => !t.done && t.inCal !== false && t.due && !t.time && occurrenceStart({ repeat: t.repeat, skip: t.skip, until: t.until }, parseDay(t.due), 0, day);
 
 // Dauer als Text: "25 min", "1 h", "1 h 15 min"
-const agendaDur = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+const agendaDur = m => m < 60 ? `${m} ${T("min")}` : `${Math.floor(m / 60)} ${T("h")}${m % 60 ? ` ${m % 60} ${T("min")}` : ""}`;
 // Dauer kurz: "30 min", "8 h", "1:15 h" (für die Zeitspalte)
-const agendaDurShort = m => m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)}:${pad2(m % 60)} h` : `${m / 60} h`;
+const agendaDurShort = m => m < 60 ? `${m} ${T("min")}` : m % 60 ? `${Math.floor(m / 60)}:${pad2(m % 60)} ${T("h")}` : `${m / 60} ${T("h")}`;
 // Eine Wochenleiste (7 Tage); sel = Tag (Offset ab heute), der als gewählt gilt
 function agendaStrip(mon, now, sel) {
   return `<div class="a-strip">${Array.from({ length: 7 }, (_, i) => {
     const d = addDays(mon, i), off = Math.round((startOfDay(d) - startOfDay(now)) / 864e5);
-    return `<button type="button" tabindex="-1" class="a-day${off === sel ? " is-sel" : ""}${off === 0 ? " is-today" : ""}${[0, 6].includes(d.getDay()) ? " is-weekend" : ""}" data-a-off="${off}">${fmtDay(d)}<b>${d.getDate()}</b></button>`;
+    return `<button type="button" tabindex="-1" class="a-day${off === sel ? " is-sel" : ""}${off === 0 ? " is-today" : ""}${isWeekend(d) ? " is-weekend" : ""}" data-a-off="${off}">${fmtDay(d)}<b>${d.getDate()}</b>${hebTag(d)}</button>`;
   }).join("")}</div>`;
 }
 
@@ -119,7 +92,7 @@ export function agSuggestions(day, n = 4, minBlock = 30) {
   let turn = 0; // Pause, die als Nächste dran ist: Vorschläge reihum auf die Pausen verteilen, nicht alle in die erste
   const taskTimes = TASKS.filter(k => !k.done && k.time && k.due === isoDay(day)).map(k => mins(k.time));
   const sportEnds = eventsForWeek(mondayOf(day)).filter(e => sameDay(e.day, day) && !e.allDay && !e.reminder && e.calendar === "Sport").map(e => mins(e.end)).sort((a, b) => a - b);
-  const weekend = day.getDay() === 0 || day.getDay() === 6, out = [];
+  const weekend = isWeekend(day), out = [];
   // placed: schon gesetzte Vorschläge und schon eingeplante Tasks des Tages { list, st, end, g }; g = Pause, in der sie liegen (-1: in keiner)
   const placed = TASKS.filter(k => !k.done && k.time && k.due === isoDay(day)).map(k => { const st = mins(k.time), sl = slots.find(([a, b]) => st >= a && st < b);
     return { list: listOf(k), st, end: st + Math.max(taskDur(k), minBlock), g: sl ? sl[2] : -1 }; });
@@ -320,9 +293,9 @@ function endSwipe() {
   if (!s.drag) return;
   blockClicks(350); // kein Klick auf einen Tag nach dem Wischen
   const v = Math.abs(s.dx) / Math.max(1, Date.now() - s.t0);
-  const dir = Math.abs(s.dx) > s.w * 0.3 || (v > 0.5 && Math.abs(s.dx) > 30) ? -Math.sign(s.dx) : 0;
+  const dir = Math.abs(s.dx) > s.w * 0.3 || (v > 0.5 && Math.abs(s.dx) > 30) ? -Math.sign(s.dx) * dirX : 0; // RTL: die nächste Woche liegt links
   s.track.style.transition = reduced() ? "none" : "transform .28s cubic-bezier(.2, .8, .2, 1)";
-  s.track.style.transform = `translateX(${-dir * s.w}px)`;
+  s.track.style.transform = `translateX(${-dir * s.w * dirX}px)`;
   setTimeout(() => { if (dir) { agendaOffset += 7 * dir; show("today", 0, true); } }, reduced() ? 0 : 280);
 }
 document.addEventListener("pointerup", endSwipe);
@@ -395,7 +368,7 @@ function agendaDone(t, occ) {
   let msg = T("Erledigt");
   // Serie: heute/vergangen oder das fällige Vorkommen → nächste Fälligkeit; ein späteres Vorkommen nur überspringen (wie in den Details), sonst fielen die dazwischen weg
   if (t.repeat && occ && occ > isoDay(new Date()) && occ !== t.due) (t.skip = t.skip || []).push(occ);
-  else if (t.repeat) { t.due = nextDue(t, occ || t.due); const n = parseDay(t.due); msg = tr({ de: `↻ ${fmtDay(n)}, ${n.getDate()}.${n.getMonth() + 1}.`, en: `↻ ${fmtDay(n)} ${fmtShort(n)}` }); }
+  else if (t.repeat) { t.due = nextDue(t, occ || t.due); const n = parseDay(t.due); msg = tr({ de: `↻ ${fmtDay(n)}, ${n.getDate()}.${n.getMonth() + 1}.`, en: `↻ ${fmtDay(n)} ${fmtShort(n)}`, he: `↻ ${fmtDay(n)} ${fmtShort(n)}` }); }
   else t.done = true;
   saveTasks(); saveExtra();
   show("today", 0, true);

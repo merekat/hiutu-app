@@ -41,8 +41,11 @@ export const META_LIST = "Wichtig";
 const LIST_PULL = { Alltag: 0, Shopping: 2 };
 export const bySuggest = (a, b) => !!b.important - !!a.important || (LIST_PULL[listOf(a)] ?? 1) - (LIST_PULL[listOf(b)] ?? 1) || (b.carried || 0) - (a.carried || 0) || TASK_LISTS.indexOf(listOf(a)) - TASK_LISTS.indexOf(listOf(b));
 // Anzeigename einer Liste: Listen heißen nach ihrem Namen (zugleich Schlüssel). Die mitgelieferten deutschen Namen erscheinen im Englischen übersetzt, solange niemand sie umbenannt hat
-const LIST_EN = { Alltag: "Everyday", Arbeit: "Work", Sport: "Sport", Finanzen: "Finances", Shopping: "Shopping", Geschenke: "Gifts" };
-export const listName = n => (LANG === "en" && LIST_EN[n]) || n;
+const LIST_NAMES = {
+  en: { Alltag: "Everyday", Arbeit: "Work", Sport: "Sport", Finanzen: "Finances", Shopping: "Shopping", Geschenke: "Gifts" },
+  he: { Alltag: "יומיום", Arbeit: "עבודה", Sport: "ספורט", Finanzen: "כספים", Shopping: "קניות", Geschenke: "מתנות" },
+};
+export const listName = n => LIST_NAMES[LANG]?.[n] || n;
 export const listOf = t => TASK_LISTS.includes(t.list) ? t.list : TASK_LISTS[0];
 export const checkSVG = `<svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>`;
 export const starSVG = `<svg viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>`;

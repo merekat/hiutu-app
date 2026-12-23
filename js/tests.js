@@ -62,7 +62,8 @@ import { noClass } from "wod";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
 import { heroNote, lbsKg, parseWod, wodHead, wodKind, wodLine } from "btwb";
-import { EN } from "i18n";
+import { EN, HE } from "i18n";
+import { holidaysOn } from "holidays";
 
 const results = [];
 const check = (name, ok, info = "") => results.push({ name, ok: !!ok, info });
@@ -784,16 +785,30 @@ async function uiTests() {
     finally { window.fetch = f0; setSetting("teamupStudio", had); }
     if (n !== 1) throw new Error("Abrufe: " + n);
   });
-  await step("Englisch: jeder Text in T(\"…\") hat einen Eintrag, Platzhalter gleich", async () => {
+  await step("Englisch und Hebräisch: jeder Text in T(\"…\") hat einen Eintrag, Platzhalter gleich", async () => {
     const map = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports, out = [];
     for (const [name, url] of Object.entries(map)) {
       if (name === "tests" || name === "i18n" || name.startsWith("en-") || name.startsWith("fa-")) continue; // i18n: Beispiele im Kommentar
       const src = await (await fetch(url)).text();
-      for (const m of src.matchAll(/\bT\("((?:[^"\\]|\\.)*)"/g)) { const k = JSON.parse('"' + m[1] + '"'); if (!(k in EN)) out.push(name + ": " + k); }
+      for (const m of src.matchAll(/\bT\("((?:[^"\\]|\\.)*)"/g)) { const k = JSON.parse('"' + m[1] + '"'); if (!(k in EN)) out.push(name + ": " + k); if (!(k in HE)) out.push("he " + name + ": " + k); }
+      for (const m of src.matchAll(/\btr\(\{/g)) { // ganzes Objekt bis zur passenden Klammer (Vorlagen mit ${…} enthalten selbst Klammern)
+        let i = m.index + 4, depth = 1; while (depth && i < src.length) { const c = src[i++]; if (c === "{") depth++; else if (c === "}") depth--; }
+        const body = src.slice(m.index + 4, i);
+        if (!/\bhe:/.test(body) || !/\ben:/.test(body)) out.push("tr ohne en/he: " + name + ": " + body.slice(0, 40));
+      }
     }
     const ph = x => (x.match(/\{\d\}/g) || []).sort().join();
     for (const [k, v] of Object.entries(EN)) if (ph(k) !== ph(v)) out.push("Platzhalter: " + k);
+    for (const [k, v] of Object.entries(HE)) if (ph(k) !== ph(v)) out.push("Platzhalter he: " + k);
+    for (const k of Object.keys(EN)) if (!(k in HE)) out.push("he fehlt: " + k);
     if (out.length) throw new Error(out.slice(0, 8).join(" | ") + (out.length > 8 ? ` (+${out.length - 8})` : ""));
+  });
+  await step("Jüdische Feiertage: feste und verschobene Tage", async () => {
+    const on = (y, m, d) => holidaysOn(new Date(y, m - 1, d, 12)).join();
+    const want = [[2026, 9, 12, "Rosch ha-Schana"], [2026, 9, 21, "Jom Kippur"], [2026, 4, 2, "Pessach"], [2026, 3, 3, "Purim"], [2027, 3, 23, "Purim"], [2026, 4, 22, "Jom haAzma’ut"], [2026, 4, 21, "Jom haSikaron"], [2026, 4, 14, "Jom haScho’a"], [2028, 1, 1, "Chanukka"], [2026, 7, 23, "Tischa beAv"]];
+    const bad = want.filter(([y, m, d, n]) => !on(y, m, d).includes(n));
+    if (bad.length) throw new Error(bad.map(b => b.join("-") + " → " + on(b[0], b[1], b[2])).join(" | "));
+    if (on(2026, 4, 23)) throw new Error("23.4.2026 sollte frei sein");
   });
   await step("Neue Minute: Ansicht zeichnet neu (vergangene Termine), nicht bei offenem Menü", async () => {
     show("week", 0, true); document.activeElement?.blur?.();

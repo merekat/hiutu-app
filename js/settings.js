@@ -1,6 +1,6 @@
 // Einstellungen: Allgemein, Design, Tastenkürzel, Tastenkürzel, Vorlagen, Symbol-Zuordnungen und die Ein/Aus-Schalter der Automatismen
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
-import { LANG, LANGS, LOCALE, T, tr } from "i18n";
+import { LANG, LANGS, LOCALE, RTL, T, tr, WEEK_START_DEFAULT } from "i18n";
 import { loadHours, planHours } from "views";
 import {
   addCalendar,
@@ -9,6 +9,8 @@ import {
   calName,
   calNameTaken,
   calOrder,
+  HOLIDAY_CAL,
+  writableCals,
   calRemoved,
   CAL_COLORS,
   customCals,
@@ -182,8 +184,8 @@ const numIn = (key, val, min, max, unit = "") => `<span class="st-unit"><input c
 let twOpen = null; // offenes Rad: "Seite|Feld"
 // hours: nur volle Stunden (val in Stunden, gespeichert als Zahl), Rad 0 … hours-1
 const clockSVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>`;
-const twLabel = t => `${clockSVG}<b>${t}</b>${tr({ de: "<small>Uhr</small>", en: "" })}`;
-const timeIn = (id, attrs, val, hours = 0) => { const on = twOpen === page + "|" + id, t = hhmm(hours ? val * 60 : val); return `<span class="st-tw"><button type="button" class="st-in st-num st-time${on ? " is-on" : ""}" data-tw="${id}" aria-expanded="${on}" aria-label="${tr({ de: t + " Uhr", en: t })}">${twLabel(t)}</button><input type="hidden" ${attrs} data-kind="${hours ? "hr" : "min"}" value="${t}">${on ? `<div class="tp st-tp${hours ? " is-hr" : ""}">${wheelHTML(t, hours)}<button type="button" class="tp-ok" data-tw-ok>${T("Fertig")}</button></div>` : ""}</span>`; };
+const twLabel = t => `${clockSVG}<b>${t}</b>${tr({ de: "<small>Uhr</small>", en: "", he: "" })}`;
+const timeIn = (id, attrs, val, hours = 0) => { const on = twOpen === page + "|" + id, t = hhmm(hours ? val * 60 : val); return `<span class="st-tw"><button type="button" class="st-in st-num st-time${on ? " is-on" : ""}" data-tw="${id}" aria-expanded="${on}" aria-label="${tr({ de: t + " Uhr", en: t, he: t })}">${twLabel(t)}</button><input type="hidden" ${attrs} data-kind="${hours ? "hr" : "min"}" value="${t}">${on ? `<div class="tp st-tp${hours ? " is-hr" : ""}">${wheelHTML(t, hours)}<button type="button" class="tp-ok" data-tw-ok>${T("Fertig")}</button></div>` : ""}</span>`; };
 const nestIn = (key, path, kind, val) => kind === "min" ? timeIn(key + "." + path, `data-sk="${key}" data-sp="${path}"`, val) : `<input class="st-in st-num" type="number" data-sk="${key}" data-sp="${path}" data-kind="num" min="5" step="5" value="${val}">`;
 const switchRow = (key, title, sub, def = true) => `<div class="st-sw-row"><span class="st-txt"><b>${title}</b><small>${sub}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${getSetting(key, def)}" data-set="${key}" data-def="${def}"><i></i></button></div>`;
 const askHTML = (name, sub, attr) => `<div class="st-rule st-ask" ${attr}><span class="st-txt"><b>${T("„{0}“ löschen?", esc(name))}</b>${sub ? `<small>${sub}</small>` : ""}</span><button type="button" class="st-link" data-act="delNo">${T("Abbrechen")}</button><button type="button" class="st-del" data-act="delOk">${T("Löschen")}</button></div>`; // Rückfrage in der Zeile
@@ -221,9 +223,9 @@ const PAGES = {
   },
   sync() { // Konto: Anmeldung und Abgleich, Sicherung, Import
     const s = dbStatus();
-    const line = s.state === "in" ? T("Angemeldet als {0}.", esc(s.email)) + (s.lastSync ? " " + tr({ de: `Zuletzt abgeglichen um ${new Date(s.lastSync).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })} Uhr.`, en: `Last synced at ${new Date(s.lastSync).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}.` }) : "")
+    const line = s.state === "in" ? T("Angemeldet als {0}.", esc(s.email)) + (s.lastSync ? " " + tr({ de: `Zuletzt abgeglichen um ${new Date(s.lastSync).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })} Uhr.`, en: `Last synced at ${new Date(s.lastSync).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}.`, he: `הסנכרון האחרון ב-${new Date(s.lastSync).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}.` }) : "")
       : s.state === "loading" ? T("Verbinde …") : s.state === "error" ? T("Fehler: {0}", esc(s.error)) : s.linked ? T("Abgemeldet. Änderungen bleiben nur auf diesem Gerät, bis du dich wieder anmeldest.") : T("Nicht verbunden. Die Daten liegen nur auf diesem Gerät.");
-    const cals = calOrder().filter(c => c !== "Tasks"), saved = getSetting("icsCal", ""), def = cals.includes(saved) ? saved : cals.includes("Privat") ? "Privat" : cals[0];
+    const cals = writableCals(), saved = getSetting("icsCal", ""), def = cals.includes(saved) ? saved : cals.includes("Privat") ? "Privat" : cals[0];
     return `<p class="st-sec st-sec-first">${T("Abgleich")}</p>
       <p class="pn-hint">${line}</p>
       <div class="st-actions">${s.uid ? `<button type="button" class="st-save st-flat" data-act="dbNow">${T("Jetzt abgleichen")}</button><button type="button" class="st-link" data-act="dbOut">${T("Abmelden")}</button>` : `<button type="button" class="st-save st-flat" data-act="dbIn"${s.state === "loading" ? " disabled" : ""}>${T("Mit Google anmelden")}</button>`}</div>
@@ -244,7 +246,8 @@ const PAGES = {
   },
   general() {
     return `${setBox(T("Sprache"), T("Sprache der App."), seg("lang", LANGS.map(([id, name]) => [name, id]), LANG))}
-      ${setBox(T("Woche beginnt am"), T("Gilt für Plan, Agenda-Leiste und Monatsansicht."), seg("weekStart", [[T("Montag"), 1], [T("Sonntag"), 0]], 1))}
+      ${setBox(T("Woche beginnt am"), T("Gilt für Plan, Agenda-Leiste und Monatsansicht."), seg("weekStart", [[T("Montag"), 1], [T("Sonntag"), 0]], WEEK_START_DEFAULT))}
+      ${LANG === "he" ? switchRow("hebDate", T("Jüdisches Datum"), T("Klein unter dem Tag in Agenda, Plan und Monatsansicht.")) : ""}
       ${setBox(T("Startseite"), T("Welche Seite beim Öffnen der App erscheint."), seg("startView", [[T("Agenda"), "today"], [T("Plan"), "week"], [T("Tasks"), "future"]], "today"))}
       ${setBox(T("Tag im Plan"), T("Welche Stunden der Plan zeigt. Frühere und spätere Termine bleiben erreichbar."), `<div class="st-pair">${timeIn("planStart", `data-sk="planStart"`, planHours()[0], 25)}<span>${T("bis")}</span>${timeIn("planEnd", `data-sk="planEnd"`, planHours()[1], 25)}</div>`)}`;
   },
@@ -291,7 +294,7 @@ const PAGES = {
     const t = editIdx === "new" ? { title: "", calendar: "Privat", dur: 60 } : loadTemplates()[editIdx] || {};
     return `<div class="st-form">
       <label>${T("Titel")}<input class="st-in" data-f="title" value="${esc(t.title || "")}" maxlength="60" autocomplete="off"></label>
-      <div class="st-field"><span>${T("Kalender")}</span><div class="st-chips" data-f="calendar" data-val="${esc(t.calendar)}">${calOrder().map(c => `<button type="button" class="st-chip is-cal${c === t.calendar ? " is-on" : ""}" data-chip="${c}" data-cal="${c}" style="--c:${calColor(c)}">${esc(calName(c))}</button>`).join("")}</div></div>
+      <div class="st-field"><span>${T("Kalender")}</span><div class="st-chips" data-f="calendar" data-val="${esc(t.calendar)}">${calOrder().filter(c => c !== HOLIDAY_CAL).map(c => `<button type="button" class="st-chip is-cal${c === t.calendar ? " is-on" : ""}" data-chip="${c}" data-cal="${c}" style="--c:${calColor(c)}">${esc(calName(c))}</button>`).join("")}</div></div>
       <label>${T("Dauer in Minuten")}<input class="st-in" data-f="dur" type="number" min="5" step="5" value="${t.dur || 60}"></label>
       <div class="st-field"><span>${T("Benachrichtigung")}</span>${tnHTML(leads(t.notify))}</div>
       <div class="st-field"><span>${T("Symbol (Auto = aus dem Titel)")}</span>${iconPickerHTML("icon", t.icon || "")}</div>
@@ -337,7 +340,7 @@ const PAGES = {
       if (!feedUrl()) return T("Keine Adresse eingetragen.");
       if (!s) return T("Noch nicht abgerufen.");
       const t = new Date(s.at).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
-      return s.ok ? tr({ de: `Zuletzt abgerufen um ${t} Uhr: ${s.n} Einträge.`, en: `Last fetched at ${t}: ${s.n} entries.` }) : tr({ de: `Abruf um ${t} Uhr fehlgeschlagen: ${s.err}.`, en: `Fetch at ${t} failed: ${s.err}.` });
+      return s.ok ? tr({ de: `Zuletzt abgerufen um ${t} Uhr: ${s.n} Einträge.`, en: `Last fetched at ${t}: ${s.n} entries.`, he: `השליפה האחרונה ב-${t}: ${s.n} רשומות.` }) : tr({ de: `Abruf um ${t} Uhr fehlgeschlagen: ${s.err}.`, en: `Fetch at ${t} failed: ${s.err}.`, he: `השליפה ב-${t} נכשלה: ${s.err}.` });
     };
     const sw = (key, title, sub) => `<div class="st-sw-row"><span class="st-txt"><b>${title}</b><small>${sub}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${getSetting(key, true)}" data-set="${key}"><i></i></button></div>`;
     return `<p class="st-sec st-sec-first">${T("Automatisch")}</p>
@@ -525,7 +528,7 @@ $set.addEventListener("click", e => {
   const t = e.target;
   const ti = t.closest(".st-tp .tp-i"); if (ti) return pickRow(ti);
   const tw = t.closest("[data-tw]"); if (tw) { const id = page + "|" + tw.dataset.tw; twOpen = twOpen === id ? null : id; keepScroll(); const tp = $set.querySelector(".st-tp"); if (!tp) return;
-    const over = tp.getBoundingClientRect().right - ($set.getBoundingClientRect().right - 12); if (over > 0) tp.style.left = -over + "px"; // am Knopf links ausgerichtet, rechts nicht über den Fensterrand
+    const pr = tp.getBoundingClientRect(), sr = $set.getBoundingClientRect(), over = RTL ? sr.left + 12 - pr.left : pr.right - (sr.right - 12); if (over > 0) tp.style.insetInlineStart = -over + "px"; // am Knopf ausgerichtet, nicht über den Fensterrand (RTL: links) // am Knopf links ausgerichtet, rechts nicht über den Fensterrand
     return tp.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" }); } // Rad ganz ins Bild
   if (t.closest("[data-tw-ok]")) { twOpen = null; return keepScroll(); }
   if (twOpen && !t.closest(".st-tp")) { twOpen = null; keepScroll(); if (!t.closest("[data-act], [data-set], [data-go], [data-close]")) return; } // Tipp daneben schließt das Rad

@@ -2,19 +2,9 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { agendaHTML } from "agenda";
 import { ALLDAY_CAL, calName, CAL_COLORS, CAL_ICONS } from "cals";
-import {
-  addDays,
-  esc,
-  eventsForWeek,
-  fmtDay,
-  mins,
-  mondayOf,
-  ref,
-  sameDay,
-  startOfDay
-} from "core";
+import { addDays, esc, eventsForWeek, fmtDay, isWeekend, mins, mondayOf, ref, sameDay, startOfDay } from "core";
 import { iconFor, iconHTML } from "icons";
-import { T } from "i18n";
+import { hebTag, T } from "i18n";
 import { getSetting } from "store";
 import { tasksHTML } from "tasks";
 // ---------- Listenansicht (Seite 1 und 3) ----------
@@ -136,7 +126,7 @@ export const isPast = (e, now) => {
 export const weekHeadsHTML = (monday, now, withHandle = true) => Array.from({ length: 7 }, (_, i) => {
   const d = addDays(monday, i);
   const handle = withHandle && i === 3 ? `<button class="month-handle" aria-label="${T("Monatsansicht öffnen")}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>` : "";
-  return `<div class="g-head${sameDay(d, now) ? " is-today" : ""}${[0, 6].includes(d.getDay()) ? " is-weekend" : ""}${handle ? " has-handle" : ""}">${fmtDay(d)}<b>${d.getDate()}</b>${handle}</div>`;
+  return `<div class="g-head${sameDay(d, now) ? " is-today" : ""}${isWeekend(d) ? " is-weekend" : ""}${handle ? " has-handle" : ""}">${fmtDay(d)}<b>${d.getDate()}</b>${hebTag(d)}${handle}</div>`;
 }).join("");
 // Eine Tagesspalte des Gantt (Wochenansicht und Tagesplan beim Ziehen in der Agenda)
 export function ganttColHTML(evs, d, now, i, nowLine, minMin = 0) {
@@ -159,9 +149,9 @@ export function ganttColHTML(evs, d, now, i, nowLine, minMin = 0) {
     const { e, s, t } = it, ov = over(it, zi), cover = coverOf(it, zi);
     const lane = it.lane, top = pct(s), h = (t - s) / SPAN * 100, extra = cover != null ? `;--cover:${((cover - s) / (t - s) * 100).toFixed(2)}%` : "";
     const ico = iconFor(e.cluster ? e.cluster[0] : e);
-    if (e.cluster) return `<div data-group="${e.cluster.map(ref).join(",")}" data-cal="${e.calendar}" tabindex="0" role="button" data-lane="${lane}" class="g-event is-cluster${ov}${lane ? " is-lane" : ""}${ico ? " has-ico" : ""}${isPast(e, now) ? " is-past" : ""}" style="top:${top}%;height:calc(${h}% - 2px);left:${lane * 22}%;width:${100 - lane * 22}%;z-index:${zi + 1};--c:${CAL_COLORS[e.calendar]}${extra}" aria-label="${e.cluster.length} Termine">
+    if (e.cluster) return `<div data-group="${e.cluster.map(ref).join(",")}" data-cal="${e.calendar}" tabindex="0" role="button" data-lane="${lane}" class="g-event is-cluster${ov}${lane ? " is-lane" : ""}${ico ? " has-ico" : ""}${isPast(e, now) ? " is-past" : ""}" style="top:${top}%;height:calc(${h}% - 2px);inset-inline-start:${lane * 22}%;width:${100 - lane * 22}%;z-index:${zi + 1};--c:${CAL_COLORS[e.calendar]}${extra}" aria-label="${e.cluster.length} Termine">
       <span class="g-cl">${ico ? `<i class="ico">${iconHTML(ico)}</i>` : ""}<b class="g-n">${clusterCount(e.cluster)}</b></span><span class="txt">${esc(e.title)}</span></div>`;
-    return `<div data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button" data-lane="${lane}" class="g-event${ov}${lane ? " is-lane" : ""}${ico ? " has-ico" : ""}${e.status === "planned" ? " is-planned" : ""}${isPast(e, now) ? " is-past" : ""}" style="top:${top}%;height:calc(${h}% - 2px);left:${lane * 22}%;width:${100 - lane * 22}%;z-index:${zi + 1};--c:${CAL_COLORS[e.calendar]}${extra}">
+    return `<div data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button" data-lane="${lane}" class="g-event${ov}${lane ? " is-lane" : ""}${ico ? " has-ico" : ""}${e.status === "planned" ? " is-planned" : ""}${isPast(e, now) ? " is-past" : ""}" style="top:${top}%;height:calc(${h}% - 2px);inset-inline-start:${lane * 22}%;width:${100 - lane * 22}%;z-index:${zi + 1};--c:${CAL_COLORS[e.calendar]}${extra}">
       ${ico ? `<i class="ico">${iconHTML(ico)}</i>` : ""}<span class="txt">${esc(e.title)}</span></div>`;
   }).join("");
   // Liegt eine Erinnerung ganz auf einem Termin, wird sie weiß (is-over); liegt sie nur teilweise darauf, bleibt sie farbig mit Rand in Hintergrundfarbe (is-ringed).
@@ -189,7 +179,7 @@ export function ganttColHTML(evs, d, now, i, nowLine, minMin = 0) {
     return `<div data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button" class="g-event is-reminder has-ico${e.task?.important ? " is-imp" : ""}${before || after ? "" : remOver(m, ri / rn)}${pin ? " " + pin : `" style="`}top:${pct(km(e))}%;--c:${CAL_COLORS[e.calendar]}"><i class="ico">${iconHTML(e.icon || CAL_ICONS[e.calendar])}</i>${before || after ? `<span class="pin-ar" aria-hidden="true">${before ? "↑" : "↓"}</span>` : ""}<span class="txt">${esc(e.title)}</span></div>`; // Pfeil eigenes Element: am Handy ist der Titel ausgeblendet, der Pfeil bleibt
   }).join("");
   const today = sameDay(d, now);
-  return `<div class="g-col${today ? " is-today" : ""}${[0, 6].includes(d.getDay()) ? " is-weekend" : ""}">${blocks}${rems}${today ? nowLine : ""}</div>`;
+  return `<div class="g-col${today ? " is-today" : ""}${isWeekend(d) ? " is-weekend" : ""}">${blocks}${rems}${today ? nowLine : ""}</div>`;
 }
 function ganttWeekHTML(monday, now, showNow) {
   const evs = eventsForWeek(monday).filter(e => !e.hideInWeek);

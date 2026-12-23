@@ -1,19 +1,21 @@
 // Grundlagen: Datums-Helfer, Daten (Platzhalter, eigene Einträge, Aufgaben), Zurück-Geste, Links, Einträge einer Woche
 // Unten in der Abhängigkeitskette: importiert nur store, cals, icons und templates (keine Oberfläche). Rückgängig steht in undo.js.
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
-import { ALLDAY_CAL, calHidden, calName, calOrder, CAL_COLORS } from "cals";
+import { ALLDAY_CAL, calHidden, calName, calOrder, CAL_COLORS, HOLIDAY_CAL } from "cals";
+import { holidaysOn } from "holidays";
 import { titleIcon } from "icons";
 import { bumpData, ensureIds, getSetting, onStoreReload, readStore, saveLocal, setSetting, trackIds } from "store";
 import { FEED_CAL, feedActive, feedTuples } from "teamup";
 import { buildTemplates, TEMPLATES } from "templates";
-import { LOCALE } from "i18n";
+import { LOCALE, T, WEEK_START_DEFAULT, WEEKEND } from "i18n";
 // Visual-first Mockup: Daten sind erfunden und später durch die Google Calendar API ersetzbar.
 // Struktur bewusst nah an Google: { title, calendar, day, start, end, allDay }
 
 export const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 // Wochenanfang (Einstellung "weekStart": 1 = Montag, 0 = Sonntag); der Name bleibt, weil er überall im Code so heißt
-export const mondayOf = d => { const x = startOfDay(d), ws = getSetting("weekStart", 1); x.setDate(x.getDate() - ((x.getDay() - ws + 7) % 7)); return x; };
+export const mondayOf = d => { const x = startOfDay(d), ws = getSetting("weekStart", WEEK_START_DEFAULT); x.setDate(x.getDate() - ((x.getDay() - ws + 7) % 7)); return x; };
+export const isWeekend = d => WEEKEND.includes(d.getDay()); // Hebräisch: Freitag und Samstag
 export const sameDay = (a, b) => startOfDay(a).getTime() === startOfDay(b).getTime();
 export const mins = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
 
@@ -280,11 +282,12 @@ export function eventsForWeek(monday) {
       if (keep !== first) seen.set(k, keep);
     }
   }
+  if (HOLIDAY_CAL in CAL_COLORS) for (let i = 0; i < 7; i++) { const d = addDays(monday, i); holidaysOn(d).forEach(n => out.push({ title: T(n), calendar: HOLIDAY_CAL, holiday: true, icon: "🕎", day: d, occ: isoDay(d), allDay: true, start: null, end: null })); } // Feiertage: nur lesen
   const hid = calHidden(); // ausgeblendete und gelöschte Kalender
   return out.filter(e => !hid.has(e.calendar) && e.calendar in CAL_COLORS).sort((a, b) => a.day - b.day || (a.start || "").localeCompare(b.start || ""));
 }
 
-export const fmtDay = d => d.toLocaleDateString(LOCALE, { weekday: "short" }).replace(".", "");
+export const fmtDay = d => d.toLocaleDateString(LOCALE, { weekday: "short" }).replace(".", "").replace(/^יום /, ""); // Hebräisch: „א׳“ statt „יום א׳“ (passt in die schmalen Köpfe)
 const fmtLong = d => d.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" });
 export const fmtShort = d => d.toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 // Jedes gezeichnete Ereignis bekommt eine Nummer, damit ein Tipp darauf die Details öffnen kann

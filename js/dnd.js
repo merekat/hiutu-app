@@ -39,7 +39,7 @@ import {
 } from "shell";
 import { nextDue } from "tasks";
 import { TEMPLATES } from "templates";
-import { T } from "i18n";
+import { RTL, T } from "i18n";
 import { offerUndo } from "undo";
 import { pct, SPAN, T_END, T_START, weekOffset } from "views";
 // ---------- Verschieben per Drag & Drop (Termine und Erinnerungen) ----------
@@ -72,7 +72,7 @@ function dragTarget(x, y) {
   if (x < b.left - 24 || x > b.right + 24) return null; // seitlich außerhalb = abbrechen. Oben und unten nie: dort geht die Zeit weiter (earlyBeyond, lateBeyond)
   const cols = [...body.querySelectorAll(".g-col")];
   let i = cols.findIndex(c => { const r = c.getBoundingClientRect(); return x >= r.left && x < r.right + 2; });
-  if (i < 0) i = x < b.left + b.width / 2 ? 0 : cols.length - 1;
+  if (i < 0) i = (x < b.left + b.width / 2) !== RTL ? 0 : cols.length - 1; // RTL: der erste Tag steht rechts
   // Minute unter dem Finger minus Griffabstand. Kurz vor dem Ende des Rasters schrumpft der Griffabstand, damit auch lange oder unten gegriffene Termine
   // bis zum Ende des Plans (Einstellung, T_END) abgelegt werden können, ohne dass der Finger das Raster verlässt. Im Raster bleibt der Beginn zwischen
   // Anfang und Ende des Plans; über den Anfang geschoben folgt die Zeit weiter dem Finger (earlyBeyond), unter das Ende ebenso (lateBeyond), bis 0:00 bzw. 23:45.

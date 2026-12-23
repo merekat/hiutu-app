@@ -7,65 +7,65 @@ import { bumpData, getSetting, readStore, saveLocal, setSetting } from "store";
 const P = c => String.fromCodePoint(c, 0x1F3FB); // Person mit hellem Hautton
 const LIFT = "\u{1F3CB}\u{1F3FB}\u200D\u2642\uFE0F";
 export const ICON_DB = [
-  [P(0x1F3C3), "joggen laufen rennen lauf running sport jogging run jog"],
-  ["fa:yoga", "yoga meditation entspannung lotussitz achtsamkeit meditation mindfulness stretching pilates"],
-  [LIFT, "gewichtheben krafttraining hantel crossfit wod endurance gym fitness training weightlifting weights strength barbell workout"],
-  ["fa:bizeps", "bizeps training push-up pushup push up liegestütz liegestütze kraft sport arm muskel biceps pushups muscle"],
-  [P(0x1F6B4), "radfahren fahrrad rad bike cycling bicycle cycle biking"],
-  [P(0x1F3CA), "schwimmen schwimmbad swimming swim pool"],
-  ["⚽", "fußball fussball ball football soccer"],
-  ["🍲", "essen kochen meal prep eintopf cooking cook stew mealprep"],
-  ["🍽️", "restaurant abendessen essen gehen dinner supper eating out"],
-  ["☕", "kaffee café pause coffee break"],
-  ["🧺", "einkaufen wäsche korb supermarkt einkaufswagen shopping groceries laundry supermarket shop"],
-  ["🪚", "tischlern handwerk säge basteln carpentry woodwork woodworking saw crafts diy"],
-  ["💼", "arbeit job büro work office"],
-  ["📞", "telefon anruf call anrufen phone calling"],
-  ["💻", "computer laptop meeting online webinar"],
-  ["🎓", "seminar schulung kurs lernen universität training course class lecture university study learning"],
-  ["✈️", "flug reise urlaub flughafen fliegen flight travel holiday vacation airport flying"],
-  ["🧳", "koffer reise urlaub packen suitcase luggage packing trip"],
-  ["🦷", "zahnarzt zahn dentist dental tooth teeth"],
-  ["🏥", "arzt krankenhaus untersuchung doctor hospital appointment checkup gp clinic"],
-  ["🎂", "geburtstag kuchen feier birthday cake celebration bday"],
-  ["🎬", "kino film cinema movie movies"],
-  ["🎵", "musik konzert leipzig bach gewandhaus music concert gig"],
-  ["💖", "freunde familie liebe date herz friends family love heart"],
+  [P(0x1F3C3), "joggen laufen rennen lauf running sport jogging run jog ריצה הריצה ריצת ריצות לרוץ גוגינג"],
+  ["fa:yoga", "yoga meditation entspannung lotussitz achtsamkeit meditation mindfulness stretching pilates יוגה מדיטציה פילאטיס מתיחות"],
+  [LIFT, "gewichtheben krafttraining hantel crossfit wod endurance gym fitness training weightlifting weights strength barbell workout כושר אימון אימונים משקולות קרוספיט"],
+  ["fa:bizeps", "bizeps training push-up pushup push up liegestütz liegestütze kraft sport arm muskel biceps pushups muscle שרירים שריר שכיבות סמיכה בייספס"],
+  [P(0x1F6B4), "radfahren fahrrad rad bike cycling bicycle cycle biking אופניים רכיבה אופנים"],
+  [P(0x1F3CA), "schwimmen schwimmbad swimming swim pool שחייה שחיה בריכה לשחות"],
+  ["⚽", "fußball fussball ball football soccer כדורגל כדור כדור-רגל"],
+  ["🍲", "essen kochen meal prep eintopf cooking cook stew mealprep בישול לבשל תבשיל"],
+  ["🍽️", "restaurant abendessen essen gehen dinner supper eating out מסעדה ערב"],
+  ["☕", "kaffee café pause coffee break קפה הפסקה"],
+  ["🧺", "einkaufen wäsche korb supermarkt einkaufswagen shopping groceries laundry supermarket shop קניות לקנות סופר סופרמרקט כביסה"],
+  ["🪚", "tischlern handwerk säge basteln carpentry woodwork woodworking saw crafts diy נגרות נגר מסור יצירה יצירות"],
+  ["💼", "arbeit job büro work office עבודה משרד"],
+  ["📞", "telefon anruf call anrufen phone calling טלפון שיחה שיחות להתקשר"],
+  ["💻", "computer laptop meeting online webinar מחשב לפטופ וובינר זום מקוון"],
+  ["🎓", "seminar schulung kurs lernen universität training course class lecture university study learning קורס קורסים לימודים אוניברסיטה הרצאה סמינר"],
+  ["✈️", "flug reise urlaub flughafen fliegen flight travel holiday vacation airport flying טיסה טיסות לטוס תעופה חופשה"],
+  ["🧳", "koffer reise urlaub packen suitcase luggage packing trip מזוודה מזוודות אריזה לארוז"],
+  ["🦷", "zahnarzt zahn dentist dental tooth teeth שיניים שן רופא-שיניים רופאת-שיניים שיננית"],
+  ["🏥", "arzt krankenhaus untersuchung doctor hospital appointment checkup gp clinic רופא רופאה בדיקה מרפאה חולים ביקורת"],
+  ["🎂", "geburtstag kuchen feier birthday cake celebration bday הולדת יומולדת עוגה"],
+  ["🎬", "kino film cinema movie movies קולנוע סרט סרטים"],
+  ["🎵", "musik konzert leipzig bach gewandhaus music concert gig מוזיקה מוסיקה קונצרט הופעה נגינה"],
+  ["💖", "freunde familie liebe date herz friends family love heart חברים משפחה אהבה דייט"],
   // Font-Awesome-Icons ohne Emoji-Vorbild ("fa:" + Name aus fa-icons.js)
-  ["fa:headset", "headset kopfhörer support hotline call telefonkonferenz konferenz teammeeting headphones"],
-  ["fa:comments", "comments comment gespräch gespräche chat kommentare besprechung austausch conversation discussion"],
-  ["fa:users", "users user team gruppe leute personen meeting konferenz people group"],
-  ["fa:chalkboard", "chalkboard tafel schule unterricht workshop seminar präsentation school lesson teaching classroom"],
-  ["fa:bus-side", "bus bus-side bus side busfahrt öpnv nahverkehr fahrt ausflug coach transport"],
-  ["fa:road", "road straße strasse fahrt autofahrt strecke weg street journey route"],
-  ["fa:location-arrow", "location arrow location-arrow standort ort navigation route anfahrt directions place"],
-  [P(0x1F6B6), "spazieren wandern gehen spaziergang walk walking stroll"],
-  [P(0x1F938), "turnen gymnastik akrobatik gymnastics acrobatics"],
-  ["🎾", "tennis racket"], ["🏀", "basketball"], ["🏓", "tischtennis"], ["🥾", "wandern bergsteigen"], ["⛷️", "ski skifahren skiing"],
-  ["🍕", "pizza essen"], ["🍷", "wein bar abend wine pub drinks evening"], ["🥗", "salat mittagessen salad lunch"], ["🍳", "frühstück brunch breakfast"],
-  ["🧹", "putzen aufräumen haushalt cleaning tidying housework chores hoovering"], ["🔧", "reparatur werkzeug repair tools fix"], ["🌱", "garten pflanzen gießen blumen garden gardening plants watering flowers"],
-  ["📊", "präsentation auswertung zahlen presentation report figures"], ["✍️", "schreiben redaktion artikel writing editorial article"], ["📰", "zeitung news newspaper"],
-  ["📚", "lesen buch lernen bibliothek reading book library"], ["🎤", "konferenz vortrag rede conference talk speech"], ["🤝", "treffen besprechung vertrag contract"],
-  ["🚅", "zug bahn fahrt ice train railway rail"], ["🚗", "auto fahrt stuttgart car drive driving"], ["🏨", "hotel übernachtung overnight stay"], ["🏖️", "strand urlaub meer beach seaside sea"], ["🗺️", "karte ausflug map trip excursion outing"],
-  ["💊", "medikament tabletten apotheke medication medicine pills pharmacy chemist"], ["💇", "friseur haare haarschnitt hairdresser haircut barber hair"],
-  ["🎮", "gaming spielen zocken games video"], ["🎉", "party feier celebration"], ["🎁", "geschenk present gift"], ["🐶", "hund tier gassi dog pet walkies vet"], ["🎨", "malen kunst painting art drawing"],
-  ["📷", "foto fotografieren photo photography photos"], ["🚀", "projekt launch start project"], ["⭐", "wichtig stern important star"],
-  ["🔔", "erinnerung glocke reminder bell"], ["📅", "kalender termin datum calendar appointment date"], ["⏰", "wecker frist deadline uhr alarm clock"], ["🔑", "schlüssel key keys"],
-  ["📦", "paket abholen post parcel package collect post"], ["💡", "idee idea"],
+  ["fa:headset", "headset kopfhörer support hotline call telefonkonferenz konferenz teammeeting headphones אוזניות תמיכה"],
+  ["fa:comments", "comments comment gespräch gespräche chat kommentare besprechung austausch conversation discussion דיון התייעצות"],
+  ["fa:users", "users user team gruppe leute personen meeting konferenz people group צוות קבוצה אנשים ישיבה"],
+  ["fa:chalkboard", "chalkboard tafel schule unterricht workshop seminar präsentation school lesson teaching classroom סדנה שיעור שיעורים כיתה"],
+  ["fa:bus-side", "bus bus-side bus side busfahrt öpnv nahverkehr fahrt ausflug coach transport אוטובוס אוטובוסים"],
+  ["fa:road", "road straße strasse fahrt autofahrt strecke weg street journey route דרך כביש נסיעה נסיעות"],
+  ["fa:location-arrow", "location arrow location-arrow standort ort navigation route anfahrt directions place מיקום כתובת ניווט"],
+  [P(0x1F6B6), "spazieren wandern gehen spaziergang walk walking stroll הליכה לצעוד צעידה"],
+  [P(0x1F938), "turnen gymnastik akrobatik gymnastics acrobatics התעמלות אקרובטיקה"],
+  ["🎾", "tennis racket טניס"], ["🏀", "basketball כדורסל"], ["🏓", "tischtennis פינגפונג טניס-שולחן"], ["🥾", "wandern bergsteigen טרק מסלול הרים"], ["⛷️", "ski skifahren skiing סקי"],
+  ["🍕", "pizza essen פיצה"], ["🍷", "wein bar abend wine pub drinks evening יין בר משקאות פאב"], ["🥗", "salat mittagessen salad lunch סלט צהריים"], ["🍳", "frühstück brunch breakfast בוקר"],
+  ["🧹", "putzen aufräumen haushalt cleaning tidying housework chores hoovering ניקיון ניקוי לנקות סידורים"], ["🔧", "reparatur werkzeug repair tools fix תיקון תיקונים כלים לתקן"], ["🌱", "garten pflanzen gießen blumen garden gardening plants watering flowers גינה גינון צמחים פרחים השקיה להשקות"],
+  ["📊", "präsentation auswertung zahlen presentation report figures מצגת דוח נתונים"], ["✍️", "schreiben redaktion artikel writing editorial article כתיבה מאמר עריכה"], ["📰", "zeitung news newspaper עיתון חדשות"],
+  ["📚", "lesen buch lernen bibliothek reading book library קריאה ספר ספרים ספרייה לקרוא"], ["🎤", "konferenz vortrag rede conference talk speech כנס נאום"], ["🤝", "treffen besprechung vertrag contract פגישה פגישת פגישות מפגש חוזה"],
+  ["🚅", "zug bahn fahrt ice train railway rail רכבת רכבות"], ["🚗", "auto fahrt stuttgart car drive driving מכונית רכב"], ["🏨", "hotel übernachtung overnight stay מלון לינה"], ["🏖️", "strand urlaub meer beach seaside sea חוף ים"], ["🗺️", "karte ausflug map trip excursion outing טיול טיולים מפה"],
+  ["💊", "medikament tabletten apotheke medication medicine pills pharmacy chemist תרופה תרופות כדורים מרקחת"], ["💇", "friseur haare haarschnitt hairdresser haircut barber hair מספרה תספורת שיער"],
+  ["🎮", "gaming spielen zocken games video משחק משחקים גיימינג"], ["🎉", "party feier celebration מסיבה"], ["🎁", "geschenk present gift מתנה מתנות"], ["🐶", "hund tier gassi dog pet walkies vet כלב כלבים וטרינר"], ["🎨", "malen kunst painting art drawing ציור לצייר אמנות"],
+  ["📷", "foto fotografieren photo photography photos צילום תמונה תמונות"], ["🚀", "projekt launch start project פרויקט השקה"], ["⭐", "wichtig stern important star חשוב כוכב"],
+  ["🔔", "erinnerung glocke reminder bell תזכורת"], ["📅", "kalender termin datum calendar appointment date לוח-שנה יומן תאריך תור"], ["⏰", "wecker frist deadline uhr alarm clock שעון מעורר דדליין מועד"], ["🔑", "schlüssel key keys מפתח מפתחות"],
+  ["📦", "paket abholen post parcel package collect post חבילה דואר איסוף"], ["💡", "idee idea רעיון"],
   ["🙋🏼‍♂️", "freunde user group gruppe konferenz meeting"],
   // Städte und Orte
-  ["🐻", "berlin hauptstadt bär capital bear"],
-  ["⚓", "hamburg hafen harbour port"],
-  ["🥨", "münchen muenchen bayern brezel munich bavaria pretzel"],
-  ["⛪", "köln koeln dom cologne cathedral"],
-  ["🏦", "frankfurt bank banken mainhattan banking"],
-  ["🍺", "düsseldorf duesseldorf altbier bier beer"],
-  ["🐝", "dortmund borussia bvb"],
+  ["🐻", "berlin hauptstadt bär capital bear ברלין"],
+  ["⚓", "hamburg hafen harbour port המבורג נמל"],
+  ["🥨", "münchen muenchen bayern brezel munich bavaria pretzel מינכן"],
+  ["⛪", "köln koeln dom cologne cathedral קלן"],
+  ["🏦", "frankfurt bank banken mainhattan banking פרנקפורט בנק"],
+  ["🍺", "düsseldorf duesseldorf altbier bier beer דיסלדורף בירה"],
+  ["🐝", "dortmund borussia bvb דורטמונד"],
   ["🏭", "essen zollverein ruhrgebiet ruhrpott"],
   ["🏡", "dorf drispeth land landleben haus garten"],
-  ["⛵", "rügen ruegen insel ostsee kreidefelsen boot segeln island sailing boat baltic"],
+  ["⛵", "rügen ruegen insel ostsee kreidefelsen boot segeln island sailing boat baltic אי"],
   // Deutsche Medien
-  ["fa:kettlebell", "kettlebell kugelhantel hantel crossfit training kraft gewicht workout dumbbell"]
+  ["fa:kettlebell", "kettlebell kugelhantel hantel crossfit training kraft gewicht workout dumbbell קטלבל"]
 ];
 // Monochrome Icons (Font Awesome, lokal in fa-icons.js) statt der Emojis, die die App vergibt (Kalender, Vorlagen, Standard-Zuordnungen, Fallbacks) und der Icon-Liste (ICON_DB).
 // Farbe = Schriftfarbe des Eintrags. Schlüssel: erster Codepunkt des Emojis, damit Hautton- und Geschlechtsvarianten (🏋🏻‍♂️, 🏋🏼‍♂️ …) mitzählen. Andere Emojis bleiben Emojis.
@@ -189,7 +189,8 @@ const faData = name => {
 export const iconPath = ico => { if (!ico || ico.startsWith("img:")) return null; const n = faNameOf(ico), p = n && faData(n); return p ? [p[0], p[1], p[2]] : null; };
 export const iconHTML = ico => ico ? (ico.startsWith("img:") ? "·" : ico.startsWith("fa:") ? (faData(ico.slice(3)) ? faSVG(faData(ico.slice(3))) : "·") : svgFor(ico) || ico) : "·";
 // Suchbegriffe ohne Umlaute/Akzente und Groß-/Kleinschreibung vergleichen ("fußball" = "fussball")
-export const norm = s => s.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+// Hebräisch: Maqaf wird zum Leerzeichen, Punktierung (Nikud/Kantillation) fällt weg
+export const norm = s => s.toLowerCase().replace(/ß/g, "ss").replace(/\u05be/g, " ").normalize("NFD").replace(/[\u0300-\u036f\u0591-\u05c7]/g, "");
 export function searchIcons(query) {
   const toks = norm(query).split(/\s+/).filter(Boolean);
   const hit = kw => toks.every(t => kw.includes(t));
@@ -222,7 +223,7 @@ const LEGACY_ICON_RULES = [
   [["crossfit*", "wod"], "🏋🏻‍♂️"],
 ];
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const wordRe = w => { const pre = w.trim().endsWith("*"), k = norm(w.trim().replace(/\*$/, "")); return k ? new RegExp("(^|[^a-z0-9])" + reEsc(k) + (pre ? "" : "(?![a-z0-9])")) : null; };
+const wordRe = w => { const pre = w.trim().endsWith("*"), k = norm(w.trim().replace(/\*$/, "")); return k ? new RegExp("(^|[^a-z0-9\\u05d0-\\u05ea])" + reEsc(k) + (pre ? "" : "(?![a-z0-9\\u05d0-\\u05ea])")) : null; };
 const compile = rules => rules.map(([words, icon]) => [words.map(wordRe).filter(Boolean), icon]);
 // Eigene Zuordnungen: [{ words: ["tim", "felix*"], icon: "🙋🏼‍♂️" }] ("icon-rules-v2"; v1 kannte nur Wortanfänge, deshalb bekommt dort jedes Wort ein *)
 let iconRulesCache = null, userCompiled = null;
@@ -265,7 +266,9 @@ export const titleIcon = title => {
 export const DEFAULT_ICON = "⭐"; // nur noch als wählbares Symbol in der Auswahl, nie automatisch
 // Auto-Icon aus dem Titel: nur ganze Wörter, die genau einem Suchwort eines Icons entsprechen ("Fußball" → Ball, "Ballett" nicht);
 // zuerst unsere gepflegte Liste (ICON_DB), dann alle Font-Awesome-Icons (sobald geladen). Füllwörter zählen nicht.
-const STOP = new Set(["und", "mit", "der", "die", "das", "den", "dem", "des", "fuer", "fur", "bei", "von", "vom", "zum", "zur", "ein", "eine", "einen", "auf", "aus", "nach", "neu", "neue", "termin", "the", "and", "for", "with", "from", "into", "new", "my"]);
+const STOP = new Set(["und", "mit", "der", "die", "das", "den", "dem", "des", "fuer", "fur", "bei", "von", "vom", "zum", "zur", "ein", "eine", "einen", "auf", "aus", "nach", "neu", "neue", "termin", "the", "and", "for", "with", "from", "into", "new", "my",
+  // Hebräisch (Füllwörter ab 3 Buchstaben zählen für den Index; kürzere werden ohnehin nie aufgenommen)
+  "עם", "של", "את", "אל", "על", "זה", "זאת", "גם", "או", "לא", "כל", "שלי", "שלו", "ללא", "אצל", "לפני", "אחרי", "היום", "מחר"]);
 let wordIndex = null;
 function buildWordIndex() {
   const idx = new Map();
@@ -274,14 +277,22 @@ function buildWordIndex() {
   faAllList.forEach(([e, kw]) => add(e, kw));
   return idx;
 }
+// Hebräisch: Vorsilben (ה ב ל ו כ מ ש, bis zu zwei) abstreifen, wenn das ganze Wort nicht im Index steht ("בבריכה" → "בריכה")
+const HE_START = /^[\u05d0-\u05ea]/, HE_PRE = "והבכלמש";
+function indexKey(w) {
+  if (wordIndex.has(w)) return w;
+  if (HE_START.test(w)) for (let i = 1; i <= 2 && w.length - i >= 3 && HE_PRE.includes(w[i - 1]); i++) if (wordIndex.has(w.slice(i))) return w.slice(i);
+}
 export function wordIcon(title) {
   wordIndex = wordIndex || buildWordIndex();
-  const words = norm(title || "").split(/[^a-z0-9]+/), seen = loadFaUsed().words;
-  for (const w of words) if (wordIndex.has(w)) {
-    const ico = wordIndex.get(w);
-    if (FA_ALL && seen[w] !== ico) { seen[w] = ico; saveFaUsed(); } // für den nächsten Start merken
-    return ico;
+  const words = norm(title || "").split(/[^a-z0-9\u05d0-\u05ea]+/), seen = loadFaUsed().words;
+  const remember = (w, ico) => { if (FA_ALL && seen[w] !== ico) { seen[w] = ico; saveFaUsed(); } }; // für den nächsten Start merken
+  // Hebräische Wortpaare zuerst ("רופא שיניים" = Zahnarzt, nicht Arzt): im Index als "רופא-שיניים"
+  for (let i = 0; i + 1 < words.length; i++) if (HE_START.test(words[i])) {
+    const k = indexKey(words[i] + "-" + words[i + 1]);
+    if (k) return wordIndex.get(k);
   }
+  for (const w of words) { const k = indexKey(w); if (k) { const ico = wordIndex.get(k); remember(w, ico); return ico; } }
   if (!FA_ALL) for (const w of words) if (seen[w]) return seen[w]; // vor dem Nachladen: beim letzten Mal gefundenes Icon
 }
 // Reihenfolge: eigenes Icon, festes Kalender-Icon (Geburtstage), Task-Glocke, eigene Zuordnung zum Titel (wichtiger als der Kalender), Kalender-Icon, ganzes Wort im Titel. Sonst kein Symbol.

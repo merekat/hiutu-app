@@ -23,7 +23,7 @@ const label = kind => kind === "endurance" ? "Endurance Workout" : "Workout of t
 const btwbHref = () => "https://beyondthewhiteboard.com/"; // in der Android-Hülle öffnet applinks.js stattdessen die BTWB-App
 
 // Teamup: Belegung „14/14 [Personen] 1 wartet“, „2 warten“ als Link auf den Kurs (rechts im Kopf der Box bzw. in der Zeile ohne WOD)
-const chipHTML = c => c ? `<a class="wod-tu" href="${classLink(c.id)}" target="_blank" rel="noopener" title="${T("Kurs in Teamup öffnen")}">${c.n}/${c.max}${PPL}${c.wait ? tr({ de: `${c.wait} ${c.wait === 1 ? "wartet" : "warten"}`, en: `${c.wait} waiting` }) : ""}</a>` : "";
+const chipHTML = c => c ? `<a class="wod-tu" href="${classLink(c.id)}" target="_blank" rel="noopener" title="${T("Kurs in Teamup öffnen")}">${c.n}/${c.max}${PPL}${c.wait ? tr({ de: `${c.wait} ${c.wait === 1 ? "wartet" : "warten"}`, en: `${c.wait} waiting`, he: `המתנה: ${c.wait}` }) : ""}</a>` : "";
 // Wie lange noch bis zur Anmeldung, in der Sprache der App: „in 4 Tagen“, „in 5 Stunden“, „in 20 Minuten“
 const until = t => { const d = t - Date.now(), rtf = new Intl.RelativeTimeFormat(LANG, { numeric: "always" });
   return d >= 864e5 ? rtf.format(Math.floor(d / 864e5), "day") : d >= 36e5 ? rtf.format(Math.floor(d / 36e5), "hour") : rtf.format(Math.max(1, Math.ceil(d / 6e4)), "minute"); };
@@ -46,7 +46,7 @@ function joinHTML(c, day, start, kind) {
   if (c.opens && now < c.opens) return `<div class="dt-row is-off" aria-disabled="true">${LOCK}<div>${T("Anmeldung {0} möglich", until(c.opens))}</div></div>`;
   const free = c.max - c.n;
   return `<a class="dt-row dt-link" href="${classLink(c.id)}" target="_blank" rel="noopener">${free <= 0 ? `${WAIT}<div>${T("Auf die Warteliste setzen")}</div>`
-    : `${JOIN}<div><span>${T("Anmelden")}<span class="dt-aside"> · ${tr({ de: `Noch ${free} ${free === 1 ? "Platz" : "Plätze"} frei`, en: `${free} ${free === 1 ? "spot" : "spots"} left` })}</span></span></div>`}</a>`;
+    : `${JOIN}<div><span>${T("Anmelden")}<span class="dt-aside"> · ${tr({ de: `Noch ${free} ${free === 1 ? "Platz" : "Plätze"} frei`, en: `${free} ${free === 1 ? "spot" : "spots"} left`, he: free === 1 ? "נשאר מקום אחד" : `נשארו ${free} מקומות` })}</span></span></div>`}</a>`;
 }
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 // Teamup-Kursart eines Termins: Crossfit und Endurance (wie beim Workout), dazu Yoga (ohne Workout, sonst gleich: Belegung, Anmelden, Status)

@@ -30,7 +30,7 @@ import {
 } from "core";
 import { fmtMin, gridDay, moveEvent, SNAP, suppressClickUntil } from "dnd";
 import { $view, tabs } from "dom";
-import { LOCALE, T, tr } from "i18n";
+import { LOCALE, RTL, T, tr } from "i18n";
 import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
 import { renderSearch, resetSearchIndex, searchIndex, searchOpen } from "search";
@@ -66,8 +66,8 @@ const joinHTML = href => `<${href ? `a href="${esc(href)}" target="_blank" rel="
 const COPY_BTN = `<button type="button" class="dt-copy" aria-label="${T("In die Zwischenablage kopieren")}" title="${T("Kopieren")}"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5v-.5a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2h.5"/></svg></button>`; // nur am Desktop sichtbar (style.css)
 const withLink = e => locIsLink(e) ? { ...e, link: e.loc.trim(), loc: "" } : e; // Web-Adresse unter "Ort" (core.js, locIsLink) erscheint als Link
 // Benachrichtigung kurz, die früheste zuerst: "Bei Beginn", "15 Min. vorher", "1 Tag, 1 Stunde und 15 Min. vorher", "2 Stunden vorher, bei Beginn" (Stunden ausgeschrieben)
-const leadUnit = n => n % 1440 === 0 ? (n === 1440 ? tr({ de: "1 Tag", en: "1 day" }) : tr({ de: `${n / 1440} Tage`, en: `${n / 1440} days` })) : n % 60 === 0 ? tr({ de: `${n / 60} ${n === 60 ? "Stunde" : "Stunden"}`, en: `${n / 60} ${n === 60 ? "hour" : "hours"}` }) : tr({ de: `${n} Min.`, en: `${n} min` });
-const andJoin = a => a.length > 1 ? a.slice(0, -1).join(", ") + tr({ de: " und ", en: " and " }) + a.at(-1) : a[0] || "";
+const leadUnit = n => n % 1440 === 0 ? (n === 1440 ? tr({ de: "1 Tag", en: "1 day", he: "יום" }) : tr({ de: `${n / 1440} Tage`, en: `${n / 1440} days`, he: `${n / 1440} ימים` })) : n % 60 === 0 ? tr({ de: `${n / 60} ${n === 60 ? "Stunde" : "Stunden"}`, en: `${n / 60} ${n === 60 ? "hour" : "hours"}`, he: n === 60 ? "שעה" : `${n / 60} שעות` }) : tr({ de: `${n} Min.`, en: `${n} min`, he: `${n} דק׳` });
+const andJoin = a => a.length > 1 ? a.slice(0, -1).join(", ") + tr({ de: " und ", en: " and ", he: " ו-" }) + a.at(-1) : a[0] || "";
 export const leadText = notify => {
   const l = [...new Set(leads(notify))].filter(n => typeof n === "number" && n >= 0).sort((a, b) => b - a), before = l.filter(n => n > 0).map(leadUnit);
   if (!before.length) return l.includes(0) ? T("Bei Beginn") : "";
@@ -76,7 +76,7 @@ export const leadText = notify => {
 function detailHTML(e) {
   e = withLink(e);
   const date = (e.night ? parseDay(e.occ) : e.day).toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" }); // über Mitternacht: der Tag des Beginns, auch im Teil ab 00:00
-  const when = e.allDay ? T("Ganztägig") : e.reminder ? (e.start ? tr({ de: e.start + " Uhr", en: e.start }) : "") : e.night ? tr({ de: `${e.extra.start} – ${e.extra.end} Uhr (nächster Tag)`, en: `${e.extra.start} – ${e.extra.end} (next day)` }) : tr({ de: `${e.start} – ${e.end} Uhr`, en: `${e.start} – ${e.end}` });
+  const when = e.allDay ? T("Ganztägig") : e.reminder ? (e.start ? tr({ de: e.start + " Uhr", en: e.start, he: e.start }) : "") : e.night ? tr({ de: `${e.extra.start} – ${e.extra.end} Uhr (nächster Tag)`, en: `${e.extra.start} – ${e.extra.end} (next day)`, he: `${e.extra.start} – ${e.extra.end} (למחרת)` }) : tr({ de: `${e.start} – ${e.end} Uhr`, en: `${e.start} – ${e.end}`, he: `${e.start} – ${e.end}` });
   const lead = e.notify == null ? "" : leadText(e.notify);
   const rp = e.repeat || e.task?.repeat, rpText = rp ? repeatText(rp) || T("Wiederkehrend") : "";
   const whenLine = [when, when ? rpText.replace(/^\p{Lu}/u, c => c.toLowerCase()) : rpText].filter(Boolean).map(esc).join(" · "); // „18:00 – 19:00 Uhr · wöchentlich“
@@ -116,7 +116,7 @@ function detailHTML(e) {
       <button type="button" data-del="all">${T("Alle Termine")}</button>` : `<button type="button" data-del="group">${T("Alle Termine dieser Serie")}<small>${T("„{0}“ · {1} Einträge", esc(shortTitle(e)), sameEntries(e.extra).length)}</small></button>`}
     </div>
     <button type="button" class="dt-cancel">${T("Abbrechen")}</button>` : `<div class="dt-rows">${rows}</div>
-    ${e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove">${e.task ? T("Entplanen") : T("Entfernen")}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">${T("Bearbeiten")}</button>` : ""}</div>`
+    ${e.holiday ? "" : e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove">${e.task ? T("Entplanen") : T("Entfernen")}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">${T("Bearbeiten")}</button>` : ""}</div>`
       : e.extra ? `<div class="dt-actions"><button type="button" class="dt-del">${T("Löschen")}</button><button type="button" class="dt-edit">${T("Bearbeiten")}</button></div>`
       : e.feed ? `<div class="dt-actions"><button type="button" class="dt-del dt-fdel">${T("Löschen")}</button><button type="button" class="dt-edit dt-fedit">${T("Bearbeiten")}</button></div>` // aus dem Teamup-Feed: Löschen erklärt nur, Bearbeiten legt einen eigenen Termin darüber
       : !e.task ? `<div class="dt-actions"><button type="button" class="dt-del dt-pdel">${T("Löschen")}</button><button type="button" class="dt-edit dt-pedit">${T("Bearbeiten")}</button></div>` : ""}`}`;
@@ -422,7 +422,7 @@ function newEntryAt(x, y) {
   if (!body) return;
   const b = body.getBoundingClientRect(), cols = [...body.querySelectorAll(".g-col")];
   let i = cols.findIndex(c => { const r = c.getBoundingClientRect(); return x >= r.left && x < r.right + 2; });
-  if (i < 0) i = x < b.left + b.width / 2 ? 0 : cols.length - 1;
+  if (i < 0) i = (x < b.left + b.width / 2) !== RTL ? 0 : cols.length - 1; // RTL: der erste Tag steht rechts
   let m = T_START * 60 + Math.round(((y - b.top) / b.height * SPAN) / SNAP) * SNAP;
   m = Math.max(T_START * 60, Math.min(m, T_END * 60 - SNAP));
   openSheet(null, { slot: true, date: isoDay(gridDay(i)), start: fmtMin(m), end: fmtMin(Math.min(m + 60, 1440)) });

@@ -40,7 +40,7 @@ import { detailOpen } from "detail";
 import { tp } from "agenda";
 import { dnd, fmtMin, lastDragEnd, markDragEnd, suppressClickUntil } from "dnd";
 import { $bar, $range, $toggle, $view, tabs } from "dom";
-import { T, tr } from "i18n";
+import { dirX, RTL, T, tr } from "i18n";
 import { iconFor, iconHTML, titleIcon } from "icons";
 import { closeMonth, monthOpen, shiftMonth } from "month";
 import { panelOpen } from "panels";
@@ -116,7 +116,7 @@ $view.addEventListener("click", e => {
   if (!t) return;
   if (e.target.closest(".task-title")) return openTaskSheet(t);
   if (e.target.closest(".task-check")) return t.repeat
-    ? completeRow(e.target.closest(".task"), snap(), () => { t.due = nextDue(t); const n = parseDay(t.due); return tr({ de: `↻ ${fmtDay(n)}, ${n.getDate()}.${n.getMonth() + 1}.`, en: `↻ ${fmtDay(n)} ${fmtShort(n)}` }); }, true) // kurz: „↻ So, 15.11.“
+    ? completeRow(e.target.closest(".task"), snap(), () => { t.due = nextDue(t); const n = parseDay(t.due); return tr({ de: `↻ ${fmtDay(n)}, ${n.getDate()}.${n.getMonth() + 1}.`, en: `↻ ${fmtDay(n)} ${fmtShort(n)}`, he: `↻ ${fmtDay(n)} ${fmtShort(n)}` }); }, true) // kurz: „↻ So, 15.11.“
     : completeRow(e.target.closest(".task"), snap(), () => { t.done = true; });
   if (e.target.closest(".task-star")) { if (t.inCal === false) return; t.important = !t.important; return tasksChanged(); }
 });
@@ -135,8 +135,9 @@ const minEventH = () => matchMedia("(min-width: 400px)").matches ? 24 : 16; // a
 export const placeX = el => {
   if (el.dataset.l === undefined) return;
   const p = el.parentElement, r = p.getBoundingClientRect(), W = p.clientWidth, s = el.style;
-  const x0 = Math.round(r.left + el.dataset.l / 100 * W), x1 = Math.round(r.left + (+el.dataset.l + +el.dataset.w) / 100 * W);
-  s.left = (x0 - r.left) + "px"; s.width = (x1 - x0) + "px";
+  const a = el.dataset.l / 100 * W, b = (+el.dataset.l + +el.dataset.w) / 100 * W; // Abstand vom Anfang der Zeile (RTL: vom rechten Rand)
+  const x0 = Math.round(RTL ? r.left + W - b : r.left + a), x1 = Math.round(RTL ? r.left + W - a : r.left + b);
+  s.insetInlineStart = (RTL ? r.left + W - x1 : x0 - r.left) + "px"; s.width = (x1 - x0) + "px";
 };
 // Bereich eines Termins, der sichtbar bleiben muss: Icon und Titel. Schmal (Icon mittig, ohne Titel): keiner, denn Einrücken legt das mittige Icon ohnehin nicht frei und nimmt dem Termin darüber nur Platz
 function labelZone(o, r1) {
@@ -177,9 +178,9 @@ function relaxLanes() {
         const [z0, z1] = labelZone(o, r1);
         if (!(r2.bottom <= z0 || r2.top >= z1)) { // liegt auf Icon oder Titel
           hit = true;
-          let right = 0;
-          for (const x of [o.querySelector(".ico"), o.querySelector(".txt")]) if (x && getComputedStyle(x).display !== "none" && getComputedStyle(x).position !== "absolute") right = Math.max(right, x.getBoundingClientRect().right);
-          const behind = (right - cr.left) / cr.width * 100 + 2; // hinter dem Titel beginnen, aber nur, wenn die Pille dabei noch breit genug bleibt (sonst nur die Grundeinrückung, der Titel wird teils überdeckt)
+          let right = 0; // Ende des Titels, gemessen vom Anfang der Zeile (RTL: vom rechten Rand)
+          for (const x of [o.querySelector(".ico"), o.querySelector(".txt")]) if (x && getComputedStyle(x).display !== "none" && getComputedStyle(x).position !== "absolute") { const xr = x.getBoundingClientRect(); right = Math.max(right, RTL ? cr.right - xr.left : xr.right - cr.left); }
+          const behind = right / cr.width * 100 + 2; // hinter dem Titel beginnen, aber nur, wenn die Pille dabei noch breit genug bleibt (sonst nur die Grundeinrückung, der Titel wird teils überdeckt)
           if (right && behind <= 55) need = Math.max(need, behind);
         }
         if (hit) indent = Math.max(indent, need);
@@ -203,7 +204,7 @@ export function snapEvents() {
     const s = el.style;
     if (el.dataset.t === undefined) {
       el.dataset.t = parseFloat(s.top) || 0;
-      if (s.left) el.dataset.l = parseFloat(s.left);
+      if (s.insetInlineStart) el.dataset.l = parseFloat(s.insetInlineStart);
       if (s.width) el.dataset.w = parseFloat(s.width);
       if (el.classList.contains("is-reminder")) { el.dataset.l = 0; el.dataset.w = 100; } // Breite kommt hier aus dem CSS
       if (s.height) el.dataset.h = parseFloat(s.height.replace(/calc\(|%.*/g, ""));
@@ -227,7 +228,8 @@ export function fitTitleLines(el) {
   const full = t.dataset.full ??= t.textContent;
   // Breite genau messen (Bruchteile von Pixeln): scrollWidth rundet, auf dem Handy (Pixeldichte 2,625) passte „Anruf.“ so scheinbar, wurde aber mit „…“ abgeschnitten
   const rg = document.createRange();
-  const fits = () => { rg.selectNodeContents(t); return rg.getBoundingClientRect().width <= t.getBoundingClientRect().width + .25 && t.scrollHeight <= t.clientHeight + 1; };
+  const slack = Math.max(1, (parseFloat(getComputedStyle(t).lineHeight) || 12) * .25); // Schriften mit hohen Ober-/Unterlängen (Heebo, Hebräisch) ragen ein, zwei Pixel über die Zeile, ohne umzubrechen
+  const fits = () => { rg.selectNodeContents(t); return rg.getBoundingClientRect().width <= t.getBoundingClientRect().width + .25 && t.scrollHeight <= t.clientHeight + slack; };
   t.classList.remove("is-hyph"); t.style.maxHeight = "";
   t.textContent = full;
   if (!t.clientWidth || fits()) return; // passt, oder der Titel ist ausgeblendet (schmale Spalte: nur das Icon)
@@ -325,7 +327,7 @@ export function show(name, slide = 0, keep = false) {
   const next = tabs.findIndex(t => t.dataset.view === name);
   const inPlace = keep && !slide && prev === next; // gleiche Seite neu zeichnen (z. B. Aufgabe abgehakt): keine Seitenwechsel-Animation, sonst wirkt es wie ein Neuladen
   if (prev >= 0 && !inPlace && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const dx = slide ? slide * 24 : next > prev ? 24 : -24;
+    const dx = (slide ? slide * 24 : next > prev ? 24 : -24) * dirX; // RTL: Folgeseite kommt von links
     if (name === "week" && slide) weekAnim(); // Wochenwechsel: gleiche Bewegung wie der Tagwechsel in der Agenda
     else if (name === "today" && slide && prev === next && agendaDayAnim(agOld)) { /* Tagwechsel in der Agenda: eigene Animation (agenda.js) */ }
     else if (name !== "week" || prev !== next) $view.animate( // auch Plan gleitet beim Seitenwechsel ein
@@ -554,14 +556,14 @@ document.addEventListener("touchend", e => {
   sx = null;
   if (sheetOpen || detailOpen || searchOpen || panelOpen || settingsOpen) return;
   if (monthOpen) {
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) shiftMonth(dx < 0 ? 1 : -1);
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) shiftMonth(dx * dirX < 0 ? 1 : -1); // RTL: nach rechts wischen = vorwärts
     else if (dy < -60 && Math.abs(dy) > Math.abs(dx) * 1.5) closeMonth();
     return;
   }
   if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
     if (onDates) return; // in der Datumszeile übernimmt das Ziehen (hd) den Wochenwechsel
-    if (tabs[1].getAttribute("aria-selected") === "true" && !fromEdge) shiftWeek(dx < 0 ? 1 : -1); // Plan: Wischen in der Mitte wechselt die Woche
-    else step(dx < 0 ? 1 : -1); // sonst (Agenda, Tasks, Rand im Plan): Wischen wechselt den Reiter (Tage wechseln nur über die Datumszeile)
+    if (tabs[1].getAttribute("aria-selected") === "true" && !fromEdge) shiftWeek(dx * dirX < 0 ? 1 : -1); // Plan: Wischen in der Mitte wechselt die Woche
+    else step(dx * dirX < 0 ? 1 : -1); // sonst (Agenda, Tasks, Rand im Plan): Wischen wechselt den Reiter (Tage wechseln nur über die Datumszeile)
   }
   else if (canPull && tabs[1].getAttribute("aria-selected") === "true" && dy > 90 && dy > Math.abs(dx) * 1.5) jumpToToday(); // Ziehen nach unten am Anfang: nur im Plan zurück zu heute (in Agenda und Tasks passiert nichts)
 }, { passive: true });
@@ -614,29 +616,30 @@ $view.addEventListener("wheel", e => {
   e.preventDefault(); row.scrollLeft += e.deltaY;
 }, { passive: false });
 
+// Fläche der sieben Datumsköpfe (RTL: der erste Tag steht rechts)
+const headBox = heads => { const rs = [heads[0], heads[6]].map(x => x.getBoundingClientRect()), L = Math.min(rs[0].left, rs[1].left), R = Math.max(rs[0].right, rs[1].right); return { L, W: R - L, top: rs[0].top, h: rs[0].height }; };
 // Sprung in eine andere Woche (z. B. zurück zu heute): die Datumsköpfe gleiten dorthin, statt zu springen.
 // render zeichnet die neue Woche; die Leiste liegt darüber und läuft von der alten zur neuen Woche.
 function slideHeads(toOffset, render) {
   const heads = [...$view.querySelectorAll(".g-head")];
   if (heads.length !== 7 || toOffset === weekOffset || reduced()) return render();
-  const r0 = heads[0].getBoundingClientRect(), r6 = heads[6].getBoundingClientRect(), gap = 5; // wie column-gap in style.css (.gantt, .head-strip, .g-body)
-  const W = r6.right - r0.left, step = W + gap, now = new Date(), base = mondayOf(now);
+  const { L, W, top, h } = headBox(heads), gap = 5, step = W + gap, now = new Date(), base = mondayOf(now); // gap wie column-gap in style.css (.gantt, .head-strip, .g-body)
   const forward = toOffset > weekOffset, a = addDays(base, weekOffset * 7), b = addDays(base, toOffset * 7);
   document.querySelectorAll(".head-clip").forEach(c => c.remove()); // übrig gebliebene Leisten entfernen
   const clip = Object.assign(document.createElement("div"), { className: "head-clip" });
-  Object.assign(clip.style, { left: r0.left + "px", top: r0.top + "px", width: W + "px", height: r0.height + "px" });
+  Object.assign(clip.style, { left: L + "px", top: top + "px", width: W + "px", height: h + "px" });
   const strip = Object.assign(document.createElement("div"), { className: "head-strip" });
   strip.style.cssText = `width:${2 * W + gap}px;grid-template-columns:repeat(14,minmax(0,1fr))`;
   strip.innerHTML = forward ? weekHeadsHTML(a, now) + weekHeadsHTML(b, now) : weekHeadsHTML(b, now) + weekHeadsHTML(a, now);
   clip.appendChild(strip);
   document.body.appendChild(clip);
-  strip.style.transform = `translateX(${forward ? 0 : -step}px)`;
+  strip.style.transform = `translateX(${(forward ? 0 : -step) * dirX}px)`;
   render();
   const gantt = $view.querySelector(".gantt");
   gantt?.classList.add("is-head-drag");
   let done = false;
   const finish = () => { if (done) return; done = true; clip.remove(); $view.querySelector(".gantt")?.classList.remove("is-head-drag"); }; // das aktuelle Raster (falls währenddessen neu gezeichnet wurde)
-  strip.animate([{ transform: `translateX(${forward ? 0 : -step}px)` }, { transform: `translateX(${forward ? -step : 0}px)` }],
+  strip.animate([{ transform: `translateX(${(forward ? 0 : -step) * dirX}px)` }, { transform: `translateX(${(forward ? -step : 0) * dirX}px)` }],
     { duration: 560, easing: "cubic-bezier(.3, .6, .25, 1)", fill: "forwards" }).onfinish = finish;
   setTimeout(finish, 800);
 }
@@ -647,10 +650,9 @@ let hd = null;
 function headDragStart() {
   const heads = [...$view.querySelectorAll(".g-head")];
   if (heads.length !== 7) return false;
-  const r0 = heads[0].getBoundingClientRect(), r6 = heads[6].getBoundingClientRect(), gap = 5; // wie column-gap in style.css (.gantt, .head-strip, .g-body)
-  const W = r6.right - r0.left, now = new Date(), monday = addDays(mondayOf(now), weekOffset * 7);
+  const { L, W, top, h } = headBox(heads), gap = 5, now = new Date(), monday = addDays(mondayOf(now), weekOffset * 7); // gap wie column-gap in style.css
   const clip = Object.assign(document.createElement("div"), { className: "head-clip" });
-  Object.assign(clip.style, { left: r0.left + "px", top: r0.top + "px", width: W + "px", height: r0.height + "px" });
+  Object.assign(clip.style, { left: L + "px", top: top + "px", width: W + "px", height: h + "px" });
   const strip = Object.assign(document.createElement("div"), { className: "head-strip" });
   strip.style.width = 3 * W + 2 * gap + "px";
   strip.innerHTML = weekHeadsHTML(addDays(monday, -7), now, false) + weekHeadsHTML(monday, now) + weekHeadsHTML(addDays(monday, 7), now, false);
@@ -658,17 +660,17 @@ function headDragStart() {
   document.body.appendChild(clip);
   $view.querySelector(".gantt").classList.add("is-head-drag"); // Originale ausblenden, die Leiste übernimmt
   Object.assign(hd, { clip, strip, W, step: W + gap, active: true });
-  strip.style.transform = `translateX(${-hd.step}px)`;
+  strip.style.transform = `translateX(${-hd.step * dirX}px)`;
   return true;
 }
 function headDragEnd(commit) {
   const h = hd; hd = null;
   if (!h?.active) return;
-  const dx = Math.max(-h.step, Math.min(h.step, h.dx || 0)), v = (h.vx || 0);
+  const dx = Math.max(-h.step, Math.min(h.step, (h.dx || 0) * dirX)), v = (h.vx || 0) * dirX; // RTL: Weg gespiegelt, damit „nach links“ immer „zurück“ meint
   const flick = Math.abs(dx) > 24; // Wischbewegung zählt erst ab einem Mindestweg
   const target = commit ? (dx < -h.W * .3 || (flick && v < -.5) ? 1 : dx > h.W * .3 || (flick && v > .5) ? -1 : 0) : 0;
   markDragEnd(300);
-  const from = -h.step + dx, to = -h.step - target * h.step;
+  const from = (-h.step + dx) * dirX, to = (-h.step - target * h.step) * dirX;
   let done = false;
   const finish = () => {
     if (done) return; done = true;
@@ -699,7 +701,7 @@ document.addEventListener("pointermove", e => {
   const now = Date.now();
   hd.vx = (dx - hd.dx) / Math.max(1, now - (hd.tl || hd.t0)); // px/ms, letzter Abschnitt
   hd.tl = now; hd.dx = dx;
-  hd.strip.style.transform = `translateX(${-hd.step + Math.max(-hd.step, Math.min(hd.step, dx))}px)`;
+  hd.strip.style.transform = `translateX(${(-hd.step + Math.max(-hd.step, Math.min(hd.step, dx * dirX))) * dirX}px)`;
 });
 document.addEventListener("pointerup", () => headDragEnd(true));
 document.addEventListener("pointercancel", () => headDragEnd(false));

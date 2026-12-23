@@ -23,20 +23,20 @@ const DEC = new Intl.NumberFormat(LOCALE).format(1.5).charAt(1);
 // Pood (russische Kettlebell-Einheit) = 16 kg: 1.5/1 pood → 24/16 kg. Zoll, Fuß und Meilen bleiben (Boxhöhe, Zielhöhe, Laufstrecke).
 export const lbsKg = (lb, name = "") => { const kg = lb * .45359237, step = /kettlebell|\bkb\b/i.test(name) ? 4 : /wall ?ball|med ?ball|slam ?ball/i.test(name) ? 1 : 2.5; return Math.max(step, Math.round(kg / step) * step); };
 const lbsToKg = (s, name) => s?.replace(/(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)*)\s*poods?\b/gi, (_, n) => n.split("/").map(x => Math.round(x * 16 * 10) / 10).join("/") + " kg").replace(/(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)*)\s*lbs?\b/gi, (_, n) => n.split("/").map(x => lbsKg(+x, name)).join("/") + " kg");
-const unit = (s, name) => lbsToKg(s, name)?.replace(/\bsecs?\b/g, "s").replace(/\bmins\b/g, "min").replace(/(\d)%/g, tr({ de: "$1 %", en: "$1%" })).replace(/(\d)\.(\d)/g, `$1${DEC}$2`);
-const runden = n => tr({ de: `${n} ${n === "1" ? "Runde" : "Runden"}`, en: `${n} ${n === "1" ? "round" : "rounds"}` });
+const unit = (s, name) => lbsToKg(s, name)?.replace(/\bsecs?\b/g, "s").replace(/\bmins\b/g, "min").replace(/(\d)%/g, tr({ de: "$1 %", en: "$1%", he: "$1%" })).replace(/(\d)\.(\d)/g, `$1${DEC}$2`);
+const runden = n => tr({ de: `${n} ${n === "1" ? "Runde" : "Runden"}`, en: `${n} ${n === "1" ? "round" : "rounds"}`, he: n === "1" ? "סיבוב אחד" : `${n} סיבובים` });
 // Kopf: Art (Tabata, AMRAP, EMOM, For Time …), Dauer, Besonderes. Unbekanntes bleibt wie von BTWB (z. B. Hero-WODs wie „Roy“).
 export function wodHead(name, first = "") {
   const n = String(name || "").trim();
   let m = n.match(/^"?Tabata"?.*:\s*(\d+) x (\d+) (mins?|secs?) \/ (\d+) secs?/i);
-  if (m) { const work = /min/i.test(m[3]) ? m[2] * 60 : +m[2], total = m[1] * (work + +m[4]); return { type: "Tabata", dur: `${Math.round(total / 60)} min`, sub: tr({ de: `${m[1]} Intervalle: ${/min/i.test(m[3]) ? m[2] + " min" : m[2] + " s"} Arbeit, ${m[4]} s Pause`, en: `${m[1]} intervals: ${/min/i.test(m[3]) ? m[2] + " min" : m[2] + " s"} work, ${m[4]} s rest` }) }; }
+  if (m) { const work = /min/i.test(m[3]) ? m[2] * 60 : +m[2], total = m[1] * (work + +m[4]); return { type: "Tabata", dur: `${Math.round(total / 60)} min`, sub: tr({ de: `${m[1]} Intervalle: ${/min/i.test(m[3]) ? m[2] + " min" : m[2] + " s"} Arbeit, ${m[4]} s Pause`, en: `${m[1]} intervals: ${/min/i.test(m[3]) ? m[2] + " min" : m[2] + " s"} work, ${m[4]} s rest`, he: `${m[1]} מקטעים: ${/min/i.test(m[3]) ? m[2] + " דק׳" : m[2] + " שנ׳"} עבודה, ${m[4]} שנ׳ מנוחה` }) }; }
   if ((m = n.match(/^AMRAP (\d+) mins?(.*?)(?::|$)/i))) return { type: "AMRAP", dur: `${m[1]} min`, sub: /buy-in/i.test(m[2]) ? T("mit Buy-in") : "" };
   if ((m = n.match(/^AMRAPx(\d+)/i))) return { type: "AMRAP", sub: `${m[1]}×` };
   if ((m = n.match(/^AMReps (\d+) mins?/i))) return { type: "Max Reps", dur: `${m[1]} min` };
-  if ((m = n.match(/^Every (\d+) mins? for (\d+) mins?/i))) return { type: m[1] === "1" ? "EMOM" : `E${m[1]}MOM`, dur: `${m[2]} min`, sub: m[1] === "1" ? runden(m[2]) : tr({ de: `alle ${m[1]} min, ${runden(String(m[2] / m[1]))}`, en: `every ${m[1]} min, ${runden(String(m[2] / m[1]))}` }) };
-  if ((m = n.match(/^Alt EMOM (\d+) mins?/i))) { const e = String(first).match(/^Every (\d+) mins?/i)?.[1] || "1"; return { type: e === "1" ? "EMOM" : `E${e}MOM`, dur: `${m[1]} min`, sub: tr({ de: `alle ${e} min, abwechselnd`, en: `every ${e} min, alternating` }) }; }
-  if ((m = n.match(/^(\d+)x (\d+) mins? RemReps/i))) return { type: "Max Reps", sub: tr({ de: `${runden(m[1])} à ${m[2]} min`, en: `${runden(m[1])} of ${m[2]} min` }) };
-  if ((m = n.match(/^(\d+)x RFT/i))) return { type: "For Time", sub: tr({ de: `${runden(m[1])}, jede auf Zeit`, en: `${runden(m[1])}, each for time` }) };
+  if ((m = n.match(/^Every (\d+) mins? for (\d+) mins?/i))) return { type: m[1] === "1" ? "EMOM" : `E${m[1]}MOM`, dur: `${m[2]} min`, sub: m[1] === "1" ? runden(m[2]) : tr({ de: `alle ${m[1]} min, ${runden(String(m[2] / m[1]))}`, en: `every ${m[1]} min, ${runden(String(m[2] / m[1]))}`, he: `כל ${m[1]} דק׳, ${runden(String(m[2] / m[1]))}` }) };
+  if ((m = n.match(/^Alt EMOM (\d+) mins?/i))) { const e = String(first).match(/^Every (\d+) mins?/i)?.[1] || "1"; return { type: e === "1" ? "EMOM" : `E${e}MOM`, dur: `${m[1]} min`, sub: tr({ de: `alle ${e} min, abwechselnd`, en: `every ${e} min, alternating`, he: `כל ${e} דק׳, לסירוגין` }) }; }
+  if ((m = n.match(/^(\d+)x (\d+) mins? RemReps/i))) return { type: "Max Reps", sub: tr({ de: `${runden(m[1])} à ${m[2]} min`, en: `${runden(m[1])} of ${m[2]} min`, he: `${runden(m[1])} של ${m[2]} דק׳` }) };
+  if ((m = n.match(/^(\d+)x RFT/i))) return { type: "For Time", sub: tr({ de: `${runden(m[1])}, jede auf Zeit`, en: `${runden(m[1])}, each for time`, he: `${runden(m[1])}, כל אחד על זמן` }) };
   if ((m = n.match(/^(\d+) RFT/i))) return { type: "For Time", sub: runden(m[1]) };
   if ((m = n.match(/^(\d+) RFQ/i))) return { type: "For Quality", sub: runden(m[1]) };
   if ((m = n.match(/^(\d+) RF-ME/i))) return { type: "Max Effort", sub: runden(m[1]) };
@@ -44,7 +44,7 @@ export function wodHead(name, first = "") {
   if (/^FT\b/i.test(n)) return { type: "For Time" };
   if (/^FQ\b/i.test(n)) return { type: "For Quality" };
   if (/^Chipper\b/i.test(n)) return { type: "Chipper", sub: T("auf Zeit") };
-  if ((m = n.match(/^(\d+(?:-\d+)+)\s*:/))) return { type: "For Time", sub: tr({ de: `${m[1]} Wdh.`, en: `${m[1]} reps` }) };
+  if ((m = n.match(/^(\d+(?:-\d+)+)\s*:/))) return { type: "For Time", sub: tr({ de: `${m[1]} Wdh.`, en: `${m[1]} reps`, he: `${m[1]} חזרות` }) };
   if (/^[^:]+\s:\s*(\d+\s*@|\d+x\d+)/.test(n)) return { type: T("Kraft") };
   // Unbekannter Name (Hero- und Girl-WODs wie „Jack“): Name bleibt, Art und Dauer aus der ersten Zeile der Beschreibung
   const f = String(first);
@@ -58,7 +58,7 @@ export function wodLine(line) {
   const s = line.trim();
   let m;
   if (/^-+\s*then\s*-+$/i.test(s)) return { kind: "sep", name: T("dann") };
-  if ((m = s.match(/^Rest\s+(.+)$/i))) return { kind: "rest", name: tr({ de: "Pause ", en: "Rest " }) + unit(m[1].replace(/\s*between.*$/i, "")) };
+  if ((m = s.match(/^Rest\s+(.+)$/i))) return { kind: "rest", name: tr({ de: "Pause ", en: "Rest ", he: "מנוחה " }) + unit(m[1].replace(/\s*between.*$/i, "")) };
   if (s.endsWith(":")) return { kind: "head", name: s.slice(0, -1) };
   if ((m = s.match(/^(.+?) (\d+)x(\d+) at (.+)$/))) return { rep: `${m[2]}×${m[3]}`, name: m[1], ld: unit(m[4], m[1]) }; // Deadlift 5x3 at 75% 1RM
   if ((m = s.match(/^Tabata (.+?)(?:,\s*(.+))?$/))) return { rep: "", name: m[1], ld: unit(m[2], m[1]) };

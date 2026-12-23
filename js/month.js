@@ -1,18 +1,10 @@
 // Monatsansicht
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
-import {
-  addDays,
-  fmtDay,
-  layerClosed,
-  layerOpen,
-  mondayOf,
-  sameDay,
-  startOfDay
-} from "core";
+import { addDays, fmtDay, isWeekend, layerClosed, layerOpen, mondayOf, sameDay, startOfDay } from "core";
 import { shownMonday } from "dnd";
 import { $view } from "dom";
 import { show } from "shell";
-import { LOCALE, T } from "i18n";
+import { dirX, hebTag, LOCALE, T } from "i18n";
 import { setWeekOffset, weekOffset } from "views";
 // ---------- Monatsansicht (öffnet über den Pfeil unter dem Donnerstag) ----------
 const $month = document.createElement("section");
@@ -40,8 +32,8 @@ function monthHTML(first, now) {
   for (let mon = mondayOf(first); mon <= last; mon = addDays(mon, 7)) {
     const days = Array.from({ length: 7 }, (_, i) => {
       const d = addDays(mon, i);
-      const cls = ["m-day", [0, 6].includes(d.getDay()) ? "is-weekend" : "", d.getMonth() !== first.getMonth() ? "is-other" : "", sameDay(d, now) ? "is-today" : d < today ? "is-past" : ""].join(" ");
-      return `<button class="${cls}" data-t="${startOfDay(d).getTime()}"${d.getMonth() !== first.getMonth() ? ' tabindex="-1"' : ""}><span class="m-num">${d.getDate()}</span></button>`;
+      const cls = ["m-day", isWeekend(d) ? "is-weekend" : "", d.getMonth() !== first.getMonth() ? "is-other" : "", sameDay(d, now) ? "is-today" : d < today ? "is-past" : ""].join(" ");
+      return `<button class="${cls}" data-t="${startOfDay(d).getTime()}"${d.getMonth() !== first.getMonth() ? ' tabindex="-1"' : ""}><span class="m-num">${d.getDate()}${hebTag(d)}</span></button>`;
     }).join("");
     rows += `<div class="m-week${sameDay(mon, shownMonday) ? " is-shown" : ""}">${days}</div>`;
   }
@@ -109,7 +101,7 @@ export function shiftMonth(d) {
   renderMonth();
   if (chip) { const on = $month.querySelector(".m-months .is-on"); centerChip(on.offsetLeft - rel); } else centerChip();
   $month.querySelector(".m-grid").animate(
-    [{ opacity: 0, transform: `translateX(${d * 24}px)` }, { opacity: 1, transform: "none" }],
+    [{ opacity: 0, transform: `translateX(${d * 24 * dirX}px)` }, { opacity: 1, transform: "none" }],
     { duration: 280, easing: "cubic-bezier(.2, .8, .2, 1)" }
   );
 }

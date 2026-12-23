@@ -74,9 +74,9 @@ export const inLead = n => n % 1440 === 0 ? (n === 1440 ? T("morgen") : T("in {0
 const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0) % 2147483646 + 1; }; // feste ID je Erinnerung: gleicher Termin, gleiche ID
 const mapsUrl = e => e.locLink && safeUrl(e.locLink) ? safeUrl(e.locLink).href : "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(e.loc); // Route zum Ort
 // Knöpfe einer Benachrichtigung je nach Termin: Beitreten (Videocall in Link oder Ort), Anrufen (Telefonnummer im Ort), Route (Adresse im Ort); mehrere möglich
-const ACTS = { join: T("Beitreten"), call: T("Anrufen"), route: tr({ de: "Route", en: "Directions" }) };
-const CH = { termine: tr({ de: "Termine", en: "Events" }), aufgaben: T("Aufgaben mit Uhrzeit"), teamup: T("Teamup-Anmeldung"), ueberblick: T("Tagesüberblick und Abendrückblick") }; // Namen der Kanäle (IDs bleiben)
-const SIGNUP = tr({ de: "Anmelden", en: "Sign up" }); // Teamup-Kurs (nicht die Google-Anmeldung)
+const ACTS = { join: T("Beitreten"), call: T("Anrufen"), route: tr({ de: "Route", en: "Directions", he: "ניווט" }) };
+const CH = { termine: tr({ de: "Termine", en: "Events", he: "אירועים" }), aufgaben: T("Aufgaben mit Uhrzeit"), teamup: T("Teamup-Anmeldung"), ueberblick: T("Tagesüberblick und Abendrückblick") }; // Namen der Kanäle (IDs bleiben)
+const SIGNUP = tr({ de: "Anmelden", en: "Sign up", he: "הרשמה" }); // Teamup-Kurs (nicht die Google-Anmeldung)
 export function noticeActs(e) {
   const v = eventLink(e), tel = locPhone(e.loc), out = {};
   if (v && isVideoUrl(v)) out.join = v.href;
@@ -127,7 +127,7 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
   for (const e of tuOpen(now, Math.min(t1, t0 + 30 * 864e5))) { // Kurse lädt die App nur für die nächsten Wochen
     const c = classFor(e.day, e.start, tuKind(e));
     if (!(c?.opens > t0 && c.opens <= t1)) continue;
-    const wd = e.day.toLocaleDateString(LOCALE, { weekday: "short" }).replace(".", ""), dm = tr({ de: `${String(e.day.getDate()).padStart(2, "0")}.${String(e.day.getMonth() + 1).padStart(2, "0")}.`, en: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) }); // „Do 31.12.“ wie in Teamup, englisch „Thu 31 Dec“
+    const wd = e.day.toLocaleDateString(LOCALE, { weekday: "short" }).replace(".", ""), dm = tr({ de: `${String(e.day.getDate()).padStart(2, "0")}.${String(e.day.getMonth() + 1).padStart(2, "0")}.`, en: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }), he: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) }); // „Do 31.12.“ wie in Teamup, englisch „Thu 31 Dec“
     out.push({ id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at: c.opens, cal: e.calendar, ch: "teamup", title: T("Freie Plätze: {0}", e.title), ic: iconPath(iconFor(e)),
       body: `${wd} ${dm} · ${e.start} · ${T("{0}/{1} belegt", c.n, c.max)}`, act: "signup", url: classLink(c.id), day: isoDay(e.day), start: e.start, name: e.title });
   }
@@ -135,7 +135,7 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
   const until = list.length === max - 1 ? list.at(-1).at : t1; // so weit reicht der Plan
   const at = until - 864e5;
   if (at > t0) list.push({ id: hash("hiutu-refresh"), at, cal: "", ch: "termine", title: T("Hiutu kurz öffnen"),
-    body: T("Erinnerungen sind bis {0} geplant. Einmal öffnen, dann plant Hiutu weiter.", new Date(until).toLocaleDateString(LOCALE, tr({ de: { day: "numeric", month: "numeric" }, en: { day: "numeric", month: "short" } }))), act: "", url: "", day: "", start: "", name: "" });
+    body: T("Erinnerungen sind bis {0} geplant. Einmal öffnen, dann plant Hiutu weiter.", new Date(until).toLocaleDateString(LOCALE, tr({ de: { day: "numeric", month: "numeric" }, en: { day: "numeric", month: "short" }, he: { day: "numeric", month: "short" } }))), act: "", url: "", day: "", start: "", name: "" });
   return list;
 }
 // ---------- Tagesüberblick morgens und Abendrückblick (Einstellungen › Benachrichtigungen, beide standardmäßig an) ----------
@@ -155,10 +155,10 @@ export function dayDigest(d) {
 }
 const rowsOf = list => list.map(({ k, time = "", title, color = "", imp = false, id = "", occ = "" }) => ({ k, time: k === "task" ? "" : time, title, color, imp, id, occ })); // Tasks ohne Uhrzeit dahinter; id/occ: Kreis hakt ab (TaskActionReceiver)
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const nEv = n => tr({ de: count(n, "Termin", "Termine"), en: count(n, "event", "events") }), nTask = n => tr({ de: count(n, "Task", "Tasks"), en: count(n, "task", "tasks") });
+const nEv = n => tr({ de: count(n, "Termin", "Termine"), en: count(n, "event", "events"), he: count(n, "אירוע", "אירועים") }), nTask = n => tr({ de: count(n, "Task", "Tasks"), en: count(n, "task", "tasks"), he: count(n, "משימה", "משימות") });
 // Texte für TaskAlarms.java (Knöpfe, Zählzeilen, Sammelmeldung, Kanäle): mit jeder Planung übergeben wie die Farben; {0} = Zahl
 const nativeTexts = () => ({
-  done: tr({ de: "Erledigt", en: "Done" }), move: tr({ de: "Verschieben", en: "Postpone" }), tomorrow: tr({ de: "Alle auf morgen", en: "All to tomorrow" }),
+  done: tr({ de: "Erledigt", en: "Done", he: "בוצע" }), move: tr({ de: "Verschieben", en: "Postpone", he: "דחייה" }), tomorrow: tr({ de: "Alle auf morgen", en: "All to tomorrow", he: "הכול למחר" }),
   route: ACTS.route, call: ACTS.call, join: ACTS.join, signup: SIGNUP,
   more: T("+ {0} weitere"), sum: T("{0} Meldungen"), ev1: nEv(1), evN: nEv(2).replace("2", "{0}"), task1: nTask(1), taskN: nTask(2).replace("2", "{0}"),
   chEvents: CH.termine, chTasks: CH.aufgaben, chTeamup: CH.teamup, chDigest: CH.ueberblick

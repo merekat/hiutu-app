@@ -13,9 +13,10 @@ import androidx.core.app.NotificationManagerCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-// Alarme für Tasks mit Uhrzeit, mit den Knöpfen „Erledigt“ und „Verschieben“ (wirken ohne die App zu öffnen, TaskActionReceiver).
+// Alle Alarme der Hülle: Tasks mit Uhrzeit (Knöpfe „Erledigt“ und „Verschieben“ wirken ohne die App zu öffnen, TaskActionReceiver),
+// Termine (Route, Anrufen, Beitreten), Teamup „Anmelden“, „Hiutu kurz öffnen“, Tagesüberblick und Abendrückblick.
 // Die App übergibt die Liste (TaskAlarmsPlugin.schedule); sie liegt in den SharedPreferences, damit Alarm, Knopf und Neustart (BootReceiver) sie ohne App finden.
-// Eintrag: { id, at, title, body, color, task, occ, move }; Tagesüberblick/Abendrückblick zusätzlich { kind: "day" | "eve", lines: [...] } (showDigest)
+// Eintrag: Task { id, at, title, body, color, ic, task, occ, move }; Termin { id, at, title, body, color, ic, ch, acts: [{k, url}], day, start, name }; Tagesüberblick/Abendrückblick zusätzlich { kind: "day" | "eve", lines: [...] } (showDigest)
 final class TaskAlarms {
     static final String PREFS = "hiutu-task-alarms", KEY_ITEMS = "items", KEY_QUEUE = "queue", KEY_SHOWN = "shown", CHANNEL = "aufgaben";
     static final long MISSED_MS = 3600000L; // nach einem Neustart oder Neuplanen: verpasste Meldungen der letzten Stunde nachholen
@@ -65,7 +66,9 @@ final class TaskAlarms {
                 // canScheduleExactAlarms gibt es erst ab Android 12 (API 31); davor sind exakte Alarme ohne Erlaubnis erlaubt
                 if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.optLong("at"), pi);
                 else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.optLong("at"), pi);
-            } catch (SecurityException e) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.optLong("at"), pi); }
+            } catch (SecurityException e) {
+                try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, o.optLong("at"), pi); } catch (RuntimeException ignored) { return; }
+            } catch (RuntimeException e) { return; } // Android erlaubt einer App höchstens 500 Alarme (IllegalStateException): die späteren fallen weg, statt dass die App abstürzt; die Liste ist nach Zeit sortiert
         }
     }
 
@@ -107,35 +110,52 @@ final class TaskAlarms {
         }
         prefs(c).edit().putStringSet(KEY_SHOWN, shown).apply();
         if (!o.optString("kind").isEmpty()) { showDigest(c, o); return; }
-        NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (nm.getNotificationChannel(CHANNEL) == null) { // die App legt den Kanal sonst selbst an (notify.js); gleiche Vorgaben
-            NotificationChannel ch = new NotificationChannel(CHANNEL, "Aufgaben mit Uhrzeit", NotificationManager.IMPORTANCE_HIGH);
-            ch.enableVibration(true);
-            nm.createNotificationChannel(ch);
-        }
+        // Task (task gesetzt): Erledigt/Verschieben über TaskActionReceiver. Termin, Teamup-Anmeldung, „Hiutu kurz öffnen“: Knöpfe aus acts [{k, url}]
+        boolean isTask = !o.optString("task").isEmpty();
+        String chId = isTask ? CHANNEL : o.optString("ch", "termine");
+        channel(c, chId);
         int id = o.optInt("id");
-        // Antippen: App öffnen und den Task zeigen (notify.js liest die Adresse über appUrlOpen bzw. getLaunchUrl)
-        Intent open = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("hiutu://task?id=" + android.net.Uri.encode(o.optString("task")) + "&occ=" + o.optString("occ")))
-            .setClass(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // Antippen: App öffnen und den Task bzw. Termin zeigen (notify.js liest die Adresse über appUrlOpen bzw. getLaunchUrl)
+        String url = isTask ? "hiutu://task?id=" + android.net.Uri.encode(o.optString("task")) + "&occ=" + o.optString("occ")
+            : !o.optString("day").isEmpty() ? "hiutu://event?day=" + o.optString("day") + "&start=" + android.net.Uri.encode(o.optString("start")) + "&title=" + android.net.Uri.encode(o.optString("name")) : "hiutu://open";
+        Intent open = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setClass(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         int col = parseColor(o.optString("color"), 0xFF8D93A3);
         // Eigene Knöpfe (sketch.html › Knöpfe, Variante 1) im aufgeklappten Layout und im Pop-up; eingeklappt zeigt Android ohnehin keine Knöpfe
-        String[][] kb = o.optBoolean("move") ? new String[][] { { "done", "Erledigt" }, { "move", "Verschieben" } } : new String[][] { { "done", "Erledigt" } };
+        String[][] kb;
+        PendingIntent[] pis;
+        if (isTask) {
+            kb = o.optBoolean("move") ? new String[][] { { "done", "Erledigt" }, { "move", "Verschieben" } } : new String[][] { { "done", "Erledigt" } };
+            pis = new PendingIntent[kb.length];
+            for (int i = 0; i < kb.length; i++) pis[i] = actionIntent(c, id, kb[i][0]);
+        } else {
+            JSONArray acts = o.optJSONArray("acts");
+            int n = acts != null ? acts.length() : 0;
+            kb = new String[n][];
+            pis = new PendingIntent[n];
+            for (int i = 0; i < n; i++) {
+                JSONObject a = acts.optJSONObject(i);
+                String k = a != null ? a.optString("k") : "", u = a != null ? a.optString("url") : "";
+                kb[i] = new String[] { k, LABELS.containsKey(k) ? LABELS.get(k) : k };
+                pis[i] = linkIntent(c, k, u);
+            }
+        }
         android.widget.RemoteViews big = new android.widget.RemoteViews(c.getPackageName(), R.layout.notif_task);
         big.setTextViewText(R.id.nt_title, o.optString("title"));
         if (o.optString("body").isEmpty()) big.setViewVisibility(R.id.nt_body, android.view.View.GONE); else big.setTextViewText(R.id.nt_body, o.optString("body"));
-        buttons(c, big, id, col, kb);
-        NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL)
-            .setSmallIcon(c.getResources().getIdentifier("ic_stat_hiutu", "drawable", c.getPackageName()))
+        if (kb.length == 0) big.setViewVisibility(R.id.kb_row, android.view.View.GONE);
+        buttons(c, big, col, kb, pis, false);
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, chId)
+            .setSmallIcon(smallIcon(c, o))
             .setContentTitle(o.optString("title"))
             .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
             .setCustomBigContentView(big)
             .setCustomHeadsUpContentView(big)
             .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(isTask ? NotificationCompat.CATEGORY_REMINDER : NotificationCompat.CATEGORY_EVENT)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setColor(col)
             .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
-            .extend(watch(c, id, kb));
+            .extend(watch(kb, pis));
         if (!o.optString("body").isEmpty()) b.setContentText(o.optString("body"));
         try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException ignored) {} // ohne Erlaubnis für Benachrichtigungen
     }
@@ -152,15 +172,20 @@ final class TaskAlarms {
         Intent open = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("hiutu://agenda?day=" + o.optString("occ")))
             .setClass(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         boolean eve = o.optString("kind").equals("eve");
-        // Eigenes Layout wie in sketch.html: Titel, Termine mit Zeit, Farbbalken und Dauer, Linie, Tasks mit Kreis (wichtige rosé). Kopf von Android („Hiutu“, Symbol, Pfeil), ohne Uhrzeit
+        // Eigenes Layout wie in sketch.html: Titel, Termine mit Zeit und Farbbalken, Linie, Tasks mit Kreis rechts (wichtige rosé). Kopf von Android („Hiutu“, Symbol, Pfeil), ohne Uhrzeit
         android.widget.RemoteViews big = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_big);
         big.setTextViewText(R.id.digest_title, o.optString("title"));
         JSONArray rows = o.optJSONArray("rows");
-        int max = 10, n = rows != null ? rows.length() : 0;
-        for (int i = 0; i < n && i < max; i++) {
+        // Abgehakte Tasks verschwinden (markRow merkt sie als done); die Linie nur, wenn davor Termine und danach noch Tasks stehen
+        int n = rows != null ? rows.length() : 0, shown = 0, max = 10, hidden = 0, evs = 0, nOpen = 0;
+        for (int i = 0; i < n; i++) { JSONObject r = rows.optJSONObject(i); if (r == null) continue; String k = r.optString("k"); if (k.equals("task")) { if (!r.optBoolean("done")) nOpen++; } else if (!k.equals("hr")) evs++; }
+        for (int i = 0; i < n; i++) {
             JSONObject r = rows.optJSONObject(i);
-            if (r == null) continue;
+            if (r == null || r.optBoolean("done")) continue;
             String k = r.optString("k");
+            if (k.equals("hr") && (evs == 0 || nOpen == 0)) continue;
+            if (shown >= max) { if (!k.equals("hr")) hidden++; continue; }
+            shown++;
             android.widget.RemoteViews v;
             if (k.equals("hr")) v = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_hr);
             else if (k.equals("bd")) { v = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_bd); v.setTextViewText(R.id.digest_text, r.optString("title")); }
@@ -174,24 +199,21 @@ final class TaskAlarms {
                 v = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_task);
                 v.setTextViewText(R.id.digest_text, r.optString("title"));
                 v.setTextViewText(R.id.digest_small, r.optString("time"));
-                if (r.optBoolean("done")) { v.setImageViewResource(R.id.digest_ring, R.drawable.digest_ring_done); v.setTextColor(R.id.digest_text, 0xFF8A93A6); }
-                else {
-                    if (r.optBoolean("imp")) { v.setImageViewResource(R.id.digest_ring, R.drawable.digest_ring_imp); v.setTextColor(R.id.digest_text, 0xFFC2405A); }
-                    if (!r.optString("id").isEmpty()) v.setOnClickPendingIntent(R.id.digest_hit, rowIntent(c, id, i)); // Kreis: abhaken, ohne die App zu öffnen
-                }
+                if (r.optBoolean("imp")) { v.setImageViewResource(R.id.digest_ring, R.drawable.digest_ring_imp); v.setTextColor(R.id.digest_text, 0xFFC2405A); }
+                if (!r.optString("id").isEmpty()) v.setOnClickPendingIntent(R.id.digest_hit, rowIntent(c, id, i)); // Kreis rechts: abhaken, ohne die App zu öffnen; die Zeile verschwindet
             }
             big.addView(R.id.digest_rows, v);
         }
-        if (n > max) { // zu viele Zeilen: der Rest als Hinweis
+        if (hidden > 0) { // zu viele Zeilen: der Rest als Hinweis
             android.widget.RemoteViews more = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_bd);
-            more.setTextViewText(R.id.digest_text, "+ " + (n - max) + " weitere");
+            more.setTextViewText(R.id.digest_text, "+ " + hidden + " weitere");
             more.setViewVisibility(R.id.digest_icon, android.view.View.GONE);
             big.addView(R.id.digest_rows, more);
         }
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, DIGEST_CHANNEL)
             .setSmallIcon(eve ? R.drawable.ic_stat_moon : R.drawable.ic_stat_sun)
             .setContentTitle(o.optString("title"))
-            .setContentText(o.optString("body"))
+            .setContentText(digestBody(evs, nOpen, eve))
             .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
             .setCustomBigContentView(big)
             .setShowWhen(false)
@@ -201,8 +223,34 @@ final class TaskAlarms {
             .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         int col = parseColor(o.optString("color"), 0xFF8D93A3);
         b.setColor(col);
-        if (eve) { String[][] kb = { { "tomorrow", "Alle auf morgen" } }; big.setViewVisibility(R.id.kb_row, android.view.View.VISIBLE); buttons(c, big, id, col, kb); b.extend(watch(c, id, kb)); }
+        if (eve) { String[][] kb = { { "tomorrow", "Alle auf morgen" } }; PendingIntent[] pis = { actionIntent(c, id, "tomorrow") }; big.setViewVisibility(R.id.kb_row, android.view.View.VISIBLE); buttons(c, big, col, kb, pis, true); b.extend(watch(kb, pis)); } // abends: eigene Farben des Knopfs (buttons, eve)
         try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException ignored) {}
+    }
+
+    // Eingeklappte Zeile: „4 Termine · 3 Tasks“, abends „3 Tasks“; zählt nach dem Abhaken neu
+    static String digestBody(int evs, int open, boolean eve) {
+        String t = open == 1 ? "1 Task" : open + " Tasks", e = evs == 1 ? "1 Termin" : evs + " Termine";
+        if (eve) return t;
+        return evs > 0 && open > 0 ? e + " · " + t : evs > 0 ? e : t;
+    }
+    // Kleines Symbol: das Icon des Termins bzw. Tasks (ic = [Breite, Höhe, SVG-Pfad] aus notify.js), weiß gezeichnet; sonst das Hiutu-Logo
+    static androidx.core.graphics.drawable.IconCompat smallIcon(Context c, JSONObject o) {
+        JSONArray ic = o.optJSONArray("ic");
+        if (ic != null && ic.length() == 3) {
+            try {
+                android.graphics.Path p = androidx.core.graphics.PathParser.createPathFromPathData(ic.getString(2));
+                float w = (float) ic.getDouble(0), h = (float) ic.getDouble(1), size = 96, pad = 6, sc = (size - 2 * pad) / Math.max(w, h);
+                android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap((int) size, (int) size, android.graphics.Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas cv = new android.graphics.Canvas(bmp);
+                cv.translate((size - w * sc) / 2, (size - h * sc) / 2);
+                cv.scale(sc, sc);
+                android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                paint.setColor(Color.WHITE);
+                cv.drawPath(p, paint);
+                return androidx.core.graphics.drawable.IconCompat.createWithBitmap(bmp);
+            } catch (Exception ignored) {}
+        }
+        return androidx.core.graphics.drawable.IconCompat.createWithResource(c, R.drawable.ic_stat_hiutu);
     }
 
     static int parseColor(String s, int def) { try { return Color.parseColor(s); } catch (Exception e) { return def; } }
@@ -210,26 +258,55 @@ final class TaskAlarms {
         return 0xFF000000 | (Math.round(Color.red(a) * t + Color.red(b) * (1 - t)) << 16) | (Math.round(Color.green(a) * t + Color.green(b) * (1 - t)) << 8) | Math.round(Color.blue(a) * t + Color.blue(b) * (1 - t));
     }
     // Eigene Knöpfe: getönte Pille, blass im Ton der Meldung (wie das Aquarell-Design): Fläche 12 % der Farbe auf Weiß, Schrift und Symbol mittel (dunkle Farben aufgehellt, helle abgedunkelt)
-    static void buttons(Context c, android.widget.RemoteViews parent, int id, int col, String[][] kb) {
-        int bg = mix(col, 0xFFFFFFFF, .12f);
+    // eve: Abendrückblick wie in sketch.html › Knöpfe (eigene Knöpfe, „Offen von heute“): Fläche helles Blau #eceff8, Schrift und Symbol #4b5a8c (2026-12-23)
+    static void buttons(Context c, android.widget.RemoteViews parent, int col, String[][] kb, PendingIntent[] pis, boolean eve) {
         double lum = (0.2126 * Color.red(col) + 0.7152 * Color.green(col) + 0.0722 * Color.blue(col)) / 255;
-        int fg = lum < .25 ? mix(col, 0xFFFFFFFF, .82f) : mix(col, 0xFF000000, .78f);
-        for (String[] k : kb) {
+        int bg = eve ? 0xFFECEFF8 : mix(col, 0xFFFFFFFF, .12f);
+        int fg = eve ? 0xFF4B5A8C : lum < .25 ? mix(col, 0xFFFFFFFF, .82f) : mix(col, 0xFF000000, .78f);
+        for (int i = 0; i < kb.length; i++) {
+            String[] k = kb[i];
             android.widget.RemoteViews v = new android.widget.RemoteViews(c.getPackageName(), R.layout.kb_btn);
             v.setInt(R.id.kb_bg, "setColorFilter", bg);
-            v.setImageViewResource(R.id.kb_ico, k[0].equals("done") ? R.drawable.kb_ic_done : k[0].equals("move") ? R.drawable.kb_ic_move : R.drawable.kb_ic_tomorrow);
+            v.setImageViewResource(R.id.kb_ico, ICONS.containsKey(k[0]) ? ICONS.get(k[0]) : R.drawable.kb_ic_done);
             v.setInt(R.id.kb_ico, "setColorFilter", fg);
             v.setTextViewText(R.id.kb_text, k[1]);
             v.setTextColor(R.id.kb_text, fg);
-            v.setOnClickPendingIntent(R.id.kb_hit, actionIntent(c, id, k[0]));
+            v.setOnClickPendingIntent(R.id.kb_hit, pis[i]);
             parent.addView(R.id.kb_row, v);
         }
     }
     // Smartwatch: zeigt keine eigenen Layouts, darum dort dieselben Aktionen als Android-Aktionen (nur auf der Uhr, am Handy nicht doppelt)
-    static NotificationCompat.WearableExtender watch(Context c, int id, String[][] kb) {
+    static NotificationCompat.WearableExtender watch(String[][] kb, PendingIntent[] pis) {
         NotificationCompat.WearableExtender w = new NotificationCompat.WearableExtender();
-        for (String[] k : kb) w.addAction(new NotificationCompat.Action(0, k[1], actionIntent(c, id, k[0])));
+        for (int i = 0; i < kb.length; i++) w.addAction(new NotificationCompat.Action(0, kb[i][1], pis[i]));
         return w;
+    }
+
+    // Knöpfe der Termin-Meldungen: Beschriftung und Symbol je Art
+    static final java.util.Map<String, String> LABELS = new java.util.HashMap<>();
+    static final java.util.Map<String, Integer> ICONS = new java.util.HashMap<>();
+    static {
+        LABELS.put("route", "Route"); LABELS.put("call", "Anrufen"); LABELS.put("join", "Beitreten"); LABELS.put("signup", "Anmelden");
+        ICONS.put("done", R.drawable.kb_ic_done); ICONS.put("move", R.drawable.kb_ic_move); ICONS.put("tomorrow", R.drawable.kb_ic_tomorrow);
+        ICONS.put("route", R.drawable.kb_ic_route); ICONS.put("call", R.drawable.kb_ic_call); ICONS.put("join", R.drawable.kb_ic_join); ICONS.put("signup", R.drawable.kb_ic_signup);
+    }
+    // Route, Anrufen, Beitreten öffnen den Link direkt (Maps, Telefon, Videocall), ohne Hiutu. Anmelden geht über Hiutu (hiutu://link):
+    // die Teamup-App ignoriert einen Deep Link beim Kaltstart, applinks.js schickt ihn darum nach 400 ms erneut
+    static PendingIntent linkIntent(Context c, String k, String url) {
+        Intent i = k.equals("signup")
+            ? new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("hiutu://link?url=" + android.net.Uri.encode(url))).setClass(c, MainActivity.class)
+            : new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(c, (k + url).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+    // Kanäle wie in notify.js (dort legt die App sie an; hier nur, falls die App seit der Installation nie lief)
+    static void channel(Context c, String id) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel(id) != null) return;
+        String name = id.equals(CHANNEL) ? "Aufgaben mit Uhrzeit" : id.equals("teamup") ? "Teamup-Anmeldung" : "Termine";
+        NotificationChannel ch = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH);
+        ch.enableVibration(true);
+        nm.createNotificationChannel(ch);
     }
 
     // Kreis vor einem Task im Überblick/Rückblick: eigene Aktion je Zeile (die Aktion unterscheidet die PendingIntents)
@@ -239,7 +316,7 @@ final class TaskAlarms {
         return PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    // Zeile abgehakt: in der gespeicherten Meldung vermerken und sie neu zeigen (gefüllter Kreis). Abends: ist nichts mehr offen, verschwindet sie. Gibt Task und Tag zurück
+    // Zeile abgehakt: in der gespeicherten Meldung vermerken und sie ohne die Zeile neu zeigen. Ist nichts mehr zu zeigen (abends: kein Task offen), verschwindet sie. Gibt Task und Tag zurück
     static synchronized JSONObject markRow(Context c, int id, int row) {
         JSONArray a = items(c);
         for (int i = 0; i < a.length(); i++) {
@@ -250,9 +327,9 @@ final class TaskAlarms {
             if (r == null || r.optBoolean("done")) return null;
             try { r.put("done", true); } catch (Exception ignored) {}
             prefs(c).edit().putString(KEY_ITEMS, a.toString()).apply();
-            boolean open = false;
-            for (int k = 0; k < rows.length(); k++) { JSONObject x = rows.optJSONObject(k); if (x != null && x.optString("k").equals("task") && !x.optBoolean("done")) open = true; }
-            if (o.optString("kind").equals("eve") && !open) NotificationManagerCompat.from(c).cancel(id);
+            boolean open = false, evs = false;
+            for (int k = 0; k < rows.length(); k++) { JSONObject x = rows.optJSONObject(k); if (x == null) continue; String xk = x.optString("k"); if (xk.equals("task") && !x.optBoolean("done")) open = true; else if (xk.equals("ev") || xk.equals("bd")) evs = true; }
+            if (!open && (o.optString("kind").equals("eve") || !evs)) NotificationManagerCompat.from(c).cancel(id); // nichts mehr zu zeigen: weg
             else showDigest(c, o);
             return r;
         }

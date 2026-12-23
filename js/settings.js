@@ -143,8 +143,8 @@ const askHTML = (name, sub, attr) => `<div class="st-rule st-ask" ${attr}><span 
 const row = (go, icon, title, sub) => `<button type="button" class="st-row" data-go="${go}"><i class="st-ico">${icon}</i><span class="st-txt"><b>${title}</b><small>${sub}</small></span>${chev}</button>`;
 
 // Benachrichtigung der Vorlage: Chips wie im Plus-Menü (mehrere wählbar), dazu eigene Zeiten mit Einheit; leer = Standard
-const TN_UNITS = [["Min.", 1], ["Std.", 60], ["Tage", 1440]];
-const tnLabel = n => { const u = n && n % 1440 === 0 ? 1440 : n && n % 60 === 0 ? 60 : 1; return n === 0 ? "Startzeit" : `${n / u} ${u === 1440 ? (n === 1440 ? "Tag" : "Tage") : u === 60 ? "Std." : "Min."}`; };
+const TN_UNITS = [["Min.", 1], ["Stunden", 60], ["Tage", 1440]];
+const tnLabel = n => { const u = n && n % 1440 === 0 ? 1440 : n && n % 60 === 0 ? 60 : 1; return n === 0 ? "Startzeit" : `${n / u} ${u === 1440 ? (n === 1440 ? "Tag" : "Tage") : u === 60 ? (n === 60 ? "Stunde" : "Stunden") : "Min."}`; };
 function tnHTML(sel, adding = false) {
   const vals = [...new Set([...NOTIFS.filter(([v]) => v !== "").map(([v]) => v), ...sel])].sort((a, b) => a - b);
   return `<div class="st-chips st-tn" data-f="notify" data-val="${esc(JSON.stringify(sel))}">

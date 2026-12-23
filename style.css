@@ -138,7 +138,7 @@ main.wide { max-width: 900px; padding-left: 8px; padding-right: 8px; padding-bot
 .g-body::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--line); pointer-events: none; }
 .g-now {
   --today: #f5a623; /* Uhrzeit-Linie gelb-orange */
-  position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; border-radius: 2px; pointer-events: none; z-index: 3;
+  position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; border-radius: 2px; pointer-events: none; z-index: 100; /* über allen Terminen (z-index = Reihenfolge am Tag) und Tasks (40); die Spalte ist eine eigene Stapelebene (.g-col isolation), Menüs und Detailfenster liegen darüber */
   background: var(--today); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .9); /* weißer Rand: bleibt auch auf dunklen und violetten Terminen sichtbar */
 }
 .g-now::before, .g-now::after {
@@ -961,7 +961,6 @@ main.scroll::-webkit-scrollbar { display: none; }
 .pn-txt small { font-size: 12px; color: #e5484d; }
 /* Listen verwalten */
 .pn-lrow { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 70%, transparent); }
-.pn-color { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .7); }
 .pn-name { flex: 1; min-width: 0; height: 36px; padding: 0 8px; border: var(--bw) solid transparent; border-radius: 10px; background: none; color: var(--fg); font: inherit; font-size: 15px; font-weight: 500; outline: none; }
 .pn-name:focus { border-color: var(--seg-active); background: var(--surface); }
 .pn-ico { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: #8d8fa3; }
@@ -1245,7 +1244,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 /* Heute als Pille: auf breiten Bildschirmen nicht breiter als 60 px (sonst wirkt sie massiv), auf schmalen bleibt sie wie sie ist */
 .g-head.is-today, .a-day.is-sel { max-width: 50px; margin-inline: auto; width: 100%; }
 /* Heutige Spalte im Plan: zarter Lila-Ton passend zur Pille im Kopf (vergangene Termine mischen sich mit dieser Farbe) */
-.g-col.is-today { background-color: color-mix(in srgb, var(--acc1) 8%, transparent); --colbg: var(--page-today); }
+.g-col.is-today { background-color: color-mix(in srgb, var(--acc1) 8%, transparent); --colbg: var(--page-today); z-index: 1; } /* z-index: über den Nachbarspalten, damit die Punkte der Jetzt-Linie (ragen 4,5 px hinaus) nicht unter Terminen am Vor- oder Folgetag liegen */
 /* Umschalter zum Testen (unten rechts in der Agenda) */
 .agenda { height: 100%; display: flex; flex-direction: column; padding-bottom: 0; position: relative; }
 .a-link::after { background: var(--lc) !important; } /* Querstriche und Endpunkte folgen der Linienfarbe */
@@ -1437,7 +1436,6 @@ main.scroll::-webkit-scrollbar { display: none; }
 .st-chip.is-cal { padding: 4px 8px; gap: 4px; font-size: 12px; font-weight: 400; white-space: nowrap; background: var(--c); color: var(--cfg, var(--fg)); border-color: transparent; } /* Kalenderwahl in Größe und Fläche wie im Plus-Menü (.sh-chip.is-cal) */
 .st-chip.is-cal.is-on { background: var(--c); color: var(--cfg, var(--fg)); border-color: var(--cfg, var(--fg)); } /* gewählt = Rand in der Schriftfarbe */
 .st-calrow .st-dot { flex: none; }
-.st-calrow .pn-color { width: 18px; height: 18px; } /* Aufgabenlisten unter den Kalendern: Farbpunkt wie dort */
 .st-calrow .st-switch { width: 38px; height: 22px; } .st-calrow .st-switch i { width: 16px; height: 16px; } .st-calrow .st-switch[aria-checked="true"] i { transform: translateX(16px); } /* kleiner Schalter in den Zeilen */
 .pn-list + .pn-hint { margin-top: 12px; }
 .st-ask { flex-wrap: wrap; gap: 8px 10px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #c0394f 35%, transparent); } /* Rückfrage beim Löschen, in der Zeile */

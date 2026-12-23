@@ -31,6 +31,7 @@ import { getSetting } from "store";
 import { openLink } from "applinks";
 import { classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
 import { tuKind } from "wod";
+import { iconFor, iconPath } from "icons";
 // ---------- Benachrichtigungen ----------
 // Hinweis: Ohne Server kommen sie nur, solange die App offen ist. Für Zustellung bei geschlossener App
 // braucht es Web Push (Server) oder Google-Kalender-Erinnerungen; sw.js ist dafür schon vorbereitet.
@@ -105,7 +106,8 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
         title: e.reminder || !n ? e.title : `${e.title} ${inLead(n)}`,
         body: e.reminder ? "" : e.allDay ? "Ganztägig" : [`${e.start}–${e.night ? e.extra.end : e.end} Uhr`, place].filter(Boolean).join(" · "),
         act: Object.keys(acts).join("-"), urls: acts, url: Object.values(acts)[0] || "", day, start: e.start, name: e.title,
-        task: e.task?.id || "", occ: e.occ || day, move: !!e.task && !e.task.repeat // Task mit Uhrzeit: eigene Alarme mit Knöpfen (TaskAlarms.java)
+        task: e.task?.id || "", occ: e.occ || day, move: !!e.task && !e.task.repeat, // Task mit Uhrzeit: eigene Alarme mit Knöpfen (TaskAlarms.java)
+        imp: !!e.task?.important, ic: iconPath(iconFor(e)) // ic: eigenes Symbol im Kreis (Icon des Termins bzw. Tasks), [Breite, Höhe, Pfad]
       });
     }));
   // Teamup: Anmeldung öffnet (registrations_open_at) für eigene offene Crossfit-/Endurance-/Yoga-Termine mit passendem Kurs; Knopf „Anmelden“ zum Kurs
@@ -113,7 +115,7 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
     const c = classFor(e.day, e.start, tuKind(e));
     if (!(c?.opens > t0 && c.opens <= t1)) continue;
     const wd = e.day.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", ""), dm = `${String(e.day.getDate()).padStart(2, "0")}.${String(e.day.getMonth() + 1).padStart(2, "0")}.`;
-    out.push({ id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at: c.opens, cal: e.calendar, ch: "teamup", title: `Freie Plätze: ${e.title}`,
+    out.push({ id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at: c.opens, cal: e.calendar, ch: "teamup", title: `Freie Plätze: ${e.title}`, ic: iconPath(iconFor(e)),
       body: `${wd} ${dm} · ${e.start} · ${c.n}/${c.max} belegt`, act: "signup", url: classLink(c.id), day: isoDay(e.day), start: e.start, name: e.title });
   }
   const list = out.sort((a, b) => a.at - b.at).slice(0, max - 1);
@@ -177,6 +179,14 @@ export function takeActions(list) {
 }
 onActions(a => takeActions([a]));
 const calHex = cal => { const v = getComputedStyle(document.documentElement).getPropertyValue(`--caldot-${cal.toLowerCase()}`).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : CAL_COLORS[cal]; };
+// Kreis der Task-Meldungen wie die Tasks in der App: wichtige Rosé-Rot, übrige grau (dunkler als --ds-task-imp-bg/--ds-task-bg, sonst dunkelt Android sie selbst ab)
+export const TASK_HEX = { imp: "#c2405a", norm: "#6b7487" };
+// Eintrag für TaskAlarms.java (alle Meldungen der Hülle laufen dort, mit eigenen Knöpfen): Task bzw. Termin, Teamup, „Hiutu kurz öffnen“
+export function nativeItem(a, hex = calHex) {
+  if (a.task) return { id: a.id, at: a.at, title: a.title, body: a.body, color: a.imp ? TASK_HEX.imp : TASK_HEX.norm, task: a.task, occ: a.occ, move: a.move, ic: a.ic };
+  const acts = a.act === "signup" ? [{ k: "signup", url: a.url }] : Object.entries(a.urls || {}).map(([k, url]) => ({ k, url })); // Reihenfolge wie noticeActs: Beitreten, dann Anrufen bzw. Route
+  return { id: a.id, at: a.at, title: a.title, body: a.body, color: (a.cal && hex(a.cal)) || "#e2506a", ic: a.ic || null, ch: a.ch, acts, day: a.day, start: a.start, name: a.name };
+}
 const TA = LN ? window.Capacitor.Plugins?.TaskAlarms : null; // eigenes Plugin: Tasks mit Uhrzeit, „Erledigt“/„Verschieben“ ohne die App zu öffnen
 let planned = "", planV = -1, planning = false;
 async function planAlarms() {
@@ -186,16 +196,16 @@ async function planAlarms() {
     planV = DATA_V;
     const tu = tuOpen(new Date(), Date.now() + 30 * 864e5).map(e => e.day); // wie in alarmPlan
     if (tu.length) loadClasses(tu); // Kurse dieser Tage (Anmeldezeit, Belegung); sind sie neu, plant onClasses noch einmal
-    const list = alarmPlan(), dg = TA ? digestPlan() : [], sig = JSON.stringify([...list, ...dg].map(a => [a.id, a.at, a.title, a.body, a.act, a.rows]));
+    const list = alarmPlan(), dg = TA ? digestPlan() : [], sig = JSON.stringify([...list, ...dg].map(a => [a.id, a.at, a.title, a.body, a.act, a.rows, a.imp, a.ic?.[2]]));
     if (sig === planned) return;
     let p = (await LN.checkPermissions()).display;
     if (p.startsWith("prompt")) p = (await LN.requestPermissions()).display;
     if (p !== "granted") return;
-    const tasks = TA ? list.filter(a => a.task) : [], rest = TA ? list.filter(a => !a.task) : list;
-    if (TA) await TA.schedule({ items: [...tasks.map(a => ({ id: a.id, at: a.at, title: a.title, body: a.body, color: calHex(a.cal) || "", task: a.task, occ: a.occ, move: a.move })),
-      ...dg.map(a => ({ ...a, color: a.kind === "day" ? "#c2405a" : "#2c3e78" }))] }); // Kreis des kleinen Symbols: morgens Rot wie wichtige Tasks in der Meldung (TaskAlarms), abends Nachtblau; zu helle Töne dunkelt Android ab, abends Nachtblau (sketch.html › Icons)
-    const old = (await LN.getPending()).notifications;
+    const rest = TA ? [] : list; // mit TaskAlarms läuft alles dort (eigene Knöpfe); das Plugin nur, falls es fehlt
+    const old = (await LN.getPending()).notifications; // früher vom Plugin geplante Termine zuerst weg: sonst käme jede Meldung doppelt, und zusammen mit den neuen läge die App über Androids Grenze von 500 Alarmen
     if (old.length) await LN.cancel({ notifications: old.map(o => ({ id: o.id })) });
+    if (TA) await TA.schedule({ items: [...list.map(a => nativeItem(a)),
+      ...dg.map(a => ({ ...a, color: a.kind === "day" ? "#c2405a" : "#2c3e78" }))] }); // Kreis des kleinen Symbols: morgens Rot wie wichtige Tasks in der Meldung (TaskAlarms), abends Nachtblau; zu helle Töne dunkelt Android ab, abends Nachtblau (sketch.html › Icons)
     if (rest.length) await LN.schedule({ notifications: rest.map(a => ({
       id: a.id, title: a.title, body: a.body, channelId: a.ch, schedule: { at: new Date(a.at), allowWhileIdle: true },
       iconColor: calHex(a.cal), actionTypeId: a.act || undefined, extra: { day: a.day, start: a.start, title: a.name, url: a.url, urls: a.urls || {} }
@@ -223,6 +233,14 @@ if (LN) {
   // Antippen einer Task-Benachrichtigung (TaskAlarms.java): hiutu://task?id=…&occ=… öffnet die Details dieses Tasks an dem Tag
   const openTaskUrl = url => {
     if (/^hiutu:\/\/agenda/.test(url || "")) { setTimeout(() => show("today"), 300); return; } // Tagesüberblick, Abendrückblick: Agenda
+    const lk = /^hiutu:\/\/link\?url=(.*)$/.exec(url || ""); // Teamup „Anmelden“: über applinks (sendet den Deep Link erneut)
+    if (lk) { setTimeout(() => openLink(decodeURIComponent(lk[1])), 300); return; }
+    const ev = /^hiutu:\/\/event\?day=(\d{4}-\d{2}-\d{2})&start=([^&]*)&title=(.*)$/.exec(url || ""); // Termin-Meldung antippen: Details
+    if (ev) {
+      const [, day, start, title] = ev.map(decodeURIComponent), e = eventsForWeek(mondayOf(parseDay(day))).find(e => isoDay(e.day) === day && e.start === start && e.title === title);
+      if (e) setTimeout(() => openDetail(e), 300);
+      return;
+    }
     const m = /^hiutu:\/\/task\?id=([^&]*)&occ=(\d{4}-\d{2}-\d{2})/.exec(url || "");
     if (!m) return;
     const id = decodeURIComponent(m[1]), e = eventsForWeek(mondayOf(parseDay(m[2]))).find(e => e.task?.id === id && e.occ === m[2]);

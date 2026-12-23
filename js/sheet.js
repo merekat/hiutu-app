@@ -112,8 +112,8 @@ function rpClick(d, t) {
   d.repeat = buildRepeat(n, unit, days, last);
   return true;
 }
-export const NOTIFS = [["", "Keine"], [0, "Startzeit"], [5, "5 Min."], [15, "15 Min."], [30, "30 Min."], [45, "45 Min."], [60, "1 Std."], [1440, "1 Tag"], [10080, "7 Tage"], [14400, "10 Tage"]];
-export const fmtLead = n => n >= 1440 ? `${n / 1440} Tage` : n >= 60 ? `${n / 60} Std.` : `${n} Min.`;
+export const NOTIFS = [["", "Keine"], [0, "Startzeit"], [5, "5 Min."], [15, "15 Min."], [30, "30 Min."], [45, "45 Min."], [60, "1 Stunde"], [1440, "1 Tag"], [10080, "7 Tage"], [14400, "10 Tage"]];
+export const fmtLead = n => n >= 1440 ? `${n / 1440} Tage` : n >= 60 ? `${n / 60} ${n === 60 ? "Stunde" : "Stunden"}` : `${n} Min.`; // Stunden ausgeschrieben
 // Auto-Icon: ein Suchbegriff im Icon-Feld hat Vorrang vor dem Titel
 const queryIcon = () => draft.query.trim() ? searchIcons(draft.query)[0] : undefined;
 const autoIcon = () => draft.type === "reminder" || draft.type === "task" ? CAL_ICONS.Tasks : FIXED_CAL_ICON[draft.calendar] || queryIcon() || iconFor({ title: draft.title, calendar: draft.calendar });

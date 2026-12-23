@@ -25,7 +25,7 @@ import { show, trayOpen, VIEW_HASH } from "shell";
 import { getSetting, reloadStore, SYNC_KEYS } from "store";
 import { loadAllIcons, onAllIcons } from "icons";
 import { FEED, loadFeed, onFeed } from "teamup";
-import { rolloverTasks } from "tasks";
+import { cancelAdd, rolloverTasks } from "tasks";
 import { VIEWS } from "views";
 // Rahmen (--bw, 1,5px) auf ganze Bildschirmpixel runden: bei 100 % oder 125 % Skalierung zeichnet der Browser halbe Pixel sonst verschwommen
 const snapBorders = () => {
@@ -83,4 +83,4 @@ initDb();
 
 
 // Zurück-Geste in der Android-Hülle: schließt das oberste Menü (Verlaufseintrag, core.js layerOpen); ohne offenes Menü geht die App in den Hintergrund wie jede Android-App
-window.Capacitor?.Plugins?.App?.addListener?.("backButton", () => { if (layerCount()) history.back(); else window.Capacitor.Plugins.App.minimizeApp(); });
+window.Capacitor?.Plugins?.App?.addListener?.("backButton", () => { if (cancelAdd()) return; if (layerCount()) history.back(); else window.Capacitor.Plugins.App.minimizeApp(); }); // Zurück: erst die Eingabe in einer Liste abbrechen (wie Esc)

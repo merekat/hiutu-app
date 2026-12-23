@@ -33,9 +33,9 @@ function noClassHTML(day, start, list) {
   const taken = new Set(eventsForWeek(addDays(day, -((day.getDay() + 6) % 7))).filter(x => x.day && isoDay(x.day) === isoDay(day) && x.start && x.start !== start && tuKind(x)).map(x => x.start));
   const hhmm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   const free = list.filter(x => !taken.has(hhmm(x.start)));
-  if (list.length && !free.length) return `<div class="dt-row is-off">${CALX}<div>Kein Kurs um ${esc(start)}</div></div>`; // alle Kurszeiten schon mit eigenem Termin
+  if (list.length && !free.length) return `<div class="dt-row is-off">${CALX}<div>Kein Kurs um ${esc(start)} Uhr</div></div>`; // alle Kurszeiten schon mit eigenem Termin
   const alt = free.map(x => `<button type="button" class="tu-alt" data-at="${hhmm(x.start)}">${hm(x.start)}</button>`).join(" · ");
-  return `<div class="dt-row is-off">${CALX}<div>Kein Kurs um ${esc(start)}<small>${alt ? `Verschieben auf ${alt}` : "An diesem Tag gibt es keinen Kurs"}</small></div></div>`;
+  return `<div class="dt-row is-off">${CALX}<div>Kein Kurs um ${esc(start)} Uhr<small>${alt ? `Verschieben auf ${alt} Uhr` : "An diesem Tag gibt es keinen Kurs"}</small></div></div>`;
 }
 // Unbestätigt: Anmelden (mit freien Plätzen), voll: Warteliste, vor dem Öffnen grau mit Restzeit, nach Anmeldeschluss nichts; ohne passenden Kurs der Hinweis oben
 function joinHTML(c, day, start, kind) {

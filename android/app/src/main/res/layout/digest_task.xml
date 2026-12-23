@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Task: runder Kreis (Tipp hakt ab, größere Tippfläche um ihn herum), Titel (wichtige rosé) -->
+<!-- Task: Titel (wichtige rosé), rechts der runde Kreis wie in der App (Tipp hakt ab und lässt die Zeile verschwinden, größere Tippfläche um ihn herum) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-  <FrameLayout android:id="@+id/digest_hit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="-6dp" android:layout_marginTop="-2dp" android:layout_marginBottom="-2dp" android:layout_marginEnd="3dp" android:padding="6dp">
-    <ImageView android:id="@+id/digest_ring" android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/digest_ring"/>
-  </FrameLayout>
-  <TextView android:id="@+id/digest_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textAppearance="@style/TextAppearance.Compat.Notification"/>
+  <TextView android:id="@+id/digest_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textAppearance="@style/TextAppearance.Compat.Notification"/>
   <TextView android:id="@+id/digest_small" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:maxLines="1" android:textAppearance="@style/TextAppearance.Compat.Notification.Info"/>
+  <FrameLayout android:id="@+id/digest_hit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_marginTop="-2dp" android:layout_marginBottom="-2dp" android:layout_marginEnd="-6dp" android:padding="6dp">
+    <ImageView android:id="@+id/digest_ring" android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/digest_ring"/>
+  </FrameLayout>
 </LinearLayout>

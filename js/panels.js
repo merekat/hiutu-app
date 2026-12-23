@@ -122,7 +122,7 @@ function doneHTML() {
   return out + `</ul><button type="button" class="st-link pn-purge-all" data-act="purgeAll">Alle ${list.length} endgültig löschen</button>`;
 }
 
-// ---------- Listen verwalten: umbenennen, Farbe, Reihenfolge (Griff), neu, löschen (nur leere) ----------
+// ---------- Listen verwalten: umbenennen, Reihenfolge (Griff), neu, löschen (nur leere); Farbe nur unter Design ----------
 const openCount = name => TASKS.filter(t => !t.done && listOf(t) === name).length;
 // Die Listenverwaltung steht in den Einstellungen (Seite "Bereiche", unter den Kalendern); settings.js nutzt diese Bausteine. rerender zeichnet die Seite neu.
 export const GRIP = `<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>`; // Griff: Zeile ziehen zum Sortieren (settings.js)
@@ -131,7 +131,7 @@ export function listsHTML(ask, askHTML) { // ask: Liste mit offener Rückfrage z
     const c = openCount(n), canDel = !c && TASK_LISTS.length > 1;
     if (n === ask) return `<li class="pn-lask" data-name="${esc(n)}">${askHTML(n, "", "")}</li>`;
     return `<li class="pn-lrow st-rule st-calrow" data-name="${esc(n)}"><span class="st-grip" title="Ziehen zum Sortieren" aria-hidden="true">${GRIP}</span>
-      <button type="button" class="pn-color" data-act="color" style="--c:${TASK_COLORS[n] || "#999"}" aria-label="Farbe ändern"></button>
+      <i class="st-dot" style="background:${TASK_COLORS[n] || "#999"}"></i>
       <input class="pn-name" value="${esc(n)}" maxlength="24" autocomplete="off" aria-label="Name der Liste">
       <button type="button" class="pn-ico is-del" data-act="dellist" ${canDel ? "" : "disabled"} aria-label="${canDel ? "Liste löschen" : "Nur leere Listen lassen sich löschen"}" title="${canDel ? "Liste löschen" : "Nur leere Listen lassen sich löschen"}">${xSVG}</button>
     </li>`;
@@ -217,13 +217,10 @@ $panel.addEventListener("click", e => {
     return offerUndo(act === "restore" ? "Zurückgeholt" : "Gelöscht", before);
   }
 });
-// Klick auf Farbe oder "Neue Liste"; liefert true, wenn es einer davon war
+// Klick auf "Neue Liste"; liefert true, wenn er es war (Farben der Listen nur unter Design, wie bei den Kalendern)
 export function listsClick(t, rerender) {
-  const btn = t.closest("[data-act]"), act = btn?.dataset.act, name = t.closest(".pn-lrow")?.dataset.name;
-  if (act === "color") {
-    const cur = LIST_PALETTE.indexOf(TASK_COLORS[name]);
-    TASK_COLORS[name] = LIST_PALETTE[(cur + 1) % LIST_PALETTE.length];
-  } else if (act === "addlist") {
+  const btn = t.closest("[data-act]"), act = btn?.dataset.act;
+  if (act === "addlist") {
     let n = "Neue Liste", k = 2;
     while (TASK_LISTS.includes(n)) n = "Neue Liste " + k++;
     TASK_LISTS.push(n);

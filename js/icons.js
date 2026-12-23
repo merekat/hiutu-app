@@ -185,6 +185,8 @@ const faData = name => {
   if (!used[name] && !FA_ALL) loadAllIcons(); // unbekanntes Icon vor dem Nachladen: fa-all.js sofort holen statt nach dem Start
   return used[name];
 };
+// Pfad des Icons als [Breite, Höhe, SVG-Pfad] oder null (Bild, unbekannt): für das kleine Symbol der Android-Meldungen (TaskAlarms.java zeichnet ihn weiß)
+export const iconPath = ico => { if (!ico || ico.startsWith("img:")) return null; const n = faNameOf(ico), p = n && faData(n); return p ? [p[0], p[1], p[2]] : null; };
 export const iconHTML = ico => ico ? (ico.startsWith("img:") ? "·" : ico.startsWith("fa:") ? (faData(ico.slice(3)) ? faSVG(faData(ico.slice(3))) : "·") : svgFor(ico) || ico) : "·";
 // Suchbegriffe ohne Umlaute/Akzente und Groß-/Kleinschreibung vergleichen ("fußball" = "fussball")
 export const norm = s => s.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "");

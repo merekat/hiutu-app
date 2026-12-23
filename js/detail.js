@@ -62,8 +62,8 @@ const linkify = text => splitLinks(text).map(p => p.url ? `<a href="${esc(p.url)
 const joinHTML = href => `<${href ? `a href="${esc(href)}" target="_blank" rel="noopener noreferrer"` : "span"} class="dt-join"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>Beitreten</${href ? "a" : "span"}>`;
 const COPY_BTN = `<button type="button" class="dt-copy" aria-label="In die Zwischenablage kopieren" title="Kopieren"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5v-.5a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2h.5"/></svg></button>`; // nur am Desktop sichtbar (style.css)
 const withLink = e => locIsLink(e) ? { ...e, link: e.loc.trim(), loc: "" } : e; // Web-Adresse unter "Ort" (core.js, locIsLink) erscheint als Link
-// Benachrichtigung kurz, die früheste zuerst: "Bei Beginn", "15 Min. vorher", "1 Tag, 1 Std. und 15 Min. vorher", "1 Std. vorher, bei Beginn"
-const leadUnit = n => n % 1440 === 0 ? (n === 1440 ? "1 Tag" : `${n / 1440} Tage`) : n % 60 === 0 ? `${n / 60} Std.` : `${n} Min.`;
+// Benachrichtigung kurz, die früheste zuerst: "Bei Beginn", "15 Min. vorher", "1 Tag, 1 Stunde und 15 Min. vorher", "2 Stunden vorher, bei Beginn" (Stunden ausgeschrieben)
+const leadUnit = n => n % 1440 === 0 ? (n === 1440 ? "1 Tag" : `${n / 1440} Tage`) : n % 60 === 0 ? `${n / 60} ${n === 60 ? "Stunde" : "Stunden"}` : `${n} Min.`;
 const andJoin = a => a.length > 1 ? a.slice(0, -1).join(", ") + " und " + a.at(-1) : a[0] || "";
 export const leadText = notify => {
   const l = [...new Set(leads(notify))].filter(n => typeof n === "number" && n >= 0).sort((a, b) => b - a), before = l.filter(n => n > 0).map(leadUnit);

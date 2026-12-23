@@ -118,6 +118,10 @@ export function agSuggestions(day, n = 4, minBlock = 30) {
   const taskTimes = TASKS.filter(k => !k.done && k.time && k.due === isoDay(day)).map(k => mins(k.time));
   const sportEnds = eventsForWeek(mondayOf(day)).filter(e => sameDay(e.day, day) && !e.allDay && !e.reminder && e.calendar === "Sport").map(e => mins(e.end)).sort((a, b) => a - b);
   const weekend = day.getDay() === 0 || day.getDay() === 6, out = [];
+  // placed: schon gesetzte Vorschläge und schon eingeplante Tasks des Tages { list, st, end, g }; g = Pause, in der sie liegen (-1: in keiner)
+  const placed = TASKS.filter(k => !k.done && k.time && k.due === isoDay(day)).map(k => { const st = mins(k.time), sl = slots.find(([a, b]) => st >= a && st < b);
+    return { list: listOf(k), st, end: st + Math.max(taskDur(k), minBlock), g: sl ? sl[2] : -1 }; });
+  const dist = (a0, a1, p) => Math.max(0, a0 - p.end, p.st - a1); // Abstand zwischen [a0, a1] und einem Eintrag (0 = berührt oder überlappt)
   for (const t of agCands()) {
     if (out.length >= n) break;
     const dur = taskDur(t), need = Math.max(dur, minBlock), w = listWindows()[listOf(t)] || { from: 0, to: 1440 };
@@ -128,12 +132,19 @@ export function agSuggestions(day, n = 4, minBlock = 30) {
       const sl = slots.find(([s, x]) => e >= s - 15 && e < x), st = sl && Math.ceil(Math.max(e, sl[0], w.from) / 15) * 15;
       if (sl && free(sl, st)) { hit = { sl, st }; break; }
     }
-    if (!hit) for (const sl of [...slots].sort((a, b) => (a[2] - turn + G) % G - (b[2] - turn + G) % G || a[0] - b[0])) { // ab der Pause, die dran ist, jeweils ihr frühester Platz
-      for (let st = Math.ceil(Math.max(sl[0], w.from) / 15) * 15; st + need <= Math.min(sl[1], w.to); st += 15) if (free(sl, st)) { hit = { sl, st }; break; }
+    // Gleiche Listen bündeln: in eine Pause mit einem Vorschlag oder eingeplanten Task derselben Liste, dort möglichst direkt daneben; sonst reihum ab der Pause, die dran ist
+    const L = listOf(t), same = placed.filter(p => p.list === L);
+    const near = (a0, a1, g) => Math.min(Infinity, ...same.filter(p => p.g === g).map(p => dist(a0, a1, p))); // Infinity: keiner derselben Liste in der Pause
+    if (!hit) for (const sl of [...slots].sort((a, b) => near(a[0], a[1], a[2]) - near(b[0], b[1], b[2]) || (a[2] - turn + G) % G - (b[2] - turn + G) % G || a[0] - b[0])) {
+      const lo = Math.ceil(Math.max(sl[0], w.from) / 15) * 15, hi = Math.min(sl[1], w.to) - need, starts = [];
+      for (let st = lo; st <= hi; st += 15) starts.push(st);
+      if (same.some(p => p.g === sl[2])) starts.sort((a, b) => near(a, a + need, sl[2]) - near(b, b + need, sl[2]) || a - b); // am nächsten an derselben Liste zuerst
+      for (const st of starts) if (free(sl, st)) { hit = { sl, st }; break; }
       if (hit) break;
     }
     if (!hit) continue;
     out.push({ task: t, start: hit.st });
+    placed.push({ list: L, st: hit.st, end: hit.st + need, g: hit.sl[2] });
     const [s, e, g] = hit.sl; // die Lücke ist ab jetzt um die Dauer des Vorschlags kleiner
     slots.splice(slots.indexOf(hit.sl), 1, ...[[s, hit.st, g], [hit.st + need, e, g]].filter(([a, b]) => b - a >= 15));
     turn = (g + 1) % G; // mindestens 30 Min. Abstand, damit sich Vorschläge nicht überdecken

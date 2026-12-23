@@ -31,7 +31,7 @@ public class TaskActionReceiver extends BroadcastReceiver {
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) return; // ohne Anmeldung: nur die Warteschlange auf dem Gerät
         Map<String, Object> doc = new HashMap<>();
-        doc.put("task", task); doc.put("occ", o.optString("occ")); doc.put("act", act); doc.put("t", t);
+        doc.put("task", task); doc.put("occ", o.optString("occ")); doc.put("act", act); doc.put("t", t); doc.put("c", 2); // wie PROTO in db.js: die Firestore-Regel lehnt Schreiben ohne c >= 2 ab
         // goAsync: höchstens ~8 s (Android meldet nach 10 s „App reagiert nicht“). Offline bestätigt Firestore nie;
         // der Auftrag liegt dann schon in der Warteschlange und Firestore sendet ihn später selbst
         PendingResult pr = goAsync();

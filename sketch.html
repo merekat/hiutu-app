@@ -109,12 +109,22 @@
   .kv > b { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #6b6a80; } .kv > b small { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; color: #8b8a9e; margin-top: 3px; }
   .kv .lab { padding-top: 16px; }
   .hu { box-shadow: 0 6px 22px rgba(30, 40, 70, .16); }
+  /* Alle Meldungen */
+  .algrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 28px 24px; align-items: start; }
+  .alc { display: grid; gap: 10px; align-content: start; }
+  .alc h2 .tag { margin-left: auto; } .tag.pl { background: #8b8a9e; }
+  .spec { margin: 0; display: grid; grid-template-columns: 74px 1fr; gap: 4px 10px; font-size: 12.5px; color: #3d3c50; }
+  .spec dt { color: #8b8a9e; } .spec dd { margin: 0; }
+  .tk.rt span { flex: 1; } .tk.rt .box { width: 18px; height: 18px; }
+  .ev-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 24px; }
+  .acts-now { gap: 20px; }
   @media (max-width: 760px) { .kv { grid-template-columns: 1fr; } .kv > b:not(.lab) { display: none; } }
 </style>
 </head>
 <body>
-<nav class="pick"><div><b>Skizze</b><button type="button" data-p="m">Benachrichtigungen</button><button type="button" data-p="wod">WOD</button><button type="button" data-p="ic">Icons</button><button type="button" data-p="tu">Kontingent</button><button type="button" data-p="kn">Knöpfe</button></div><div id="tupick" hidden><b>Variante</b></div></nav>
-<main id="m"></main>
+<nav class="pick"><div><b>Skizze</b><button type="button" data-p="al">Alle Meldungen</button><button type="button" data-p="m">Benachrichtigungen</button><button type="button" data-p="wod">WOD</button><button type="button" data-p="ic">Icons</button><button type="button" data-p="tu">Kontingent</button><button type="button" data-p="kn">Knöpfe</button></div><div id="tupick" hidden><b>Variante</b></div></nav>
+<main id="al" hidden></main>
+<main id="m" hidden></main>
 <main id="ic" hidden></main>
 <main id="tu" hidden></main>
 <main id="kn" hidden></main>
@@ -488,17 +498,79 @@ const renderKb = () => {
       <b class="lab">Eingeklappt<small>beide gleich, ohne Knöpfe</small></b><div class="shade">${KX.slice(0, 2).map(x => card(x, "zu", false, v)).join("")}</div><div class="shade">${KX.slice(0, 2).map(x => card(x, "zu", true, v)).join("")}</div></div></div>`;
 };
 renderKb();
+// ── Alle Meldungen, wie sie heute gebaut sind (notify.js alarmPlan/digestPlan, TaskAlarms.java), Stand 2026-12-23. Texte und Farben aus dem Code
+// Kreis des kleinen Symbols = Farbe der Meldung (setColor/iconColor); Symbol überall das Hiutu-Logo, außer Sonne/Mond. Eigene Knöpfe: Farben wie TaskAlarms.buttons
+const hx = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), toHex = a => "#" + a.map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
+const mixC = (a, b, t) => toHex(hx(a).map((v, i) => v * t + hx(b)[i] * (1 - t)));
+const pill = col => { const [r, gg, b] = hx(col), lum = (.2126 * r + .7152 * gg + .0722 * b) / 255; return [mixC(col, "#ffffff", .12), lum < .25 ? mixC(col, "#ffffff", .82) : mixC(col, "#000000", .78)]; };
+const HOOK = `<svg viewBox="0 0 24 24"><path d="M4.5 12.8l4.8 4.8L19.5 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`; // Erledigt: schlichter Haken (entschieden 2026-12-23)
+const AI = { "Erledigt": "hook", "Verschieben": "calendar-day", "Alle auf morgen": "forward", "Route": "location-arrow", "Anrufen": "phone", "Beitreten": "video", "Anmelden": "user-plus" };
+const own = (col, a) => { const [bg, fg] = pill(col); return `<div class="kb kb1" style="--kbg:${bg};--kfg:${fg}">${a.map(x => `<span>${AI[x] === "hook" ? HOOK : I(AI[x])}${x}</span>`).join("")}</div>`; };
+const txt = a => `<div class="acts-now">${a.map(x => `<span>${x}</span>`).join("")}</div>`;
+const AL_SYM = { logo: LOGO, sun: DAY, moon: EVE };
+// Eine Meldung aufgeklappt; kb: "own" (eigene Knöpfe), "txt" (Android-Aktionen des Plugins), "plan" (geplant: eigene Knöpfe nach dem Umzug)
+const al = ({ col, t, b = "", body = "", sym = "logo", a = [], kb = "txt", sum = "", solid = false }) =>
+  `<div class="n" style="--c:${col}"><div class="si" style="--ci:${col}">${AL_SYM[sym] || I(sym)}</div><div class="hd"><b>Hiutu</b>${sum ? `<span>· ${sum}</span>` : ""}<span class="chev">⌃</span></div>
+   <div class="t">${t}</div>${b ? `<div class="b">${b}</div>` : ""}${body}${a.length ? (kb === "txt" ? txt(a) : solid ? `<div class="kb kb1" style="--kbg:#eceff8;--kfg:#4b5a8c">${a.map(x => `<span>${AI[x] === "hook" ? HOOK : I(AI[x])}${x}</span>`).join("")}</div>` : own(col, a)) : ""}</div>`;
+const spec = rows => `<dl class="spec">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+const box = (nr, title, sub, who, cards, rows, plan) => `<section class="alc"><h2>${nr} · ${title}<em>${sub}</em><span class="tag ${who === "Java" ? "" : "pl"}">${who}</span></h2>
+  <div class="shade">${cards}</div>${spec(rows)}${plan ? `<p class="why"><b>Nach dem Umzug nach Java:</b></p><div class="shade">${plan}</div>` : ""}</section>`;
+const COL = { work: "#97a0b2", priv: "#4fb3bb", sport: "#6f9be0", bday: "#d877bd", task: "#6b7487", imp: "#c2405a", day: "#c2405a", eve: "#2c3e78", none: "#e2506a" };
+const dRows = (rows, done = []) => `<div class="ag">${rows}</div>`;
+const tkRow = (t, imp) => `<div class="tk rt${imp ? " imp" : ""}"><span>${t}</span><i class="box"></i></div>`; // Kreis rechts wie in der App
+const evRow = (h, t, k) => `<div class="r" style="--k:${COL[k]}"><time>${h}</time><i></i><span>${t}</span></div>`;
+document.getElementById("al").innerHTML = `<div class="ic-wrap" style="width:min(1240px,100%)"><h2>Alle Meldungen<em>Stand 23.12., so wie sie heute gebaut sind; aufgeklappt (eingeklappt zeigt Android nur Titel und Text, keine Knöpfe)</em></h2>
+<p class="why">Kreis = Farbe der Meldung, darin das kleine Symbol: das Icon des Termins bzw. Tasks (Überblick/Rückblick Sonne bzw. Mond, „Hiutu kurz öffnen“ das Logo). Zu helle Kreisfarben dunkelt Android selbst ab. Alle Meldungen zeigt TaskAlarms.java mit eigenen Knöpfen.</p>
+<div class="algrid">
+${box(1, "Termin", "je Erinnerung des Termins (Vorlauf)", "Java",
+  al({ col: COL.priv, sym: "tooth", t: "Zahnarzt in 1 Stunde", b: "09:30–10:30 · Hauptstr. 5", a: ["Route"], kb: "own" })
+  + al({ col: COL.work, sym: "users", t: "Redaktionskonferenz in 10 Minuten", b: "15:00–16:30", a: ["Beitreten"], kb: "own" })
+  + al({ col: COL.priv, sym: "hand-holding-medical", t: "Physiotherapie morgen", b: "11:00–11:45", a: ["Anrufen"], kb: "own" })
+  + al({ col: COL.work, sym: "handshake", t: "Kundengespräch", b: "14:00–15:00", a: ["Beitreten", "Anrufen"], kb: "own" })
+  + al({ col: COL.sport, sym: "dumbbell", t: "Crossfit in 45 Minuten", b: "16:45–17:45 · Beispielstr. 23", a: ["Route"], kb: "own" }),
+  [["Titel", "Termin + Vorlauf: „in 10 Minuten“, „in 1 Stunde“, „in 2 Stunden“, „morgen“, „in 3 Tagen“; zum Beginn nur der Titel"],
+   ["Text", "„09:30–10:30“ und, wenn der Ort eine Adresse ist, „· Hauptstr. 5“ (kurz); ganztägig: „Ganztägig“ (Meldung um 9:00)"],
+   ["Knöpfe", "Beitreten (video), Anrufen (phone), Route (location-arrow): öffnen Videocall, Telefon bzw. Maps direkt. Anrufen und Route nie zusammen"],
+   ["Antippen", "öffnet den Termin in Hiutu"], ["Kanal", "Termine (Ton, Vibration, Pop-up)"], ["Farbe", "Punktfarbe des Kalenders"], ["Symbol", "Icon des Termins"]])}
+${box(2, "Task mit Uhrzeit", "zur Uhrzeit des Tasks", "Java",
+  al({ col: COL.imp, sym: "bell", t: "Steuererklärung abschicken", a: ["Erledigt", "Verschieben"], kb: "own" })
+  + al({ col: COL.task, sym: "seedling", t: "Blumen gießen", a: ["Erledigt"], kb: "own" }),
+  [["Titel", "Titel des Tasks, kein Text darunter (auch kein Vorlauf, Tasks erinnern zur Uhrzeit)"],
+   ["Knöpfe", "Erledigt (schlichter Haken), Verschieben (calendar-day); wiederkehrende Tasks nur Erledigt. Beide wirken ohne die App zu öffnen"],
+   ["Antippen", "öffnet den Task in Hiutu"], ["Kanal", "Aufgaben mit Uhrzeit (Ton, Vibration, Pop-up)"],
+   ["Farbe", "wichtig Rosé-Rot #c2405a, sonst Grau #6b7487 (wie in der App, etwas dunkler, sonst dunkelt Android ab)"], ["Symbol", "Icon des Tasks (ohne eigenes: Glocke)"]])}
+${box(3, "Tagesüberblick", "morgens, Standard 08:00, nur wenn es Termine oder Tasks gibt", "Java",
+  al({ col: COL.day, sym: "sun", t: "Tagesüberblick", body: dRows(`<div class="bd">${I("cake-candles")}Anna</div>` + evRow("09:00", "Standup", "work") + evRow("12:30", "Mittag mit Kim", "priv") + evRow("16:45", "Crossfit", "sport") + `<hr>` + tkRow("Steuererklärung abschicken", true) + tkRow("Geschenk für Anna besorgen")) }),
+  [["Titel", "„Tagesüberblick“; eingeklappt darunter „4 Termine · 3 Tasks“"],
+   ["Zeilen", "Ganztägiges zuerst (Geburtstag mit Torte, nur der Titel des Eintrags), dann Termine mit Zeit und Balken; Linie; Tasks mit Kreis rechts, wichtige zuerst und rot, keine Uhrzeit. Ab 11 Zeilen „+ N weitere“"],
+   ["Kreis", "hakt ab, ohne die App zu öffnen; die Zeile verschwindet, die Zählung oben passt sich an; ist nichts mehr übrig, verschwindet die Meldung"], ["Knöpfe", "keine"],
+   ["Antippen", "öffnet die Agenda (Seite 1)"], ["Kanal", "Tagesüberblick und Abendrückblick (leise, ohne Pop-up), ohne Uhrzeit im Kopf"]])}
+${box(4, "Abendrückblick", "abends, Standard 21:00, nur wenn Tasks von heute offen sind", "Java",
+  al({ col: COL.eve, sym: "moon", t: "Offen von heute", body: dRows(tkRow("Steuererklärung abschicken", true) + tkRow("Geschenk für Anna besorgen") + tkRow("Fahrrad aufpumpen")), a: ["Alle auf morgen"], kb: "own", solid: true }),
+  [["Titel", "„Offen von heute“; eingeklappt „3 Tasks“"], ["Zeilen", "nur offene Tasks des Tages, wichtige zuerst"],
+   ["Kreis", "rechts; hakt ab, die Zeile verschwindet; ist nichts mehr offen, verschwindet die Meldung"],
+   ["Knöpfe", "Alle auf morgen (forward): verschiebt alle offenen auf morgen, ohne die App zu öffnen. Fläche helles Blau #eceff8, Schrift und Symbol #4b5a8c (wie unter „Knöpfe“). <b>Text noch offen</b>"],
+   ["Antippen", "öffnet die Agenda"], ["Kanal", "wie Tagesüberblick (leise)"]])}
+${box(5, "Teamup: Anmeldung offen", "wenn die Anmeldung für deinen offenen Kurstermin öffnet (10 Tage vorher)", "Java",
+  al({ col: COL.sport, sym: "dumbbell", t: "Freie Plätze: Crossfit", b: "Do 31.12. · 11:00 · 1/14 belegt", a: ["Anmelden"], kb: "own" }),
+  [["Titel", "„Freie Plätze: “ + Titel des eigenen Termins (Crossfit, Endurance, Yoga)"], ["Text", "Wochentag, Datum, Beginn, Belegung „n/max belegt“ zum Zeitpunkt der Planung"],
+   ["Knöpfe", "Anmelden (user-plus): öffnet den Kurs in der Teamup-App (über Hiutu)"], ["Antippen", "öffnet den Termin in Hiutu"], ["Kanal", "Teamup-Anmeldung (Ton, Vibration, Pop-up)"]])}
+${box(6, "Hiutu kurz öffnen", "einen Tag bevor die geplanten Erinnerungen enden (180 Tage bzw. 400 Alarme)", "Java",
+  al({ col: COL.none, t: "Hiutu kurz öffnen", b: "Erinnerungen sind bis 24.3. geplant. Einmal öffnen, dann plant Hiutu weiter." }),
+  [["Knöpfe", "keine"], ["Antippen", "öffnet Hiutu"], ["Kanal", "Termine"], ["Farbe", "Koralle #e2506a (kein Kalender), Symbol Hiutu-Logo"]])}
+</div>
+<p class="why">Nur entworfen, nicht gebaut: Teamup „Termin entfällt“, Geburtstag am Vortag, Systemhinweise (Reiter „Benachrichtigungen“).</p></div>`;
 </script>
 <script>
 // Umschalter: #wod in der Adresse öffnet die WOD-Skizze
 const $wod = document.getElementById("wod"), $m = document.getElementById("m"), $ic = document.getElementById("ic"), $tu = document.getElementById("tu"), $tup = document.getElementById("tupick"), $kn = document.getElementById("kn");
 const pick = p => {
-  $m.hidden = p !== "m"; $wod.hidden = p !== "wod"; $ic.hidden = p !== "ic"; $tu.hidden = $tup.hidden = p !== "tu"; $kn.hidden = p !== "kn";
+  document.getElementById("al").hidden = p !== "al"; $m.hidden = p !== "m"; $wod.hidden = p !== "wod"; $ic.hidden = p !== "ic"; $tu.hidden = $tup.hidden = p !== "tu"; $kn.hidden = p !== "kn";
   document.querySelectorAll(".pick [data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === p));
-  history.replaceState(null, "", p === "m" ? location.pathname : "#" + p);
+  history.replaceState(null, "", p === "al" ? location.pathname : "#" + p);
 };
 document.querySelectorAll(".pick [data-p]").forEach(b => b.onclick = () => pick(b.dataset.p));
-pick(["#wod", "#ic", "#tu", "#kn"].includes(location.hash) ? location.hash.slice(1) : "m");
+pick(["#wod", "#ic", "#tu", "#kn", "#m"].includes(location.hash) ? location.hash.slice(1) : "al");
 </script>
 </body>
 </html>

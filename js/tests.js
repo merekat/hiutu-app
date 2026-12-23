@@ -35,11 +35,13 @@ import {
   setPattern,
   setTasks,
   snap,
+  listWindows,
+  taskDurs,
   suggestsList,
   TASKS
 } from "core";
 import { leadText, openDetail, sameEntries } from "detail";
-import { alarmPlan, digestPlan, inLead, noticeActs, takeActions } from "notify";
+import { alarmPlan, digestPlan, inLead, nativeItem, noticeActs, takeActions } from "notify";
 import { moveEvent, moveTask, nightMove } from "dnd";
 import { agSuggestions, nestParents } from "agenda";
 import { freeSlots } from "panels";
@@ -51,7 +53,7 @@ import { openSheet, shortAddr, takeShownTime } from "sheet";
 import { show, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, planHours, T_START, twoLines } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
-import { applyTaskAction, bySuggest, listHidden, nextDue, rolloverTasks } from "tasks";
+import { applyTaskAction, bySuggest, listHidden, nextDue, rolloverTasks, TASK_LISTS } from "tasks";
 import { classKind, FEED, loadClasses, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
 import { noClass } from "wod";
 import { appTarget } from "applinks";
@@ -328,7 +330,18 @@ function unitTests() {
     const plan = alarmPlan(new Date(2030, 0, 14, 8, 0)), ids = plan.filter(a => a.name === "Shake").map(a => a.id);
     eq("Alarme: gleichnamige Tasks zur selben Zeit getrennt", [ids.length, new Set(ids).size], [2, 2]);
     eq("Alarme: jeder hat Kalender und Kanal (sonst bricht das Planen ab)", plan.filter(a => typeof a.cal !== "string" || !a.ch).length, 0);
+    TASKS.push({ id: "tC", title: "Steuer", due: "2030-01-15", time: "09:00", important: true });
+    const st = alarmPlan(new Date(2030, 0, 14, 8, 0)).filter(a => a.task === "tC" || a.task === "tA");
+    eq("Alarme: Task wichtig/unwichtig und eigenes Symbol (Pfad) für den Kreis", st.map(a => [a.task, a.imp, Array.isArray(a.ic) && a.ic.length === 3 && typeof a.ic[2] === "string"]), [["tC", true, true], ["tA", false, true]]);
     TASKS.splice(n0);
+  }
+  { // Termin-Meldungen über TaskAlarms.java: Knöpfe als Liste, Farbe des Kalenders, Kanal; Teamup „Anmelden“; ohne Kalender Koralle
+    const hex = () => "#4fb3bb";
+    eq("Java-Meldung: Termin mit Videolink und Telefon", nativeItem({ id: 1, at: 2, title: "T", body: "B", cal: "Privat", ch: "termine", urls: { join: "https://meet.google.com/x", call: "tel:123" }, act: "join-call", day: "2030-01-15", start: "09:00", name: "T", ic: [1, 1, "M0 0"] }, hex),
+      { id: 1, at: 2, title: "T", body: "B", color: "#4fb3bb", ic: [1, 1, "M0 0"], ch: "termine", acts: [{ k: "join", url: "https://meet.google.com/x" }, { k: "call", url: "tel:123" }], day: "2030-01-15", start: "09:00", name: "T" });
+    eq("Java-Meldung: Teamup und „Hiutu kurz öffnen“", [nativeItem({ act: "signup", url: "u", cal: "Sport", ch: "teamup" }, hex).acts, nativeItem({ cal: "", ch: "termine", act: "" }, hex).color, nativeItem({ cal: "", ch: "termine", act: "" }, hex).acts],
+      [[{ k: "signup", url: "u" }], "#e2506a", []]);
+    eq("Java-Meldung: Task mit Farbe nach Wichtigkeit", [nativeItem({ task: "t1", imp: true }).color, nativeItem({ task: "t2" }).color], ["#c2405a", "#6b7487"]);
   }
   { // Kein Kurs zur Uhrzeit: nur offene Crossfit/Endurance/Yoga, nur wenn der Tag geladen ist und kein Kurs der Art zur Startzeit
     const d = new Date(2030, 0, 15), at = h => new Date(2030, 0, 15, h).getTime();
@@ -419,7 +432,7 @@ function unitTests() {
 
   eq("Ort: Telefon, Videolink, Link, Adresse", [locPhone("+49 211 12 34-56"), locPhone("Tel. 0211/123456"), locPhone("Hauptstr. 5"), locPhone("1234"), locKind("0211 123456"), locKind("https://zoom.us/j/123"), locKind("https://example.org/x"), locKind("https://maps.app.goo.gl/abc"), locKind("Hauptstr. 5, Berlin"), locKind(" ")],
     ["+49211123456", "0211123456", "", "", "phone", "video", "link", "place", "place", ""]);
-  eq("Benachrichtigung kurz", [leadText(0), leadText(15), leadText([0, 60]), leadText([1440, 15, 60]), leadText(2880), leadText([])], ["Bei Beginn", "15 Min. vorher", "1 Std. vorher, bei Beginn", "1 Tag, 1 Std. und 15 Min. vorher", "2 Tage vorher", ""]);
+  eq("Benachrichtigung kurz", [leadText(0), leadText(15), leadText([0, 60]), leadText([1440, 15, 60]), leadText(2880), leadText([])], ["Bei Beginn", "15 Min. vorher", "1 Stunde vorher, bei Beginn", "1 Tag, 1 Stunde und 15 Min. vorher", "2 Tage vorher", ""]);
   eq("Adresse kürzen", [shortAddr("Hauptfläche (Beispielstr. 23, Berlin, Berlin, 12345, DE)"), shortAddr("Hauptstr. 5 Aufgang 2, 10115 Berlin"), shortAddr("irgendwo")], ["Beispielstr. 23, 12345 Berlin", "Hauptstr. 5, 10115 Berlin", "irgendwo"]);
 
   // iCal-Import (Google-Export): Serien, Auflösung, ganztägig, Mitternacht, Erinnerung (gleitende Zeiten ohne Z: unabhängig von der Zeitzone)
@@ -561,9 +574,12 @@ async function uiTests() {
     const l = [{ id: "s", list: "Shopping", carried: 5 }, { id: "f", list: "Finanzen" }, { id: "a", list: "Alltag" }, { id: "i", list: "Shopping", important: true }].sort(bySuggest).map(t => t.id).join("");
     if (l !== "iafs") throw new Error("Reihenfolge " + l);
   });
-  await step("Agenda-Vorschläge: reihum auf die Pausen verteilt, nicht alle in die erste", () => {
+  const freeLists = () => TASK_LISTS.filter(l => !listWindows()[l] && suggestsList(l) && l !== "Sport"); // Listen ohne Zeitfenster und Sonderregel
+  await step("Agenda-Vorschläge: verschiedene Listen reihum auf die Pausen verteilt, nicht alle in die erste", () => {
     const d = new Date(); d.setDate(d.getDate() + 1);
-    const tk = ["a", "b"].map(x => ({ id: "tq" + x, title: "Vorschlag " + x, done: false, list: "Alltag", important: true }));
+    const [l1, l2] = freeLists();
+    if (!l2) return;
+    const tk = [["a", l1], ["b", l2]].map(([x, list]) => ({ id: "tq" + x, title: "Vorschlag " + x, done: false, list, important: true }));
     TASKS.push(...tk);
     try {
       const gaps = freeSlots(new Date(d.getFullYear(), d.getMonth(), d.getDate(), T_START, 0)).filter(([a, b]) => b - a >= 60);
@@ -573,6 +589,32 @@ async function uiTests() {
       if (mine.length < 2 || gapOf(mine[0]) === gapOf(mine[1])) throw new Error("beide in derselben Pause: " + mine.join(","));
     } finally { tk.forEach(x => TASKS.splice(TASKS.indexOf(x), 1)); }
   });
+  // Tag mit mindestens zwei Pausen, alle mindestens 90 Min. (Beispieldaten haben wiederkehrende Termine); nur die Tasks des Tests, Zeitfenster und Dauern wie vorgegeben
+  const twoGaps = fn => { const tk = [], keep = TASKS.splice(0, TASKS.length), was = ["windows", "durs"].map(k => getSetting(k, undefined));
+    setSetting("windows", {}); setSetting("durs", {});
+    try {
+      let d = null, gaps = [];
+      for (let i = 0; i < 60 && !d; i++) { const x = new Date(2030, 0, 14 + i), g = freeSlots(new Date(2030, 0, 14 + i, 8)); if (g.length >= 2 && g.every(([a, b]) => b - a >= 90)) { d = x; gaps = g; } }
+      if (!d) throw new Error("kein Tag mit zwei Pausen gefunden");
+      return fn(d, tk, m => gaps.findIndex(([a, b]) => m >= a && m < b), gaps);
+    } finally { TASKS.splice(0, TASKS.length, ...keep); ["windows", "durs"].forEach((k, i) => setSetting(k, was[i])); } };
+  const mk = (tk, list, rest = {}) => { const t = { id: "tq" + tk.length, title: "Vorschlag " + tk.length, done: false, list, important: true, ...rest }; tk.push(t); TASKS.push(t); return t; };
+  const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  await step("Agenda-Vorschläge: gleiche Liste in dieselbe Pause, andere Liste in die nächste", () => twoGaps((d, tk, gap) => {
+    const [l1, l2] = freeLists();
+    if (!l2) return;
+    const a = mk(tk, l1), b = mk(tk, l2), c = mk(tk, l1), got = agSuggestions(d, 12), at = t => got.find(x => x.task === t)?.start;
+    if ([a, b, c].some(t => at(t) == null)) throw new Error("nicht alle vorgeschlagen");
+    if (gap(at(a)) !== gap(at(c)) || gap(at(b)) === gap(at(a))) throw new Error(`a ${at(a)}, b ${at(b)}, c ${at(c)}`);
+  }));
+  await step("Agenda-Vorschläge: zu einem schon eingeplanten Task derselben Liste in dessen Pause", () => twoGaps((d, tk, gap, gaps) => {
+    const [l1, l2] = freeLists();
+    if (!l2) return;
+    const p = gaps[0][1] - 30; // eingeplant am Ende der ersten Pause: ohne die Regel käme y reihum in die zweite
+    mk(tk, l2, { due: isoDay(d), time: hm(p), planned: true });
+    const x = mk(tk, l1), y = mk(tk, l2), got = agSuggestions(d, 12), at = t => got.find(g => g.task === t)?.start;
+    if (at(x) == null || at(y) == null || gap(at(y)) !== 0) throw new Error(`x ${at(x)}, y ${at(y)}, eingeplant ${p}`);
+  }));
   await step("Tagesüberblick und Abendrückblick: nur eingeschaltet, abends nur mit offenen Tasks; „Alle auf morgen“ verschiebt einmalige", () => {
     const keys = ["digestDay", "digestEve", "digestDayAt", "digestEveAt"], was = keys.map(k => getSetting(k, undefined));
     const d = new Date(); d.setDate(d.getDate() + 3); const iso = isoDay(d), next = isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));

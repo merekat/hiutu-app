@@ -272,6 +272,9 @@ function unfoldOthers(list, key) { // list: die (ggf. neu gezeichnete) Liste; al
     b.animate([FOLDED, foldFrame(b)], FOLD).onfinish = () => { b.style.overflow = ""; };
   });
 }
+// Offene Eingabe abbrechen (Zurück-Taste am Handy, wie Esc): true, wenn eine offen war. Bei offener Tastatur schließt Android mit dem ersten Zurück nur die Tastatur
+let cancelCur = null;
+export const cancelAdd = () => { if (!cancelCur) return false; cancelCur(); return true; };
 export function startAdd(box) {
   const btn = box?.querySelector(".imp-add");
   if (!btn || $view.querySelector(".imp-in")) return;
@@ -285,6 +288,7 @@ export function startAdd(box) {
   let closed = false;
   const finish = (commit, again) => {
     if (closed) return; closed = true;
+    cancelCur = null;
     const title = inp.value.trim();
     if (commit && title) {
       TASKS.unshift({ id: "t" + Date.now(), title, done: false, planned: false, list: key === META_LIST ? TASK_LISTS[0] : key, important: key === META_LIST || undefined }); // „Wichtig“ ist nur eine Sicht: neue Aufgabe landet in der ersten Liste, mit Stern. Vorn eingefügt: steht direkt unter der Eingabe (bei gleichem Rang)
@@ -296,6 +300,7 @@ export function startAdd(box) {
     } else {
       if (phone && box.isConnected) unfoldOthers(box.closest(".tasks"), key);
       if (!inp.isConnected) return;
+      if (document.activeElement === inp) { inp.value = ""; inp.blur(); } // aus dem Eingabefeld heraus (Tastatur zu); blur findet nichts mehr zu tun
       if (reduced()) return inp.replaceWith(btn);
       inp.value = ""; // zurück zu „+ Neue Aufgabe“: umgekehrter Übergang, dann der Knopf
       inp.animate([{}, { borderColor: "transparent", backgroundColor: "transparent" }], { duration: 180, easing: "ease-in", fill: "forwards" }).onfinish = () => inp.isConnected && inp.replaceWith(btn);
@@ -307,6 +312,7 @@ export function startAdd(box) {
     else if (e.key === "Escape") { e.preventDefault(); finish(false); }
   });
   inp.addEventListener("blur", () => setTimeout(() => finish(true, false), 0));
+  cancelCur = () => finish(false);
 }
 document.addEventListener("keydown", e => { // Capture: vor den Seiten- und Listenwechseln per Pfeiltaste
   if (e.altKey || e.ctrlKey || e.metaKey) return;

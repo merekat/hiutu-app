@@ -2,6 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Schicht: direkt über core, importiert nur store (keine Oberfläche). Wer nach einem Abruf neu zeichnen will, meldet sich mit onFeed an (start.js).
 // Die Adresse ist ein Geheimnis: sie liegt nur in den Einstellungen (settings-v1, "teamupUrl") dieses Browsers, nie im Code.
+import { T } from "i18n";
 import { bumpData, getSetting } from "store";
 
 const pad = n => String(n).padStart(2, "0");
@@ -91,14 +92,14 @@ export function loadFeed(force = false) {
   busy = (async () => {
     try {
       const r = await fetch(url, { cache: "no-store" });
-      if (!r.ok) throw new Error("Antwort " + r.status);
+      if (!r.ok) throw new Error(T("Antwort {0}", r.status));
       const text = await r.text();
       if (!/BEGIN:VCALENDAR/.test(text)) throw new Error("keine Kalenderdatei");
       setFeed(parseIcs(text));
       try { localStorage.setItem("teamup-feed", JSON.stringify(FEED)); } catch {}
       status = { at: Date.now(), ok: true, n: FEED.length };
     } catch (e) {
-      status = { at: Date.now(), ok: false, err: e instanceof TypeError ? "nicht erreichbar" : e.message };
+      status = { at: Date.now(), ok: false, err: e instanceof TypeError ? T("nicht erreichbar") : e.message };
     } finally { busy = null; }
     listeners.forEach(fn => fn());
   })();
@@ -154,7 +155,7 @@ export function loadClasses(days) {
       let url = `https://goteamup.com/api/v2/events?${new URLSearchParams({ provider_ids: id, starts_at_gte: from.toISOString(), starts_at_lte: new Date(to - 1000).toISOString(), page_size: "100" })}`; // starts_at_lt kennt die Schnittstelle nicht (liefert dann alles)
       for (let page = 0; url && page < 10; page++) { // mehrere Seiten, falls es viele Kurse sind
         const r = await fetch(url, { cache: "no-store", headers: { "Teamup-Provider-ID": id } });
-        if (!r.ok) throw new Error("Antwort " + r.status);
+        if (!r.ok) throw new Error(T("Antwort {0}", r.status));
         const j = await r.json();
         list.push(...(j.results || []));
         url = j.next || "";

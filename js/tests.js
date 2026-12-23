@@ -62,6 +62,7 @@ import { noClass } from "wod";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
 import { heroNote, lbsKg, parseWod, wodHead, wodKind, wodLine } from "btwb";
+import { EN } from "i18n";
 
 const results = [];
 const check = (name, ok, info = "") => results.push({ name, ok: !!ok, info });
@@ -782,6 +783,17 @@ async function uiTests() {
     try { const day = addDays(new Date(), 40); await loadClasses([day]); await loadClasses([day]); }
     finally { window.fetch = f0; setSetting("teamupStudio", had); }
     if (n !== 1) throw new Error("Abrufe: " + n);
+  });
+  await step("Englisch: jeder Text in T(\"…\") hat einen Eintrag, Platzhalter gleich", async () => {
+    const map = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports, out = [];
+    for (const [name, url] of Object.entries(map)) {
+      if (name === "tests" || name === "i18n" || name.startsWith("en-") || name.startsWith("fa-")) continue; // i18n: Beispiele im Kommentar
+      const src = await (await fetch(url)).text();
+      for (const m of src.matchAll(/\bT\("((?:[^"\\]|\\.)*)"/g)) { const k = JSON.parse('"' + m[1] + '"'); if (!(k in EN)) out.push(name + ": " + k); }
+    }
+    const ph = x => (x.match(/\{\d\}/g) || []).sort().join();
+    for (const [k, v] of Object.entries(EN)) if (ph(k) !== ph(v)) out.push("Platzhalter: " + k);
+    if (out.length) throw new Error(out.slice(0, 8).join(" | ") + (out.length > 8 ? ` (+${out.length - 8})` : ""));
   });
   await step("Neue Minute: Ansicht zeichnet neu (vergangene Termine), nicht bei offenem Menü", async () => {
     show("week", 0, true); document.activeElement?.blur?.();

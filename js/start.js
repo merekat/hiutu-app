@@ -2,7 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Einstiegspunkt: lädt alle Module (auch die, die nur Ereignisse anmelden) und startet erst danach. Er wird von keinem anderen Modul importiert, läuft also als letztes.
 import "debug";
-import "help";
+import { localizeStatic } from "help";
 import "task-gestures";
 import "month";
 import "dnd";
@@ -37,6 +37,7 @@ snapBorders();
 const initial = Object.keys(VIEW_HASH).find(v => VIEW_HASH[v] === location.hash.slice(1));
 const DEFAULT_VIEW = getSetting("startView", "today"); // Startseite (Einstellungen): today | week | future
 rolloverTasks(); // Aufgaben vom Vortag (oder länger) nachziehen, bevor etwas gezeichnet wird
+localizeStatic(); // feste Texte aus index.html in die gewählte Sprache
 show(VIEWS[initial] ? initial : DEFAULT_VIEW);
 
 // Tageswechsel, während die App offen ist: einmal pro Minute prüfen und beim Zurückkehren in die App

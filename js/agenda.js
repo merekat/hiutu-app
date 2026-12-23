@@ -8,6 +8,7 @@ import {
   EVREFS,
   FLOW,
   fmtDay,
+  fmtShort,
   HOLD_MS,
   isoDay,
   listWindows,
@@ -46,6 +47,7 @@ import {
   suppressClickUntil
 } from "dnd";
 import { $view } from "dom";
+import { T, tr } from "i18n";
 import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
 import { freeSlots, GAP_STEP, panelOpen, renderPanel } from "panels";
@@ -86,7 +88,7 @@ function agendaStrip(mon, now, sel) {
 
 // Link-Chip: auf schmalen Displays unter dem Titel (is-under), sonst rechts in der Karte (is-side); CSS blendet je eine Fassung aus
 const linkChip = (u, cls) => `<a class="a-linkchip ${cls}${isVideoUrl(u) ? " is-join" : ""}" tabindex="-1" href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${isVideoUrl(u) // Videocall: "Beitreten" statt der Adresse
-    ? `<svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>Beitreten`
+    ? `<svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>${T("Beitreten")}`
     : `<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/></svg>${esc(u.host.replace(/^www\./, ""))}`}</a>`;
 // ---------- Tasks aus den Listen in die Agenda holen (Platz 3 der Leiste) ----------
 // Kandidaten: offene Aufgaben ohne Datum und Uhrzeit (Reihenfolge: bySuggest in tasks.js, Alltag vorn, Shopping hinten). Vorschlagszeiten kommen aus den freien Lücken des Tages.
@@ -103,8 +105,8 @@ export function agTimes(day, n = 12) { // freie Startzeiten des Tages, reihum ü
   return out.sort((a, b) => a - b);
 }
 // Geschätzte Dauer (Minuten) aus dem Titel: kurz für Anrufe und Nachrichten, lang für große Brocken, sonst 30
-const taskDur = t => { const D = taskDurs(); return /anruf|call|antwort|schreib|mail|nachricht|bestell|buchen|erinner/i.test(t.title) ? D.short
-  : /steuer|erklärung|bewerbung|aufräum|reparier|ausmist|sortier|planen/i.test(t.title) ? D.long : D.normal; };
+const taskDur = t => { const D = taskDurs(); return /anruf|call|antwort|schreib|mail|nachricht|bestell|buchen|erinner|reply|text|message|order|book|remind/i.test(t.title) ? D.short
+  : /steuer|erklärung|bewerbung|aufräum|reparier|ausmist|sortier|planen|tax|application|tidy|clean|repair|declutter|sort out/i.test(t.title) ? D.long : D.normal; };
 // Wann eine Liste passt (Minuten ab Mitternacht): Arbeit nur werktags in der Arbeitszeit, Shopping nur zu Ladenöffnungszeiten
 // Vorschläge: die wichtigsten Kandidaten in die frühesten passenden Lücken. Jede Aufgabe braucht ihre Dauer am Stück und belegt sie,
 // das Zeitfenster ihrer Liste muss passen, Sport-Aufgaben bevorzugt direkt nach einem Sport-Termin, nicht zur Zeit eines anderen Tasks.
@@ -157,7 +159,7 @@ function agSchedule(task, start) {
   saveTasks();
   if (panelOpen) renderPanel();
   show("today", 0, true);
-offerUndo("Eingeplant " + fmtMin(start), before);
+offerUndo(T("Eingeplant {0}", fmtMin(start)), before);
 }
 // Elternteil je Eintrag ({s, t, task} in Minuten, nach Beginn sortiert): Index oder -1
 // Vorrang hat der engste Termin, der ihn ganz umfasst; sonst der zuletzt begonnene, in dem er beginnt (ragt dann hinaus)
@@ -227,14 +229,14 @@ export function agendaHTML(now) {
       ends.filter(p => items[p].t > nm).forEach(p => parts.push(endRow(p)));
     } else ends.forEach(p => parts.push(endRow(p)));
     if (it.sugg) { // Vorschlag aus den Tasks: Karte wie ein Task (wichtig rosé, sonst grau), ohne Rand; „Hinzufügen“ plant ihn ein, ein Tipp woanders beendet den Vorschlagsmodus
-      parts.push(`<div class="a-item is-sugg"><div class="a-time"><b>${esc(e.start)}</b></div><div class="a-card is-task is-sugg${it.sugg.important ? " is-imp" : ""}" data-sugg="${it.sugg.id}" data-s="${s}" data-cal="Tasks" tabindex="0" role="button"><i class="a-ico">${iconHTML(it.sugg.icon || iconFor({ calendar: "Tasks", title: it.sugg.title }))}</i><span class="a-txt"><b>${esc(it.sugg.title)}</b></span><button type="button" class="a-sadd">Hinzufügen</button></div></div>`);
+      parts.push(`<div class="a-item is-sugg"><div class="a-time"><b>${esc(e.start)}</b></div><div class="a-card is-task is-sugg${it.sugg.important ? " is-imp" : ""}" data-sugg="${it.sugg.id}" data-s="${s}" data-cal="Tasks" tabindex="0" role="button"><i class="a-ico">${iconHTML(it.sugg.icon || iconFor({ calendar: "Tasks", title: it.sugg.title }))}</i><span class="a-txt"><b>${esc(it.sugg.title)}</b></span><button type="button" class="a-sadd">${T("Hinzufügen")}</button></div></div>`);
       return;
     }
     const live = isToday && !task && s <= nm && nm < t; // läuft gerade
     const past = isPast(e, now);
-    if (!task && lastEnd != null && s - lastEnd >= 30 && !(isToday && past && s <= nm)) parts.push(`<div class="a-gap${isToday && s <= nm ? " is-past" : ""}"><span>${agendaDur(s - lastEnd)} frei</span>${bridge(i)}</div>`);
+    if (!task && lastEnd != null && s - lastEnd >= 30 && !(isToday && past && s <= nm)) parts.push(`<div class="a-gap${isToday && s <= nm ? " is-past" : ""}"><span>${T("{0} frei", agendaDur(s - lastEnd))}</span>${bridge(i)}</div>`);
     if (!task) lastEnd = Math.max(lastEnd ?? 0, t);
-    const tag = live ? `noch ${agendaDur(t - nm)}` : i === nextIdx ? `in ${agendaDur(s - nm)}` : "";
+    const tag = live ? T("noch {0}", agendaDur(t - nm)) : i === nextIdx ? T("in {0}", agendaDur(s - nm)) : "";
     const lnk0 = !task ? eventLink(e) : null, lnk = lnk0 && !/(^|\.)goteamup\.com$/i.test(lnk0.hostname) ? lnk0 : null; // Link des Termins als anklickbarer Chip (auch eine Web-Adresse unter "Ort"); Teamup-Links nur in den Details
     const par = parentOf[i], nested = par >= 0, isParent = parentOf.includes(i);
     let link = chain(i).map((p, k) => `<i class="a-link ${cont(p, i) ? "is-mid" : "is-end"}${k === 0 && nested ? "" : " is-thru"}${dimAt(p, i)}" data-cal="${items[p].e.calendar}" style="${cc(items[p].e.calendar)}--lx:${depth[p]}"></i>`).join(""); // nächster Elternteil: Anschlussstrich, höhere Ebenen laufen nur durch
@@ -247,7 +249,7 @@ export function agendaHTML(now) {
         <i class="a-ico">${iconHTML(iconFor(e))}</i>
         <span class="a-txt"><b>${esc(shortTitle(e))}</b>${tag ? `<small class="a-tag">${tag}</small>` : ""}${lnk ? linkChip(lnk, "is-under") : ""}</span>
         ${lnk ? linkChip(lnk, "is-side") : ""}
-        ${task ? `<button type="button" tabindex="-1" class="a-check" aria-label="Erledigt">${checkSVG}</button>` : ""}
+        ${task ? `<button type="button" tabindex="-1" class="a-check" aria-label="${T("Erledigt")}">${checkSVG}</button>` : ""}
       </div>${link}
     </div>`);
   });
@@ -255,8 +257,8 @@ export function agendaHTML(now) {
   lastEnds.filter(p => !nowDone ? items[p].t <= nm : true).forEach(p => parts.push(endRow(p)));
   if (!nowDone) parts.push(nowRow()); // nach dem letzten Eintrag
   if (!nowDone) lastEnds.filter(p => items[p].t > nm).forEach(p => parts.push(endRow(p)));
-  const dayTasks = TASKS.filter(t => dueOnDay(t, day)).map(t => `<div class="a-chip is-task${t.important ? " is-imp" : ""}" data-task="${t.id}" data-cal="Tasks" tabindex="0" role="button"><i class="a-ico">${iconHTML(t.icon || iconFor({ calendar: "Tasks", title: t.title }))}</i><span>${esc(t.title)}${t.repeat ? " ↻" : ""}</span><button type="button" tabindex="-1" class="a-check" aria-label="Erledigt">${checkSVG}</button></div>`).join("");
-  if (!items.length && !allDay.length && !dayTasks) parts.splice(0, parts.length, `<div class="a-empty"><i class="a-empty-ico">${iconHTML("fa:mug-hot")}</i><b>Der Tag ist frei</b><span>Keine Termine und keine Tasks.</span></div>`); // freier Tag (auch heute, dann ohne Jetzt-Linie)
+  const dayTasks = TASKS.filter(t => dueOnDay(t, day)).map(t => `<div class="a-chip is-task${t.important ? " is-imp" : ""}" data-task="${t.id}" data-cal="Tasks" tabindex="0" role="button"><i class="a-ico">${iconHTML(t.icon || iconFor({ calendar: "Tasks", title: t.title }))}</i><span>${esc(t.title)}${t.repeat ? " ↻" : ""}</span><button type="button" tabindex="-1" class="a-check" aria-label="${T("Erledigt")}">${checkSVG}</button></div>`).join("");
+  if (!items.length && !allDay.length && !dayTasks) parts.splice(0, parts.length, `<div class="a-empty"><i class="a-empty-ico">${iconHTML("fa:mug-hot")}</i><b>${T("Der Tag ist frei")}</b><span>${T("Keine Termine und keine Tasks.")}</span></div>`); // freier Tag (auch heute, dann ohne Jetzt-Linie)
 
   const mon = mondayOf(day);
     const chips = allDay.map(e => `<div class="a-chip" data-ev="${ref(e)}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar] || ""}" tabindex="0" role="button"><i class="a-ico">${iconHTML(iconFor(e))}</i><span>${esc(shortTitle(e))}</span></div>`).join("");
@@ -390,10 +392,10 @@ function agendaAway(row, done) {
 }// Task abhaken: wiederkehrende springen auf den nächsten Termin, die anderen sind erledigt (Rückgängig bleibt 5 s)
 function agendaDone(t, occ) {
   const before = snap();
-  let msg = "Erledigt";
+  let msg = T("Erledigt");
   // Serie: heute/vergangen oder das fällige Vorkommen → nächste Fälligkeit; ein späteres Vorkommen nur überspringen (wie in den Details), sonst fielen die dazwischen weg
   if (t.repeat && occ && occ > isoDay(new Date()) && occ !== t.due) (t.skip = t.skip || []).push(occ);
-  else if (t.repeat) { t.due = nextDue(t, occ || t.due); const n = parseDay(t.due); msg = `↻ ${fmtDay(n)}, ${n.getDate()}.${n.getMonth() + 1}.`; }
+  else if (t.repeat) { t.due = nextDue(t, occ || t.due); const n = parseDay(t.due); msg = tr({ de: `↻ ${fmtDay(n)}, ${n.getDate()}.${n.getMonth() + 1}.`, en: `↻ ${fmtDay(n)} ${fmtShort(n)}` }); }
   else t.done = true;
   saveTasks(); saveExtra();
   show("today", 0, true);
@@ -531,7 +533,7 @@ function planDragEnd(drop) {
   d.task.due = isoDay(agendaDay()); d.task.time = fmtMin(d.target); d.task.planned = true; d.task.carried = undefined;
   saveTasks();
   show("today", 0, true);
-  offerUndo(moved ? "Verschoben" : "Eingeplant", before);
+  offerUndo(moved ? T("Verschoben") : T("Eingeplant"), before);
 }
 document.addEventListener("pointerdown", e => {
   if (e.button > 0 || tp || sheetOpen || monthOpen || detailOpen || panelOpen || searchOpen) return;
@@ -580,7 +582,7 @@ function agSetMode(on) {
   b.blur(); // kein Tastaturfokus-Rahmen am Knopf (sonst erscheint er nach Esc orange umrandet)
   if (fromGrid) return agSwap(); // vom Raster zurück zur Liste: animierter Wechsel
   if ($view.querySelector(".agenda")) show("today", 0, true);
-  if (on && !agSuggestions(agendaDay()).length) showNote(agCands().length ? `${agendaOffset === 0 ? "Heute" : "An diesem Tag"} ist keine freie Zeit für Vorschläge.` : "Keine offenen Aufgaben ohne Datum."); // sonst sieht der Knopf kaputt aus
+  if (on && !agSuggestions(agendaDay()).length) showNote(agCands().length ? (agendaOffset === 0 ? T("Heute ist keine freie Zeit für Vorschläge.") : T("An diesem Tag ist keine freie Zeit für Vorschläge.")) : T("Keine offenen Aufgaben ohne Datum.")); // sonst sieht der Knopf kaputt aus
 }
 document.getElementById("bar-agtasks").addEventListener("click", () => agSetMode(!agMode));
 // Vorschlagsmodus: ein Tipp irgendwo außer auf „Hinzufügen“ (bzw. eine Vorschlags-Pille im Raster) beendet ihn, die Vorschläge verschwinden.
@@ -625,7 +627,7 @@ export function agGridAfter() {
     const col = g.querySelector(".g-col"), pxMin = g.querySelector(".g-body").getBoundingClientRect().height / SPAN;
     const block = Math.max(30, Math.ceil(32 / Math.max(pxMin, .1) / 15) * 15); // Pillenhöhe samt Luft in Minuten: Vorschläge überdecken sich nicht
     agSuggestions(agendaDay(), 4, block).forEach(({ task, start }) => {
-      const el = Object.assign(document.createElement("div"), { className: "g-event is-reminder has-ico is-sugg" + (task.important ? " is-imp" : ""), innerHTML: `<i class="ico">${iconHTML(task.icon || iconFor({ calendar: "Tasks", title: task.title }))}</i><span class="txt">${esc(task.title)}</span><button type="button" class="a-sadd">Hinzufügen</button>` });
+      const el = Object.assign(document.createElement("div"), { className: "g-event is-reminder has-ico is-sugg" + (task.important ? " is-imp" : ""), innerHTML: `<i class="ico">${iconHTML(task.icon || iconFor({ calendar: "Tasks", title: task.title }))}</i><span class="txt">${esc(task.title)}</span><button type="button" class="a-sadd">${T("Hinzufügen")}</button>` });
       Object.assign(el.dataset, { sugg: task.id, s: start, cal: "Tasks" });
       el.style.top = pct(start) + "%";
       col.appendChild(el);

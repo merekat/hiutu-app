@@ -16,6 +16,8 @@ public class TaskAlarmsPlugin extends Plugin {
         JSArray items = call.getArray("items");
         JSObject colors = call.getObject("colors");
         if (colors != null) TaskAlarms.prefs(getContext()).edit().putString(TaskAlarms.KEY_COLORS, colors.toString()).apply();
+        JSObject texts = call.getObject("texts"); // Knöpfe, Zählzeilen, Kanäle in der Sprache der App (TaskAlarms.tx)
+        if (texts != null) TaskAlarms.prefs(getContext()).edit().putString(TaskAlarms.KEY_TEXTS, texts.toString()).apply();
         TaskAlarms.replace(getContext(), items != null ? items : new JSONArray());
         call.resolve();
     }

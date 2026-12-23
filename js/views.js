@@ -14,12 +14,13 @@ import {
   startOfDay
 } from "core";
 import { iconFor, iconHTML } from "icons";
+import { T } from "i18n";
 import { getSetting } from "store";
 import { tasksHTML } from "tasks";
 // ---------- Listenansicht (Seite 1 und 3) ----------
 function eventHTML(e) {
   return `<li class="event${e.allDay ? " allday" : ""}" data-ev="${ref(e)}">
-    <time>${e.allDay ? "ganztg." : e.start}</time>
+    <time>${e.allDay ? T("ganztg.") : e.start}</time>
     <div><span class="title">${esc(shortTitle(e))}</span> <span class="cal">${esc(calName(e.calendar))}${e.repeat ? " · ↻" : ""}</span></div>
   </li>`;
 }
@@ -134,7 +135,7 @@ export const isPast = (e, now) => {
 // Die sieben Datumsköpfe einer Woche (auch für die mitlaufende Leiste beim Ziehen in der Datumszeile)
 export const weekHeadsHTML = (monday, now, withHandle = true) => Array.from({ length: 7 }, (_, i) => {
   const d = addDays(monday, i);
-  const handle = withHandle && i === 3 ? `<button class="month-handle" aria-label="Monatsansicht öffnen"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>` : "";
+  const handle = withHandle && i === 3 ? `<button class="month-handle" aria-label="${T("Monatsansicht öffnen")}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>` : "";
   return `<div class="g-head${sameDay(d, now) ? " is-today" : ""}${[0, 6].includes(d.getDay()) ? " is-weekend" : ""}${handle ? " has-handle" : ""}">${fmtDay(d)}<b>${d.getDate()}</b>${handle}</div>`;
 }).join("");
 // Eine Tagesspalte des Gantt (Wochenansicht und Tagesplan beim Ziehen in der Agenda)
@@ -183,7 +184,7 @@ export function ganttColHTML(evs, d, now, i, nowLine, minMin = 0) {
   const rems = remList.map(e => {
     const sl = slot.get(e);
     if (sl === null) return ""; // steckt in der Sammelpille
-    if (sl?.[2]) return `<div data-group="${sl[2].map(ref).join(",")}" tabindex="0" role="button" class="g-event is-reminder is-more" style="--ri:${sl[0]};--rn:${sl[1]};top:${pct(km(e))}%;--c:${CAL_COLORS.Tasks}" title="${esc(sl[2].map(x => x.title).join(", "))}" aria-label="${sl[2].length} weitere"><i class="ico">${iconHTML("fa:plus")}</i></div>`;
+    if (sl?.[2]) return `<div data-group="${sl[2].map(ref).join(",")}" tabindex="0" role="button" class="g-event is-reminder is-more" style="--ri:${sl[0]};--rn:${sl[1]};top:${pct(km(e))}%;--c:${CAL_COLORS.Tasks}" title="${esc(sl[2].map(x => x.title).join(", "))}" aria-label="${T("{0} weitere", sl[2].length)}"><i class="ico">${iconHTML("fa:plus")}</i></div>`;
     const m = mins(e.start), before = m < T_START * 60, after = m > T_END * 60, [ri, rn] = slot.get(e) || [0, 1], pin = `${before ? "is-pin-top" : after ? "is-pin-bot" : ""}" style="--ri:${ri};--rn:${rn};`;
     return `<div data-ev="${ref(e)}" data-cal="${e.calendar}" tabindex="0" role="button" class="g-event is-reminder has-ico${e.task?.important ? " is-imp" : ""}${before || after ? "" : remOver(m, ri / rn)}${pin ? " " + pin : `" style="`}top:${pct(km(e))}%;--c:${CAL_COLORS[e.calendar]}"><i class="ico">${iconHTML(e.icon || CAL_ICONS[e.calendar])}</i>${before || after ? `<span class="pin-ar" aria-hidden="true">${before ? "↑" : "↓"}</span>` : ""}<span class="txt">${esc(e.title)}</span></div>`; // Pfeil eigenes Element: am Handy ist der Titel ausgeblendet, der Pfeil bleibt
   }).join("");

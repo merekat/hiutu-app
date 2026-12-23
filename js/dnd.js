@@ -39,6 +39,7 @@ import {
 } from "shell";
 import { nextDue } from "tasks";
 import { TEMPLATES } from "templates";
+import { T } from "i18n";
 import { offerUndo } from "undo";
 import { pct, SPAN, T_END, T_START, weekOffset } from "views";
 // ---------- Verschieben per Drag & Drop (Termine und Erinnerungen) ----------
@@ -261,7 +262,7 @@ export function moveTask(ev, day, startMin, scope, quiet = false) {
   }
   saveTasks();
   show(tabs.find(x => x.getAttribute("aria-selected") === "true").dataset.view, 0, true);
-  return quiet || offerUndo("Verschoben", before);
+  return quiet || offerUndo(T("Verschoben"), before);
 }
 // Termin über Mitternacht gezogen oder in der Länge geändert: Beginn und Ende des ganzen Termins (im Teil ab 00:00 liegt der Beginn am Vortag)
 export function nightMove(ev, day, startMin, endMin) {
@@ -295,7 +296,7 @@ function applyMove(ev, day, startMin, endMin, scope, quiet) {
   }
   saveExtra();
   show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
-  if (!quiet) offerUndo(endMin != null ? "Dauer geändert" : "Verschoben", before);
+  if (!quiet) offerUndo(endMin != null ? T("Dauer geändert") : T("Verschoben"), before);
 }
 
 // Maus: waagerechte Chip-Leisten im Termin-Sheet (Kalender, Benachrichtigung, …) per Ziehen scrollen, wie per Wisch am Handy
@@ -491,7 +492,7 @@ function pickup({ task, tpl, from, onCancel }) {
   const r = chip.getBoundingClientRect();
   const hint = document.createElement("div");
   hint.className = "pick-hint";
-  hint.innerHTML = `<span>Wann?</span><button type="button">Abbrechen</button>`; // kurz: der Titel steht schon auf dem Chip
+  hint.innerHTML = `<span>${T("Wann?")}</span><button type="button">${T("Abbrechen")}</button>`; // kurz: der Titel steht schon auf dem Chip
   document.body.appendChild(hint);
   if (!reduced()) hint.animate([{ opacity: 0, transform: "translate(-50%, 8px)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 220, easing: "ease-out" });
   dnd = { task, tpl, el: chip, origin: from, x0: 0, y0: 0, grabDx: r.width / 2, grabDy: 0, w: r.width, h: r.height, dur: tpl ? tpl.dur : 0, active: false, sticky: true, onCancel, hint };

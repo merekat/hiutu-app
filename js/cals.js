@@ -3,6 +3,7 @@
 // Die eingebauten Kalender haben ihren ursprünglichen Namen als ID (z. B. "Sport"); Termine, Vorlagen und Einstellungen speichern immer die ID.
 // Angezeigt wird calName(id): der eigene Name aus den Einstellungen, sonst die ID. Umbenennen ändert also nur die Anzeige, nie die Daten.
 import { getSetting, setSetting } from "store";
+import { LANG } from "i18n";
 
 export const CAL_COLORS = { Sport: "#8ab4f8", Arbeit: "#c9ccd3", Privat: "#7fd1b9", Tasks: "#e45f90", Seminare: "#a9aeb9", Reisen: "#f2c35b", Geburtstage: "#f7c52d" };
 export const ALLDAY_CAL = "Geburtstage"; // Termine dieses Kalenders sind immer ganztägig
@@ -16,9 +17,12 @@ Object.assign(CAL_COLORS, getSetting("customCals", {}));
 export const customCals = () => getSetting("customCals", {});
 export const isCustomCal = id => id in customCals();
 export const calRemoved = () => new Set(getSetting("calRemoved", []));
-export const calName = id => getSetting("calNames", {})[id] || id;
+// Anzeigename der eingebauten Kalender in der gewählten Sprache (Englisch); die ID bleibt deutsch
+const EN_CAL = { Privat: "Personal", Arbeit: "Work", Geburtstage: "Birthdays", Seminare: "Seminars", Reisen: "Travel" };
+const defName = id => LANG === "en" && EN_CAL[id] || id;
+export const calName = id => getSetting("calNames", {})[id] || defName(id);
 export const calNameTaken = (name, except) => Object.keys(CAL_COLORS).some(id => id !== except && calName(id).toLowerCase() === name.trim().toLowerCase());
-export function renameCalendar(id, name) { const o = { ...getSetting("calNames", {}) }; if (!name.trim() || name.trim() === id) delete o[id]; else o[id] = name.trim(); setSetting("calNames", o); }
+export function renameCalendar(id, name) { const o = { ...getSetting("calNames", {}) }; if (!name.trim() || name.trim() === id || name.trim() === defName(id)) delete o[id]; else o[id] = name.trim(); setSetting("calNames", o); }
 // Reihenfolge (Standard unten); Tasks steht immer zuletzt
 export const calOrder = () => {
   const o = getSetting("calOrder", ["Privat", "Sport", "Arbeit", "Seminare", "Reisen", "Geburtstage"]), rm = calRemoved();

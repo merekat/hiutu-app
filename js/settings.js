@@ -1,5 +1,6 @@
 // Einstellungen: Allgemein, Design, Tastenkürzel, Tastenkürzel, Vorlagen, Symbol-Zuordnungen und die Ein/Aus-Schalter der Automatismen
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import { LANG, LANGS, LOCALE, T, tr } from "i18n";
 import { loadHours, planHours } from "views";
 import {
   addCalendar,
@@ -36,7 +37,7 @@ import {
   taskDurs
 } from "core";
 import { tabs } from "dom";
-import { TASK_COLORS, TASK_LISTS } from "tasks";
+import { listName, TASK_COLORS, TASK_LISTS } from "tasks";
 import { HELP } from "help";
 import { detailOpen } from "detail";
 import { panelOpen } from "panels";
@@ -71,15 +72,15 @@ let page = "main", editIdx = null, mixCal = null, ruleEdit = null, calIconEdit =
 const hexToHsl = hex => { const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; let h = 0, s = 0; if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; } return [Math.round(h * 60), Math.round(s * 100), Math.round(l * 100)]; };
 const hslToHex = (h, s, l) => { s /= 100; l /= 100; const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); }; return `#${f(0)}${f(8)}${f(4)}`; };
 const mixTrack = (h, s, l) => ({ s: `linear-gradient(90deg, ${hslToHex(h, 0, l)}, ${hslToHex(h, 100, l)})`, l: `linear-gradient(90deg, ${hslToHex(h, s, 15)}, ${hslToHex(h, s, 55)}, ${hslToHex(h, s, 92)})` });
-const autoHTML = `<span class="st-auto">Auto</span>`;
+const autoHTML = `<span class="st-auto">${T("Auto")}</span>`;
 const penSVG = `<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>`; // page: main | colors | templates | tplEdit | icons | auto
 
 // Designs (design.css, je ein Variablenblock; der erste ist der Standard in :root). Gespeichert lokal unter "design".
 // sw: Vorschau (Grund, Reiter, Knopf, Tasks); pal: Vorschläge für Kalenderfarben
 export const DESIGNS = [
-  { id: "pastell", name: "Aquarell", sw: ["#f8fafd", "#4471c4", "#4471c4", "#e85d4d"], pal: ["#e3edf8", "#ffead9", "#e8def8", "#fef5c8", "#fbe6a2", "#d9f2e6", "#fad6db", "#f0f1f6", "#1d437a", "#c26435", "#4b2d6b", "#115234"] },
-  { id: "koralle", name: "Koralle", sw: ["#ffffff", "#e2506a", "#e2506a", "#4a3a63"], pal: ["#8fa8ee", "#c48fda", "#d9c7cf", "#bba4af", "#f2c35b", "#f7c52d", "#e2506a", "#4a3a63", "#7bc4a8", "#f0a6b8", "#f28b3c", "#6f86d6"] },
-  { id: "sonnenaufgang", name: "Sonnenaufgang", sw: ["#ffe4d3", "#8e2a73", "#f0704a", "#e9566e"], pal: ["#8fa8ee", "#c48fda", "#d9c7cf", "#bba4af", "#f2c35b", "#f7c52d", "#e9566e", "#f28b3c", "#4a3a63", "#8e2a73", "#7bc4a8", "#f0a6b8"] }
+  { id: "pastell", name: T("Aquarell"), sw: ["#f8fafd", "#4471c4", "#4471c4", "#e85d4d"], pal: ["#e3edf8", "#ffead9", "#e8def8", "#fef5c8", "#fbe6a2", "#d9f2e6", "#fad6db", "#f0f1f6", "#1d437a", "#c26435", "#4b2d6b", "#115234"] },
+  { id: "koralle", name: T("Koralle"), sw: ["#ffffff", "#e2506a", "#e2506a", "#4a3a63"], pal: ["#8fa8ee", "#c48fda", "#d9c7cf", "#bba4af", "#f2c35b", "#f7c52d", "#e2506a", "#4a3a63", "#7bc4a8", "#f0a6b8", "#f28b3c", "#6f86d6"] },
+  { id: "sonnenaufgang", name: T("Sonnenaufgang"), sw: ["#ffe4d3", "#8e2a73", "#f0704a", "#e9566e"], pal: ["#8fa8ee", "#c48fda", "#d9c7cf", "#bba4af", "#f2c35b", "#f7c52d", "#e9566e", "#f28b3c", "#4a3a63", "#8e2a73", "#7bc4a8", "#f0a6b8"] }
 ];
 const currentDesign = () => document.documentElement.dataset.design || DESIGNS[0].id;
 const curDesign = () => DESIGNS.find(d => d.id === currentDesign()) || DESIGNS[0];
@@ -105,23 +106,23 @@ const calColor = cal => (cal in customCals() ? CAL_COLORS[cal] : calOverrides()[
 // Neu zeichnen auf derselben Seite: Scrollstand und Höhe des Fensters bleiben (genau, auch beim Schrumpfen; sonst rückt das mittig stehende Fenster auf dem Desktop um Bruchteile von Pixeln)
 const keepScroll = () => { const y = $set.scrollTop, h = $set.getBoundingClientRect().height; render(); if (Math.abs($set.getBoundingClientRect().height - h) > .1) $set.style.height = h + "px"; $set.scrollTop = y; };
 const gearSVG = `<svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>`;
-export const settingsButtonHTML = `<button type="button" class="search-settings">${gearSVG}<span>Einstellungen</span></button>`;
+export const settingsButtonHTML = `<button type="button" class="search-settings">${gearSVG}<span>${T("Einstellungen")}</span></button>`;
 const chev = `<svg class="st-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>`;
 const iconPickerHTML = (field, value) => `<div class="st-icon" data-picker="${field}">
-  <div class="st-icon-row"><button type="button" class="st-icon-cur" data-act="pickClear" title="Zurücksetzen (Symbol automatisch)">${value ? iconHTML(value) : autoHTML}</button><input class="st-in" data-picksearch placeholder="Emoji suchen" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  <div class="st-icon-row"><button type="button" class="st-icon-cur" data-act="pickClear" title="${T("Zurücksetzen (Symbol automatisch)")}">${value ? iconHTML(value) : autoHTML}</button><input class="st-in" data-picksearch placeholder="${T("Emoji suchen")}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
   <div class="st-picks">${ICON_DB.slice(0, 31).map(x => x[0]).map(i => `<button type="button" class="st-pick${i === value ? " is-on" : ""}" data-pick="${esc(i)}">${iconHTML(i)}</button>`).join("")}</div>
   <input type="hidden" data-f="${field}" value="${esc(value || "")}"></div>`;
 const refreshViews = () => show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
 
-const dbSub = () => { const s = dbStatus(); return s.state === "in" ? s.email : s.state === "error" ? "Fehler beim Abgleich" : s.linked ? "Abgemeldet" : "Nicht verbunden"; };
-const TITLES = { main: "Einstellungen", general: "Allgemein", cals: "Kalender und Listen", colors: "Design", templates: "Vorlagen und Symbole", tplEdit: "Vorlage", auto: "Automatismen", notify: "Benachrichtigungen", keys: "Tastenkürzel", sync: "Konto" };
+const dbSub = () => { const s = dbStatus(); return s.state === "in" ? s.email : s.state === "error" ? T("Fehler beim Abgleich") : s.linked ? T("Abgemeldet") : T("Nicht verbunden"); };
+const TITLES = { main: T("Einstellungen"), general: T("Allgemein"), cals: T("Kalender und Listen"), colors: T("Design"), templates: T("Vorlagen und Symbole"), tplEdit: T("Vorlage"), auto: T("Automatismen"), notify: T("Benachrichtigungen"), keys: T("Tastenkürzel"), sync: T("Konto") };
 let lastPage = "main";
 const pageRank = p => p === "main" ? 0 : p === "tplEdit" ? 2 : 1;
 function render() {
   const h0 = $set.hidden ? 0 : $set.offsetHeight; // Höhe vor dem Seitenwechsel: das Fenster wächst bzw. schrumpft weich auf die neue Höhe
-  const back = page !== "main" ? `<button type="button" class="st-back" data-go="${page === "tplEdit" ? "templates" : "main"}" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>` : "";
+  const back = page !== "main" ? `<button type="button" class="st-back" data-go="${page === "tplEdit" ? "templates" : "main"}" aria-label="${T("Zurück")}"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>` : "";
   queueMicrotask(showOverlay);
-  $set.innerHTML = `<div class="st-top"><div class="sh-grab"></div><div class="pn-head">${back}<b>${TITLES[page]}</b><button type="button" class="sh-x" data-close aria-label="Schließen">${xSVG}</button></div></div><div class="st-body">${PAGES[page]()}</div>`;
+  $set.innerHTML = `<div class="st-top"><div class="sh-grab"></div><div class="pn-head">${back}<b>${TITLES[page]}</b><button type="button" class="sh-x" data-close aria-label="${T("Schließen")}">${xSVG}</button></div></div><div class="st-body">${PAGES[page]()}</div>`;
   if (page !== lastPage) { // Seitenwechsel: Inhalt gleitet von oben nach unten herein
     lastPage = page; $set.scrollTop = 0; $set.style.height = "";
     const h1 = $set.offsetHeight;
@@ -168,7 +169,7 @@ async function showOverlay() {
   const hint = $set.querySelector("[data-ov]");
   if (!hint) return;
   const s = await overlayState();
-  hint.textContent = s === "on" ? "Erlaubt" : "Nicht erlaubt";
+  hint.textContent = s === "on" ? T("Erlaubt") : T("Nicht erlaubt");
   $set.querySelector("[data-ov-act]").hidden = s === "on";
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) showOverlay(); });
@@ -181,26 +182,26 @@ const numIn = (key, val, min, max, unit = "") => `<span class="st-unit"><input c
 let twOpen = null; // offenes Rad: "Seite|Feld"
 // hours: nur volle Stunden (val in Stunden, gespeichert als Zahl), Rad 0 … hours-1
 const clockSVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>`;
-const twLabel = t => `${clockSVG}<b>${t}</b><small>Uhr</small>`;
-const timeIn = (id, attrs, val, hours = 0) => { const on = twOpen === page + "|" + id, t = hhmm(hours ? val * 60 : val); return `<span class="st-tw"><button type="button" class="st-in st-num st-time${on ? " is-on" : ""}" data-tw="${id}" aria-expanded="${on}" aria-label="${t} Uhr">${twLabel(t)}</button><input type="hidden" ${attrs} data-kind="${hours ? "hr" : "min"}" value="${t}">${on ? `<div class="tp st-tp${hours ? " is-hr" : ""}">${wheelHTML(t, hours)}<button type="button" class="tp-ok" data-tw-ok>Fertig</button></div>` : ""}</span>`; };
+const twLabel = t => `${clockSVG}<b>${t}</b>${tr({ de: "<small>Uhr</small>", en: "" })}`;
+const timeIn = (id, attrs, val, hours = 0) => { const on = twOpen === page + "|" + id, t = hhmm(hours ? val * 60 : val); return `<span class="st-tw"><button type="button" class="st-in st-num st-time${on ? " is-on" : ""}" data-tw="${id}" aria-expanded="${on}" aria-label="${tr({ de: t + " Uhr", en: t })}">${twLabel(t)}</button><input type="hidden" ${attrs} data-kind="${hours ? "hr" : "min"}" value="${t}">${on ? `<div class="tp st-tp${hours ? " is-hr" : ""}">${wheelHTML(t, hours)}<button type="button" class="tp-ok" data-tw-ok>${T("Fertig")}</button></div>` : ""}</span>`; };
 const nestIn = (key, path, kind, val) => kind === "min" ? timeIn(key + "." + path, `data-sk="${key}" data-sp="${path}"`, val) : `<input class="st-in st-num" type="number" data-sk="${key}" data-sp="${path}" data-kind="num" min="5" step="5" value="${val}">`;
 const switchRow = (key, title, sub, def = true) => `<div class="st-sw-row"><span class="st-txt"><b>${title}</b><small>${sub}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${getSetting(key, def)}" data-set="${key}" data-def="${def}"><i></i></button></div>`;
-const askHTML = (name, sub, attr) => `<div class="st-rule st-ask" ${attr}><span class="st-txt"><b>„${esc(name)}“ löschen?</b>${sub ? `<small>${sub}</small>` : ""}</span><button type="button" class="st-link" data-act="delNo">Abbrechen</button><button type="button" class="st-del" data-act="delOk">Löschen</button></div>`; // Rückfrage in der Zeile
+const askHTML = (name, sub, attr) => `<div class="st-rule st-ask" ${attr}><span class="st-txt"><b>${T("„{0}“ löschen?", esc(name))}</b>${sub ? `<small>${sub}</small>` : ""}</span><button type="button" class="st-link" data-act="delNo">${T("Abbrechen")}</button><button type="button" class="st-del" data-act="delOk">${T("Löschen")}</button></div>`; // Rückfrage in der Zeile
 const row = (go, icon, title, sub) => `<button type="button" class="st-row" data-go="${go}"><i class="st-ico">${icon}</i><span class="st-txt"><b>${title}</b><small>${sub}</small></span>${chev}</button>`;
 
 // Benachrichtigung der Vorlage: Chips wie im Plus-Menü (mehrere wählbar), dazu eigene Zeiten mit Einheit; leer = Standard
-const TN_UNITS = [["Min.", 1], ["Stunden", 60], ["Tage", 1440]];
-const tnLabel = n => { const u = n && n % 1440 === 0 ? 1440 : n && n % 60 === 0 ? 60 : 1; return n === 0 ? "Startzeit" : `${n / u} ${u === 1440 ? (n === 1440 ? "Tag" : "Tage") : u === 60 ? (n === 60 ? "Stunde" : "Stunden") : "Min."}`; };
+const TN_UNITS = [[T("Min."), 1], [T("Stunden"), 60], [T("Tage"), 1440]];
+const tnLabel = n => { const u = n && n % 1440 === 0 ? 1440 : n && n % 60 === 0 ? 60 : 1; return n === 0 ? T("Startzeit") : `${n / u} ${u === 1440 ? (n === 1440 ? T("Tag") : T("Tage")) : u === 60 ? (n === 60 ? T("Stunde") : T("Stunden")) : T("Min.")}`; };
 function tnHTML(sel, adding = false) {
   const vals = [...new Set([...NOTIFS.filter(([v]) => v !== "").map(([v]) => v), ...sel])].sort((a, b) => a - b);
   return `<div class="st-chips st-tn" data-f="notify" data-val="${esc(JSON.stringify(sel))}">
-    <button type="button" class="st-chip is-sm${sel.length ? "" : " is-on"}" data-tn="">Keine</button>${vals.map(v => `<button type="button" class="st-chip is-sm${sel.includes(v) ? " is-on" : ""}" data-tn="${v}">${tnLabel(v)}</button>`).join("")}
-    ${adding ? "" : `<button type="button" class="st-chip is-sm is-add" data-act="tnAdd">Custom</button>`}</div>
-    ${adding ? `<div class="st-tnadd"><input class="st-in st-num" type="number" min="1" data-tn-n aria-label="Wie lange vorher"><div class="st-seg st-seg-sm">${TN_UNITS.map(([l, f], i) => `<button type="button" class="${i === 1 ? "is-on" : ""}" data-tn-u="${f}">${l}</button>`).join("")}</div><button type="button" class="st-save st-save-sm" data-act="tnOk">Hinzufügen</button><button type="button" class="st-link" data-act="tnNo">Abbrechen</button></div>` : ""}`;
+    <button type="button" class="st-chip is-sm${sel.length ? "" : " is-on"}" data-tn="">${T("Keine")}</button>${vals.map(v => `<button type="button" class="st-chip is-sm${sel.includes(v) ? " is-on" : ""}" data-tn="${v}">${tnLabel(v)}</button>`).join("")}
+    ${adding ? "" : `<button type="button" class="st-chip is-sm is-add" data-act="tnAdd">${T("Custom")}</button>`}</div>
+    ${adding ? `<div class="st-tnadd"><input class="st-in st-num" type="number" min="1" data-tn-n aria-label="${T("Wie lange vorher")}"><div class="st-seg st-seg-sm">${TN_UNITS.map(([l, f], i) => `<button type="button" class="${i === 1 ? "is-on" : ""}" data-tn-u="${f}">${l}</button>`).join("")}</div><button type="button" class="st-save st-save-sm" data-act="tnOk">${T("Hinzufügen")}</button><button type="button" class="st-link" data-act="tnNo">${T("Abbrechen")}</button></div>` : ""}`;
 }
 function tnRedraw(sel, adding) { // nur den Baustein neu zeichnen, die übrigen Felder der Vorlage bleiben
   const box = fieldVal("notify").parentElement;
-  box.innerHTML = `<span>Benachrichtigung</span>${tnHTML(sel, adding)}`;
+  box.innerHTML = `<span>${T("Benachrichtigung")}</span>${tnHTML(sel, adding)}`;
   if (adding) box.querySelector("[data-tn-n]").focus();
 }
 const PAGES = {
@@ -208,79 +209,80 @@ const PAGES = {
     const th = curDesign().name;
     const own = loadIconRules().length;
     return `<div class="st-list">
-      ${row("general", `<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>`, "Allgemein", "Wochenanfang, Startseite und Tag im Plan")}
-      ${row("colors", `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>`, "Design", `${th} · Kalender- und Listenfarben`)}
-      ${row("cals", `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3"/></svg>`, "Kalender und Listen", "Anlegen, sortieren, ein- und ausblenden")}
-      ${row("templates", `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3M12 13v4M10 15h4"/></svg>`, "Vorlagen und Symbole", `${loadTemplates().length} Vorlagen · ${own} Symbol-Zuordnungen`)}
-      ${row("auto", `<svg viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>`, "Automatismen", "Was die App von selbst erledigt")}
-      ${row("notify", `<svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>`, "Benachrichtigungen", "Termine, Tagesüberblick und Abendrückblick")}
-      ${row("keys", `<svg viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="10" rx="2.5"/><path d="M7 10.5h.01M10 10.5h.01M13 10.5h.01M16 10.5h.01M8 14h8"/></svg>`, "Tastenkürzel", "Alle Tastenkombinationen für die Bedienung am Rechner")}
-      ${row("sync", `<svg viewBox="0 0 24 24"><path d="M7.5 19.5a4.5 4.5 0 0 1-.9-8.9 6 6 0 0 1 11.6-1 5 5 0 0 1-.7 9.9z"/><path d="M12 10.5v4.6M9.9 13l2.1 2.1 2.1-2.1"/></svg>`, "Konto", `${dbSub()} · Sicherung, Import`)}
+      ${row("general", `<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>`, T("Allgemein"), T("Wochenanfang, Startseite und Tag im Plan"))}
+      ${row("colors", `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>`, T("Design"), `${th} · ${T("Kalender- und Listenfarben")}`)}
+      ${row("cals", `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3"/></svg>`, T("Kalender und Listen"), T("Anlegen, sortieren, ein- und ausblenden"))}
+      ${row("templates", `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3M12 13v4M10 15h4"/></svg>`, T("Vorlagen und Symbole"), T("{0} Vorlagen · {1} Symbol-Zuordnungen", loadTemplates().length, own))}
+      ${row("auto", `<svg viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>`, T("Automatismen"), T("Was die App von selbst erledigt"))}
+      ${row("notify", `<svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>`, T("Benachrichtigungen"), T("Termine, Tagesüberblick und Abendrückblick"))}
+      ${row("keys", `<svg viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="10" rx="2.5"/><path d="M7 10.5h.01M10 10.5h.01M13 10.5h.01M16 10.5h.01M8 14h8"/></svg>`, T("Tastenkürzel"), T("Alle Tastenkombinationen für die Bedienung am Rechner"))}
+      ${row("sync", `<svg viewBox="0 0 24 24"><path d="M7.5 19.5a4.5 4.5 0 0 1-.9-8.9 6 6 0 0 1 11.6-1 5 5 0 0 1-.7 9.9z"/><path d="M12 10.5v4.6M9.9 13l2.1 2.1 2.1-2.1"/></svg>`, T("Konto"), `${dbSub()} · ${T("Sicherung, Import")}`)}
     </div>`;
   },
   sync() { // Konto: Anmeldung und Abgleich, Sicherung, Import
     const s = dbStatus();
-    const line = s.state === "in" ? `Angemeldet als ${esc(s.email)}.${s.lastSync ? ` Zuletzt abgeglichen um ${new Date(s.lastSync).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr.` : ""}`
-      : s.state === "loading" ? "Verbinde …" : s.state === "error" ? `Fehler: ${esc(s.error)}` : s.linked ? "Abgemeldet. Änderungen bleiben nur auf diesem Gerät, bis du dich wieder anmeldest." : "Nicht verbunden. Die Daten liegen nur auf diesem Gerät.";
+    const line = s.state === "in" ? T("Angemeldet als {0}.", esc(s.email)) + (s.lastSync ? " " + tr({ de: `Zuletzt abgeglichen um ${new Date(s.lastSync).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })} Uhr.`, en: `Last synced at ${new Date(s.lastSync).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}.` }) : "")
+      : s.state === "loading" ? T("Verbinde …") : s.state === "error" ? T("Fehler: {0}", esc(s.error)) : s.linked ? T("Abgemeldet. Änderungen bleiben nur auf diesem Gerät, bis du dich wieder anmeldest.") : T("Nicht verbunden. Die Daten liegen nur auf diesem Gerät.");
     const cals = calOrder().filter(c => c !== "Tasks"), saved = getSetting("icsCal", ""), def = cals.includes(saved) ? saved : cals.includes("Privat") ? "Privat" : cals[0];
-    return `<p class="st-sec st-sec-first">Abgleich</p>
+    return `<p class="st-sec st-sec-first">${T("Abgleich")}</p>
       <p class="pn-hint">${line}</p>
-      <div class="st-actions">${s.uid ? `<button type="button" class="st-save st-flat" data-act="dbNow">Jetzt abgleichen</button><button type="button" class="st-link" data-act="dbOut">Abmelden</button>` : `<button type="button" class="st-save st-flat" data-act="dbIn"${s.state === "loading" ? " disabled" : ""}>Mit Google anmelden</button>`}</div>
-      <p class="st-sec">Sicherung</p>
-      <p class="pn-hint">Lädt alle Termine, Aufgaben und Einstellungen dieses Geräts als Datei herunter. Beim ersten Verbinden eines Geräts wird vor der Übernahme der Serverdaten still eine Sicherung im Browser abgelegt, ohne Download.</p>
-      <div class="st-actions"><button type="button" class="st-link" data-act="dbBackup">Sicherung herunterladen</button></div>
+      <div class="st-actions">${s.uid ? `<button type="button" class="st-save st-flat" data-act="dbNow">${T("Jetzt abgleichen")}</button><button type="button" class="st-link" data-act="dbOut">${T("Abmelden")}</button>` : `<button type="button" class="st-save st-flat" data-act="dbIn"${s.state === "loading" ? " disabled" : ""}>${T("Mit Google anmelden")}</button>`}</div>
+      <p class="st-sec">${T("Sicherung")}</p>
+      <p class="pn-hint">${T("Lädt alle Termine, Aufgaben und Einstellungen dieses Geräts als Datei herunter. Beim ersten Verbinden eines Geräts wird vor der Übernahme der Serverdaten still eine Sicherung im Browser abgelegt, ohne Download.")}</p>
+      <div class="st-actions"><button type="button" class="st-link" data-act="dbBackup">${T("Sicherung herunterladen")}</button></div>
       ${s.uid ? backupsHTML() : ""}
-      <p class="st-sec">Import aus Google Calendar</p>
-      <p class="pn-hint">In Google Calendar unter Einstellungen › Importieren &amp; Exportieren › Exportieren die ZIP-Datei laden und entpacken: je Kalender eine .ics-Datei.</p>
+      <p class="st-sec">${T("Import aus Google Calendar")}</p>
+      <p class="pn-hint">${T("In Google Calendar unter Einstellungen › Importieren &amp; Exportieren › Exportieren die ZIP-Datei laden und entpacken: je Kalender eine .ics-Datei.")}</p>
       <div class="st-list">
-        ${setBox("Ziel-Kalender", "", `<div class="st-chips" data-f="icsCal" data-val="${esc(def)}">${cals.map(c => `<button type="button" class="st-chip is-cal${c === def ? " is-on" : ""}" data-chip="${c}" data-cal="${c}" style="--c:${calColor(c)}">${esc(calName(c))}</button>`).join("")}</div>`)}
-        ${setBox("Dateien", "", `<label class="st-file"><input type="file" data-f="icsFiles" accept=".ics,text/calendar" multiple hidden><span class="st-file-btn">Auswählen</span><span class="st-file-name" data-ics-names>Keine Datei gewählt</span></label>`)}
+        ${setBox(T("Ziel-Kalender"), "", `<div class="st-chips" data-f="icsCal" data-val="${esc(def)}">${cals.map(c => `<button type="button" class="st-chip is-cal${c === def ? " is-on" : ""}" data-chip="${c}" data-cal="${c}" style="--c:${calColor(c)}">${esc(calName(c))}</button>`).join("")}</div>`)}
+        ${setBox(T("Dateien"), "", `<label class="st-file"><input type="file" data-f="icsFiles" accept=".ics,text/calendar" multiple hidden><span class="st-file-btn">${T("Auswählen")}</span><span class="st-file-name" data-ics-names>${T("Keine Datei gewählt")}</span></label>`)}
       </div>
-      <div class="st-actions st-actions-gap"><button type="button" class="st-save st-flat" data-act="icsImport">Importieren</button></div>
+      <div class="st-actions st-actions-gap"><button type="button" class="st-save st-flat" data-act="icsImport">${T("Importieren")}</button></div>
       <p class="pn-hint" data-ics-result></p>
-      ${EXTRA.some(x => x.ics) ? `<div class="st-actions"><button type="button" class="st-link" data-act="icsClear">Alle importierten Einträge löschen (${EXTRA.filter(x => x.ics).length})</button></div>` : ""}
-      ${s.uid ? `<p class="st-sec">Konto-Kennung</p><p class="pn-hint">Für die Firestore-Regeln: <code>${esc(s.uid)}</code></p>` : ""}`;
+      ${EXTRA.some(x => x.ics) ? `<div class="st-actions"><button type="button" class="st-link" data-act="icsClear">${T("Alle importierten Einträge löschen ({0})", EXTRA.filter(x => x.ics).length)}</button></div>` : ""}
+      ${s.uid ? `<p class="st-sec">${T("Konto-Kennung")}</p><p class="pn-hint">${T("Für die Firestore-Regeln: <code>{0}</code>", esc(s.uid))}</p>` : ""}`;
   },
   general() {
-    return `${setBox("Woche beginnt am", "Gilt für Plan, Agenda-Leiste und Monatsansicht.", seg("weekStart", [["Montag", 1], ["Sonntag", 0]], 1))}
-      ${setBox("Startseite", "Welche Seite beim Öffnen der App erscheint.", seg("startView", [["Agenda", "today"], ["Plan", "week"], ["Tasks", "future"]], "today"))}
-      ${setBox("Tag im Plan", "Welche Stunden der Plan zeigt. Frühere und spätere Termine bleiben erreichbar.", `<div class="st-pair">${timeIn("planStart", `data-sk="planStart"`, planHours()[0], 25)}<span>bis</span>${timeIn("planEnd", `data-sk="planEnd"`, planHours()[1], 25)}</div>`)}`;
+    return `${setBox(T("Sprache"), T("Sprache der App."), seg("lang", LANGS.map(([id, name]) => [name, id]), LANG))}
+      ${setBox(T("Woche beginnt am"), T("Gilt für Plan, Agenda-Leiste und Monatsansicht."), seg("weekStart", [[T("Montag"), 1], [T("Sonntag"), 0]], 1))}
+      ${setBox(T("Startseite"), T("Welche Seite beim Öffnen der App erscheint."), seg("startView", [[T("Agenda"), "today"], [T("Plan"), "week"], [T("Tasks"), "future"]], "today"))}
+      ${setBox(T("Tag im Plan"), T("Welche Stunden der Plan zeigt. Frühere und spätere Termine bleiben erreichbar."), `<div class="st-pair">${timeIn("planStart", `data-sk="planStart"`, planHours()[0], 25)}<span>${T("bis")}</span>${timeIn("planEnd", `data-sk="planEnd"`, planHours()[1], 25)}</div>`)}`;
   },
   cals() {
     const order = calOrder(), hid = calHidden();
     const iconEditHTML = c => `<div class="st-iconedit"> <!-- Symbol-Auswahl direkt unter dem Kalender, der gerade bearbeitet wird -->
-      <div class="st-iconedit-h"><b>Symbol für ${esc(calName(c))}</b><button type="button" class="st-link" data-act="calIconNone">Kein Symbol</button></div>
-      <p class="pn-hint">Auto nimmt das Standard-Symbol des Kalenders. Bei „Kein Symbol“ zeigt jeder Titel sein eigenes.</p>
+      <div class="st-iconedit-h"><b>${T("Symbol für {0}", esc(calName(c)))}</b><button type="button" class="st-link" data-act="calIconNone">${T("Kein Symbol")}</button></div>
+      <p class="pn-hint">${T("Auto nimmt das Standard-Symbol des Kalenders. Bei „Kein Symbol“ zeigt jeder Titel sein eigenes.")}</p>
       ${iconPickerHTML("calicon", getSetting("calIcons", {})[c] || "")}</div>`;
-    return `<p class="st-sec st-sec-first">Kalender</p>
-      <button type="button" class="pn-add" data-act="calNew">+ Neuer Kalender</button>
-      ${calNew ? `<div class="st-form st-addrule"><label>Name<input class="st-in" data-f="calname" maxlength="24" autocomplete="off" placeholder="z. B. Familie"></label><div class="st-actions"><button type="button" class="st-save" data-act="calAdd">Hinzufügen</button><button type="button" class="st-link" data-act="calNew">Abbrechen</button></div></div>` : ""}
-      <div class="st-list st-sortable" data-sort="cal">${order.map(c => delAsk?.kind === "cal" && delAsk.id === c ? askHTML(calName(c), "Seine Termine werden ausgeblendet. Wiederherstellen geht unten.", `data-c="${c}"`) : `<div class="st-rule st-calrow${hid.has(c) ? " is-off" : ""}${calIconEdit === c ? " is-editing" : ""}">${c === "Tasks" ? `<span class="st-grip-ph"></span>` : `<span class="st-grip" title="Ziehen zum Sortieren" aria-hidden="true">${GRIP}</span>`}<i class="st-dot" style="background:${calColor(c)}"></i><input class="st-in st-calname" data-cal-name="${c}" value="${esc(calName(c))}" maxlength="24" autocomplete="off" aria-label="Name des Kalenders">
-        <button type="button" class="st-icon-btn${calIconEdit === c ? " is-on" : ""}" data-act="calIcon" data-c="${c}" title="Symbol ändern">${calIcon(c) ? iconHTML(calIcon(c)) : "–"}</button>
-        <button type="button" class="st-switch" role="switch" aria-checked="${!hid.has(c)}" data-act="calVis" data-c="${c}" aria-label="Sichtbar"><i></i></button>${c === "Tasks" ? `<button type="button" class="pn-ico is-del" disabled style="visibility:hidden" aria-hidden="true">${xSVG}</button>` : `<button type="button" class="pn-ico is-del" data-act="calDel" data-c="${c}" aria-label="Kalender entfernen">${xSVG}</button>`}</div>${calIconEdit === c ? iconEditHTML(c) : ""}`).join("")}</div>
-      ${calRemoved().size ? `<button type="button" class="st-link" data-act="calRestore">Entfernte Kalender wiederherstellen (${calRemoved().size})</button>` : ""}
-      <p class="st-sec">Aufgabenlisten</p>
+    return `<p class="st-sec st-sec-first">${T("Kalender")}</p>
+      <button type="button" class="pn-add" data-act="calNew">${T("+ Neuer Kalender")}</button>
+      ${calNew ? `<div class="st-form st-addrule"><label>${T("Name")}<input class="st-in" data-f="calname" maxlength="24" autocomplete="off" placeholder="${T("z. B. Familie")}"></label><div class="st-actions"><button type="button" class="st-save" data-act="calAdd">${T("Hinzufügen")}</button><button type="button" class="st-link" data-act="calNew">${T("Abbrechen")}</button></div></div>` : ""}
+      <div class="st-list st-sortable" data-sort="cal">${order.map(c => delAsk?.kind === "cal" && delAsk.id === c ? askHTML(calName(c), T("Seine Termine werden ausgeblendet. Wiederherstellen geht unten."), `data-c="${c}"`) : `<div class="st-rule st-calrow${hid.has(c) ? " is-off" : ""}${calIconEdit === c ? " is-editing" : ""}">${c === "Tasks" ? `<span class="st-grip-ph"></span>` : `<span class="st-grip" title="${T("Ziehen zum Sortieren")}" aria-hidden="true">${GRIP}</span>`}<i class="st-dot" style="background:${calColor(c)}"></i><input class="st-in st-calname" data-cal-name="${c}" value="${esc(calName(c))}" maxlength="24" autocomplete="off" aria-label="${T("Name des Kalenders")}">
+        <button type="button" class="st-icon-btn${calIconEdit === c ? " is-on" : ""}" data-act="calIcon" data-c="${c}" title="${T("Symbol ändern")}">${calIcon(c) ? iconHTML(calIcon(c)) : "–"}</button>
+        <button type="button" class="st-switch" role="switch" aria-checked="${!hid.has(c)}" data-act="calVis" data-c="${c}" aria-label="${T("Sichtbar")}"><i></i></button>${c === "Tasks" ? `<button type="button" class="pn-ico is-del" disabled style="visibility:hidden" aria-hidden="true">${xSVG}</button>` : `<button type="button" class="pn-ico is-del" data-act="calDel" data-c="${c}" aria-label="${T("Kalender entfernen")}">${xSVG}</button>`}</div>${calIconEdit === c ? iconEditHTML(c) : ""}`).join("")}</div>
+      ${calRemoved().size ? `<button type="button" class="st-link" data-act="calRestore">${T("Entfernte Kalender wiederherstellen ({0})", calRemoved().size)}</button>` : ""}
+      <p class="st-sec">${T("Aufgabenlisten")}</p>
       ${listsHTML(delAsk?.kind === "list" ? delAsk.id : null, askHTML)}`;
   },
   colors() {
     const over = calOverrides(), dz = curDesign(), pal = dz.pal;
-    const mixHTML = (c, cur) => { const [h, s, l] = hexToHsl(cur), tr = mixTrack(h, s, l); return `<div class="st-mix" data-mix="${esc(c)}"><label><span>Farbton</span><input type="range" class="st-rng st-hue" min="0" max="359" value="${h}" data-mix-h></label><label><span>Sättigung</span><input type="range" class="st-rng" min="0" max="100" value="${s}" data-mix-s style="background:${tr.s}"></label><label><span>Helligkeit</span><input type="range" class="st-rng" min="15" max="92" value="${l}" data-mix-l style="background:${tr.l}"></label></div>`; };
-    const cal = c => { const cur = calColor(c).toLowerCase(); return `<div class="st-cal"><div class="st-cal-h"><i class="st-dot" style="background:${cur}"></i><b>${esc(calName(c))}</b>${over[c] ? `<button type="button" class="st-link" data-cal-reset="${c}">Standard</button>` : ""}</div>
-      <div class="st-swatches">${pal.map(p => `<button type="button" class="st-swatch${p.toLowerCase() === cur ? " is-on" : ""}" data-cal-set="${c}" data-color="${p}" style="background:${p}" aria-label="${p}"></button>`).join("")}<button type="button" class="st-custom${pal.every(p => p.toLowerCase() !== cur) ? " is-on" : ""}" data-cal-mix="${c}" title="Eigene Farbe mischen" aria-label="Eigene Farbe mischen"></button></div>${mixCal === c ? mixHTML(c, cur) : ""}</div>`; };
-    return `<p class="st-sec st-sec-first">Design</p><div class="st-themes">${DESIGNS.map(d => `<button type="button" class="st-theme${d.id === currentDesign() ? " is-on" : ""}" data-design="${d.id}"><span class="st-sw" style="--g1:${d.sw[0]};--g2:${d.sw[0]};--a1:${d.sw[1]};--a2:${d.sw[1]};--w1:${d.sw[2]};--w2:${d.sw[2]};--t:${d.sw[3]}"><i></i><i></i><i></i></span><b>${d.name}</b></button>`).join("")}</div>
-      <p class="st-sec">Kalenderfarben</p>
+    const mixHTML = (c, cur) => { const [h, s, l] = hexToHsl(cur), tr = mixTrack(h, s, l); return `<div class="st-mix" data-mix="${esc(c)}"><label><span>${T("Farbton")}</span><input type="range" class="st-rng st-hue" min="0" max="359" value="${h}" data-mix-h></label><label><span>${T("Sättigung")}</span><input type="range" class="st-rng" min="0" max="100" value="${s}" data-mix-s style="background:${tr.s}"></label><label><span>${T("Helligkeit")}</span><input type="range" class="st-rng" min="15" max="92" value="${l}" data-mix-l style="background:${tr.l}"></label></div>`; };
+    const cal = c => { const cur = calColor(c).toLowerCase(); return `<div class="st-cal"><div class="st-cal-h"><i class="st-dot" style="background:${cur}"></i><b>${esc(calName(c))}</b>${over[c] ? `<button type="button" class="st-link" data-cal-reset="${c}">${T("Standard")}</button>` : ""}</div>
+      <div class="st-swatches">${pal.map(p => `<button type="button" class="st-swatch${p.toLowerCase() === cur ? " is-on" : ""}" data-cal-set="${c}" data-color="${p}" style="background:${p}" aria-label="${p}"></button>`).join("")}<button type="button" class="st-custom${pal.every(p => p.toLowerCase() !== cur) ? " is-on" : ""}" data-cal-mix="${c}" title="${T("Eigene Farbe mischen")}" aria-label="${T("Eigene Farbe mischen")}"></button></div>${mixCal === c ? mixHTML(c, cur) : ""}</div>`; };
+    return `<p class="st-sec st-sec-first">${T("Design")}</p><div class="st-themes">${DESIGNS.map(d => `<button type="button" class="st-theme${d.id === currentDesign() ? " is-on" : ""}" data-design="${d.id}"><span class="st-sw" style="--g1:${d.sw[0]};--g2:${d.sw[0]};--a1:${d.sw[1]};--a2:${d.sw[1]};--w1:${d.sw[2]};--w2:${d.sw[2]};--t:${d.sw[3]}"><i></i><i></i><i></i></span><b>${d.name}</b></button>`).join("")}</div>
+      <p class="st-sec">${T("Kalenderfarben")}</p>
       <div class="st-cals">${[...calOrder().filter(c => c !== "Tasks"), "Tasks"].map(cal).join("")}</div>
-      <p class="st-sec">Listenfarben</p>
-      <div class="st-cals">${TASK_LISTS.map(n => { const cur = (TASK_COLORS[n] || "#999999").toLowerCase(), key = "list:" + n; return `<div class="st-cal"><div class="st-cal-h"><i class="st-dot" style="background:${cur}"></i><b>${esc(n)}</b></div>
-      <div class="st-swatches">${LIST_PALETTE.map(p => `<button type="button" class="st-swatch${p.toLowerCase() === cur ? " is-on" : ""}" data-cal-set="${esc(key)}" data-color="${p}" style="background:${p}" aria-label="${p}"></button>`).join("")}<button type="button" class="st-custom${LIST_PALETTE.every(p => p.toLowerCase() !== cur) ? " is-on" : ""}" data-cal-mix="${esc(key)}" title="Eigene Farbe mischen" aria-label="Eigene Farbe mischen"></button></div>${mixCal === key ? mixHTML(key, cur) : ""}</div>`; }).join("")}</div>`;
+      <p class="st-sec">${T("Listenfarben")}</p>
+      <div class="st-cals">${TASK_LISTS.map(n => { const cur = (TASK_COLORS[n] || "#999999").toLowerCase(), key = "list:" + n; return `<div class="st-cal"><div class="st-cal-h"><i class="st-dot" style="background:${cur}"></i><b>${esc(listName(n))}</b></div>
+      <div class="st-swatches">${LIST_PALETTE.map(p => `<button type="button" class="st-swatch${p.toLowerCase() === cur ? " is-on" : ""}" data-cal-set="${esc(key)}" data-color="${p}" style="background:${p}" aria-label="${p}"></button>`).join("")}<button type="button" class="st-custom${LIST_PALETTE.every(p => p.toLowerCase() !== cur) ? " is-on" : ""}" data-cal-mix="${esc(key)}" title="${T("Eigene Farbe mischen")}" aria-label="${T("Eigene Farbe mischen")}"></button></div>${mixCal === key ? mixHTML(key, cur) : ""}</div>`; }).join("")}</div>`;
   },
   templates() {
     const list = loadTemplates();
-    return `<p class="st-sec st-sec-first">Vorlagen</p><p class="pn-hint">Vorlagen erscheinen in der Menüleiste im Plan und lassen sich in den Kalender ziehen. Termine mit gleichem Titel übernehmen Ort, Link und Vorlauf.</p>
-      <button type="button" class="pn-add" data-edit="new">+ Neue Vorlage</button>
-      <div class="st-list st-sortable" data-sort="tpl">${list.map((t, i) => `<button type="button" class="st-row" data-edit="${i}"><span class="st-grip" title="Ziehen zum Sortieren" aria-hidden="true">${GRIP}</span><i class="st-ico" style="--c:${CAL_COLORS[t.calendar] || "#ccc"}">${iconHTML(t.icon || titleIcon(t.title) || "⭐")}</i><span class="st-txt"><b>${esc(t.title)}</b><small>${esc(calName(t.calendar))} · ${t.dur || 60} Min.${t.status === "planned" ? " · offen bis Teamup bestätigt" : ""}</small></span>${chev}</button>`).join("")}</div>
-      <div class="st-actions"><button type="button" class="st-link" data-act="resetTpl">Standardliste wiederherstellen</button></div>
-      <p class="st-sec">Symbol-Zuordnungen</p>${PAGES.icons()}`;
+    return `<p class="st-sec st-sec-first">${T("Vorlagen")}</p><p class="pn-hint">${T("Vorlagen erscheinen in der Menüleiste im Plan und lassen sich in den Kalender ziehen. Termine mit gleichem Titel übernehmen Ort, Link und Vorlauf.")}</p>
+      <button type="button" class="pn-add" data-edit="new">${T("+ Neue Vorlage")}</button>
+      <div class="st-list st-sortable" data-sort="tpl">${list.map((t, i) => `<button type="button" class="st-row" data-edit="${i}"><span class="st-grip" title="${T("Ziehen zum Sortieren")}" aria-hidden="true">${GRIP}</span><i class="st-ico" style="--c:${CAL_COLORS[t.calendar] || "#ccc"}">${iconHTML(t.icon || titleIcon(t.title) || "⭐")}</i><span class="st-txt"><b>${esc(t.title)}</b><small>${esc(calName(t.calendar))} · ${t.dur || 60} ${T("Min.")}${t.status === "planned" ? " · " + T("offen bis Teamup bestätigt") : ""}</small></span>${chev}</button>`).join("")}</div>
+      <div class="st-actions"><button type="button" class="st-link" data-act="resetTpl">${T("Standardliste wiederherstellen")}</button></div>
+      <p class="st-sec">${T("Symbol-Zuordnungen")}</p>${PAGES.icons()}`;
   },
   keys() {
     return HELP.map(([h, rows], i) => `<p class="st-sec${i ? "" : " st-sec-first"}">${h}</p><div class="st-list">${rows.map(([k, t]) => `<div class="st-key"><span class="st-kbd">${k.split(" ").map(x => `<kbd>${x}</kbd>`).join("")}</span><span>${t}</span></div>`).join("")}</div>`).join("");
@@ -288,76 +290,76 @@ const PAGES = {
   tplEdit() {
     const t = editIdx === "new" ? { title: "", calendar: "Privat", dur: 60 } : loadTemplates()[editIdx] || {};
     return `<div class="st-form">
-      <label>Titel<input class="st-in" data-f="title" value="${esc(t.title || "")}" maxlength="60" autocomplete="off"></label>
-      <div class="st-field"><span>Kalender</span><div class="st-chips" data-f="calendar" data-val="${esc(t.calendar)}">${calOrder().map(c => `<button type="button" class="st-chip is-cal${c === t.calendar ? " is-on" : ""}" data-chip="${c}" data-cal="${c}" style="--c:${calColor(c)}">${esc(calName(c))}</button>`).join("")}</div></div>
-      <label>Dauer in Minuten<input class="st-in" data-f="dur" type="number" min="5" step="5" value="${t.dur || 60}"></label>
-      <div class="st-field"><span>Benachrichtigung</span>${tnHTML(leads(t.notify))}</div>
-      <div class="st-field"><span>Symbol (Auto = aus dem Titel)</span>${iconPickerHTML("icon", t.icon || "")}</div>
-      <label>Ort<input class="st-in" data-f="loc" value="${esc(t.loc || "")}" autocomplete="off"></label>
-      <label>Link<input class="st-in" data-f="link" value="${esc(t.link || "")}" autocomplete="off"></label>
-      <div class="st-sw-row"><span class="st-txt"><b>Offen, bis Teamup bestätigt</b><small>Der Termin erscheint blass als „offen“, bis ein passender Teamup-Eintrag (z. B. WOD) ihn bestätigt.</small></span><button type="button" class="st-switch" role="switch" aria-checked="${t.status === "planned"}" data-f="open" data-togl><i></i></button></div>
-      <div class="st-actions"><button type="button" class="st-save" data-act="saveTpl">Speichern</button>${editIdx === "new" ? "" : `<button type="button" class="st-del" data-act="delTpl">Löschen</button>`}</div>
+      <label>${T("Titel")}<input class="st-in" data-f="title" value="${esc(t.title || "")}" maxlength="60" autocomplete="off"></label>
+      <div class="st-field"><span>${T("Kalender")}</span><div class="st-chips" data-f="calendar" data-val="${esc(t.calendar)}">${calOrder().map(c => `<button type="button" class="st-chip is-cal${c === t.calendar ? " is-on" : ""}" data-chip="${c}" data-cal="${c}" style="--c:${calColor(c)}">${esc(calName(c))}</button>`).join("")}</div></div>
+      <label>${T("Dauer in Minuten")}<input class="st-in" data-f="dur" type="number" min="5" step="5" value="${t.dur || 60}"></label>
+      <div class="st-field"><span>${T("Benachrichtigung")}</span>${tnHTML(leads(t.notify))}</div>
+      <div class="st-field"><span>${T("Symbol (Auto = aus dem Titel)")}</span>${iconPickerHTML("icon", t.icon || "")}</div>
+      <label>${T("Ort")}<input class="st-in" data-f="loc" value="${esc(t.loc || "")}" autocomplete="off"></label>
+      <label>${T("Link")}<input class="st-in" data-f="link" value="${esc(t.link || "")}" autocomplete="off"></label>
+      <div class="st-sw-row"><span class="st-txt"><b>${T("Offen, bis Teamup bestätigt")}</b><small>${T("Der Termin erscheint blass als „offen“, bis ein passender Teamup-Eintrag (z. B. WOD) ihn bestätigt.")}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${t.status === "planned"}" data-f="open" data-togl><i></i></button></div>
+      <div class="st-actions"><button type="button" class="st-save" data-act="saveTpl">${T("Speichern")}</button>${editIdx === "new" ? "" : `<button type="button" class="st-del" data-act="delTpl">${T("Löschen")}</button>`}</div>
     </div>`;
   },
   icons() {
     const rules = loadIconRules(), re = ruleEdit === "new" || ruleEdit == null ? null : rules[ruleEdit];
-    const rowHTML = (ico, label, editAttr, delAttr, cls = "") => `<div class="st-rule${cls}"><i class="st-ico">${iconHTML(ico)}</i><span class="st-txt"><b>${esc(label)}</b></span><button type="button" class="pn-ico" data-act="${editAttr[0]}" ${editAttr[1]} aria-label="Zuordnung bearbeiten">${penSVG}</button><button type="button" class="pn-ico is-del" data-act="${delAttr[0]}" ${delAttr[1]} aria-label="Zuordnung löschen">${xSVG}</button></div>`;
-    return `<p class="pn-hint">Kommt eines der Wörter im Titel vor, bekommt der Eintrag dieses Symbol. Ein Wort trifft nur als ganzes Wort, mit * am Ende alles, was so beginnt (einkauf* trifft auch Einkaufen). Weiter oben stehende Zuordnungen gehen vor.</p>
-      <button type="button" class="pn-add" data-act="ruleNew">+ Neue Zuordnung</button>
+    const rowHTML = (ico, label, editAttr, delAttr, cls = "") => `<div class="st-rule${cls}"><i class="st-ico">${iconHTML(ico)}</i><span class="st-txt"><b>${esc(label)}</b></span><button type="button" class="pn-ico" data-act="${editAttr[0]}" ${editAttr[1]} aria-label="${T("Zuordnung bearbeiten")}">${penSVG}</button><button type="button" class="pn-ico is-del" data-act="${delAttr[0]}" ${delAttr[1]} aria-label="${T("Zuordnung löschen")}">${xSVG}</button></div>`;
+    return `<p class="pn-hint">${T("Kommt eines der Wörter im Titel vor, bekommt der Eintrag dieses Symbol. Ein Wort trifft nur als ganzes Wort, mit * am Ende alles, was so beginnt (einkauf* trifft auch Einkaufen). Weiter oben stehende Zuordnungen gehen vor.")}</p>
+      <button type="button" class="pn-add" data-act="ruleNew">${T("+ Neue Zuordnung")}</button>
       ${ruleEdit == null ? "" : `<div class="st-form st-addrule">
-        <label>${re ? "Zuordnung bearbeiten" : "Neue Zuordnung"}: Wörter (mit Komma getrennt)<input class="st-in" data-f="words" placeholder="z. B. Tim, Felix" autocomplete="off" value="${esc(re ? re.words.join(", ") : "")}"></label>
-        <div class="st-field"><span>Symbol</span>${iconPickerHTML("ricon", re ? re.icon : "")}</div>
-        <div class="st-actions"><button type="button" class="st-save" data-act="addRule">${re ? "Speichern" : "Hinzufügen"}</button><button type="button" class="st-link" data-act="cancelRule">Abbrechen</button></div>
+        <label>${T("{0}: Wörter (mit Komma getrennt)", re ? T("Zuordnung bearbeiten") : T("Neue Zuordnung"))}<input class="st-in" data-f="words" placeholder="${T("z. B. Tim, Felix")}" autocomplete="off" value="${esc(re ? re.words.join(", ") : "")}"></label>
+        <div class="st-field"><span>${T("Symbol")}</span>${iconPickerHTML("ricon", re ? re.icon : "")}</div>
+        <div class="st-actions"><button type="button" class="st-save" data-act="addRule">${re ? T("Speichern") : T("Hinzufügen")}</button><button type="button" class="st-link" data-act="cancelRule">${T("Abbrechen")}</button></div>
       </div>`}
       <div class="st-list">${rules.map((r, i) => rowHTML(r.icon, (r.words || []).join(", "), ["editRule", `data-i="${i}"`], ["delRule", `data-i="${i}"`], i === ruleEdit ? " is-editing" : "")).join("")}</div>
-      <p class="st-sec">Probieren</p><p class="pn-hint">Welcher Titel bekommt welches Symbol?</p>
-      <div class="st-form"><input class="st-in" data-f="probe" placeholder="Titel eingeben" autocomplete="off" aria-label="Titel zum Probieren"><div class="st-probe"></div></div>`;
+      <p class="st-sec">${T("Probieren")}</p><p class="pn-hint">${T("Welcher Titel bekommt welches Symbol?")}</p>
+      <div class="st-form"><input class="st-in" data-f="probe" placeholder="${T("Titel eingeben")}" autocomplete="off" aria-label="${T("Titel zum Probieren")}"><div class="st-probe"></div></div>`;
   },
   notify() { // Terminmeldungen zum Ende (notify.js keepsAfterEnd), Tagesüberblick und Abendrückblick: Meldungen der Android-App (notify.js digestPlan, TaskAlarms.java)
     // Schalter mit der Uhrzeit als kleinem Knopf darunter (nur, solange die Meldung an ist)
     const digestRow = (k, at, def, title, sub) => { const on = getSetting(k, true); return `<div class="st-sw-row st-dg"><span class="st-txt"><b>${title}</b><small>${sub}</small>${on ? timeIn(at, `data-sk="${at}"`, getSetting(at, def)) : ""}</span><button type="button" class="st-switch" role="switch" aria-checked="${on}" data-set="${k}" data-def="true"><i></i></button></div>`; };
     const app = window.Capacitor?.isNativePlatform?.(), hide = getSetting("evHide", true), xs = getSetting("evKeepX", []);
-    return `<p class="st-sec st-sec-first">Täglich</p>
-      ${app ? "" : `<p class="pn-hint">Diese Meldungen kommen nur in der Android-App.</p>`}
+    return `<p class="st-sec st-sec-first">${T("Täglich")}</p>
+      ${app ? "" : `<p class="pn-hint">${T("Diese Meldungen kommen nur in der Android-App.")}</p>`}
       <div class="st-list">
-        ${digestRow("digestDay", "digestDayAt", 480, "Tagesüberblick", "Termine und Tasks des Tages. Antippen öffnet die Agenda.")}
-        ${digestRow("digestEve", "digestEveAt", 1260, "Abendrückblick", "Nur wenn Tasks des Tages offen sind. „Alle auf morgen“ verschiebt sie, ohne die App zu öffnen.")}
+        ${digestRow("digestDay", "digestDayAt", 480, T("Tagesüberblick"), T("Termine und Tasks des Tages. Antippen öffnet die Agenda."))}
+        ${digestRow("digestEve", "digestEveAt", 1260, T("Abendrückblick"), T("Nur wenn Tasks des Tages offen sind. „Alle auf morgen“ verschiebt sie, ohne die App zu öffnen."))}
       </div>
-      <p class="st-sec">Termine</p>
+      <p class="st-sec">${T("Termine")}</p>
       <div class="st-list">
-        ${switchRow("evHide", "Zum Ende des Termins entfernen", hide ? "An: Die Meldung verschwindet, sobald der Termin endet." : "Aus: Die Meldung bleibt, bis du sie wegwischst.")}
-        ${setBox("Ausnahmen", hide ? "Meldungen dieser Termine bleiben auch nach dem Ende stehen." : "Meldungen dieser Termine verschwinden, sobald sie enden.", `<div class="st-addrow"><div class="st-combo"><input class="st-in" data-f="keepT" placeholder="Titel des Termins" autocomplete="off" aria-label="Titel des Termins" aria-autocomplete="list" aria-controls="keep-sugg"><div class="st-sugg" id="keep-sugg" role="listbox" hidden></div></div><button type="button" class="st-save st-flat" data-act="keepAdd">Hinzufügen</button></div>${xs.length ? `<div class="st-keeps">${xs.map((x, i) => `<div class="st-rule"><span class="st-txt"><b>${esc(x)}</b></span><button type="button" class="pn-ico is-del" data-act="keepDel" data-i="${i}" aria-label="Ausnahme entfernen">${xSVG}</button></div>`).join("")}</div>` : ""}`)}
+        ${switchRow("evHide", T("Zum Ende des Termins entfernen"), hide ? T("An: Die Meldung verschwindet, sobald der Termin endet.") : T("Aus: Die Meldung bleibt, bis du sie wegwischst."))}
+        ${setBox(T("Ausnahmen"), hide ? T("Meldungen dieser Termine bleiben auch nach dem Ende stehen.") : T("Meldungen dieser Termine verschwinden, sobald sie enden."), `<div class="st-addrow"><div class="st-combo"><input class="st-in" data-f="keepT" placeholder="${T("Titel des Termins")}" autocomplete="off" aria-label="${T("Titel des Termins")}" aria-autocomplete="list" aria-controls="keep-sugg"><div class="st-sugg" id="keep-sugg" role="listbox" hidden></div></div><button type="button" class="st-save st-flat" data-act="keepAdd">${T("Hinzufügen")}</button></div>${xs.length ? `<div class="st-keeps">${xs.map((x, i) => `<div class="st-rule"><span class="st-txt"><b>${esc(x)}</b></span><button type="button" class="pn-ico is-del" data-act="keepDel" data-i="${i}" aria-label="${T("Ausnahme entfernen")}">${xSVG}</button></div>`).join("")}</div>` : ""}`)}
       </div>`;
   },
   auto() {
     const feedLine = () => {
       const s = feedStatus();
-      if (!feedUrl()) return "Keine Adresse eingetragen.";
-      if (!s) return "Noch nicht abgerufen.";
-      const t = new Date(s.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-      return s.ok ? `Zuletzt abgerufen um ${t} Uhr: ${s.n} Einträge.` : `Abruf um ${t} Uhr fehlgeschlagen: ${s.err}.`;
+      if (!feedUrl()) return T("Keine Adresse eingetragen.");
+      if (!s) return T("Noch nicht abgerufen.");
+      const t = new Date(s.at).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+      return s.ok ? tr({ de: `Zuletzt abgerufen um ${t} Uhr: ${s.n} Einträge.`, en: `Last fetched at ${t}: ${s.n} entries.` }) : tr({ de: `Abruf um ${t} Uhr fehlgeschlagen: ${s.err}.`, en: `Fetch at ${t} failed: ${s.err}.` });
     };
     const sw = (key, title, sub) => `<div class="st-sw-row"><span class="st-txt"><b>${title}</b><small>${sub}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${getSetting(key, true)}" data-set="${key}"><i></i></button></div>`;
-    return `<p class="st-sec st-sec-first">Automatisch</p>
+    return `<p class="st-sec st-sec-first">${T("Automatisch")}</p>
       <div class="st-list">
-        ${sw("teamup", "Teamup bestätigt eigene Termine", "Ein Teamup-Eintrag mit einem der Stichwörter zur selben Zeit macht einen offenen eigenen Termin zum bestätigten (ein Eintrag statt zwei). Auch doppelte Einträge mit gleichem Titel und Beginn werden zusammengeführt.")}
-        ${setBox("Teamup-Kalenderadresse", "Teamup › Registrierungen › Kalenderexport: die private Adresse hier einfügen. Die App holt daraus deine Anmeldungen (WOD, Yoga …). Die Adresse bleibt nur in diesem Browser. Ohne Adresse zeigt die App Platzhalter.", `<input class="st-in" data-sk="teamupUrl" data-kind="text" placeholder="https://goteamup.com/users/ical/…" value="${esc(getSetting("teamupUrl", ""))}" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="pn-hint">${esc(feedLine())}</p>${feedUrl() ? `<div class="st-actions"><button type="button" class="st-link" data-act="teamupFetch">Jetzt abrufen</button></div>` : ""}`)}
-        ${setBox("Stichwörter für bestätigte Termine", "Ein Teamup-Eintrag mit einem dieser Wörter im Titel bestätigt den eigenen Termin zur selben Zeit. Mehrere mit Komma.", `<input class="st-in" data-sk="teamupWords" data-kind="text" value="${esc(getSetting("teamupWords", "WOD"))}" autocomplete="off">`)}
-        ${setBox("Eigene Titel, die bis zur Anmeldung offen sind", "Importierte Termine mit diesen Titeln (z. B. aus Google) zeigt die App transparent, bis Teamup eine passende Anmeldung liefert. Mehrere mit Komma.", `<input class="st-in" data-sk="teamupOwn" data-kind="text" value="${esc(getSetting("teamupOwn", "Crossfit, Endurance, Yoga"))}" autocomplete="off">`)}
-        ${setBox("Kalender für Teamup-Termine", "Name des Kalenders, in dem die Anmeldungen stehen und den die eigenen Termine oben haben müssen.", `<input class="st-in" data-sk="teamupCal" data-kind="text" value="${esc(getSetting("teamupCal", "Sport"))}" autocomplete="off">`)}
-        ${setBox("Teamup-Studio für Links", "Adresse des Stundenplans deines Studios. Daraus baut die App den Link zu jedem Teamup-Termin.", `<input class="st-in" data-sk="teamupStudio" data-kind="text" value="${esc(getSetting("teamupStudio", TEAMUP_STUDIO))}" autocomplete="off" autocapitalize="off" spellcheck="false">`)}
-        ${window.Capacitor?.isNativePlatform?.() ? setBox("Teamup-Kurs aus Benachrichtigungen öffnen", "„Anmelden“ in einer Benachrichtigung öffnet den Kurs in der Teamup-App. Ohne die Android-Erlaubnis „Über anderen Apps einblenden“ zeigt Teamup oft nur den Stundenplan von heute.", `<p class="pn-hint" data-ov>…</p><div class="st-actions" data-ov-act hidden><button type="button" class="st-link" data-act="overlay">Erlauben</button></div>`) : ""}
-        ${setBox("Workout of the Day: BTWB-Schlüssel", "Zeigt das Workout deiner Box (Beyond the Whiteboard) in den Details von Crossfit und Endurance. Schlüssel und Track stehen im Quelltext der WOD-Seite deiner Box (btwb_config: data-api_key und data-track_ids).", `<input class="st-in" data-sk="btwbKey" data-kind="text" value="${esc(getSetting("btwbKey", ""))}" autocomplete="off" autocapitalize="off" spellcheck="false">`)}
-        ${setBox("Workout of the Day: BTWB-Track", "Nummer des Tracks, z. B. 123456; mehrere mit Komma.", `<input class="st-in" data-sk="btwbTrack" data-kind="text" inputmode="numeric" value="${esc(getSetting("btwbTrack", ""))}" autocomplete="off">`)}
-        ${sw("rollover", "Aufgaben ziehen um Mitternacht nach", "Nicht erledigte Aufgaben mit vergangenem Datum rücken auf heute (Wiederkehrende auf den nächsten Termin, im Kalender ausgeblendete werden abgehakt). Wie oft eine Aufgabe nachrückt, zählt für die Altlasten.")}
-        ${sw("tplApply", "Termine übernehmen ihre Vorlage", "Ein Termin, dessen Titel einer Vorlage entspricht, bekommt deren Ort, Link, Symbol und Benachrichtigung.")}
+        ${sw("teamup", T("Teamup bestätigt eigene Termine"), T("Ein Teamup-Eintrag mit einem der Stichwörter zur selben Zeit macht einen offenen eigenen Termin zum bestätigten (ein Eintrag statt zwei). Auch doppelte Einträge mit gleichem Titel und Beginn werden zusammengeführt."))}
+        ${setBox(T("Teamup-Kalenderadresse"), T("Teamup › Registrierungen › Kalenderexport: die private Adresse hier einfügen. Die App holt daraus deine Anmeldungen (WOD, Yoga …). Die Adresse bleibt nur in diesem Browser. Ohne Adresse zeigt die App Platzhalter."), `<input class="st-in" data-sk="teamupUrl" data-kind="text" placeholder="https://goteamup.com/users/ical/…" value="${esc(getSetting("teamupUrl", ""))}" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="pn-hint">${esc(feedLine())}</p>${feedUrl() ? `<div class="st-actions"><button type="button" class="st-link" data-act="teamupFetch">${T("Jetzt abrufen")}</button></div>` : ""}`)}
+        ${setBox(T("Stichwörter für bestätigte Termine"), T("Ein Teamup-Eintrag mit einem dieser Wörter im Titel bestätigt den eigenen Termin zur selben Zeit. Mehrere mit Komma."), `<input class="st-in" data-sk="teamupWords" data-kind="text" value="${esc(getSetting("teamupWords", "WOD"))}" autocomplete="off">`)}
+        ${setBox(T("Eigene Titel, die bis zur Anmeldung offen sind"), T("Importierte Termine mit diesen Titeln (z. B. aus Google) zeigt die App transparent, bis Teamup eine passende Anmeldung liefert. Mehrere mit Komma."), `<input class="st-in" data-sk="teamupOwn" data-kind="text" value="${esc(getSetting("teamupOwn", "Crossfit, Endurance, Yoga"))}" autocomplete="off">`)}
+        ${setBox(T("Kalender für Teamup-Termine"), T("Name des Kalenders, in dem die Anmeldungen stehen und den die eigenen Termine oben haben müssen."), `<input class="st-in" data-sk="teamupCal" data-kind="text" value="${esc(getSetting("teamupCal", "Sport"))}" autocomplete="off">`)}
+        ${setBox(T("Teamup-Studio für Links"), T("Adresse des Stundenplans deines Studios. Daraus baut die App den Link zu jedem Teamup-Termin."), `<input class="st-in" data-sk="teamupStudio" data-kind="text" value="${esc(getSetting("teamupStudio", TEAMUP_STUDIO))}" autocomplete="off" autocapitalize="off" spellcheck="false">`)}
+        ${window.Capacitor?.isNativePlatform?.() ? setBox(T("Teamup-Kurs aus Benachrichtigungen öffnen"), T("„Anmelden“ in einer Benachrichtigung öffnet den Kurs in der Teamup-App. Ohne die Android-Erlaubnis „Über anderen Apps einblenden“ zeigt Teamup oft nur den Stundenplan von heute."), `<p class="pn-hint" data-ov>…</p><div class="st-actions" data-ov-act hidden><button type="button" class="st-link" data-act="overlay">${T("Erlauben")}</button></div>`) : ""}
+        ${setBox(T("Workout of the Day: BTWB-Schlüssel"), T("Zeigt das Workout deiner Box (Beyond the Whiteboard) in den Details von Crossfit und Endurance. Schlüssel und Track stehen im Quelltext der WOD-Seite deiner Box (btwb_config: data-api_key und data-track_ids)."), `<input class="st-in" data-sk="btwbKey" data-kind="text" value="${esc(getSetting("btwbKey", ""))}" autocomplete="off" autocapitalize="off" spellcheck="false">`)}
+        ${setBox(T("Workout of the Day: BTWB-Track"), T("Nummer des Tracks, z. B. 123456; mehrere mit Komma."), `<input class="st-in" data-sk="btwbTrack" data-kind="text" inputmode="numeric" value="${esc(getSetting("btwbTrack", ""))}" autocomplete="off">`)}
+        ${sw("rollover", T("Aufgaben ziehen um Mitternacht nach"), T("Nicht erledigte Aufgaben mit vergangenem Datum rücken auf heute (Wiederkehrende auf den nächsten Termin, im Kalender ausgeblendete werden abgehakt). Wie oft eine Aufgabe nachrückt, zählt für die Altlasten."))}
+        ${sw("tplApply", T("Termine übernehmen ihre Vorlage"), T("Ein Termin, dessen Titel einer Vorlage entspricht, bekommt deren Ort, Link, Symbol und Benachrichtigung."))}
       </div>
-      <p class="st-sec">Altlasten und Vorschläge</p>
+      <p class="st-sec">${T("Altlasten und Vorschläge")}</p>
       <div class="st-list">
-        ${setBox("Altlast ab", "So oft nachgerückt, dann erscheint die Aufgabe unter Altlasten.", numIn("staleMin", getSetting("staleMin", 3), 1, 30, "×"))}
-        ${(() => { const W = listWindows(); return setBox("Arbeit: Vorschlagsfenster", "Aufgaben der Liste Arbeit werden nur in dieser Zeit vorgeschlagen.", `<div class="st-pair">${nestIn("windows", "Arbeit.from", "min", W.Arbeit.from)}<span>bis</span>${nestIn("windows", "Arbeit.to", "min", W.Arbeit.to)}</div>`) + switchRow("workdaysOnly", "Arbeit nur werktags", "Am Wochenende keine Arbeits-Vorschläge.") + setBox("Shopping: Vorschlagsfenster", "Ladenöffnungszeiten für Shopping-Aufgaben.", `<div class="st-pair">${nestIn("windows", "Shopping.from", "min", W.Shopping.from)}<span>bis</span>${nestIn("windows", "Shopping.to", "min", W.Shopping.to)}</div>`); })()}
-        ${setBox("Listen für Vorschläge", "Aus ausgeschalteten Listen schlägt die Agenda nichts vor.", "") + TASK_LISTS.map(l => switchRow("suggest-" + l, l, "Aufgaben dieser Liste vorschlagen.", !SUGGEST_OFF_DEFAULT.includes(l))).join("")}
-        ${(() => { const D = taskDurs(); return setBox("Geschätzte Dauer (Minuten)", "Kurz: Anrufe, Nachrichten. Normal: alles andere. Lang: Steuer, Reparatur, Planen.", `<div class="st-pair">${["short", "normal", "long"].map(k => `<span class="st-unit">${{ short: "kurz", normal: "normal", long: "lang" }[k]}${nestIn("durs", k, "num", D[k])}</span>`).join("")}</div>`); })()}
+        ${setBox(T("Altlast ab"), T("So oft nachgerückt, dann erscheint die Aufgabe unter Altlasten."), numIn("staleMin", getSetting("staleMin", 3), 1, 30, "×"))}
+        ${(() => { const W = listWindows(); return setBox(T("Arbeit: Vorschlagsfenster"), T("Aufgaben der Liste Arbeit werden nur in dieser Zeit vorgeschlagen."), `<div class="st-pair">${nestIn("windows", "Arbeit.from", "min", W.Arbeit.from)}<span>${T("bis")}</span>${nestIn("windows", "Arbeit.to", "min", W.Arbeit.to)}</div>`) + switchRow("workdaysOnly", T("Arbeit nur werktags"), T("Am Wochenende keine Arbeits-Vorschläge.")) + setBox(T("Shopping: Vorschlagsfenster"), T("Ladenöffnungszeiten für Shopping-Aufgaben."), `<div class="st-pair">${nestIn("windows", "Shopping.from", "min", W.Shopping.from)}<span>${T("bis")}</span>${nestIn("windows", "Shopping.to", "min", W.Shopping.to)}</div>`); })()}
+        ${setBox(T("Listen für Vorschläge"), T("Aus ausgeschalteten Listen schlägt die Agenda nichts vor."), "") + TASK_LISTS.map(l => switchRow("suggest-" + l, esc(listName(l)), T("Aufgaben dieser Liste vorschlagen."), !SUGGEST_OFF_DEFAULT.includes(l))).join("")}
+        ${(() => { const D = taskDurs(); return setBox(T("Geschätzte Dauer (Minuten)"), T("Kurz: Anrufe, Nachrichten. Normal: alles andere. Lang: Steuer, Reparatur, Planen."), `<div class="st-pair">${["short", "normal", "long"].map(k => `<span class="st-unit">${{ short: T("kurz"), normal: T("normal"), long: T("lang") }[k]}${nestIn("durs", k, "num", D[k])}</span>`).join("")}</div>`); })()}
       </div>`;
   }
 };
@@ -367,20 +369,20 @@ const bkMissing = b => { let d = {}; try { d = JSON.parse(b.v); } catch {} const
   const he = new Set(EXTRA.map(x => String(x.id))), ht = new Set(TASKS.map(x => String(x.id)));
   return { e: L("extra-entries").filter(x => x.id != null && !he.has(String(x.id))), t: L("tasks-v2").filter(x => x.id != null && !ht.has(String(x.id))) }; };
 function backupsHTML() {
-  const head = `<p class="st-sec">Sicherungen in der Cloud</p><p class="pn-hint">Jede Stunde und jeden Tag (14 Tage lang) automatisch. „Zurückholen“ ergänzt Termine und Tasks, die heute fehlen; Vorhandenes bleibt, wie es ist.</p>`;
-  if (backups == null) return head + `<div class="st-actions"><button type="button" class="st-link" data-act="bkLoad">Sicherungen anzeigen</button></div>`;
-  if (backups === "loading") return head + `<p class="pn-hint">Lädt …</p>`;
+  const head = `<p class="st-sec">${T("Sicherungen in der Cloud")}</p><p class="pn-hint">${T("Jede Stunde und jeden Tag (14 Tage lang) automatisch. „Zurückholen“ ergänzt Termine und Tasks, die heute fehlen; Vorhandenes bleibt, wie es ist.")}</p>`;
+  if (backups == null) return head + `<div class="st-actions"><button type="button" class="st-link" data-act="bkLoad">${T("Sicherungen anzeigen")}</button></div>`;
+  if (backups === "loading") return head + `<p class="pn-hint">${T("Lädt …")}</p>`;
   if (typeof backups === "string") return head + `<p class="pn-hint">${esc(backups)}</p>`;
-  if (!backups.length) return head + `<p class="pn-hint">Noch keine Sicherung vorhanden.</p>`;
-  const fmt = t => new Date(t).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+  if (!backups.length) return head + `<p class="pn-hint">${T("Noch keine Sicherung vorhanden.")}</p>`;
+  const fmt = t => new Date(t).toLocaleString(LOCALE, { weekday: "short", day: "numeric", month: LANG === "en" ? "short" : "numeric", hour: "2-digit", minute: "2-digit" });
   return head + `<div class="st-list">${backups.map((b, i) => { const m = bkMissing(b), n = m.e.length + m.t.length;
-    return `<div class="st-rule st-bk"><span class="st-txt"><b>${fmt(b.t)}</b><small>${b.n[0] ?? "?"} Termine · ${b.n[1] ?? "?"} Tasks · ${n ? `${m.e.length} Termine und ${m.t.length} Tasks fehlen heute` : "nichts fehlt"}</small></span>${n ? `<button type="button" class="st-save st-save-sm" data-act="bkRestore" data-i="${i}">Zurückholen</button>` : ""}</div>`; }).join("")}</div>`;
+    return `<div class="st-rule st-bk"><span class="st-txt"><b>${fmt(b.t)}</b><small>${T("{0} Termine · {1} Tasks", b.n[0] ?? "?", b.n[1] ?? "?")} · ${n ? T("{0} Termine und {1} Tasks fehlen heute", m.e.length, m.t.length) : T("nichts fehlt")}</small></span>${n ? `<button type="button" class="st-save st-save-sm" data-act="bkRestore" data-i="${i}">${T("Zurückholen")}</button>` : ""}</div>`; }).join("")}</div>`;
 }
 function restoreBackup(b) {
   const m = bkMissing(b), before = snap();
   if (!m.e.length && !m.t.length) return;
   EXTRA.push(...m.e); TASKS.push(...m.t); saveExtra(); saveTasks(); refreshViews(); keepScroll();
-  offerUndo(`${m.e.length} Termine und ${m.t.length} Tasks zurückgeholt`, before);
+  offerUndo(T("{0} Termine und {1} Tasks zurückgeholt", m.e.length, m.t.length), before);
 }
 function saveCalIcon(box) { // Kalender-Symbol: leer = Standard
   const o = { ...getSetting("calIcons", {}) }, v = box.querySelector("input[type=hidden]").value;
@@ -392,7 +394,7 @@ function keepCands() {
   const n = new Map(), have = new Set(getSetting("evKeepX", []).map(x => x.toLowerCase()));
   for (let i = 0, w = addDays(mondayOf(new Date()), -56); i < 17; i++, w = addDays(w, 7))
     eventsForWeek(w).forEach(e => { const k = e.title?.trim().toLowerCase(); if (e.reminder || e.cont || !k || have.has(k)) return; const c = n.get(k); if (c) c.n++; else n.set(k, { title: e.title.trim(), n: 1 }); });
-  return [...n.values()].sort((a, b) => b.n - a.n || a.title.localeCompare(b.title, "de"));
+  return [...n.values()].sort((a, b) => b.n - a.n || a.title.localeCompare(b.title, LANG));
 }
 let keepList = null; // Vorschläge, solange das Eingabefeld offen ist
 function keepSugg() {
@@ -436,21 +438,21 @@ function shrinkOut(el, done) {
 // .ics-Dateien einlesen und als eigene Einträge in den gewählten Kalender legen (Rückgängig bietet die Leiste an)
 async function importIcs() {
   const files = [...(fieldVal("icsFiles")?.files || [])], out = $set.querySelector("[data-ics-result]"), cal = fieldVal("icsCal").dataset.val;
-  if (!files.length) { out.textContent = "Bitte zuerst eine .ics-Datei auswählen."; return; }
+  if (!files.length) { out.textContent = T("Bitte zuerst eine .ics-Datei auswählen."); return; }
   const before = snap(), st = { series: 0, resolved: 0, expanded: 0, old: 0, single: 0 };
   let added = 0, dup = 0;
   for (const f of files) {
     let text;
-    try { text = await f.text(); } catch { out.textContent = `„${f.name}“ konnte nicht gelesen werden.`; return; }
-    if (!/BEGIN:VCALENDAR/.test(text)) { out.textContent = `„${f.name}“ ist keine Kalenderdatei (.ics).`; return; }
+    try { text = await f.text(); } catch { out.textContent = T("„{0}“ konnte nicht gelesen werden.", f.name); return; }
+    if (!/BEGIN:VCALENDAR/.test(text)) { out.textContent = T("„{0}“ ist keine Kalenderdatei (.ics).", f.name); return; }
     const { entries, stats } = icalEntries(parseIcal(text), cal), have = new Set(EXTRA.map(x => x.ics).filter(Boolean));
     entries.forEach(en => { if (have.has(en.ics)) dup++; else { EXTRA.push(en); have.add(en.ics); added++; } });
     Object.keys(st).forEach(k => { st[k] += stats[k]; });
   }
   saveExtra(); setSetting("icsCal", cal); refreshViews();
-  const parts = [`${added} Einträge angelegt`, st.series && `${st.series} Serien übernommen`, st.resolved && `${st.resolved} Serien in ${st.expanded} Einzeltermine aufgelöst`, st.old && `${st.old} ältere übersprungen`, dup && `${dup} schon vorhanden`].filter(Boolean);
+  const parts = [T("{0} Einträge angelegt", added), st.series && T("{0} Serien übernommen", st.series), st.resolved && T("{0} Serien in {1} Einzeltermine aufgelöst", st.resolved, st.expanded), st.old && T("{0} ältere übersprungen", st.old), dup && T("{0} schon vorhanden", dup)].filter(Boolean);
   out.textContent = parts.join(", ") + ".";
-  if (added) offerUndo(`${added} Einträge importiert`, before);
+  if (added) offerUndo(T("{0} Einträge importiert", added), before);
 }
 function tnAddValue() { // eigene Zeit übernehmen: Zahl × Einheit
   const inp = $set.querySelector("[data-tn-n]"), n = Number(inp.value), f = Number($set.querySelector("[data-tn-u].is-on").dataset.tnU);
@@ -476,7 +478,7 @@ function probe() {
 }
 function fillPicks(box, query, value) { // Ergebnisse der Emoji-Suche (ohne Suchbegriff: die häufigsten)
   const list = query.trim().length >= 2 ? searchIcons(query.trim()).slice(0, 48) : ICON_DB.slice(0, 31).map(x => x[0]);
-  box.innerHTML = list.length ? list.map(i => `<button type="button" class="st-pick${i === value ? " is-on" : ""}" data-pick="${esc(i)}">${iconHTML(i)}</button>`).join("") : `<span class="st-none">Nichts gefunden</span>`;
+  box.innerHTML = list.length ? list.map(i => `<button type="button" class="st-pick${i === value ? " is-on" : ""}" data-pick="${esc(i)}">${iconHTML(i)}</button>`).join("") : `<span class="st-none">${T("Nichts gefunden")}</span>`;
 }
 function setPicked(box, icon) { // gewähltes Symbol in das versteckte Feld und die Vorschau übernehmen
   const hid = box.querySelector("input[type=hidden]"); hid.value = icon;
@@ -543,7 +545,7 @@ $set.addEventListener("click", e => {
   const sw = t.closest("[data-set]");
   if (sw) { const k = sw.dataset.set, v = !getSetting(k, sw.dataset.def !== "false"); setSetting(k, v); sw.setAttribute("aria-checked", String(v)); refreshViews(); if (k === "evHide" || k === "digestDay" || k === "digestEve") keepScroll(); return; } // evHide: Texte des Schalters und der Ausnahmen wechseln
   const pk = t.closest("[data-pick]"); if (pk) { const box = pk.closest(".st-icon"); setPicked(box, box.querySelector("input[type=hidden]").value === pk.dataset.pick ? "" : pk.dataset.pick); if (box.dataset.picker === "calicon") saveCalIcon(box); return; }
-  const sg = t.closest("[data-sseg] button"); if (sg) { const k = sg.parentElement.dataset.sseg; setSetting(k, JSON.parse(sg.dataset.v)); if (k === "weekStart") refreshViews(); return keepScroll(); }
+  const sg = t.closest("[data-sseg] button"); if (sg) { const k = sg.parentElement.dataset.sseg; setSetting(k, JSON.parse(sg.dataset.v)); if (k === "lang") return location.reload(); if (k === "weekStart") refreshViews(); return keepScroll(); }
   const tg = t.closest("[data-togl]"); if (tg) { tg.setAttribute("aria-checked", String(tg.getAttribute("aria-checked") !== "true")); return; }
   const act = t.closest("[data-act]")?.dataset.act;
   if (act === "calDel") { delAsk = { kind: "cal", id: t.closest("[data-c]").dataset.c }; return keepScroll(); }
@@ -555,7 +557,7 @@ $set.addEventListener("click", e => {
     if (ask?.kind === "cal") { // entfernen mit Rückgängig wie überall
       const c = ask.id, name = calName(c), restore = removeCalendar(c);
       refreshViews(); keepScroll();
-      return offerUndo(`„${name}“ entfernt`, () => { restore(); refreshViews(); if (settingsOpen && page === "cals") keepScroll(); });
+      return offerUndo(T("„{0}“ entfernt", name), () => { restore(); refreshViews(); if (settingsOpen && page === "cals") keepScroll(); });
     }
     return keepScroll();
   }
@@ -566,10 +568,10 @@ $set.addEventListener("click", e => {
   if (act === "dbOut") { signOutDb(); return; }
   if (act === "dbNow") { syncAgain(); return; }
   if (act === "dbBackup") { exportBackup(); return; }
-  if (act === "bkLoad") { backups = "loading"; keepScroll(); listBackups().then(l => { backups = l; }, e => { backups = "Laden fehlgeschlagen: " + e.message; }).then(() => { if (settingsOpen && page === "sync") keepScroll(); }); return; }
+  if (act === "bkLoad") { backups = "loading"; keepScroll(); listBackups().then(l => { backups = l; }, e => { backups = T("Laden fehlgeschlagen: {0}", e.message); }).then(() => { if (settingsOpen && page === "sync") keepScroll(); }); return; }
   if (act === "bkRestore") { const b = Array.isArray(backups) && backups[Number(t.closest("[data-i]").dataset.i)]; if (b) restoreBackup(b); return; }
   if (act === "icsImport") { importIcs(); return; }
-  if (act === "icsClear") { const before = snap(), n = EXTRA.filter(x => x.ics).length; EXTRA.splice(0, EXTRA.length, ...EXTRA.filter(x => !x.ics)); saveExtra(); refreshViews(); render(); offerUndo(`${n} importierte Einträge gelöscht`, before); return; } // nur Einträge aus dem Import (haben ics); selbst angelegte bleiben
+  if (act === "icsClear") { const before = snap(), n = EXTRA.filter(x => x.ics).length; EXTRA.splice(0, EXTRA.length, ...EXTRA.filter(x => !x.ics)); saveExtra(); refreshViews(); render(); offerUndo(T("{0} importierte Einträge gelöscht", n), before); return; } // nur Einträge aus dem Import (haben ics); selbst angelegte bleiben
   if (act === "calNew") { calNew = !calNew; render(); return fieldVal("calname")?.focus(); }
   if (act === "calAdd") {
     const name = fieldVal("calname").value.trim();
@@ -599,7 +601,7 @@ $set.addEventListener("click", e => {
     const typing = document.activeElement?.matches('[data-f="keepT"]');
     const drop = () => { setSetting("evKeepX", xs.filter((_, k) => k !== i)); keepScroll(); if (typing) { keepQuiet = true; fieldVal("keepT")?.focus({ preventScroll: true }); } }; // Tastatur bleibt offen: das Fenster springt nicht
     if (reduced() || !row) drop(); else { row.style.pointerEvents = "none"; row.animate([{ marginTop: "0px" }, { marginTop: i ? "-6px" : "0px", marginBottom: i ? "0px" : "-6px" }], { duration: 240, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "forwards" }); shrinkOut(row, drop); } // Zeile klappt zu (samt Abstand), die übrigen rücken weich nach
-    return offerUndo(`„${name}“ entfernt`, () => { setSetting("evKeepX", xs); if (settingsOpen && page === "notify") keepScroll(); });
+    return offerUndo(T("„{0}“ entfernt", name), () => { setSetting("evKeepX", xs); if (settingsOpen && page === "notify") keepScroll(); });
   }
   if (act === "delRule") { saveIconRules(loadIconRules().filter((_, i) => i !== Number(t.closest("[data-i]").dataset.i))); ruleEdit = null; refreshViews(); return render(); }
   if (act === "editRule") { ruleEdit = Number(t.closest("[data-i]").dataset.i); render(); return $set.querySelector(".st-addrule").scrollIntoView({ block: "center" }); }
@@ -628,7 +630,7 @@ $set.addEventListener("input", e => {
 $set.addEventListener("change", e => { // gewählte .ics-Dateien neben dem Knopf nennen
   if (!e.target.matches('[data-f="icsFiles"]')) return;
   const f = [...e.target.files];
-  $set.querySelector("[data-ics-names]").textContent = !f.length ? "Keine Datei gewählt" : f.length === 1 ? f[0].name : `${f.length} Dateien`;
+  $set.querySelector("[data-ics-names]").textContent = !f.length ? T("Keine Datei gewählt") : f.length === 1 ? f[0].name : T("{0} Dateien", f.length);
 });
 $set.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.matches(".pn-name")) { e.target.blur(); return; } if (e.key === "Enter" && e.target.matches('[data-f="keepT"]')) { e.preventDefault(); addKeep(); return; } if (e.key === "Enter" && e.target.matches("[data-tn-n]")) { e.preventDefault(); tnAddValue(); return; } if (e.key === "Enter" && e.target.matches("input.st-in") && page === "tplEdit") { e.preventDefault(); saveTemplate(); } });

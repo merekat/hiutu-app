@@ -6,6 +6,7 @@
 // kv: je Schlüssel gewinnt die neuere Änderung (t). Einträge: je Eintrag; nur wo beide Seiten denselben Eintrag geändert haben, entscheidet die Zeit. Beim ersten Verbinden eines Geräts gewinnt der Server.
 // Früher lagen auch Tasks und Termine als ein Text unter kv; der wird beim ersten Abgleich einmal in Einzeldokumente übernommen und als kv/legacy-{schlüssel} gesichert.
 // Das Firebase-SDK wird erst nachgeladen, wenn das Gerät schon verbunden war oder man sich anmeldet (Selbsttest und Erststart brauchen kein Netz).
+import { T } from "i18n";
 import { clearDeleted, deletedIds, ensureIds, getStamp, merge3, SYNC_KEYS, setSaveHook, setStamp } from "store";
 
 // Konfiguration der Web-App (nicht geheim; geschützt wird über die Firestore-Regeln und die Anmeldung)
@@ -125,7 +126,7 @@ const allLocal = () => Object.fromEntries(SYNC_KEYS.map(k => [k, localStorage.ge
 // ready: erster Abgleich mit dem Server ist durch (kv und beide Eintragssammlungen); vorher bleiben lokale Änderungen lokal und gehen beim ersten Abgleich mit.
 let ready = false, unsubs = [];
 const timers = {};
-const fail = e => set("error", e.code === "permission-denied" ? "Keine Berechtigung: Die Firestore-Regeln lassen dieses Konto nicht zu." : e.message);
+const fail = e => set("error", e.code === "permission-denied" ? T("Keine Berechtigung: Die Firestore-Regeln lassen dieses Konto nicht zu.") : e.message);
 function push(key, value, t = Date.now()) { // Wert hochladen; erst wenn der Server ihn hat, gilt er als abgeglichener Stand (base)
   return fb.F.setDoc(fb.F.doc(fb.db, "users", user.uid, "kv", key), { v: value, t, c: PROTO }).then(() => setBase(key, value), fail);
 }
@@ -327,7 +328,7 @@ async function onUser(u) {
   user = u;
   if (!u) { stopListening(); return set("off"); }
   set("loading");
-  try { syncNow(); } catch (e) { set("error", e.code === "permission-denied" ? "Keine Berechtigung: Die Firestore-Regeln lassen dieses Konto nicht zu." : e.message); }
+  try { syncNow(); } catch (e) { set("error", e.code === "permission-denied" ? T("Keine Berechtigung: Die Firestore-Regeln lassen dieses Konto nicht zu.") : e.message); }
 }
 
 let started = false;
@@ -337,7 +338,7 @@ async function connect() {
   try {
     await loadSdk();
     fb.A.onAuthStateChanged(fb.auth, onUser, e => set("error", e.message));
-  } catch (e) { started = false; set("error", "Firebase nicht erreichbar: " + e.message); }
+  } catch (e) { started = false; set("error", T("Firebase nicht erreichbar: {0}", e.message)); }
 }
 
 // Beim Start: war das Gerät schon verbunden, still wieder anmelden (die Sitzung bleibt im Browser erhalten)

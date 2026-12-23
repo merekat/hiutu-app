@@ -2,6 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Schicht: wie teamup direkt über store, keine Oberfläche (die steht in wod.js). Schlüssel und Track liegen in den Einstellungen (btwbKey, btwbTrack), nie im Code.
 import { getSetting } from "store";
+import { LOCALE, T, tr } from "i18n";
 
 const API = "https://webwidgets.prod.btwb.com/webwidgets/wods";
 const pad = n => String(n).padStart(2, "0");
@@ -15,37 +16,36 @@ export const wodKind = e => !e || e.allDay || e.reminder ? "" : /endurance/i.tes
 const ofKind = (entries, kind) => entries.filter(x => /endurance/i.test(x.t || "") === (kind === "endurance"));
 
 // ---------- Aufbereitung: workout_name (Kopf) und workout_description (Übungen, danach Hinweis) ----------
-// Zahlen nach der Spracheinstellung: Dezimaltrennzeichen über Intl (heute nur Deutsch, die Sprachwahl folgt, siehe PLAN.md „Englische Version“)
-export const LANG = "de";
-const DEC = new Intl.NumberFormat(LANG).format(1.5).charAt(1);
+// Zahlen nach der Spracheinstellung: Dezimaltrennzeichen über Intl (Komma bzw. Punkt)
+const DEC = new Intl.NumberFormat(LOCALE).format(1.5).charAt(1);
 // Pfund in Kilogramm, gerundet auf die Gewichte, die es in der Box gibt: Kettlebells in 4-kg-Schritten (53/35 lbs → 24/16 kg),
 // Wall Balls und Medizinbälle auf ganze kg (20/14 lbs → 9/6 kg), alles andere (Stange, Dumbbells, Scheiben) in 2,5-kg-Schritten (225/155 lbs → 102,5/70 kg).
 // Pood (russische Kettlebell-Einheit) = 16 kg: 1.5/1 pood → 24/16 kg. Zoll, Fuß und Meilen bleiben (Boxhöhe, Zielhöhe, Laufstrecke).
 export const lbsKg = (lb, name = "") => { const kg = lb * .45359237, step = /kettlebell|\bkb\b/i.test(name) ? 4 : /wall ?ball|med ?ball|slam ?ball/i.test(name) ? 1 : 2.5; return Math.max(step, Math.round(kg / step) * step); };
 const lbsToKg = (s, name) => s?.replace(/(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)*)\s*poods?\b/gi, (_, n) => n.split("/").map(x => Math.round(x * 16 * 10) / 10).join("/") + " kg").replace(/(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)*)\s*lbs?\b/gi, (_, n) => n.split("/").map(x => lbsKg(+x, name)).join("/") + " kg");
-const unit = (s, name) => lbsToKg(s, name)?.replace(/\bsecs?\b/g, "s").replace(/\bmins\b/g, "min").replace(/(\d)%/g, "$1 %").replace(/(\d)\.(\d)/g, `$1${DEC}$2`);
-const runden = n => `${n} ${n === "1" ? "Runde" : "Runden"}`;
+const unit = (s, name) => lbsToKg(s, name)?.replace(/\bsecs?\b/g, "s").replace(/\bmins\b/g, "min").replace(/(\d)%/g, tr({ de: "$1 %", en: "$1%" })).replace(/(\d)\.(\d)/g, `$1${DEC}$2`);
+const runden = n => tr({ de: `${n} ${n === "1" ? "Runde" : "Runden"}`, en: `${n} ${n === "1" ? "round" : "rounds"}` });
 // Kopf: Art (Tabata, AMRAP, EMOM, For Time …), Dauer, Besonderes. Unbekanntes bleibt wie von BTWB (z. B. Hero-WODs wie „Roy“).
 export function wodHead(name, first = "") {
   const n = String(name || "").trim();
   let m = n.match(/^"?Tabata"?.*:\s*(\d+) x (\d+) (mins?|secs?) \/ (\d+) secs?/i);
-  if (m) { const work = /min/i.test(m[3]) ? m[2] * 60 : +m[2], total = m[1] * (work + +m[4]); return { type: "Tabata", dur: `${Math.round(total / 60)} min`, sub: `${m[1]} Intervalle: ${/min/i.test(m[3]) ? m[2] + " min" : m[2] + " s"} Arbeit, ${m[4]} s Pause` }; }
-  if ((m = n.match(/^AMRAP (\d+) mins?(.*?)(?::|$)/i))) return { type: "AMRAP", dur: `${m[1]} min`, sub: /buy-in/i.test(m[2]) ? "mit Buy-in" : "" };
+  if (m) { const work = /min/i.test(m[3]) ? m[2] * 60 : +m[2], total = m[1] * (work + +m[4]); return { type: "Tabata", dur: `${Math.round(total / 60)} min`, sub: tr({ de: `${m[1]} Intervalle: ${/min/i.test(m[3]) ? m[2] + " min" : m[2] + " s"} Arbeit, ${m[4]} s Pause`, en: `${m[1]} intervals: ${/min/i.test(m[3]) ? m[2] + " min" : m[2] + " s"} work, ${m[4]} s rest` }) }; }
+  if ((m = n.match(/^AMRAP (\d+) mins?(.*?)(?::|$)/i))) return { type: "AMRAP", dur: `${m[1]} min`, sub: /buy-in/i.test(m[2]) ? T("mit Buy-in") : "" };
   if ((m = n.match(/^AMRAPx(\d+)/i))) return { type: "AMRAP", sub: `${m[1]}×` };
   if ((m = n.match(/^AMReps (\d+) mins?/i))) return { type: "Max Reps", dur: `${m[1]} min` };
-  if ((m = n.match(/^Every (\d+) mins? for (\d+) mins?/i))) return { type: m[1] === "1" ? "EMOM" : `E${m[1]}MOM`, dur: `${m[2]} min`, sub: m[1] === "1" ? runden(m[2]) : `alle ${m[1]} min, ${runden(String(m[2] / m[1]))}` };
-  if ((m = n.match(/^Alt EMOM (\d+) mins?/i))) { const e = String(first).match(/^Every (\d+) mins?/i)?.[1] || "1"; return { type: e === "1" ? "EMOM" : `E${e}MOM`, dur: `${m[1]} min`, sub: `alle ${e} min, abwechselnd` }; }
-  if ((m = n.match(/^(\d+)x (\d+) mins? RemReps/i))) return { type: "Max Reps", sub: `${runden(m[1])} à ${m[2]} min` };
-  if ((m = n.match(/^(\d+)x RFT/i))) return { type: "For Time", sub: `${runden(m[1])}, jede auf Zeit` };
+  if ((m = n.match(/^Every (\d+) mins? for (\d+) mins?/i))) return { type: m[1] === "1" ? "EMOM" : `E${m[1]}MOM`, dur: `${m[2]} min`, sub: m[1] === "1" ? runden(m[2]) : tr({ de: `alle ${m[1]} min, ${runden(String(m[2] / m[1]))}`, en: `every ${m[1]} min, ${runden(String(m[2] / m[1]))}` }) };
+  if ((m = n.match(/^Alt EMOM (\d+) mins?/i))) { const e = String(first).match(/^Every (\d+) mins?/i)?.[1] || "1"; return { type: e === "1" ? "EMOM" : `E${e}MOM`, dur: `${m[1]} min`, sub: tr({ de: `alle ${e} min, abwechselnd`, en: `every ${e} min, alternating` }) }; }
+  if ((m = n.match(/^(\d+)x (\d+) mins? RemReps/i))) return { type: "Max Reps", sub: tr({ de: `${runden(m[1])} à ${m[2]} min`, en: `${runden(m[1])} of ${m[2]} min` }) };
+  if ((m = n.match(/^(\d+)x RFT/i))) return { type: "For Time", sub: tr({ de: `${runden(m[1])}, jede auf Zeit`, en: `${runden(m[1])}, each for time` }) };
   if ((m = n.match(/^(\d+) RFT/i))) return { type: "For Time", sub: runden(m[1]) };
   if ((m = n.match(/^(\d+) RFQ/i))) return { type: "For Quality", sub: runden(m[1]) };
   if ((m = n.match(/^(\d+) RF-ME/i))) return { type: "Max Effort", sub: runden(m[1]) };
   if (/^"?Death By"?/i.test(n)) return { type: "Death By" };
   if (/^FT\b/i.test(n)) return { type: "For Time" };
   if (/^FQ\b/i.test(n)) return { type: "For Quality" };
-  if (/^Chipper\b/i.test(n)) return { type: "Chipper", sub: "auf Zeit" };
-  if ((m = n.match(/^(\d+(?:-\d+)+)\s*:/))) return { type: "For Time", sub: `${m[1]} Wdh.` };
-  if (/^[^:]+\s:\s*(\d+\s*@|\d+x\d+)/.test(n)) return { type: "Kraft" };
+  if (/^Chipper\b/i.test(n)) return { type: "Chipper", sub: T("auf Zeit") };
+  if ((m = n.match(/^(\d+(?:-\d+)+)\s*:/))) return { type: "For Time", sub: tr({ de: `${m[1]} Wdh.`, en: `${m[1]} reps` }) };
+  if (/^[^:]+\s:\s*(\d+\s*@|\d+x\d+)/.test(n)) return { type: T("Kraft") };
   // Unbekannter Name (Hero- und Girl-WODs wie „Jack“): Name bleibt, Art und Dauer aus der ersten Zeile der Beschreibung
   const f = String(first);
   if ((m = f.match(/^Complete as many rounds as possible in (\d+) mins?/i))) return { type: n.split(":")[0].trim(), dur: `${m[1]} min`, sub: "AMRAP" };
@@ -57,8 +57,8 @@ export function wodHead(name, first = "") {
 export function wodLine(line) {
   const s = line.trim();
   let m;
-  if (/^-+\s*then\s*-+$/i.test(s)) return { kind: "sep", name: "dann" };
-  if ((m = s.match(/^Rest\s+(.+)$/i))) return { kind: "rest", name: `Pause ${unit(m[1].replace(/\s*between.*$/i, ""))}` };
+  if (/^-+\s*then\s*-+$/i.test(s)) return { kind: "sep", name: T("dann") };
+  if ((m = s.match(/^Rest\s+(.+)$/i))) return { kind: "rest", name: tr({ de: "Pause ", en: "Rest " }) + unit(m[1].replace(/\s*between.*$/i, "")) };
   if (s.endsWith(":")) return { kind: "head", name: s.slice(0, -1) };
   if ((m = s.match(/^(.+?) (\d+)x(\d+) at (.+)$/))) return { rep: `${m[2]}×${m[3]}`, name: m[1], ld: unit(m[4], m[1]) }; // Deadlift 5x3 at 75% 1RM
   if ((m = s.match(/^Tabata (.+?)(?:,\s*(.+))?$/))) return { rep: "", name: m[1], ld: unit(m[2], m[1]) };
@@ -102,7 +102,7 @@ export function parseWod(entries) {
     const head = wodHead(w.name, rows[0]), title = String(w.name || "").split(":")[0].trim();
     if (rows[0]?.endsWith(":") || /^Every \d+ mins? for \d+ mins?, alternating/i.test(rows[0] || "")) rows.shift(); // „10 rounds for time of:“ steckt schon im Kopf
     const seen = new Set(), lines = rows.map(wodLine).map(l => !l.ld || /×/.test(l.rep) || !seen.has(l.ld) ? (l.ld && seen.add(l.ld), l) : { ...l, ld: "" }); // gleiche Last nur beim ersten Mal, andere (z. B. Boxhöhe) bleiben; Sätze im Krafttraining (5×3 at …, 1x [ Komplex ]) behalten ihre
-    const sets = lines.filter(l => !l.kind); if (head.type === title && sets.length && sets.every(l => /×\d/.test(l.rep))) head.type = "Kraft"; // „Strict Press“ ohne Schema im Namen, aber lauter Sätze
+    const sets = lines.filter(l => !l.kind); if (head.type === title && sets.length && sets.every(l => /×\d/.test(l.rep))) head.type = T("Kraft"); // „Strict Press“ ohne Schema im Namen, aber lauter Sätze
     let note = heroNote(rest.join(" ").replace(/\s+/g, " ").trim());
     if (note.replace(/\.$/, "") === title || /^The Tabata interval|^Tabata score/i.test(note)) note = "";
     const sub = [head.sub, String(w.t || "").match(/teams of \d+/i)?.[0]].filter(Boolean).join(" · "); // vom Titel der Box nur „Teams of 2“ (sonst meist leer oder einmalige Namen)

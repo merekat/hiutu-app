@@ -21,11 +21,12 @@ import { closeMonth } from "month";
 import { openSettings, settingsButtonHTML } from "settings";
 import { openTaskSheet, reduced, repeatText, sheetOpen } from "sheet";
 import { closeTray, show } from "shell";
+import { LOCALE, T } from "i18n";
 import { DATA_V } from "store";
-import { listOf } from "tasks";
+import { listName, listOf } from "tasks";
 import { isPast, setWeekOffset } from "views";
 // Der Einstellungen-Knopf unter dem Suchfeld erscheint, solange nichts eingegeben ist oder die Eingabe (ganz oder teilweise) zu einem dieser Begriffe passt
-const SETTINGS_KW = ["einstellungen", "eigenschaften", "settings", "optionen", "konfiguration", "konfigurieren", "farbschema", "farben", "farbe", "theme", "design", "aussehen", "dunkel", "hell", "tastenkürzel", "tastaturkürzel", "tastatur", "shortcuts", "kürzel", "keybindings", "vorlagen", "templates", "automatismen", "automatisch", "automatik", "symbole", "icons", "emoji", "zuordnung", "hilfe", "präferenzen", "preferences", "setup", "personalisieren", "anpassen", "profil"].map(norm);
+const SETTINGS_KW = ["einstellungen", "eigenschaften", "settings", "optionen", "konfiguration", "konfigurieren", "farbschema", "farben", "farbe", "theme", "design", "aussehen", "dunkel", "hell", "tastenkürzel", "tastaturkürzel", "tastatur", "shortcuts", "kürzel", "keybindings", "vorlagen", "templates", "automatismen", "automatisch", "automatik", "symbole", "icons", "emoji", "zuordnung", "hilfe", "präferenzen", "preferences", "setup", "personalisieren", "anpassen", "profil", "sprache", "language", "appearance", "dark", "light", "colour", "colours", "color", "keyboard", "shortcut", "help", "automation", "automations", "automatic", "symbols", "personalise", "personalize", "customise", "customize", "profile", "options", "mapping"].map(norm);
 const settingsMatch = words => !words.length || words.every(w => { const n = norm(w); return SETTINGS_KW.some(k => k.startsWith(n) || (n.length >= 3 && k.includes(n))); });
 // ---------- Suche ----------
 // Textfeld über der ganzen Ansicht; Treffer erscheinen schon beim Tippen: Titel groß, Datum und Uhrzeit klein darunter
@@ -38,9 +39,9 @@ $search.className = "search"; $search.hidden = true;
 $search.innerHTML = `<div class="search-top">
   <div class="search-box">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-    <input id="search-in" type="search" placeholder="Suchen" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <input id="search-in" type="search" placeholder="${T("Suchen")}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
   </div>
-  <button type="button" class="sh-x search-x" aria-label="Suche schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <button type="button" class="sh-x search-x" aria-label="${T("Suche schließen")}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div><div class="search-list"></div>`;
 document.body.append($search);
 const $sIn = $search.querySelector("#search-in"), $sList = $search.querySelector(".search-list");
@@ -77,30 +78,30 @@ const hl = (text, words) => { // Treffer im Titel hervorheben
   return s;
 };
 function searchWhen(e) {
-  if (e.taskOnly) return e.day ? `${fmtDay(e.day)}, ${fmtShort(e.day)} · ${listOf(e.task)}` : `Ohne Termin · ${listOf(e.task)}`;
-  const d = e.day.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short", year: e.day.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }).replace(".,", ",");
-  const t = e.allDay ? "ganztägig" : e.reminder || e.start === e.end ? e.start : `${e.start}–${e.end}`;
+  if (e.taskOnly) return e.day ? `${fmtDay(e.day)}, ${fmtShort(e.day)} · ${listName(listOf(e.task))}` : `${T("Ohne Termin")} · ${listName(listOf(e.task))}`;
+  const d = e.day.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short", year: e.day.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }).replace(".,", ",");
+  const t = e.allDay ? T("ganztägig") : e.reminder || e.start === e.end ? e.start : `${e.start}–${e.end}`;
   return `${d} · ${t}${e.extra && e.repeat ? ` · ${repeatText(e.repeat)}` : ""}`; // Serie: ein Treffer, die Wiederholung dazu
 }
 export function renderSearch() {
   const words = $sIn.value.toLowerCase().split(/\s+/).filter(Boolean);
   const sBtn = settingsMatch(words) ? settingsButtonHTML : "";
-  if (!words.length) { $sList.innerHTML = `${sBtn}<p class="search-hint">Titel, Kalender, Ort oder Tasks eingeben</p>`; return; }
+  if (!words.length) { $sList.innerHTML = `${sBtn}<p class="search-hint">${T("Titel, Kalender, Ort oder Tasks eingeben")}</p>`; return; }
   const key = DATA_V + "|" + isoDay(new Date());
   if (!searchIndex || key !== indexKey) { searchIndex = buildSearchIndex(); indexKey = key; }
   const today = isoDay(new Date());
   const hits = searchIndex.filter(x => words.every(w => x.title.includes(w) || x.words.some(t => t.startsWith(w)))).map(x => x.e);
   const dated = hits.filter(e => e.day), undated = hits.filter(e => !e.day); // Aufgaben ohne Datum separat
   const upcoming = dated.filter(e => isoDay(e.day) >= today), past = dated.filter(e => isoDay(e.day) < today).reverse(); // Künftiges aufsteigend, Vergangenes zuletzt-zuerst
-  if (!hits.length) { $sList.innerHTML = sBtn || `<p class="search-hint">Keine Treffer</p>`; return; }
+  if (!hits.length) { $sList.innerHTML = sBtn || `<p class="search-hint">${T("Keine Treffer")}</p>`; return; }
   searchRefs = [];
   const row = (e, isPast) => `<li><button type="button" class="s-hit${isPast ? " is-past" : ""}${e.status === "planned" ? " is-planned" : ""}" data-ev="${searchRefs.push(e) - 1}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar] || "#ccc"}">
     <span class="s-ico">${iconHTML(iconFor(e))}</span>
     <span class="s-txt"><b class="s-title">${hl(e.title, words)}</b><span class="s-when">${esc(searchWhen(e))}</span></span></button></li>`;
   const cap = a => a.slice(0, 40);
   $sList.innerHTML = sBtn + `<ul>${cap(upcoming).map(e => row(e, false)).join("")}</ul>`
-    + (undated.length ? `<p class="search-sep">Ohne Termin</p><ul>${cap(undated).map(e => row(e, false)).join("")}</ul>` : "")
-    + (past.length ? `<p class="search-sep">Früher</p><ul>${cap(past).map(e => row(e, true)).join("")}</ul>` : "");
+    + (undated.length ? `<p class="search-sep">${T("Ohne Termin")}</p><ul>${cap(undated).map(e => row(e, false)).join("")}</ul>` : "")
+    + (past.length ? `<p class="search-sep">${T("Früher")}</p><ul>${cap(past).map(e => row(e, true)).join("")}</ul>` : "");
 }
 function openSearch() {
   if (searchOpen || sheetOpen || detailOpen) return;

@@ -12,6 +12,7 @@ import {
 import { shownMonday } from "dnd";
 import { $view } from "dom";
 import { show } from "shell";
+import { LOCALE, T } from "i18n";
 import { setWeekOffset, weekOffset } from "views";
 // ---------- Monatsansicht (öffnet über den Pfeil unter dem Donnerstag) ----------
 const $month = document.createElement("section");
@@ -26,8 +27,8 @@ function monthsHTML(first) {
   return Array.from({ length: MONTH_CHIPS * 2 + 1 }, (_, i) => {
     const d = i - MONTH_CHIPS, m = new Date(first.getFullYear(), first.getMonth() + d, 1);
     return d === 0
-      ? `<button class="m-chip is-on" data-m="0">${m.toLocaleDateString("de-DE", { month: "long" })}<small>${m.getFullYear()}</small></button>`
-      : `<button class="m-chip" data-m="${d}">${m.toLocaleDateString("de-DE", { month: "short" }).replace(".", "")}${m.getMonth() === 0 ? `<small>${m.getFullYear()}</small>` : ""}</button>`;
+      ? `<button class="m-chip is-on" data-m="0">${m.toLocaleDateString(LOCALE, { month: "long" })}<small>${m.getFullYear()}</small></button>`
+      : `<button class="m-chip" data-m="${d}">${m.toLocaleDateString(LOCALE, { month: "short" }).replace(".", "")}${m.getMonth() === 0 ? `<small>${m.getFullYear()}</small>` : ""}</button>`;
   }).join("");
 }
 
@@ -44,10 +45,10 @@ function monthHTML(first, now) {
     }).join("");
     rows += `<div class="m-week${sameDay(mon, shownMonday) ? " is-shown" : ""}">${days}</div>`;
   }
-  return `<div class="m-months" role="tablist" aria-label="Monat">${monthsHTML(first)}</div>
+  return `<div class="m-months" role="tablist" aria-label="${T("Monat")}">${monthsHTML(first)}</div>
     <div class="m-wd">${weekdays}</div>
     <div class="m-grid">${rows}</div>
-    <button class="m-close" aria-label="Monatsansicht schließen"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>`;
+    <button class="m-close" aria-label="${T("Monatsansicht schließen")}"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>`;
 }
 
 // gewählten Monat in der Leiste mittig rücken; from = alte Scrollposition, damit die Leiste sanft weiterläuft

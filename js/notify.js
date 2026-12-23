@@ -32,6 +32,7 @@ import { openLink } from "applinks";
 import { classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
 import { tuKind } from "wod";
 import { iconFor, iconPath } from "icons";
+import { LOCALE, T, tr } from "i18n";
 // ---------- Benachrichtigungen ----------
 // Hinweis: Ohne Server kommen sie nur, solange die App offen ist. Für Zustellung bei geschlossener App
 // braucht es Web Push (Server) oder Google-Kalender-Erinnerungen; sw.js ist dafür schon vorbereitet.
@@ -57,7 +58,7 @@ function checkNotifications() {
     const fire = at.getTime() - n * 60000, key = `${e.title}|${isoDay(e.day)}|${e.start}|${n}`;
     if (now.getTime() >= fire && now.getTime() - fire < 5 * 60000 && !fired.includes(key)) {
       fired.push(key);
-      pushNotice(e.title, e.allDay ? "Ganztägig" : e.reminder ? `Erinnerung · ${e.start} Uhr` : `${e.start}–${e.night ? e.extra.end : e.end} Uhr${n ? ` (in ${fmtLead(n)})` : ""}`);
+      pushNotice(e.title, e.allDay ? T("Ganztägig") : e.reminder ? T("Erinnerung · {0} Uhr", e.start) : T("{0}–{1} Uhr", e.start, e.night ? e.extra.end : e.end) + (n ? T(" (in {0})", fmtLead(n)) : ""));
     }
   }));
   try { localStorage.setItem("fired", JSON.stringify(fired.slice(-200))); } catch {}
@@ -69,11 +70,13 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) chec
 // Die Hülle plant jede Erinnerung der nächsten 30 Tage als exakten Alarm (Plugin LocalNotifications); er kommt auch bei geschlossener App
 // und nach einem Neustart (das Plugin setzt die Alarme dann selbst wieder). Neu geplant wird beim Start, nach jeder Änderung und beim Verlassen der App.
 const LN = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.LocalNotifications : null;
-export const inLead = n => n % 1440 === 0 ? (n === 1440 ? "morgen" : `in ${n / 1440} Tagen`) : n % 60 === 0 ? `in ${n / 60} ${n === 60 ? "Stunde" : "Stunden"}` : `in ${n} ${n === 1 ? "Minute" : "Minuten"}`; // ausgeschrieben: in der Meldung ist Platz
+export const inLead = n => n % 1440 === 0 ? (n === 1440 ? T("morgen") : T("in {0} Tagen", n / 1440)) : n % 60 === 0 ? (n === 60 ? T("in 1 Stunde") : T("in {0} Stunden", n / 60)) : n === 1 ? T("in 1 Minute") : T("in {0} Minuten", n); // ausgeschrieben: in der Meldung ist Platz
 const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0) % 2147483646 + 1; }; // feste ID je Erinnerung: gleicher Termin, gleiche ID
 const mapsUrl = e => e.locLink && safeUrl(e.locLink) ? safeUrl(e.locLink).href : "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(e.loc); // Route zum Ort
 // Knöpfe einer Benachrichtigung je nach Termin: Beitreten (Videocall in Link oder Ort), Anrufen (Telefonnummer im Ort), Route (Adresse im Ort); mehrere möglich
-const ACTS = { join: "Beitreten", call: "Anrufen", route: "Route" };
+const ACTS = { join: T("Beitreten"), call: T("Anrufen"), route: tr({ de: "Route", en: "Directions" }) };
+const CH = { termine: tr({ de: "Termine", en: "Events" }), aufgaben: T("Aufgaben mit Uhrzeit"), teamup: T("Teamup-Anmeldung"), ueberblick: T("Tagesüberblick und Abendrückblick") }; // Namen der Kanäle (IDs bleiben)
+const SIGNUP = tr({ de: "Anmelden", en: "Sign up" }); // Teamup-Kurs (nicht die Google-Anmeldung)
 export function noticeActs(e) {
   const v = eventLink(e), tel = locPhone(e.loc), out = {};
   if (v && isVideoUrl(v)) out.join = v.href;
@@ -113,7 +116,7 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
       out.push({
         id: hash(`${e.task ? e.task.id + "|" : ""}${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar, ch: e.reminder ? "aufgaben" : "termine", // Task-ID in der ID: zwei gleichnamige Tasks zur selben Zeit bekommen je eine Meldung
         title: e.reminder || !n ? e.title : `${e.title} ${inLead(n)}`,
-        body: e.reminder ? "" : e.allDay ? "Ganztägig" : [`${e.start}–${e.night ? e.extra.end : e.end} Uhr`, place].filter(Boolean).join(" · "),
+        body: e.reminder ? "" : e.allDay ? T("Ganztägig") : [T("{0}–{1} Uhr", e.start, e.night ? e.extra.end : e.end), place].filter(Boolean).join(" · "),
         act: Object.keys(acts).join("-"), urls: acts, url: Object.values(acts)[0] || "", day, start: e.start, name: e.title,
         task: e.task?.id || "", occ: e.occ || day, move: !!e.task && !e.task.repeat, // Task mit Uhrzeit: eigene Alarme mit Knöpfen (TaskAlarms.java)
         imp: !!e.task?.important, ic: iconPath(iconFor(e)), // ic: eigenes Symbol im Kreis (Icon des Termins bzw. Tasks), [Breite, Höhe, Pfad]
@@ -124,15 +127,15 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
   for (const e of tuOpen(now, Math.min(t1, t0 + 30 * 864e5))) { // Kurse lädt die App nur für die nächsten Wochen
     const c = classFor(e.day, e.start, tuKind(e));
     if (!(c?.opens > t0 && c.opens <= t1)) continue;
-    const wd = e.day.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", ""), dm = `${String(e.day.getDate()).padStart(2, "0")}.${String(e.day.getMonth() + 1).padStart(2, "0")}.`;
-    out.push({ id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at: c.opens, cal: e.calendar, ch: "teamup", title: `Freie Plätze: ${e.title}`, ic: iconPath(iconFor(e)),
-      body: `${wd} ${dm} · ${e.start} · ${c.n}/${c.max} belegt`, act: "signup", url: classLink(c.id), day: isoDay(e.day), start: e.start, name: e.title });
+    const wd = e.day.toLocaleDateString(LOCALE, { weekday: "short" }).replace(".", ""), dm = tr({ de: `${String(e.day.getDate()).padStart(2, "0")}.${String(e.day.getMonth() + 1).padStart(2, "0")}.`, en: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) }); // „Do 31.12.“ wie in Teamup, englisch „Thu 31 Dec“
+    out.push({ id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at: c.opens, cal: e.calendar, ch: "teamup", title: T("Freie Plätze: {0}", e.title), ic: iconPath(iconFor(e)),
+      body: `${wd} ${dm} · ${e.start} · ${T("{0}/{1} belegt", c.n, c.max)}`, act: "signup", url: classLink(c.id), day: isoDay(e.day), start: e.start, name: e.title });
   }
   const list = out.sort((a, b) => a.at - b.at).slice(0, max - 1);
   const until = list.length === max - 1 ? list.at(-1).at : t1; // so weit reicht der Plan
   const at = until - 864e5;
-  if (at > t0) list.push({ id: hash("hiutu-refresh"), at, cal: "", ch: "termine", title: "Hiutu kurz öffnen",
-    body: `Erinnerungen sind bis ${new Date(until).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" })} geplant. Einmal öffnen, dann plant Hiutu weiter.`, act: "", url: "", day: "", start: "", name: "" });
+  if (at > t0) list.push({ id: hash("hiutu-refresh"), at, cal: "", ch: "termine", title: T("Hiutu kurz öffnen"),
+    body: T("Erinnerungen sind bis {0} geplant. Einmal öffnen, dann plant Hiutu weiter.", new Date(until).toLocaleDateString(LOCALE, tr({ de: { day: "numeric", month: "numeric" }, en: { day: "numeric", month: "short" } }))), act: "", url: "", day: "", start: "", name: "" });
   return list;
 }
 // ---------- Tagesüberblick morgens und Abendrückblick (Einstellungen › Benachrichtigungen, beide standardmäßig an) ----------
@@ -144,7 +147,7 @@ const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 6
 export function dayDigest(d) {
   const iso = isoDay(d), evs = eventsForWeek(mondayOf(d)).filter(e => isoDay(e.day) === iso && !e.hideInWeek);
   const items = evs.filter(e => !e.reminder).sort((a, b) => !!b.allDay - !!a.allDay || (a.start || "").localeCompare(b.start || ""))
-    .map(e => e.allDay ? { k: e.calendar === ALLDAY_CAL ? "bd" : "ev", time: "", title: e.title, color: calHex(e.calendar) || "", line: `Ganztägig · ${e.title}` }
+    .map(e => e.allDay ? { k: e.calendar === ALLDAY_CAL ? "bd" : "ev", time: "", title: e.title, color: calHex(e.calendar) || "", line: `${T("Ganztägig")} · ${e.title}` }
       : { k: "ev", time: e.start, title: e.title, color: calHex(e.calendar) || "", line: `${e.start} ${e.title}` });
   const timed = evs.filter(e => e.reminder).sort((a, b) => a.start.localeCompare(b.start)).map(e => ({ k: "task", title: e.title, time: e.start, imp: !!e.task?.important, id: e.task?.id || "", occ: iso, line: `${e.start} ○ ${e.title}`, task: e.task }));
   const loose = TASKS.filter(t => dueOnDay(t, d)).map(t => ({ k: "task", title: t.title, time: "", imp: !!t.important, id: t.id, occ: iso, line: `○ ${t.title}`, task: t }));
@@ -152,6 +155,14 @@ export function dayDigest(d) {
 }
 const rowsOf = list => list.map(({ k, time = "", title, color = "", imp = false, id = "", occ = "" }) => ({ k, time: k === "task" ? "" : time, title, color, imp, id, occ })); // Tasks ohne Uhrzeit dahinter; id/occ: Kreis hakt ab (TaskActionReceiver)
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const nEv = n => tr({ de: count(n, "Termin", "Termine"), en: count(n, "event", "events") }), nTask = n => tr({ de: count(n, "Task", "Tasks"), en: count(n, "task", "tasks") });
+// Texte für TaskAlarms.java (Knöpfe, Zählzeilen, Sammelmeldung, Kanäle): mit jeder Planung übergeben wie die Farben; {0} = Zahl
+const nativeTexts = () => ({
+  done: tr({ de: "Erledigt", en: "Done" }), move: tr({ de: "Verschieben", en: "Postpone" }), tomorrow: tr({ de: "Alle auf morgen", en: "All to tomorrow" }),
+  route: ACTS.route, call: ACTS.call, join: ACTS.join, signup: SIGNUP,
+  more: T("+ {0} weitere"), sum: T("{0} Meldungen"), ev1: nEv(1), evN: nEv(2).replace("2", "{0}"), task1: nTask(1), taskN: nTask(2).replace("2", "{0}"),
+  chEvents: CH.termine, chTasks: CH.aufgaben, chTeamup: CH.teamup, chDigest: CH.ueberblick
+});
 export function digestPlan(now = new Date(), days = DIGEST_DAYS) {
   const on = { day: getSetting("digestDay", true), eve: getSetting("digestEve", true) }, at = { day: getSetting("digestDayAt", 480), eve: getSetting("digestEveAt", 1260) };
   const out = [];
@@ -162,12 +173,12 @@ export function digestPlan(now = new Date(), days = DIGEST_DAYS) {
       if (!on[kind]) continue;
       const t = new Date(d); t.setHours(0, at[kind], 0, 0);
       if (t.getTime() <= now.getTime()) continue;
-      if (kind === "day" && (g.events.length || g.tasks.length)) out.push({ id: hash(`digest|day|${iso}`), at: t.getTime(), kind, occ: iso, task: "", title: "Tagesüberblick",
-        body: [g.events.length && count(g.events.length, "Termin", "Termine"), g.tasks.length && count(g.tasks.length, "Task", "Tasks")].filter(Boolean).join(" · "),
+      if (kind === "day" && (g.events.length || g.tasks.length)) out.push({ id: hash(`digest|day|${iso}`), at: t.getTime(), kind, occ: iso, task: "", title: T("Tagesüberblick"),
+        body: [g.events.length && nEv(g.events.length), g.tasks.length && nTask(g.tasks.length)].filter(Boolean).join(" · "),
         lines: [...g.events, ...g.tasks].map(x => x.line), rows: [...rowsOf(g.events), ...(g.events.length && g.tasks.length ? [{ k: "hr" }] : []), ...rowsOf(g.tasks)] });
       const open = g.tasks.filter(x => x.task); // Abends: nur echte Tasks (Erinnerungen ohne Task lassen sich nicht verschieben)
-      if (kind === "eve" && open.length) out.push({ id: hash(`digest|eve|${iso}`), at: t.getTime(), kind, occ: iso, task: "", title: "Offen von heute",
-        body: count(open.length, "Task", "Tasks"), lines: open.map(x => x.line), rows: rowsOf(open) });
+      if (kind === "eve" && open.length) out.push({ id: hash(`digest|eve|${iso}`), at: t.getTime(), kind, occ: iso, task: "", title: T("Offen von heute"),
+        body: nTask(open.length), lines: open.map(x => x.line), rows: rowsOf(open) });
     }
   }
   return out;
@@ -217,7 +228,7 @@ async function planAlarms() {
     const rest = TA ? [] : list; // mit TaskAlarms läuft alles dort (eigene Knöpfe); das Plugin nur, falls es fehlt
     const old = (await LN.getPending()).notifications; // früher vom Plugin geplante Termine zuerst weg: sonst käme jede Meldung doppelt, und zusammen mit den neuen läge die App über Androids Grenze von 500 Alarmen
     if (old.length) await LN.cancel({ notifications: old.map(o => ({ id: o.id })) });
-    if (TA) await TA.schedule({ colors: NOTIF_HEX, items: [...list.map(a => nativeItem(a)),
+    if (TA) await TA.schedule({ colors: NOTIF_HEX, texts: nativeTexts(), items: [...list.map(a => nativeItem(a)),
       ...dg.map(a => ({ ...a, color: a.kind === "day" ? NOTIF_HEX.rose : NOTIF_HEX.night }))] }); // Kreis des kleinen Symbols: morgens Rot wie wichtige Tasks in der Meldung (TaskAlarms), abends Nachtblau; zu helle Töne dunkelt Android ab, abends Nachtblau (sketch.html › Icons)
     if (rest.length) await LN.schedule({ notifications: rest.map(a => ({
       id: a.id, title: a.title, body: a.body, channelId: a.ch, schedule: { at: new Date(a.at), allowWhileIdle: true },
@@ -230,10 +241,11 @@ async function planAlarms() {
 if (LN) {
   // Eigene Kanäle mit hoher Wichtigkeit: Ton, Vibration und Aufpoppen (der Standard-Kanal des Plugins vibriert nicht). Android übernimmt Einstellungen eines Kanals nur beim ersten Anlegen;
   // danach gehören sie dem Nutzer (Systemeinstellungen > Apps > Hiutu > Benachrichtigungen). Für neue Vorgaben also eine neue Kanal-ID.
-  [["termine", "Termine"], ["aufgaben", "Aufgaben mit Uhrzeit"], ["teamup", "Teamup-Anmeldung"]].forEach(([id, name]) => LN.createChannel({ id, name, importance: 4, vibration: true, visibility: 1 }).catch(() => {}));
-  LN.createChannel({ id: "ueberblick", name: "Tagesüberblick und Abendrückblick", importance: 2, vibration: false, visibility: 1 }).catch(() => {}); // leise: ohne Ton und Pop-up
+  // Namen folgen der Sprache: createChannel mit gleicher ID ändert nur den Namen, nicht die Einstellungen des Nutzers
+  ["termine", "aufgaben", "teamup"].map(id => [id, CH[id]]).forEach(([id, name]) => LN.createChannel({ id, name, importance: 4, vibration: true, visibility: 1 }).catch(() => {}));
+  LN.createChannel({ id: "ueberblick", name: CH.ueberblick, importance: 2, vibration: false, visibility: 1 }).catch(() => {}); // leise: ohne Ton und Pop-up
   const combos = [[]]; Object.keys(ACTS).forEach(k => combos.slice().forEach(c => combos.push([...c, k]))); // jede Kombination der Knöpfe als eigener Typ ("join-route" …)
-  LN.registerActionTypes({ types: [...combos.filter(c => c.length).map(c => ({ id: c.join("-"), actions: c.map(k => ({ id: k, title: ACTS[k] })) })), { id: "signup", actions: [{ id: "signup", title: "Anmelden" }] }] }).catch(() => {});
+  LN.registerActionTypes({ types: [...combos.filter(c => c.length).map(c => ({ id: c.join("-"), actions: c.map(k => ({ id: k, title: ACTS[k] })) })), { id: "signup", actions: [{ id: "signup", title: SIGNUP }] }] }).catch(() => {});
   // Antippen öffnet den Termin, „Route“ und „Beitreten“ den Ort bzw. den Videocall, „Anmelden“ den Kurs in der Teamup-App
   LN.addListener("localNotificationActionPerformed", ({ actionId, notification: { extra: x = {} } }) => {
     if (actionId === "signup" && x.url) { setTimeout(() => openLink(x.url), 300); return; }

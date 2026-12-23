@@ -30,6 +30,7 @@ import {
 } from "core";
 import { fmtMin, gridDay, moveEvent, SNAP, suppressClickUntil } from "dnd";
 import { $view, tabs } from "dom";
+import { LOCALE, T, tr } from "i18n";
 import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
 import { renderSearch, resetSearchIndex, searchIndex, searchOpen } from "search";
@@ -44,7 +45,7 @@ import {
   shortAddr
 } from "sheet";
 import { show } from "shell";
-import { listOf, nextDue, TASK_COLORS } from "tasks";
+import { listName, listOf, nextDue, TASK_COLORS } from "tasks";
 import { offerUndo, showNote } from "undo";
 import { feedActive } from "teamup";
 import { buildTemplates, TEMPLATES } from "templates";
@@ -61,23 +62,23 @@ let groupItems = null; // Sammeltermin im Plan: seine Termine (Liste); aus ihr g
 // Notiz mit anklickbaren, gekürzten Links; alles andere wird maskiert
 const linkify = text => splitLinks(text).map(p => p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(shortLink(p.url))}</a>` : esc(p.t)).join("");
 // Knopf "Beitreten" (grau wie die Zeilen der Details); als Link (href) oder als Teil einer Link-Zeile
-const joinHTML = href => `<${href ? `a href="${esc(href)}" target="_blank" rel="noopener noreferrer"` : "span"} class="dt-join"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>Beitreten</${href ? "a" : "span"}>`;
-const COPY_BTN = `<button type="button" class="dt-copy" aria-label="In die Zwischenablage kopieren" title="Kopieren"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5v-.5a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2h.5"/></svg></button>`; // nur am Desktop sichtbar (style.css)
+const joinHTML = href => `<${href ? `a href="${esc(href)}" target="_blank" rel="noopener noreferrer"` : "span"} class="dt-join"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>${T("Beitreten")}</${href ? "a" : "span"}>`;
+const COPY_BTN = `<button type="button" class="dt-copy" aria-label="${T("In die Zwischenablage kopieren")}" title="${T("Kopieren")}"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5v-.5a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2h.5"/></svg></button>`; // nur am Desktop sichtbar (style.css)
 const withLink = e => locIsLink(e) ? { ...e, link: e.loc.trim(), loc: "" } : e; // Web-Adresse unter "Ort" (core.js, locIsLink) erscheint als Link
 // Benachrichtigung kurz, die früheste zuerst: "Bei Beginn", "15 Min. vorher", "1 Tag, 1 Stunde und 15 Min. vorher", "2 Stunden vorher, bei Beginn" (Stunden ausgeschrieben)
-const leadUnit = n => n % 1440 === 0 ? (n === 1440 ? "1 Tag" : `${n / 1440} Tage`) : n % 60 === 0 ? `${n / 60} ${n === 60 ? "Stunde" : "Stunden"}` : `${n} Min.`;
-const andJoin = a => a.length > 1 ? a.slice(0, -1).join(", ") + " und " + a.at(-1) : a[0] || "";
+const leadUnit = n => n % 1440 === 0 ? (n === 1440 ? tr({ de: "1 Tag", en: "1 day" }) : tr({ de: `${n / 1440} Tage`, en: `${n / 1440} days` })) : n % 60 === 0 ? tr({ de: `${n / 60} ${n === 60 ? "Stunde" : "Stunden"}`, en: `${n / 60} ${n === 60 ? "hour" : "hours"}` }) : tr({ de: `${n} Min.`, en: `${n} min` });
+const andJoin = a => a.length > 1 ? a.slice(0, -1).join(", ") + tr({ de: " und ", en: " and " }) + a.at(-1) : a[0] || "";
 export const leadText = notify => {
   const l = [...new Set(leads(notify))].filter(n => typeof n === "number" && n >= 0).sort((a, b) => b - a), before = l.filter(n => n > 0).map(leadUnit);
-  if (!before.length) return l.includes(0) ? "Bei Beginn" : "";
-  return andJoin(before) + " vorher" + (l.includes(0) ? ", bei Beginn" : "");
+  if (!before.length) return l.includes(0) ? T("Bei Beginn") : "";
+  return andJoin(before) + T(" vorher") + (l.includes(0) ? T(", bei Beginn") : "");
 };
 function detailHTML(e) {
   e = withLink(e);
-  const date = (e.night ? parseDay(e.occ) : e.day).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }); // über Mitternacht: der Tag des Beginns, auch im Teil ab 00:00
-  const when = e.allDay ? "Ganztägig" : e.reminder ? (e.start ? e.start + " Uhr" : "") : e.night ? `${e.extra.start} – ${e.extra.end} Uhr (nächster Tag)` : `${e.start} – ${e.end} Uhr`;
+  const date = (e.night ? parseDay(e.occ) : e.day).toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" }); // über Mitternacht: der Tag des Beginns, auch im Teil ab 00:00
+  const when = e.allDay ? T("Ganztägig") : e.reminder ? (e.start ? tr({ de: e.start + " Uhr", en: e.start }) : "") : e.night ? tr({ de: `${e.extra.start} – ${e.extra.end} Uhr (nächster Tag)`, en: `${e.extra.start} – ${e.extra.end} (next day)` }) : tr({ de: `${e.start} – ${e.end} Uhr`, en: `${e.start} – ${e.end}` });
   const lead = e.notify == null ? "" : leadText(e.notify);
-  const rp = e.repeat || e.task?.repeat, rpText = rp ? repeatText(rp) || "Wiederkehrend" : "";
+  const rp = e.repeat || e.task?.repeat, rpText = rp ? repeatText(rp) || T("Wiederkehrend") : "";
   const whenLine = [when, when ? rpText.replace(/^\p{Lu}/u, c => c.toLowerCase()) : rpText].filter(Boolean).map(esc).join(" · "); // „18:00 – 19:00 Uhr · wöchentlich“
   const url = e.link ? safeUrl(e.link) : null;
   const note = e.task?.note || e.extra?.note || ""; // Notiz der Aufgabe bzw. Erinnerung
@@ -97,28 +98,28 @@ function detailHTML(e) {
   const ico = e.reminder ? (e.icon || CAL_ICONS.Tasks) : iconFor(e);
   return `<div class="sh-grab"></div>
     <div class="dt-head">
-      ${groupItems && detailMode === "view" ? `<button type="button" class="dt-back" aria-label="Zurück zur Liste"><svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg></button>` : ""}
+      ${groupItems && detailMode === "view" ? `<button type="button" class="dt-back" aria-label="${T("Zurück zur Liste")}"><svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg></button>` : ""}
       <span class="dt-ico${e.task?.important ? " is-imp" : ""}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}">${iconHTML(ico || "📅")}</span>
-      <div class="dt-title"><b>${esc(shortTitle(e))}</b><span>${e.task ? `<i style="--c:${TASK_COLORS[listOf(e.task)]}"></i>${esc(listOf(e.task))}` : `<i data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}"></i>${esc(calName(e.calendar))}`}${stateText(e)}</span></div>
-      ${e.reminder ? `<button type="button" class="dt-check" aria-label="Erledigt"><span class="dt-circle"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>` : ""}
+      <div class="dt-title"><b>${esc(shortTitle(e))}</b><span>${e.task ? `<i style="--c:${TASK_COLORS[listOf(e.task)]}"></i>${esc(listName(listOf(e.task)))}` : `<i data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}"></i>${esc(calName(e.calendar))}`}${stateText(e)}</span></div>
+      ${e.reminder ? `<button type="button" class="dt-check" aria-label="${T("Erledigt")}"><span class="dt-circle"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>` : ""}
     </div>
-    ${detailMode === "scope" ? `<div class="dt-ask">Welche Termine ändern?</div>
+    ${detailMode === "scope" ? `<div class="dt-ask">${T("Welche Termine ändern?")}</div>
     <div class="dt-choices is-edit">
-      <button type="button" data-scope="one">Nur diesen Termin<small>${esc(parseDay(e.occ).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" }))}</small></button>
-      ${e.task ? "" : `<button type="button" data-scope="following">Diesen und alle folgenden</button>`}<!-- Tasks: nur dieses Mal oder die ganze Serie -->
-      <button type="button" data-scope="all">Alle Termine</button>
+      <button type="button" data-scope="one">${T("Nur diesen Termin")}<small>${esc(parseDay(e.occ).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "long" }))}</small></button>
+      ${e.task ? "" : `<button type="button" data-scope="following">${T("Diesen und alle folgenden")}</button>`}<!-- Tasks: nur dieses Mal oder die ganze Serie -->
+      <button type="button" data-scope="all">${T("Alle Termine")}</button>
     </div>
-    <button type="button" class="dt-cancel dt-scope-cancel">Abbrechen</button>` : detailMode === "delete" ? `<div class="dt-ask">Welche Termine löschen?</div>
+    <button type="button" class="dt-cancel dt-scope-cancel">${T("Abbrechen")}</button>` : detailMode === "delete" ? `<div class="dt-ask">${T("Welche Termine löschen?")}</div>
     <div class="dt-choices">
-      <button type="button" data-del="one">Nur diesen Termin<small>${esc(parseDay(e.occ).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" }))}</small></button>
-      ${e.repeat ? `<button type="button" data-del="following">Diesen und alle folgenden</button>
-      <button type="button" data-del="all">Alle Termine</button>` : `<button type="button" data-del="group">Alle Termine dieser Serie<small>„${esc(shortTitle(e))}“ · ${sameEntries(e.extra).length} Einträge</small></button>`}
+      <button type="button" data-del="one">${T("Nur diesen Termin")}<small>${esc(parseDay(e.occ).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "long" }))}</small></button>
+      ${e.repeat ? `<button type="button" data-del="following">${T("Diesen und alle folgenden")}</button>
+      <button type="button" data-del="all">${T("Alle Termine")}</button>` : `<button type="button" data-del="group">${T("Alle Termine dieser Serie")}<small>${T("„{0}“ · {1} Einträge", esc(shortTitle(e)), sameEntries(e.extra).length)}</small></button>`}
     </div>
-    <button type="button" class="dt-cancel">Abbrechen</button>` : `<div class="dt-rows">${rows}</div>
-    ${e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove">${e.task ? "Entplanen" : "Entfernen"}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">Bearbeiten</button>` : ""}</div>`
-      : e.extra ? `<div class="dt-actions"><button type="button" class="dt-del">Löschen</button><button type="button" class="dt-edit">Bearbeiten</button></div>`
-      : e.feed ? `<div class="dt-actions"><button type="button" class="dt-del dt-fdel">Löschen</button><button type="button" class="dt-edit dt-fedit">Bearbeiten</button></div>` // aus dem Teamup-Feed: Löschen erklärt nur, Bearbeiten legt einen eigenen Termin darüber
-      : !e.task ? `<div class="dt-actions"><button type="button" class="dt-del dt-pdel">Löschen</button><button type="button" class="dt-edit dt-pedit">Bearbeiten</button></div>` : ""}`}`;
+    <button type="button" class="dt-cancel">${T("Abbrechen")}</button>` : `<div class="dt-rows">${rows}</div>
+    ${e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove">${e.task ? T("Entplanen") : T("Entfernen")}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">${T("Bearbeiten")}</button>` : ""}</div>`
+      : e.extra ? `<div class="dt-actions"><button type="button" class="dt-del">${T("Löschen")}</button><button type="button" class="dt-edit">${T("Bearbeiten")}</button></div>`
+      : e.feed ? `<div class="dt-actions"><button type="button" class="dt-del dt-fdel">${T("Löschen")}</button><button type="button" class="dt-edit dt-fedit">${T("Bearbeiten")}</button></div>` // aus dem Teamup-Feed: Löschen erklärt nur, Bearbeiten legt einen eigenen Termin darüber
+      : !e.task ? `<div class="dt-actions"><button type="button" class="dt-del dt-pdel">${T("Löschen")}</button><button type="button" class="dt-edit dt-pedit">${T("Bearbeiten")}</button></div>` : ""}`}`;
 }
 
 // Liste eines Sammeltermins: Kopf wie in den Details, je Termin eine Zeile (Titel, Uhrzeit; mit Videocall-Link: Knopf "Beitreten", sonst Pfeil zu den Details)
@@ -133,7 +134,7 @@ function groupHTML(items) {
   return `<div class="sh-grab"></div>
     <div class="dt-head">
       <span class="dt-ico" data-cal="${e0.calendar}" style="--c:${CAL_COLORS[e0.calendar]}">${iconHTML(iconFor(e0) || "📅")}</span>
-      <div class="dt-title"><b>${items.length} ${items.every(x => x.reminder) ? "Tasks" : "Termine"}</b><span><i data-cal="${e0.calendar}" style="--c:${CAL_COLORS[e0.calendar]}"></i>${esc(calName(e0.calendar))} · ${e0.reminder ? e0.start : `${e0.start} – ${end}`}</span></div>
+      <div class="dt-title"><b>${items.length} ${items.every(x => x.reminder) ? T("Tasks") : T("Termine")}</b><span><i data-cal="${e0.calendar}" style="--c:${CAL_COLORS[e0.calendar]}"></i>${esc(calName(e0.calendar))} · ${e0.reminder ? e0.start : `${e0.start} – ${end}`}</span></div>
     </div>
     <div class="dt-rows">${rows}</div>`;
 }
@@ -146,7 +147,7 @@ function stateText(e) {
   if (!booked && !planned) return "";
   const [h, m] = String(e.end || e.start || "").split(":").map(Number), past = e.day && !isNaN(h) && new Date(e.day.getFullYear(), e.day.getMonth(), e.day.getDate(), h, m || 0) < new Date();
   if (past && !booked && !feedActive()) return ""; // ohne Feed weiß die App nicht, ob man da war
-  return " · " + (booked ? (past ? "teilgenommen" : "angemeldet") : past ? "nicht teilgenommen" : "unbestätigt");
+  return " · " + (booked ? (past ? T("teilgenommen") : T("angemeldet")) : past ? T("nicht teilgenommen") : T("unbestätigt"));
 }
 function swapDetail(html) {
   const run = ++swapRun;
@@ -219,7 +220,7 @@ const icsUid = x => (x.ics || "").split("|")[0];
 // Einzeltermine derselben importierten Serie (gleiche Kennung aus der ICS-Datei). Selbst angelegte Termine gehören nie zusammen, auch bei gleichem Titel und gleicher Zeit.
 export const sameEntries = x => EXTRA.filter(y => y === x || (!!icsUid(x) && !y.repeat && !y.reminder && icsUid(y) === icsUid(x)));
 // Löschen: "all" entfernt den Eintrag/die Serie, "group" alle gleichen Einzeltermine, "one" blendet nur diesen Termin aus, "following" beendet die Serie davor
-function deleteEntry(ev, mode, label = "Gelöscht", also) {
+function deleteEntry(ev, mode, label = T("Gelöscht"), also) {
   const x = ev.extra, i = EXTRA.indexOf(x), before = snap();
   if (i < 0) return;
   also?.(); // z. B. die Erinnerung als Aufgabe behalten (nach dem Snapshot, damit Rückgängig beides zurücknimmt)
@@ -249,7 +250,7 @@ function planFade(ev, then) {
   a.oncancel = then;
 }
 function completeReminder(ev, keep = false) {
-  const label = keep ? "Entfernt" : "Erledigt";
+  const label = keep ? T("Entfernt") : T("Erledigt");
   if (ev.task) { // Aufgabe im Kalender: Done = erledigt (Serie: nur dieses Vorkommen), Entplanen = Uhrzeit und Datum weg (Serie: Datum bleibt, es trägt die Wiederholung), bleibt in der Liste
     const before = snap(), t = ev.task;
     if (keep) { t.time = undefined; t.planned = false; if (!t.repeat) t.due = undefined; }
@@ -297,7 +298,7 @@ $detail.addEventListener("click", e => {
   if (detailEv?.feed && t.closest(".dt-fdel")) { // Anmeldung aus Teamup: hier nicht löschbar
     const b = t.closest(".dt-fdel");
     if (!reduced()) b.animate([{ transform: "none" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "none" }], { duration: 260 });
-    return showNote("Aus Teamup übernommen. Abmelden geht nur in Teamup.");
+    return showNote(T("Aus Teamup übernommen. Abmelden geht nur in Teamup."));
   }
   if (detailEv?.feed && t.closest(".dt-fedit")) { // Anmeldung aus Teamup bearbeiten: neuer eigener Termin zur selben Zeit (mit Werten der Vorlage); der Teamup-Eintrag geht in ihm auf und bestätigt ihn
     const ev = detailEv; buildTemplates();
@@ -310,7 +311,7 @@ $detail.addEventListener("click", e => {
     HIDE.add(`${ev.title}|${isoDay(ev.day)}|${ev.allDay ? "allday" : ev.start}`); saveHide(); // Ganztägige Platzhalter stehen im Muster mit "allday" als Zeit
     closeDetail();
     show(tabs.find(x => x.getAttribute("aria-selected") === "true").dataset.view, 0, true);
-    return offerUndo("Gelöscht", before);
+    return offerUndo(T("Gelöscht"), before);
   }
   if (detailEv && !detailEv.extra && !detailEv.task && t.closest(".dt-pedit")) { // Platzhalter: als eigener Eintrag herauslösen, dann bearbeiten
     const ev = detailEv;
@@ -346,7 +347,7 @@ const COPY = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.
 let copyHold = null, copyUntil = 0;
 const copyText = text => {
   copyUntil = Date.now() + 800; // der folgende Klick öffnet nichts
-  const ok = () => showNote(locPhone(text) ? "Telefonnummer kopiert" : /^https?:/i.test(text) ? "Link kopiert" : "Adresse kopiert"), fail = () => showNote("Kopieren nicht möglich");
+  const ok = () => showNote(locPhone(text) ? T("Telefonnummer kopiert") : /^https?:/i.test(text) ? T("Link kopiert") : T("Adresse kopiert")), fail = () => showNote(T("Kopieren nicht möglich"));
   if (COPY) return COPY.text({ text }).then(ok, fail);
   const old = () => { const t = Object.assign(document.createElement("textarea"), { value: text }); t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(t); t.select(); const r = document.execCommand("copy"); t.remove(); r ? ok() : fail(); };
   navigator.clipboard?.writeText ? navigator.clipboard.writeText(text).then(ok, old) : old();

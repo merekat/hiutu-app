@@ -22,6 +22,7 @@ import {
   EXTRA,
   FLOW,
   fmtDay,
+  fmtShort,
   isoDay,
   layerClosed,
   layerOpen,
@@ -39,6 +40,7 @@ import { detailOpen } from "detail";
 import { tp } from "agenda";
 import { dnd, fmtMin, lastDragEnd, markDragEnd, suppressClickUntil } from "dnd";
 import { $bar, $range, $toggle, $view, tabs } from "dom";
+import { T, tr } from "i18n";
 import { iconFor, iconHTML, titleIcon } from "icons";
 import { closeMonth, monthOpen, shiftMonth } from "month";
 import { panelOpen } from "panels";
@@ -114,7 +116,7 @@ $view.addEventListener("click", e => {
   if (!t) return;
   if (e.target.closest(".task-title")) return openTaskSheet(t);
   if (e.target.closest(".task-check")) return t.repeat
-    ? completeRow(e.target.closest(".task"), snap(), () => { t.due = nextDue(t); const n = parseDay(t.due); return `↻ ${fmtDay(n)}, ${n.getDate()}.${n.getMonth() + 1}.`; }, true) // kurz: „↻ So, 15.11.“
+    ? completeRow(e.target.closest(".task"), snap(), () => { t.due = nextDue(t); const n = parseDay(t.due); return tr({ de: `↻ ${fmtDay(n)}, ${n.getDate()}.${n.getMonth() + 1}.`, en: `↻ ${fmtDay(n)} ${fmtShort(n)}` }); }, true) // kurz: „↻ So, 15.11.“
     : completeRow(e.target.closest(".task"), snap(), () => { t.done = true; });
   if (e.target.closest(".task-star")) { if (t.inCal === false) return; t.important = !t.important; return tasksChanged(); }
 });
@@ -379,7 +381,7 @@ $tray.className = "tray"; $tray.hidden = true;
 document.querySelector(".bar").before($tray);
 const $barPlan = document.getElementById("bar-plan"), $barTpl = document.getElementById("bar-tpl");
 
-const fmtDur = m => m % 60 ? (m >= 60 ? `${Math.floor(m / 60)}:${pad2(m % 60)} Std.` : `${m} Min.`) : `${m / 60} Std.`;
+const fmtDur = m => m % 60 ? (m >= 60 ? `${Math.floor(m / 60)}:${pad2(m % 60)} ${T("Std.")}` : `${m} ${T("Min.")}`) : `${m / 60} ${T("Std.")}`;
 // Ablage im Plan: offene, nicht terminierte Tasks in der Reihenfolge der Vorschläge (bySuggest: wichtige zuerst, Alltag vorn, Shopping hinten); ohne ausgeblendete und ohne Listen, aus denen nichts vorgeschlagen wird (wie die Agenda, z. B. Geschenke)
 export const trayTasks = () => TASKS.filter(t => !t.done && !t.planned && !t.time && t.inCal !== false && suggestsList(listOf(t))).sort(bySuggest);
 export function renderTray() {
@@ -388,7 +390,7 @@ export function renderTray() {
     $tray.innerHTML = `<div class="tray-row">${TEMPLATES.map((t, i) => `<button type="button" class="task-chip" data-tpl="${i}" data-cal="${esc(t.calendar)}" style="--c:${CAL_COLORS[t.calendar] || "#ccc"}"><i>${iconHTML(t.icon || titleIcon(t.title) || iconFor(t))}</i>${esc(t.title)}</button>`).join("")}</div>`;
   } else {
     const open = trayTasks();
-    $tray.innerHTML = `<div class="tray-row">${open.length ? "" : `<span class="tray-empty"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Keine offenen Aufgaben</span>`}${open.map(t => `<button type="button" class="task-chip${t.important ? " is-imp" : ""}" data-task="${t.id}"><i>${iconHTML(iconFor({ icon: t.icon, title: t.title, calendar: "Tasks" }))}</i>${esc(t.title)}</button>`).join("")}</div>`; // neue Aufgaben über den Plus-Knopf
+    $tray.innerHTML = `<div class="tray-row">${open.length ? "" : `<span class="tray-empty"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${T("Keine offenen Aufgaben")}</span>`}${open.map(t => `<button type="button" class="task-chip${t.important ? " is-imp" : ""}" data-task="${t.id}"><i>${iconHTML(iconFor({ icon: t.icon, title: t.title, calendar: "Tasks" }))}</i>${esc(t.title)}</button>`).join("")}</div>`; // neue Aufgaben über den Plus-Knopf
   }
   if (trayOpen) relayout();
 }
@@ -467,7 +469,7 @@ export function planTemplate(t, day, start) {
   EXTRA.push({ title: t.title, calendar: t.calendar, status: t.status, icon: t.icon || titleIcon(t.title), date: isoDay(day), start: fmtMin(start), end: start + t.dur > 1440 && t.dur < 1440 ? fmtMin(start + t.dur - 1440) : fmtMin(Math.min(start + t.dur, 1440)), notify: t.notify, loc: t.loc, locLink: t.locLink, link: t.link });
   saveExtra();
   show("week", 0, true);
-  offerUndo("Eingeplant", before);
+  offerUndo(T("Eingeplant"), before);
 }
 // Aufgabe abgelegt: wird zur Erinnerung zur abgelegten Uhrzeit und verschwindet aus der Ablage
 export function planTask(task, day, start) {
@@ -476,7 +478,7 @@ export function planTask(task, day, start) {
   saveTasks();
   show("week", 0, true);
   renderTray();
-  offerUndo("Eingeplant", before);
+  offerUndo(T("Eingeplant"), before);
 }
 
 // Tastenkürzel der App ruhen, solange ein Fenster offen ist oder in ein Feld geschrieben wird (Pfeile bewegen dann nur den Cursor)

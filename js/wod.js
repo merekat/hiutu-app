@@ -1,8 +1,9 @@
 // Workout of the Day in der Detailansicht von Crossfit- und Endurance-Terminen (Daten: btwb.js, Gestaltung nach sketch.html#wod)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Die Detailansicht setzt wodSlot(e) ein; Nachladen, „Tippen zum Laden“ und das Aufklappen langer Hinweise erledigt dieses Modul selbst.
-import { btwbReady, LANG, loadWod, onWod, preloadWods, wodKind, wodState } from "btwb";
+import { btwbReady, loadWod, onWod, preloadWods, wodKind, wodState } from "btwb";
 import { addDays, esc, eventsForWeek, EVREFS, isoDay, parseDay } from "core";
+import { LANG, LOCALE, T, tr } from "i18n";
 import { iconHTML } from "icons";
 import { fitTitleLines } from "shell";
 import { classesOn, classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
@@ -22,30 +23,30 @@ const label = kind => kind === "endurance" ? "Endurance Workout" : "Workout of t
 const btwbHref = () => "https://beyondthewhiteboard.com/"; // in der Android-Hülle öffnet applinks.js stattdessen die BTWB-App
 
 // Teamup: Belegung „14/14 [Personen] 1 wartet“, „2 warten“ als Link auf den Kurs (rechts im Kopf der Box bzw. in der Zeile ohne WOD)
-const chipHTML = c => c ? `<a class="wod-tu" href="${classLink(c.id)}" target="_blank" rel="noopener" title="Kurs in Teamup öffnen">${c.n}/${c.max}${PPL}${c.wait ? `${c.wait} ${c.wait === 1 ? "wartet" : "warten"}` : ""}</a>` : "";
+const chipHTML = c => c ? `<a class="wod-tu" href="${classLink(c.id)}" target="_blank" rel="noopener" title="${T("Kurs in Teamup öffnen")}">${c.n}/${c.max}${PPL}${c.wait ? tr({ de: `${c.wait} ${c.wait === 1 ? "wartet" : "warten"}`, en: `${c.wait} waiting` }) : ""}</a>` : "";
 // Wie lange noch bis zur Anmeldung, in der Sprache der App: „in 4 Tagen“, „in 5 Stunden“, „in 20 Minuten“
 const until = t => { const d = t - Date.now(), rtf = new Intl.RelativeTimeFormat(LANG, { numeric: "always" });
   return d >= 864e5 ? rtf.format(Math.floor(d / 864e5), "day") : d >= 36e5 ? rtf.format(Math.floor(d / 36e5), "hour") : rtf.format(Math.max(1, Math.ceil(d / 6e4)), "minute"); };
-const hm = t => new Date(t).toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" });
+const hm = t => new Date(t).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
 // Kein Kurs zur Uhrzeit des Termins: graue Zeile, darunter die Kurszeiten dieser Art am selben Tag; ein Klick verschiebt den Termin dorthin (detail.js)
 // Zeiten, zu denen an dem Tag schon ein anderer Crossfit-/Endurance-Termin steht, fallen weg
 function noClassHTML(day, start, list) {
   const taken = new Set(eventsForWeek(addDays(day, -((day.getDay() + 6) % 7))).filter(x => x.day && isoDay(x.day) === isoDay(day) && x.start && x.start !== start && tuKind(x)).map(x => x.start));
   const hhmm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   const free = list.filter(x => !taken.has(hhmm(x.start)));
-  if (list.length && !free.length) return `<div class="dt-row is-off">${CALX}<div>Kein Kurs um ${esc(start)} Uhr</div></div>`; // alle Kurszeiten schon mit eigenem Termin
+  if (list.length && !free.length) return `<div class="dt-row is-off">${CALX}<div>${T("Kein Kurs um {0} Uhr", esc(start))}</div></div>`; // alle Kurszeiten schon mit eigenem Termin
   const alt = free.map(x => `<button type="button" class="tu-alt" data-at="${hhmm(x.start)}">${hm(x.start)}</button>`).join(" · ");
-  return `<div class="dt-row is-off">${CALX}<div>Kein Kurs um ${esc(start)} Uhr<small>${alt ? `Verschieben auf ${alt} Uhr` : "An diesem Tag gibt es keinen Kurs"}</small></div></div>`;
+  return `<div class="dt-row is-off">${CALX}<div>${T("Kein Kurs um {0} Uhr", esc(start))}<small>${alt ? T("Verschieben auf {0} Uhr", alt) : T("An diesem Tag gibt es keinen Kurs")}</small></div></div>`;
 }
 // Unbestätigt: Anmelden (mit freien Plätzen), voll: Warteliste, vor dem Öffnen grau mit Restzeit, nach Anmeldeschluss nichts; ohne passenden Kurs der Hinweis oben
 function joinHTML(c, day, start, kind) {
   const now = Date.now();
   if (!c) { const list = day && classesOn(day, kind); return list ? noClassHTML(day, start, list) : ""; } // erst wenn der Tag geladen ist
   if (c.closes && now >= c.closes) return "";
-  if (c.opens && now < c.opens) return `<div class="dt-row is-off" aria-disabled="true">${LOCK}<div>Anmeldung ${until(c.opens)} möglich</div></div>`;
+  if (c.opens && now < c.opens) return `<div class="dt-row is-off" aria-disabled="true">${LOCK}<div>${T("Anmeldung {0} möglich", until(c.opens))}</div></div>`;
   const free = c.max - c.n;
-  return `<a class="dt-row dt-link" href="${classLink(c.id)}" target="_blank" rel="noopener">${free <= 0 ? `${WAIT}<div>Auf die Warteliste setzen</div>`
-    : `${JOIN}<div><span>Anmelden<span class="dt-aside"> · Noch ${free} ${free === 1 ? "Platz" : "Plätze"} frei</span></span></div>`}</a>`;
+  return `<a class="dt-row dt-link" href="${classLink(c.id)}" target="_blank" rel="noopener">${free <= 0 ? `${WAIT}<div>${T("Auf die Warteliste setzen")}</div>`
+    : `${JOIN}<div><span>${T("Anmelden")}<span class="dt-aside"> · ${tr({ de: `Noch ${free} ${free === 1 ? "Platz" : "Plätze"} frei`, en: `${free} ${free === 1 ? "spot" : "spots"} left` })}</span></span></div>`}</a>`;
 }
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 // Teamup-Kursart eines Termins: Crossfit und Endurance (wie beim Workout), dazu Yoga (ohne Workout, sonst gleich: Belegung, Anmelden, Status)
@@ -67,7 +68,7 @@ function markNoClass(k) {
     el.classList.toggle("is-nocls", on);
     if (ico) { if (on) { el.dataset.ico = ico.innerHTML; ico.innerHTML = iconHTML("fa:calendar-xmark"); } else if (el.dataset.ico != null) { ico.innerHTML = el.dataset.ico; delete el.dataset.ico; } }
     const txt = el.classList.contains("a-card") && el.querySelector(".a-txt");
-    if (txt) { txt.querySelector(".a-nocls")?.remove(); if (on) txt.querySelector(":scope > b").insertAdjacentHTML("afterend", `<small class="a-nocls">Kein Kurs um ${esc(e.start)}</small>`); }
+    if (txt) { txt.querySelector(".a-nocls")?.remove(); if (on) txt.querySelector(":scope > b").insertAdjacentHTML("afterend", `<small class="a-nocls">${T("Kein Kurs um {0}", esc(e.start))}</small>`); }
   });
 }
 export function joinSlot(e) {
@@ -85,18 +86,18 @@ const partHTML = p => `<div class="wod-part${p.key ? "" : " is-solo"}">${p.key ?
   <div class="wod-top"><span class="wod-type">${esc(p.type)}</span>${p.dur ? `<span class="wod-dur">${CLOCK}${esc(p.dur)}</span>` : ""}${p.sub ? `<span class="wod-sub">${esc(p.sub)}</span>` : ""}</div>
   ${p.lines.length ? `<ul class="wod-mv">${p.lines.map(lineHTML).join("")}</ul>` : ""}
   ${p.note ? `<p class="wod-note${p.note.length > 140 ? " is-long" : ""}">${INFO}<span>${esc(p.note)}</span></p>` : ""}</div>`; // lange Hinweise (Hero-WODs) erst nach Antippen ganz
-const boxHTML = (kind, parts, fresh, c) => `<div class="dt-wod${fresh ? " is-new" : ""}"><div class="wod-hd">${BOARD}<a class="wod-ttl" href="${btwbHref()}" target="_blank" rel="noopener" title="Beyond the Whiteboard öffnen">${label(kind)}</a>${chipHTML(c)}</div>${parts.map(partHTML).join("")}</div>`;
+const boxHTML = (kind, parts, fresh, c) => `<div class="dt-wod${fresh ? " is-new" : ""}"><div class="wod-hd">${BOARD}<a class="wod-ttl" href="${btwbHref()}" target="_blank" rel="noopener" title="${T("Beyond the Whiteboard öffnen")}">${label(kind)}</a>${chipHTML(c)}</div>${parts.map(partHTML).join("")}</div>`;
 // Ohne WOD: keine blaue Box, sondern eine Zeile wie Datum und Ort, damit „liegt vor“ und „liegt nicht vor“ auf einen Blick zu unterscheiden sind
 const rowHTML = (kind, text, icon = BOARD, cls = "", attrs = "", c = null) => `<div class="dt-row wod-row${cls}"${attrs}>${icon}<div>${label(kind)}<small>${text}</small></div>${chipHTML(c)}</div>`;
 const TAP = ' role="button" tabindex="0"';
 function innerHTML(day, kind, fresh, start) {
   const c = start ? classFor(day, start, kind) : null;
-  if (kind === "yoga") return c ? `<div class="dt-row wod-row">${PPL}<div>Yoga-Kurs</div>${chipHTML(c)}</div>` : ""; // kein Workout: nur die Belegung, sobald der Kurs geladen ist
+  if (kind === "yoga") return c ? `<div class="dt-row wod-row">${PPL}<div>${T("Yoga-Kurs")}</div>${chipHTML(c)}</div>` : ""; // kein Workout: nur die Belegung, sobald der Kurs geladen ist
   const s = wodState(day, kind);
   if (s.state === "ok") return boxHTML(kind, s.parts, fresh, c);
-  if (s.state === "later") return rowHTML(kind, "Noch nicht veröffentlicht", BOARD, "", "", c);
-  if (s.state === "loading") return rowHTML(kind, "Wird geladen …", SPIN, "", ' aria-busy="true"', c);
-  if (s.state === "off") return rowHTML(kind, `${s.again ? "Weiterhin keine Verbindung" : "Keine Verbindung zu BTWB"}<b>Tippen zum Laden</b>`, BOARD, ` wod-retry-row${s.again ? " is-again" : ""}`, TAP, c);
+  if (s.state === "later") return rowHTML(kind, T("Noch nicht veröffentlicht"), BOARD, "", "", c);
+  if (s.state === "loading") return rowHTML(kind, T("Wird geladen …"), SPIN, "", ' aria-busy="true"', c);
+  if (s.state === "off") return rowHTML(kind, `${s.again ? T("Weiterhin keine Verbindung") : T("Keine Verbindung zu BTWB")}<b>${T("Tippen zum Laden")}</b>`, BOARD, ` wod-retry-row${s.again ? " is-again" : ""}`, TAP, c);
   return ""; // vergangen und nichts eingetragen
 }
 // Platz für das Workout in den Details; ohne Schlüssel und Track (Einstellungen) oder bei anderen Terminen leer
@@ -119,7 +120,7 @@ function markPlan(k) {
     if (!host) return;
     const on = wodState(e.day, kind).state === "ok", dot = host.querySelector(":scope > .wm-dot");
     if (on === !!dot) return;
-    if (on) host.insertAdjacentHTML("beforeend", `<span class="wm-dot" title="Workout geladen"></span>`); else dot.remove();
+    if (on) host.insertAdjacentHTML("beforeend", `<span class="wm-dot" title="${T("Workout geladen")}"></span>`); else dot.remove();
     if (!card) fitTitleLines(el); // Plan breit: der Punkt nimmt Platz in der Titelzeile, Titel neu einpassen, sonst läuft er unter den Punkt
   });
 }

@@ -6,6 +6,7 @@ import { titleIcon } from "icons";
 import { bumpData, ensureIds, getSetting, onStoreReload, readStore, saveLocal, setSetting, trackIds } from "store";
 import { FEED_CAL, feedActive, feedTuples } from "teamup";
 import { buildTemplates, TEMPLATES } from "templates";
+import { LOCALE } from "i18n";
 // Visual-first Mockup: Daten sind erfunden und später durch die Google Calendar API ersetzbar.
 // Struktur bewusst nah an Google: { title, calendar, day, start, end, allDay }
 
@@ -283,9 +284,9 @@ export function eventsForWeek(monday) {
   return out.filter(e => !hid.has(e.calendar) && e.calendar in CAL_COLORS).sort((a, b) => a.day - b.day || (a.start || "").localeCompare(b.start || ""));
 }
 
-export const fmtDay = d => d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
-const fmtLong = d => d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
-export const fmtShort = d => d.toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+export const fmtDay = d => d.toLocaleDateString(LOCALE, { weekday: "short" }).replace(".", "");
+const fmtLong = d => d.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" });
+export const fmtShort = d => d.toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 // Jedes gezeichnete Ereignis bekommt eine Nummer, damit ein Tipp darauf die Details öffnen kann
 export let EVREFS = [];
 export const resetEvrefs = () => { EVREFS = []; };

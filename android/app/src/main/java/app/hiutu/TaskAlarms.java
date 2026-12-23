@@ -18,7 +18,7 @@ import org.json.JSONObject;
 // Die App übergibt die Liste (TaskAlarmsPlugin.schedule); sie liegt in den SharedPreferences, damit Alarm, Knopf und Neustart (BootReceiver) sie ohne App finden.
 // Eintrag: Task { id, at, title, body, color, ic, task, occ, move }; Termin { id, at, title, body, color, ic, ch, acts: [{k, url}], day, start, name }; Tagesüberblick/Abendrückblick zusätzlich { kind: "day" | "eve", lines: [...] } (showDigest)
 final class TaskAlarms {
-    static final String PREFS = "hiutu-task-alarms", KEY_ITEMS = "items", KEY_QUEUE = "queue", KEY_SHOWN = "shown", KEY_COLORS = "colors", CHANNEL = "aufgaben";
+    static final String PREFS = "hiutu-task-alarms", KEY_ITEMS = "items", KEY_QUEUE = "queue", KEY_SHOWN = "shown", KEY_COLORS = "colors", KEY_TEXTS = "texts", CHANNEL = "aufgaben";
     static final long MISSED_MS = 3600000L; // nach einem Neustart oder Neuplanen: verpasste Meldungen der letzten Stunde nachholen
     static final String EXTRA_ID = "id", EXTRA_ACT = "act";
 
@@ -128,7 +128,7 @@ final class TaskAlarms {
         String[][] kb;
         PendingIntent[] pis;
         if (isTask) {
-            kb = o.optBoolean("move") ? new String[][] { { "done", "Erledigt" }, { "move", "Verschieben" } } : new String[][] { { "done", "Erledigt" } };
+            kb = o.optBoolean("move") ? new String[][] { { "done", tx(c, "done", "Erledigt") }, { "move", tx(c, "move", "Verschieben") } } : new String[][] { { "done", tx(c, "done", "Erledigt") } };
             pis = new PendingIntent[kb.length];
             for (int i = 0; i < kb.length; i++) pis[i] = actionIntent(c, id, kb[i][0]);
         } else {
@@ -139,7 +139,7 @@ final class TaskAlarms {
             for (int i = 0; i < n; i++) {
                 JSONObject a = acts.optJSONObject(i);
                 String k = a != null ? a.optString("k") : "", u = a != null ? a.optString("url") : "";
-                kb[i] = new String[] { k, LABELS.containsKey(k) ? LABELS.get(k) : k };
+                kb[i] = new String[] { k, tx(c, k, LABELS.containsKey(k) ? LABELS.get(k) : k) };
                 pis[i] = linkIntent(c, k, u);
             }
         }
@@ -171,7 +171,7 @@ final class TaskAlarms {
     static void showDigest(Context c, JSONObject o, boolean again) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm.getNotificationChannel(DIGEST_CHANNEL) == null) { // die App legt ihn sonst selbst an (notify.js); gleiche Vorgaben
-            NotificationChannel ch = new NotificationChannel(DIGEST_CHANNEL, "Tagesüberblick und Abendrückblick", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel ch = new NotificationChannel(DIGEST_CHANNEL, tx(c, "chDigest", "Tagesüberblick und Abendrückblick"), NotificationManager.IMPORTANCE_LOW);
             nm.createNotificationChannel(ch);
         }
         int id = o.optInt("id");
@@ -212,14 +212,14 @@ final class TaskAlarms {
         }
         if (hidden > 0) { // zu viele Zeilen: der Rest als Hinweis
             android.widget.RemoteViews more = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_bd);
-            more.setTextViewText(R.id.digest_text, "+ " + hidden + " weitere");
+            more.setTextViewText(R.id.digest_text, tx(c, "more", "+ {0} weitere").replace("{0}", String.valueOf(hidden)));
             more.setViewVisibility(R.id.digest_icon, android.view.View.GONE);
             big.addView(R.id.digest_rows, more);
         }
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, DIGEST_CHANNEL)
             .setSmallIcon(eve ? R.drawable.ic_stat_moon : R.drawable.ic_stat_sun)
             .setContentTitle(o.optString("title"))
-            .setContentText(digestBody(evs, nOpen, eve))
+            .setContentText(digestBody(c, evs, nOpen, eve))
             .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
             .setCustomBigContentView(big)
             .setShowWhen(false)
@@ -229,7 +229,7 @@ final class TaskAlarms {
             .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         int col = parseColor(o.optString("color"), 0xFF8D93A3);
         b.setColor(col);
-        if (eve) { String[][] kb = { { "tomorrow", "Alle auf morgen" } }; PendingIntent[] pis = { actionIntent(c, id, "tomorrow") }; big.setViewVisibility(R.id.kb_row, android.view.View.VISIBLE); buttons(c, big, col, kb, pis, true); b.extend(watch(kb, pis)); } // abends: eigene Farben des Knopfs (buttons, eve)
+        if (eve) { String[][] kb = { { "tomorrow", tx(c, "tomorrow", "Alle auf morgen") } }; PendingIntent[] pis = { actionIntent(c, id, "tomorrow") }; big.setViewVisibility(R.id.kb_row, android.view.View.VISIBLE); buttons(c, big, col, kb, pis, true); b.extend(watch(kb, pis)); } // abends: eigene Farben des Knopfs (buttons, eve)
         post(c, id, b, again);
     }
 
@@ -301,7 +301,7 @@ final class TaskAlarms {
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, "termine")
             .setSmallIcon(R.drawable.ic_stat_hiutu)
             .setColor(hex(c, "rose")) // Rosé wie der Tagesüberblick
-            .setContentTitle(titles.size() == 1 ? titles.get(0) : titles.size() + " Meldungen")
+            .setContentTitle(titles.size() == 1 ? titles.get(0) : tx(c, "sum", "{0} Meldungen").replace("{0}", String.valueOf(titles.size())))
             .setStyle(inbox)
             .setGroup(GROUP).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setSilent(true).setAutoCancel(true)
@@ -311,8 +311,9 @@ final class TaskAlarms {
     }
 
     // Eingeklappte Zeile: „4 Termine · 3 Tasks“, abends „3 Tasks“; zählt nach dem Abhaken neu
-    static String digestBody(int evs, int open, boolean eve) {
-        String t = open == 1 ? "1 Task" : open + " Tasks", e = evs == 1 ? "1 Termin" : evs + " Termine";
+    static String digestBody(Context c, int evs, int open, boolean eve) {
+        String t = open == 1 ? tx(c, "task1", "1 Task") : tx(c, "taskN", "{0} Tasks").replace("{0}", String.valueOf(open)),
+            e = evs == 1 ? tx(c, "ev1", "1 Termin") : tx(c, "evN", "{0} Termine").replace("{0}", String.valueOf(evs));
         if (eve) return t;
         return evs > 0 && open > 0 ? e + " · " + t : evs > 0 ? e : t;
     }
@@ -339,6 +340,10 @@ final class TaskAlarms {
     // Farbe aus NOTIF_HEX (notify.js), mit jeder Planung übergeben; Grau nur, falls noch nie geplant wurde (dann gibt es auch keine Meldungen)
     static int hex(Context c, String k) {
         try { return Color.parseColor(new JSONObject(prefs(c).getString(KEY_COLORS, "{}")).getString(k)); } catch (Exception e) { return 0xFF6B7487; }
+    }
+    // Text in der Sprache der App (texts aus notify.js, mit jeder Planung übergeben wie die Farben); Deutsch, falls noch nie geplant wurde
+    static String tx(Context c, String k, String def) {
+        try { String v = new JSONObject(prefs(c).getString(KEY_TEXTS, "{}")).optString(k); return v.isEmpty() ? def : v; } catch (Exception e) { return def; }
     }
     static int parseColor(String s, int def) { try { return Color.parseColor(s); } catch (Exception e) { return def; } }
     static int mix(int a, int b, float t) { // t Anteil von a
@@ -390,7 +395,7 @@ final class TaskAlarms {
     static void channel(Context c, String id) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm.getNotificationChannel(id) != null) return;
-        String name = id.equals(CHANNEL) ? "Aufgaben mit Uhrzeit" : id.equals("teamup") ? "Teamup-Anmeldung" : "Termine";
+        String name = id.equals(CHANNEL) ? tx(c, "chTasks", "Aufgaben mit Uhrzeit") : id.equals("teamup") ? tx(c, "chTeamup", "Teamup-Anmeldung") : tx(c, "chEvents", "Termine");
         NotificationChannel ch = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH);
         ch.enableVibration(true);
         nm.createNotificationChannel(ch);

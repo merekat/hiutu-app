@@ -23,6 +23,7 @@ import { closeMonth } from "month";
 import { searchOpen } from "search";
 import { closeFx, openTaskSheet, reduced, sheetOpen, xSVG } from "sheet";
 import { closeTray, show } from "shell";
+import { LOCALE, T } from "i18n";
 import { getSetting } from "store";
 import {
   boxState,
@@ -31,7 +32,8 @@ import {
   refreshTasks,
   saveLists,
   TASK_COLORS,
-  TASK_LISTS
+  TASK_LISTS,
+  listName
 } from "tasks";
 import { offerUndo } from "undo";
 import { T_END, T_START } from "views";
@@ -81,45 +83,45 @@ document.addEventListener("pointerup", e => { if (panelDragY != null && e.client
 const refreshBehind = () => { const v = tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view; v === "future" ? refreshTasks() : show(v, 0, true); };
 
 export function renderPanel() {
-  const title = { stale: "Altlasten", done: "Erledigt" }[panelKind];
+  const title = { stale: T("Altlasten"), done: T("Erledigt") }[panelKind];
   const body = panelKind === "stale" ? staleHTML() : doneHTML();
   $panel.innerHTML = `<div class="sh-grab"></div>
-    <div class="pn-head"><b>${title}</b><button type="button" class="sh-x" aria-label="Schließen">${xSVG}</button></div>
+    <div class="pn-head"><b>${title}</b><button type="button" class="sh-x" aria-label="${T("Schließen")}">${xSVG}</button></div>
     ${body}`;
 }
 
 // ---------- Altlasten: Aufgaben, die wiederholt automatisch auf den nächsten Tag rutschen ----------
 function staleHTML() {
   const list = staleTasks();
-  if (!list.length) return `<p class="pn-empty">Keine Altlasten. Aufgaben, die mindestens ${staleMin()}-mal automatisch auf den nächsten Tag gerutscht sind, erscheinen hier.</p>`;
+  if (!list.length) return `<p class="pn-empty">${T("Keine Altlasten. Aufgaben, die mindestens {0}-mal automatisch auf den nächsten Tag gerutscht sind, erscheinen hier.", staleMin())}</p>`;
   return `<ul class="pn-list">${list.map(t => `<li class="pn-row" data-id="${t.id}">
     <div class="pn-txt"><b class="pn-title">${esc(t.title)}</b></div>
-    <div class="pn-sub"><small>${t.carried}× verschoben</small><button type="button" class="pn-plan" data-act="pickup">Planen</button></div></li>`).join("")}</ul>`;
+    <div class="pn-sub"><small>${T("{0}× verschoben", t.carried)}</small><button type="button" class="pn-plan" data-act="pickup">${T("Planen")}</button></div></li>`).join("")}</ul>`;
 }
 
 // ---------- Erledigt: abgehakte Aufgaben, jüngste zuerst, nach Tagen gruppiert; zurückholen oder endgültig löschen ----------
 const doneTasks = () => TASKS.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
 const doneGroup = at => {
-  if (!at) return "Früher";
+  if (!at) return T("Früher");
   const d = new Date(at), t0 = new Date(); t0.setHours(0, 0, 0, 0);
   const days = Math.round((t0 - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
-  return days <= 0 ? "Heute" : days === 1 ? "Gestern" : days < 7 ? d.toLocaleDateString("de-DE", { weekday: "long" }) : d.toLocaleDateString("de-DE", { day: "numeric", month: "long" });
+  return days <= 0 ? T("Heute") : days === 1 ? T("Gestern") : days < 7 ? d.toLocaleDateString(LOCALE, { weekday: "long" }) : d.toLocaleDateString(LOCALE, { day: "numeric", month: "long" });
 };
 const restoreSVG = `<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5"/><path d="M4.5 4.5v3.5H8"/></svg>`;
 function doneHTML() {
   const list = doneTasks();
-  if (!list.length) return `<p class="pn-empty">Noch nichts erledigt. Abgehakte Aufgaben erscheinen hier und lassen sich zurückholen.</p>`;
+  if (!list.length) return `<p class="pn-empty">${T("Noch nichts erledigt. Abgehakte Aufgaben erscheinen hier und lassen sich zurückholen.")}</p>`;
   let last = null, out = "";
   for (const t of list) {
     const g = doneGroup(t.doneAt);
     if (g !== last) { out += `${last === null ? "" : "</ul>"}<p class="pn-sec">${g}</p><ul class="pn-list">`; last = g; }
-    const time = t.doneAt ? new Date(t.doneAt).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
+    const time = t.doneAt ? new Date(t.doneAt).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }) : "";
     out += `<li class="pn-drow" data-id="${t.id}"><i class="pn-dot" style="--c:${TASK_COLORS[listOf(t)] || "#999"}"></i>
-      <div class="pn-txt"><b class="pn-title">${esc(t.title)}</b><small>${esc(listOf(t))}${time ? " · " + time : ""}</small></div>
-      <button type="button" class="pn-ico" data-act="restore" aria-label="Zurückholen" title="Zurückholen">${restoreSVG}</button>
-      <button type="button" class="pn-ico is-del" data-act="purge" aria-label="Endgültig löschen" title="Endgültig löschen">${xSVG}</button></li>`;
+      <div class="pn-txt"><b class="pn-title">${esc(t.title)}</b><small>${esc(listName(listOf(t)))}${time ? " · " + time : ""}</small></div>
+      <button type="button" class="pn-ico" data-act="restore" aria-label="${T("Zurückholen")}" title="${T("Zurückholen")}">${restoreSVG}</button>
+      <button type="button" class="pn-ico is-del" data-act="purge" aria-label="${T("Endgültig löschen")}" title="${T("Endgültig löschen")}">${xSVG}</button></li>`;
   }
-  return out + `</ul><button type="button" class="st-link pn-purge-all" data-act="purgeAll">Alle ${list.length} endgültig löschen</button>`;
+  return out + `</ul><button type="button" class="st-link pn-purge-all" data-act="purgeAll">${T("Alle {0} endgültig löschen", list.length)}</button>`;
 }
 
 // ---------- Listen verwalten: umbenennen, Reihenfolge (Griff), neu, löschen (nur leere); Farbe nur unter Design ----------
@@ -127,16 +129,16 @@ const openCount = name => TASKS.filter(t => !t.done && listOf(t) === name).lengt
 // Die Listenverwaltung steht in den Einstellungen (Seite "Bereiche", unter den Kalendern); settings.js nutzt diese Bausteine. rerender zeichnet die Seite neu.
 export const GRIP = `<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>`; // Griff: Zeile ziehen zum Sortieren (settings.js)
 export function listsHTML(ask, askHTML) { // ask: Liste mit offener Rückfrage zum Löschen, askHTML zeichnet sie (settings.js)
-  return `<button type="button" class="pn-add" data-act="addlist">+ Neue Liste</button><ul class="pn-list st-sortable" data-sort="list">${TASK_LISTS.map(n => {
+  return `<button type="button" class="pn-add" data-act="addlist">${T("+ Neue Liste")}</button><ul class="pn-list st-sortable" data-sort="list">${TASK_LISTS.map(n => {
     const c = openCount(n), canDel = !c && TASK_LISTS.length > 1;
     if (n === ask) return `<li class="pn-lask" data-name="${esc(n)}">${askHTML(n, "", "")}</li>`;
-    return `<li class="pn-lrow st-rule st-calrow" data-name="${esc(n)}"><span class="st-grip" title="Ziehen zum Sortieren" aria-hidden="true">${GRIP}</span>
+    return `<li class="pn-lrow st-rule st-calrow" data-name="${esc(n)}"><span class="st-grip" title="${T("Ziehen zum Sortieren")}" aria-hidden="true">${GRIP}</span>
       <i class="st-dot" style="background:${TASK_COLORS[n] || "#999"}"></i>
-      <input class="pn-name" value="${esc(n)}" maxlength="24" autocomplete="off" aria-label="Name der Liste">
-      <button type="button" class="pn-ico is-del" data-act="dellist" ${canDel ? "" : "disabled"} aria-label="${canDel ? "Liste löschen" : "Nur leere Listen lassen sich löschen"}" title="${canDel ? "Liste löschen" : "Nur leere Listen lassen sich löschen"}">${xSVG}</button>
+      <input class="pn-name" value="${esc(listName(n))}" maxlength="24" autocomplete="off" aria-label="${T("Name der Liste")}">
+      <button type="button" class="pn-ico is-del" data-act="dellist" ${canDel ? "" : "disabled"} aria-label="${canDel ? T("Liste löschen") : T("Nur leere Listen lassen sich löschen")}" title="${canDel ? T("Liste löschen") : T("Nur leere Listen lassen sich löschen")}">${xSVG}</button>
     </li>`;
   }).join("")}</ul>
-  <p class="pn-hint">Die erste Liste ist der Standard für neue Aufgaben. Löschen geht nur bei Listen ohne offene Aufgaben.</p>`;
+  <p class="pn-hint">${T("Die erste Liste ist der Standard für neue Aufgaben. Löschen geht nur bei Listen ohne offene Aufgaben.")}</p>`;
 }
 export function listsDelete(name) { // nur leere Listen, nach der Rückfrage (settings.js)
   if (!TASK_LISTS.includes(name) || openCount(name) || TASK_LISTS.length < 2) return;
@@ -153,9 +155,9 @@ export function listsMove(i, to) { // Reihenfolge per Griff (settings.js)
 export function listsRename(input, rerender) {
   const oldName = input.closest(".pn-lrow").dataset.name;
   const name = input.value.trim();
-  if (name === oldName) return;
+  if (name === oldName || name === listName(oldName)) return; // unverändert (im Englischen steht der übersetzte Standardname im Feld)
   if (!name || name === META_LIST || TASK_LISTS.includes(name)) { // leer, reserviert oder doppelt: zurück und kurz wackeln
-    input.value = oldName;
+    input.value = listName(oldName);
     input.animate([{ transform: "translateX(0)" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "translateX(0)" }], { duration: 260 });
     return;
   }
@@ -204,7 +206,7 @@ $panel.addEventListener("click", e => {
     else if (act === "nodate") { task.due = undefined; task.carried = undefined; }
     else if (act === "del") setTasks(TASKS.filter(x => x !== task));
     saveTasks(); renderPanel(); refreshBehind();
-    return offerUndo(act === "done" ? "Erledigt" : act === "del" ? "Gelöscht" : "Ohne Datum", before);
+    return offerUndo(act === "done" ? T("Erledigt") : act === "del" ? T("Gelöscht") : T("Ohne Datum"), before);
   }
   const drow = t.closest(".pn-drow");
   if (drow || act === "purgeAll") { // Erledigt: zurückholen, löschen
@@ -214,15 +216,15 @@ $panel.addEventListener("click", e => {
     else if (act === "purgeAll") setTasks(TASKS.filter(x => !x.done));
     else return;
     saveTasks(); renderPanel(); refreshBehind();
-    return offerUndo(act === "restore" ? "Zurückgeholt" : "Gelöscht", before);
+    return offerUndo(act === "restore" ? T("Zurückgeholt") : T("Gelöscht"), before);
   }
 });
 // Klick auf "Neue Liste"; liefert true, wenn er es war (Farben der Listen nur unter Design, wie bei den Kalendern)
 export function listsClick(t, rerender) {
   const btn = t.closest("[data-act]"), act = btn?.dataset.act;
   if (act === "addlist") {
-    let n = "Neue Liste", k = 2;
-    while (TASK_LISTS.includes(n)) n = "Neue Liste " + k++;
+    const base = T("Neue Liste"); let n = base, k = 2;
+    while (TASK_LISTS.includes(n)) n = base + " " + k++;
     TASK_LISTS.push(n);
     TASK_COLORS[n] = LIST_PALETTE.find(c => !Object.values(TASK_COLORS).includes(c)) || LIST_PALETTE[TASK_LISTS.length % LIST_PALETTE.length];
     saveLists(); rerender(); refreshBehind();

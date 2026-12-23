@@ -3,6 +3,7 @@
 import { EVREFS, isoDay, restoreSnap, snap } from "core";
 import { detailOpen } from "detail";
 import { $view, tabs } from "dom";
+import { T } from "i18n";
 import { monthOpen } from "month";
 import { panelOpen, renderPanel } from "panels";
 import { searchOpen } from "search";
@@ -49,7 +50,7 @@ export function offerUndo(msg, before) {
   UNDO_STACK.push(typeof before === "string" ? { before, after: snap() } : before); if (UNDO_STACK.length > UNDO_MAX) UNDO_STACK.shift();
   const t = $undo = document.createElement("div");
   t.className = "undo";
-  t.innerHTML = `<span>${msg}</span><button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Rückgängig</button>`;
+  t.innerHTML = `<span>${msg}</span><button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>${T("Rückgängig")}</button>`;
   t.querySelector("button").addEventListener("click", doUndo);
   document.body.appendChild(t); place(t);
   t.animate(ENTER, { duration: 220, easing: "ease-out" });

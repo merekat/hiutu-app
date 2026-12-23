@@ -3,8 +3,9 @@
 import { EXTRA, saveExtra, saveTasks, snap, TASKS } from "core";
 import { applyGhost, dragTilt, lastDragEnd, markDragEnd } from "dnd";
 import { $view } from "dom";
+import { T } from "i18n";
 import { reduced } from "sheet";
-import { META_LIST, placeTask, rankOf, refreshTasks, snapshotRows } from "tasks";
+import { listName, META_LIST, placeTask, rankOf, refreshTasks, snapshotRows } from "tasks";
 import { offerUndo } from "undo";
 // Touch: kurz halten, dann ziehen. Maus: senkrecht ziehen. Auf "Wichtig" abgelegt = als wichtig markieren, auf eine Liste = Liste wechseln,
 // in derselben Box = an die Stelle der Linie (nur innerhalb der Gruppe: wichtig, übrige, versteckte; tasks.js rankOf).
@@ -125,7 +126,7 @@ function tgEndDrag(commit) {
     placeTask(t, slot.group, slot.idx);
     saveTasks();
     refreshTasks(rows);
-    offerUndo("Verschoben", before);
+    offerUndo(T("Verschoben"), before);
     const nrow = $view.querySelector(`.imp-box[data-box="${CSS.escape(key)}"] .imp-row[data-id="${CSS.escape(t.id)}"]`);
     if (!nrow) return ghost.remove();
     nrow.scrollIntoView({ block: "nearest" });
@@ -148,8 +149,8 @@ function tgEndDrag(commit) {
   const key = target.dataset.box, hr = target.querySelector(".imp-head").getBoundingClientRect();
   const before = snap(), rows = snapshotRows(), o = item.task || item.rem;
   let msg;
-  if (key === META_LIST) { o.important = true; msg = "Wichtig"; }
-  else { o.list = key; msg = "→ " + key; }
+  if (key === META_LIST) { o.important = true; msg = T("Wichtig"); }
+  else { o.list = key; msg = "→ " + listName(key); }
   saveTasks(); saveExtra();
   refreshTasks(rows); // die Zeile klappt an der alten Stelle zu, an der neuen klappt sie auf
   offerUndo(msg, before);

@@ -14,6 +14,7 @@ import {
   TASKS
 } from "core";
 import { detailOpen } from "detail";
+import { LANG, T } from "i18n";
 import { $view } from "dom";
 import { monthOpen } from "month";
 import { panelOpen } from "panels";
@@ -39,11 +40,14 @@ export const META_LIST = "Wichtig";
 // Reihenfolge der Vorschläge (Agenda: Tasks einfügen, Plan: Ablage): wichtige zuerst, dann Alltag, dann die übrigen Listen, Shopping zuletzt; innerhalb davon oft verschobene zuerst, dann nach Listenreihenfolge
 const LIST_PULL = { Alltag: 0, Shopping: 2 };
 export const bySuggest = (a, b) => !!b.important - !!a.important || (LIST_PULL[listOf(a)] ?? 1) - (LIST_PULL[listOf(b)] ?? 1) || (b.carried || 0) - (a.carried || 0) || TASK_LISTS.indexOf(listOf(a)) - TASK_LISTS.indexOf(listOf(b));
+// Anzeigename einer Liste: Listen heißen nach ihrem Namen (zugleich Schlüssel). Die mitgelieferten deutschen Namen erscheinen im Englischen übersetzt, solange niemand sie umbenannt hat
+const LIST_EN = { Alltag: "Everyday", Arbeit: "Work", Sport: "Sport", Finanzen: "Finances", Shopping: "Shopping", Geschenke: "Gifts" };
+export const listName = n => (LANG === "en" && LIST_EN[n]) || n;
 export const listOf = t => TASK_LISTS.includes(t.list) ? t.list : TASK_LISTS[0];
 export const checkSVG = `<svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>`;
 export const starSVG = `<svg viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>`;
 // Fälligkeit: gelber Punkt = heute, roter Punkt = überfällig (hinter dem Titel); ↻ = wiederkehrend
-const boxRow = t => `<li class="task imp-row${t.done ? " is-done" : ""}${t.inCal === false ? " is-nocal" : ""}" data-id="${t.id}"${t.remIdx != null ? ` data-rem="${t.remIdx}"` : ""} data-list="${listOf(t)}"><button type="button" class="task-star${t.important && t.inCal !== false ? " is-on" : ""}${t.inCal === false ? " is-locked" : ""}"${t.inCal === false ? " disabled tabindex=\"-1\"" : ""} aria-label="${t.important ? "Nicht mehr wichtig" : "Wichtig"}" aria-pressed="${!!t.important && t.inCal !== false}">${starSVG}</button><span class="task-title">${esc(t.title)}${t.repeat ? `<i class="rep" aria-label="wiederkehrend">↻</i>` : ""}</span><button type="button" class="task-check" aria-label="${t.done ? "Wieder öffnen" : "Erledigt"}">${checkSVG}</button></li>`;
+const boxRow = t => `<li class="task imp-row${t.done ? " is-done" : ""}${t.inCal === false ? " is-nocal" : ""}" data-id="${t.id}"${t.remIdx != null ? ` data-rem="${t.remIdx}"` : ""} data-list="${listOf(t)}"><button type="button" class="task-star${t.important && t.inCal !== false ? " is-on" : ""}${t.inCal === false ? " is-locked" : ""}"${t.inCal === false ? " disabled tabindex=\"-1\"" : ""} aria-label="${t.important ? T("Nicht mehr wichtig") : T("Wichtig")}" aria-pressed="${!!t.important && t.inCal !== false}">${starSVG}</button><span class="task-title">${esc(t.title)}${t.repeat ? `<i class="rep" aria-label="${T("wiederkehrend")}">↻</i>` : ""}</span><button type="button" class="task-check" aria-label="${t.done ? T("Wieder öffnen") : T("Erledigt")}">${checkSVG}</button></li>`;
 export const boxState = () => { try { return JSON.parse(localStorage.getItem("box-open")) || {}; } catch { return {}; } };
 // Hinter einer Linie mit Augen-Symbol (klappen erst auf Tipp auf): im Kalender ausgeblendete Aufgaben („Versteckt“) und solche, die nur im Kalender erscheinen sollen („Nur Kalender“, noList)
 export const listHidden = t => t.inCal === false || !!t.noList;
@@ -53,7 +57,7 @@ function taskListHTML(key, tasks, state) {
   const open = !!state[key + ":hidden"];
   return `${vis.length ? `<ul class="task-list">${vis.map(boxRow).join("")}</ul>` : ""}
     ${hid.length ? `<div class="nocal${open ? " is-open" : ""}" data-nocal="${key}">
-      <div class="nocal-sep"><span></span><button type="button" class="nocal-btn" aria-expanded="${open}" aria-label="Versteckte Aufgaben">${eyeOffSVG}<small>${hid.length}</small></button><span></span></div>
+      <div class="nocal-sep"><span></span><button type="button" class="nocal-btn" aria-expanded="${open}" aria-label="${T("Versteckte Aufgaben")}">${eyeOffSVG}<small>${hid.length}</small></button><span></span></div>
       <div class="nocal-body"><div><ul class="task-list">${hid.map(boxRow).join("")}</ul></div></div>
     </div>` : ""}`;
 }
@@ -62,9 +66,9 @@ function taskBox(key, icon, tasks, count, state) {
   const open = key in state ? !!state[key] : key === META_LIST;
   const hid = tasks.filter(listHidden).length, hidOpen = !!state[key + ":hidden"];
   return `<section class="task-card imp-box${open ? " is-open" : ""}" data-box="${key}">
-    <button type="button" class="imp-head" aria-expanded="${open}">${icon}<span class="imp-label">${key}${count ? `<small>${count}</small>` : ""}</span><svg class="imp-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-    ${hid ? `<button type="button" class="nocal-head" aria-expanded="${hidOpen}" aria-label="Versteckte Aufgaben">${eyeOffSVG}<small>${hid}</small></button>` : ""}<!-- kleine Displays: Schalter für die ausgeblendeten Aufgaben im Kopf statt eigener Trennzeile -->
-    <div class="imp-body"><div><button type="button" class="imp-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neue Aufgabe</button>${tasks.length ? taskListHTML(key, tasks, state) : `<p class="imp-empty">Keine Aufgaben.</p>`}</div></div><!-- Eingabe für neue Aufgaben oben, über der Liste -->
+    <button type="button" class="imp-head" aria-expanded="${open}">${icon}<span class="imp-label">${key === META_LIST ? T(key) : esc(listName(key))}${count ? `<small>${count}</small>` : ""}</span><svg class="imp-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    ${hid ? `<button type="button" class="nocal-head" aria-expanded="${hidOpen}" aria-label="${T("Versteckte Aufgaben")}">${eyeOffSVG}<small>${hid}</small></button>` : ""}<!-- kleine Displays: Schalter für die ausgeblendeten Aufgaben im Kopf statt eigener Trennzeile -->
+    <div class="imp-body"><div><button type="button" class="imp-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${T("Neue Aufgabe")}</button>${tasks.length ? taskListHTML(key, tasks, state) : `<p class="imp-empty">${T("Keine Aufgaben.")}</p>`}</div></div><!-- Eingabe für neue Aufgaben oben, über der Liste -->
   </section>`;
 }
 // Reihenfolge in den Boxen: Gruppen wichtig, übrige, versteckte wichtige, versteckte übrige (rankOf); innerhalb einer Gruppe die eigene Reihenfolge (pos, per Ziehen, task-gestures.js).
@@ -207,7 +211,7 @@ export function refreshTasks(rows = snapshotRows()) {
 export function completeRow(row, before, apply, stay = false) {
   if (!row || row.dataset.busy) return;
   row.dataset.busy = "1";
-  const msg = apply() || "Erledigt";
+  const msg = apply() || T("Erledigt");
   if (!stay) row.classList.add("is-done");
   let done = false;
   const commit = () => {
@@ -291,7 +295,7 @@ export function startAdd(box) {
   if (!btn || $view.querySelector(".imp-in")) return;
   const key = box.dataset.box, phone = matchMedia("(pointer: coarse)").matches && innerWidth < 700;
   const inp = document.createElement("input");
-  inp.className = "imp-in"; inp.placeholder = "Neue Aufgabe"; inp.enterKeyHint = phone ? "send" : "done"; inp.autocomplete = "off";
+  inp.className = "imp-in"; inp.placeholder = T("Neue Aufgabe"); inp.enterKeyHint = phone ? "send" : "done"; inp.autocomplete = "off";
   inp.style.height = btn.getBoundingClientRect().height + "px"; // genau so hoch wie der Knopf: die Listen darunter rutschen nicht
   btn.replaceWith(inp);
   inp.focus();
@@ -354,7 +358,7 @@ document.addEventListener("keydown", e => { // Capture: vor den Seiten- und List
     else if ((e.key === "s" || e.key === "S") && row) { const t = taskOf(row); if (t && t.inCal !== false) { t.important = !t.important; tasksChanged(); } }
     else if (e.key === "Delete" && row) {
       const t = taskOf(row), before = snap();
-      if (t) { lockGone = t.id; setTasks(TASKS.filter(x => x !== t)); tasksChanged("Gelöscht", before); }
+      if (t) { lockGone = t.id; setTasks(TASKS.filter(x => x !== t)); tasksChanged(T("Gelöscht"), before); }
     }
     else if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; // gesperrt: kein Seitenwechsel
   }

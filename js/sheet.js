@@ -91,8 +91,27 @@ function rpClick(d, t) {
   d.repeat = buildRepeat(n, unit, days, last);
   return true;
 }
-export const NOTIFS = [["", T("Keine")], [0, T("Startzeit")], [5, T("5 Min.")], [15, T("15 Min.")], [30, T("30 Min.")], [45, T("45 Min.")], [60, T("1 Stunde")], [1440, T("1 Tag")], [10080, T("7 Tage")], [14400, T("10 Tage")]];
-export const fmtLead = n => n >= 1440 ? tr({ de: `${n / 1440} Tage`, en: `${n / 1440} ${n === 1440 ? "day" : "days"}`, he: n === 1440 ? "יום" : `${n / 1440} ימים` }) : n >= 60 ? tr({ de: `${n / 60} ${n === 60 ? "Stunde" : "Stunden"}`, en: `${n / 60} ${n === 60 ? "hour" : "hours"}`, he: n === 60 ? "שעה" : `${n / 60} שעות` }) : tr({ de: `${n} Min.`, en: `${n} min`, he: `${n} דק׳` }); // Stunden ausgeschrieben
+export const NOTIFS = [["", T("Keine")], [0, T("Startzeit")], [5, T("5 Min.")], [15, T("15 Min.")], [30, T("30 Min.")], [60, T("1 Stunde")], [1440, T("1 Tag")], [10080, T("1 Woche")]];
+// Chips der Benachrichtigung: Vorgaben, dazu eigene Zeiten des Eintrags (nach Dauer einsortiert) und „Custom“ zum Hinzufügen (wie bei den Vorlagen, settings.js tnHTML)
+const NC_UNITS = [[T("Min."), 1], [T("Std."), 60], [T("Tage"), 1440]];
+const notifChips = d => {
+  const own = leads(d.notify).filter(v => !NOTIFS.some(([x]) => x === v)), lbl = new Map(NOTIFS);
+  const vals = [...NOTIFS.filter(([v]) => v !== "").map(([v]) => v), ...own].sort((a, b) => a - b);
+  return `<button type="button" class="sh-chip${d.notify == null ? " is-on" : ""}" data-notify="">${T("Keine")}</button>`
+    + vals.map(v => `<button type="button" class="sh-chip${leads(d.notify).includes(v) ? " is-on" : ""}" data-notify="${v}">${lbl.get(v) ?? fmtLead(v)}</button>`).join("")
+    + `<button type="button" class="sh-chip${d.panel === "nc" ? " is-open" : ""}" data-nc="add"><span aria-hidden="true">+</span>${T("Andere Zeit")}</button>`;
+};
+// Fenster für die eigene Vorlaufzeit: liegt über dem Menü wie Ort/Link (.ip), die Höhe des Menüs bleibt
+const ncPopHTML = () => `<div class="ip nc-pop"><div class="ip-row"><input class="ip-in nc-in" type="number" min="1" inputmode="numeric" data-nc-n aria-label="${T("Wie lange vorher")}"><div class="nc-seg">${NC_UNITS.map(([l, f], i) => `<button type="button" class="${i === 1 ? "is-on" : ""}" data-nc-u="${f}">${l}</button>`).join("")}</div><button type="button" class="nc-ok" data-nc="ok">${T("Hinzufügen")}</button></div></div>`;
+// eigene Zeit übernehmen: Zahl × Einheit, sofort gewählt
+function ncAddValue() {
+  const inp = $sheet.querySelector("[data-nc-n]"), n = Number(inp?.value), f = Number($sheet.querySelector("[data-nc-u].is-on")?.dataset.ncU || 60);
+  if (!(n > 0)) { inp?.classList.add("is-bad"); inp?.focus(); return; }
+  const v = Math.round(n * f), cur = leads(draft.notify), next = cur.includes(v) ? cur : [...cur, v].sort((a, b) => a - b);
+  draft.notify = next.length === 1 ? next[0] : next; draft.panel = null;
+  renderSheet();
+}
+export const fmtLead = n => n >= 10080 && n % 10080 === 0 ? tr({ de: n === 10080 ? "1 Woche" : `${n / 10080} Wochen`, en: n === 10080 ? "1 week" : `${n / 10080} weeks`, he: n === 10080 ? "שבוע" : `${n / 10080} שבועות` }) : n >= 1440 && n % 1440 === 0 ? tr({ de: `${n / 1440} Tage`, en: `${n / 1440} ${n === 1440 ? "day" : "days"}`, he: n === 1440 ? "יום" : `${n / 1440} ימים` }) : n >= 60 && n % 60 === 0 ? tr({ de: `${n / 60} ${n === 60 ? "Stunde" : "Stunden"}`, en: `${n / 60} ${n === 60 ? "hour" : "hours"}`, he: n === 60 ? "שעה" : `${n / 60} שעות` }) : tr({ de: `${n} Min.`, en: `${n} min`, he: `${n} דק׳` }); // Stunden ausgeschrieben
 // Auto-Icon: ein Suchbegriff im Icon-Feld hat Vorrang vor dem Titel
 const queryIcon = () => draft.query.trim() ? searchIcons(draft.query)[0] : undefined;
 const autoIcon = () => draft.type === "reminder" || draft.type === "task" ? CAL_ICONS.Tasks : FIXED_CAL_ICON[draft.calendar] || queryIcon() || iconFor({ title: draft.title, calendar: draft.calendar });
@@ -172,17 +191,25 @@ const ipHTML = k => `<div class="ip">
 // Kleines Fenster für die Wiederholung (nichts vorausgewählt; die gewählte Option erneut antippen = nie)
 const rpHTML = () => {
   const c = parseRepeat(draft.repeat), wd = draft.date ? parseDay(draft.date).getDay() : 1;
-  if (c && draft.rpView === "custom") return `<div class="rp is-custom"><div class="rc-head"><button type="button" class="st-back" data-rpc="back" tabindex="-1" aria-label="${T("Zurück")}"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>Custom</b></div>
+  if (c && draft.rpView === "custom") return `<div class="rp is-custom"><div class="rc-head"><button type="button" class="st-back" data-rpc="back" tabindex="-1" aria-label="${T("Zurück")}"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${T("Eigene")}</b></div>
     <div class="rc">
       <div class="rc-n"><span>${T("Alle")}</span><button type="button" data-rpc="dec" tabindex="-1" aria-label="${T("Weniger")}">−</button><b>${c.n}</b><button type="button" data-rpc="inc" tabindex="-1" aria-label="${T("Mehr")}">+</button></div>
       <div class="rc-u">${Object.entries(UNITS).map(([u, l]) => `<button type="button" class="rc-chip${c.unit === u ? " is-on" : ""}" data-rpc="u${u}" tabindex="-1">${l[c.n === 1 ? 0 : 1]}</button>`).join("")}</div>
       ${c.unit === "m" ? `<div class="rc-d"><button type="button" class="rc-chip${c.last ? " is-on" : ""}" data-rpc="last" tabindex="-1">${T("Letzter Tag des Monats")}</button></div>` : ""}
       ${c.unit === "w" ? `<div class="rc-d">${WD_ORDER.map(k => `<button type="button" class="rc-chip${(c.days || [wd]).includes(k) ? " is-on" : ""}" data-rpc="w${k}" tabindex="-1">${WD_SHORT[k]}</button>`).join("")}</div>` : ""}
     </div></div>`;
-  return `<div class="rp">${REPEATS.map(([v, l]) => `<button type="button" class="rp-i${draft.repeat === v ? " is-on" : ""}" data-rp="${v}" tabindex="-1">${l}</button>`).join("")}<button type="button" class="rp-i${c ? " is-on" : ""}" data-rpc="own" tabindex="-1">Custom</button></div>`;
+  return `<div class="rp">${REPEATS.map(([v, l]) => `<button type="button" class="rp-i${draft.repeat === v ? " is-on" : ""}" data-rp="${v}" tabindex="-1">${l}</button>`).join("")}<button type="button" class="rp-i${c ? " is-on" : ""}" data-rpc="own" tabindex="-1">${T("Eigene")}</button></div>`;
 };
 
 // Eigene Uhrzeitwahl (Rädchen) statt des Browser-Pickers
+// Zeitrad so breit wie das angetippte Feld (Von, Bis bzw. Uhrzeit), direkt darunter
+addEventListener("resize", () => placeTp());
+function placeTp() {
+  if (!draft) return;
+  const tp = $sheet.querySelector(".sh-anchor > .tp"), b = tp && $sheet.querySelector(`[data-panel="${draft.panel}"]`);
+  if (!b || b.offsetParent !== tp.parentElement) return;
+  Object.assign(tp.style, { left: b.offsetLeft + "px", right: "auto", width: b.offsetWidth + "px" });
+}
 function tpHTML(which) {
   return `<div class="tp">
     ${wheelHTML(draft[which])}
@@ -394,8 +421,8 @@ function sheetHTML() {
     <div class="sh-anchor"><div class="sh-times">${fbtn("date", T("Datum"), rem && d.noDate ? T("Kein Datum") : fmtRange(d)).replace("sh-fbtn", rem && d.showErr && d.noDate && !d.noTime ? "sh-fbtn is-bad" : "sh-fbtn")}${fbtn("repeat", T("Wiederholen"), repeatLabel(d.calendar === ALLDAY_CAL ? "yearly" : d.repeat))}</div>${d.panel === "date" ? dpHTML() : d.panel === "repeat" && d.calendar !== ALLDAY_CAL ? rpHTML() : ""}</div>
     ${timeBlock}
     ${rem && d.showErr && d.noDate && !d.noTime ? `<div class="tk-err">${T("Zur Uhrzeit fehlt das Datum.")}</div>` : ""}
-    ${rem ? "" : `<div class="sh-notify-block"><div class="sh-lbl">${T("Benachrichtigung")}</div>
-    <div class="sh-cals sh-opts">${NOTIFS.map(([v, l]) => `<button type="button" class="sh-chip${(v === "" ? d.notify == null : leads(d.notify).includes(v)) ? " is-on" : ""}" data-notify="${v}">${l}</button>`).join("")}</div></div>`}
+    ${rem ? "" : `<div class="sh-notify-block sh-anchor"><div class="sh-lbl">${T("Benachrichtigung")}</div>
+    <div class="sh-cals sh-opts">${notifChips(d)}</div>${d.panel === "nc" ? ncPopHTML() : ""}</div>`}
     ${rem ? noteHTML(d) : ""}
     <div class="sh-iconrow"><label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" enterkeyhint="done" placeholder="${T("Icon suchen")}" value="${esc(d.query)}" autocomplete="off"></label>
     <div class="sh-strip">${stripHTML()}</div></div>
@@ -409,7 +436,7 @@ const focusables = () => [...$sheet.querySelectorAll("button, input, textarea")]
 const panelOwner = p => $sheet.querySelector(`.sh-fbtn[data-panel="${p}"], [data-more="${p}"]`);
 const endLabel = d => isNight({ start: d.start, end: d.end }) ? T("Bis (nächster Tag)") : T("Bis"); // Ende vor dem Beginn: über Mitternacht
 function renderSheet(animate = false) {
-  const h0 = $sheet.offsetHeight, calScroll = $sheet.querySelector(".sh-cals")?.scrollLeft;
+  const h0 = $sheet.offsetHeight, rowScroll = [...$sheet.querySelectorAll(".sh-cals")].map(r => r.scrollLeft); // Chip-Reihen (Kalender, Benachrichtigung) bleiben, wo sie waren
   const a = document.activeElement, spot = a && a !== $sheet && $sheet.contains(a) ? (a.closest(".dp, .rp, .tp, .ip") ? { panel: renderedPanel } : { i: focusables().indexOf(a) }) : null;
   renderedPanel = draft.panel;
   const before = new Set([...$sheet.children].map(c => c.outerHTML));
@@ -421,11 +448,13 @@ function renderSheet(animate = false) {
   rovingChips();
   if (spot) (spot.panel ? panelOwner(spot.panel) : focusables()[spot.i])?.focus({ preventScroll: true });
   const note = $sheet.querySelector(".tk-note"); if (note) fitNote(note);
-  const cals = $sheet.querySelector(".sh-cals"); // Kalender-Chips bleiben, wo sie waren; beim ersten Öffnen scrollt der gewählte ins Bild
-  if (cals) { if (calScroll != null) cals.scrollLeft = calScroll; else cals.querySelector(".is-on")?.scrollIntoView({ inline: "nearest", block: "nearest" }); }
+  const rows = [...$sheet.querySelectorAll(".sh-cals")]; // beim ersten Öffnen scrollt der gewählte Kalender ins Bild
+  if (rowScroll.length) rows.forEach((r, i) => { if (rowScroll[i] != null) r.scrollLeft = rowScroll[i]; });
+  else rows[0]?.querySelector(".is-on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
   $sheet.querySelectorAll(".tp-col").forEach(col => { col._panel = draft.panel; }); // zu welchem Feld das Rad gehört
   initWheels($sheet, applyTime, col => draft.panel && col._panel === draft.panel); // Rad eines schon ersetzten Felds (z. B. nach dem Wechsel Von → Bis) schreibt nichts mehr
   markTimeCol();
+  placeTp();
   if (!animate || reduced()) return;
   const h1 = $sheet.offsetHeight;
   if (Math.abs(h1 - h0) >= 2) $sheet.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 380, easing: "cubic-bezier(.2, .9, .25, 1)" });
@@ -638,6 +667,7 @@ $sheet.addEventListener("keydown", e => {
   }
   if (e.key !== "Enter" || e.isComposing) return;
   const t = e.target;
+  if (t.matches("[data-nc-n]")) { e.preventDefault(); return ncAddValue(); } // eigene Vorlaufzeit: Enter fügt hinzu, speichert nicht
   if (draft?.type !== "task" && t.matches(".ip-in")) { draft.panel = null; renderSheet(); return; } // Ort/Link: Enter schließt nur das Feld
   // Sonst speichert Enter aus jedem Feld den Eintrag, wie er eingegeben ist. Ausnahmen: Notiz (Zeilenumbruch), offenes Auswahlfenster (Enter = fertig) und Knöpfe mit eigener Aufgabe (Speichern, Schließen, Datum, …); Chips zählen nicht dazu.
   if (!draft || draft.panel || t.matches("textarea") || (t.closest("button") && !t.closest(".sh-chip, .sh-ic, .sh-seg"))) return;
@@ -684,7 +714,7 @@ $sheet.addEventListener("touchend", e => {
 }, { passive: true });
 $sheet.addEventListener("click", e => {
   const t = e.target;
-  if (draft.panel && !t.closest(".dp, .tp, .rp, .ip, .sh-fbtn, .sh-tool, .tk-nodate, .tk-clear")) { syncDraft(); draft.panel = null; renderSheet(); if (!t.closest(".sh-x")) return; }
+  if (draft.panel && !t.closest(".dp, .tp, .rp, .ip, .sh-fbtn, .sh-tool, .tk-nodate, .tk-clear, [data-nc]")) { syncDraft(); draft.panel = null; renderSheet(); if (!t.closest(".sh-x")) return; }
   if (draft.type === "task") return taskSheetClick(e);
   if (t.closest(".sh-x")) return closeFx(t.closest(".sh-x"), closeSheet);
   if (t.closest(".sh-save")) return saveDraft();
@@ -704,6 +734,16 @@ $sheet.addEventListener("click", e => {
   }
   if (t.closest(".ip-ok")) { draft.panel = null; return renderSheet(); }
   if (showClick(draft, t) || rpClick(draft, t)) return renderSheet();
+  const nc = t.closest("[data-nc]")?.dataset.nc;
+  if (nc === "add") { syncDraft(); draft.panel = draft.panel === "nc" ? null : "nc"; renderSheet(); $sheet.querySelector("[data-nc-n]")?.focus(); return; }
+  if (nc === "ok") return ncAddValue();
+  const ncu = t.closest("[data-nc-u]");
+  if (ncu) { // Pille gleitet mit Feder und Gummi-Effekt wie beim Toggle oben
+    if (ncu.classList.contains("is-on")) return $sheet.querySelector("[data-nc-n]")?.focus();
+    ncu.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("is-on", b === ncu));
+    if (!reduced()) ncu.parentElement.animate([{ scale: "1 1" }, { scale: "1.2 .88", offset: .25 }, { scale: ".95 1.06", offset: .6 }, { scale: "1 1" }], { duration: 550, easing: "ease-out", pseudoElement: "::before" });
+    $sheet.querySelector("[data-nc-n]")?.focus(); return;
+  }
   const nt = t.closest("[data-notify]");
   if (nt) { // mehrere Vorlaufzeiten wählbar; "Keine" setzt zurück
     const v = nt.dataset.notify === "" ? null : Number(nt.dataset.notify), cur = leads(draft.notify);

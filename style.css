@@ -516,10 +516,14 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 
 .sh-anchor { position: relative; }
 .sh-anchor > .dp, .sh-anchor > .tp {
-  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 6;
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 6; /* das Zeitrad setzt sheet.js (placeTp) auf Lage und Breite des Felds */
   background: var(--sheet); box-shadow: 0 16px 36px rgba(60, 20, 70, .28), 0 0 0 1px var(--line);
   animation: sh-pop .22s cubic-bezier(.2, .9, .25, 1);
 }
+.sh-anchor > .tp { flex-direction: column; align-items: stretch; gap: 2px; padding: 4px 4px 8px; } /* schmal wie das Feld: Rad oben, „Fertig“ darunter */
+.sh-anchor > .tp .tp-wheel { flex: none; height: 128px; } /* vier Zeilen statt fünf, damit es mit „Fertig“ ins Menü passt */
+.sh-anchor > .tp .tp-col { height: 128px; padding-block: 48px; }
+.sh-anchor > .tp .tp-ok { align-self: center; margin: 0; }
 @keyframes sh-pop { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
 /* Schließen-Kreis exakt so hoch wie das Segment */
 .sh-head { display: flex; gap: 8px; margin-top: 6px; align-items: center; }
@@ -711,7 +715,17 @@ body.is-dnd, body.is-dnd * { cursor: grabbing !important; }
 .ip-row { display: flex; gap: 8px; align-items: center; }
 .ip-in { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 12px; font: inherit; font-size: 14px; color: var(--fg); background: color-mix(in srgb, var(--surface) 85%, transparent); border: var(--bw) solid var(--line); outline: none; }
 .ip-in:focus { border-color: var(--seg-active); }
-.ip-ok { flex: none; padding: 9px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; background: linear-gradient(135deg, var(--acc1), var(--acc2)); }
+.nc-in { flex: 0 0 52px; text-align: center; padding-inline: 6px; -moz-appearance: textfield; appearance: textfield; } /* Zahl der eigenen Vorlaufzeit (sheet.js ncPopHTML) */
+.nc-in::-webkit-inner-spin-button, .nc-in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.nc-seg { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border-radius: 999px; background: var(--seg-track); position: relative; --i: 0; } /* Einheit der eigenen Vorlaufzeit: Pille wie im Toggle oben */
+.nc-seg:has(button:nth-child(2).is-on) { --i: 1; }
+.nc-seg:has(button:nth-child(3).is-on) { --i: 2; }
+.nc-seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; inset-inline-start: 3px; width: calc((100% - 6px) / 3); border-radius: 999px; background: var(--seg-active); transform: translateX(calc(var(--i) * 100%)); transform-origin: calc(50% + var(--i) * 100%) 50%; transition: transform .7s linear(0, .4 8%, .88 16%, 1.04 24%, 1.06 30%, 1.03 38%, .99 48%, .99 56%, 1.005 68%, 1); }
+.nc-seg button { position: relative; padding: 6px 9px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--seg-text); white-space: nowrap; transition: color .2s; } /* gleiche Stärke an und aus: sonst ändert sich beim Umschalten die Breite */
+.nc-seg button.is-on { color: #fff; }
+.sh-anchor > .nc-pop { left: auto; right: auto; inset-inline-end: 0; max-width: 100%; } /* nur so breit wie der Inhalt, unter „+ Andere Zeit“ am Ende der Reihe */
+.nc-pop .ip-row { gap: 6px; }
+.ip-ok, .nc-ok { flex: none; padding: 9px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; background: linear-gradient(135deg, var(--acc1), var(--acc2)); }
 
 /* ---------- Tasks-Design: weiche Milchglas-Karten (Entwurf 5), kompakt und mit runden Häkchen (aus 3), Listen-Tags in Listenfarbe (aus 4) ---------- */
 .tasks [data-list="Alltag"] { --lc: #7b7fd4; }
@@ -1455,7 +1469,6 @@ main.scroll::-webkit-scrollbar { display: none; }
 .st-chip.is-on { border-color: var(--seg-active); background: color-mix(in srgb, var(--seg-track) 75%, var(--surface)); color: var(--seg-active); } /* ausgewählt wie im Plus-Menü (.sh-chip.is-on): Rahmen und Tönung, keine Füllung mit der Kalenderfarbe */
 .st-chips:has(.is-cal), .st-tn { gap: 5px; }
 .st-chip.is-sm { padding: 4px 9px; gap: 4px; font-size: 12px; font-weight: 400; white-space: nowrap; } /* klein wie im Plus-Menü (.sh-chip) */
-.st-chip.is-add { border-style: dashed; color: var(--seg-active); }
 .st-tnadd { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; } /* eigene Vorlaufzeit: Zahl, Einheit, Hinzufügen */
 .st-tnadd .st-num { width: 64px; padding: 6px 10px; text-align: start; font-size: 14px; -moz-appearance: textfield; appearance: textfield; }
 .st-tnadd .st-num::-webkit-inner-spin-button, .st-tnadd .st-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
@@ -1485,7 +1498,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 .st-calname:focus { border-color: var(--seg-active); background: var(--surface); }
 
 /* Rechts-nach-links (Hebräisch): nur, was nicht über logische Eigenschaften spiegelt. Richtungs-Icons spiegeln, Uhr/Haken/Plus/Lupe/Kalender nicht. */
-[dir="rtl"] .toggle::before, [dir="rtl"] .sh-seg::before { transform: translateX(calc(var(--i) * -100%)); transform-origin: calc(50% - var(--i) * 100%) 50%; }
+[dir="rtl"] .toggle::before, [dir="rtl"] .sh-seg::before, [dir="rtl"] .nc-seg::before { transform: translateX(calc(var(--i) * -100%)); transform-origin: calc(50% - var(--i) * 100%) 50%; }
 [dir="rtl"] .imp-chev { transform: rotate(90deg); }
 [dir="rtl"] .st-chev, [dir="rtl"] .dt-chev, [dir="rtl"] .st-back svg, [dir="rtl"] .dt-back svg, [dir="rtl"] .undo button svg { transform: scaleX(-1); }
 [dir="rtl"] .st-switch[aria-checked="true"] i { transform: translateX(-18px); }

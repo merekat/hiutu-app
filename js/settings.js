@@ -54,7 +54,7 @@ import {
   titleIcon
 } from "icons";
 import { GRIP, LIST_PALETTE, listsClick, listsColor, listsDelete, listsHTML, listsMove, listsRename } from "panels";
-import { NOTIFS, reduced, sheetOpen, xSVG } from "sheet";
+import { fmtLead, NOTIFS, reduced, sheetOpen, xSVG } from "sheet";
 import { initWheels, pickRow, wheelHTML, wheelInput } from "wheel";
 import { renderTray, show, tintPast, trayOpen } from "shell";
 import { getSetting, readStore, saveLocal, setSetting } from "store";
@@ -193,12 +193,12 @@ const row = (go, icon, title, sub) => `<button type="button" class="st-row" data
 
 // Benachrichtigung der Vorlage: Chips wie im Plus-Menü (mehrere wählbar), dazu eigene Zeiten mit Einheit; leer = Standard
 const TN_UNITS = [[T("Min."), 1], [T("Stunden"), 60], [T("Tage"), 1440]];
-const tnLabel = n => { const u = n && n % 1440 === 0 ? 1440 : n && n % 60 === 0 ? 60 : 1; return n === 0 ? T("Startzeit") : `${n / u} ${u === 1440 ? (n === 1440 ? T("Tag") : T("Tage")) : u === 60 ? (n === 60 ? T("Stunde") : T("Stunden")) : T("Min.")}`; };
+const tnLabel = n => { if (n && n % 10080 === 0) return fmtLead(n); const u = n && n % 1440 === 0 ? 1440 : n && n % 60 === 0 ? 60 : 1; return n === 0 ? T("Startzeit") : `${n / u} ${u === 1440 ? (n === 1440 ? T("Tag") : T("Tage")) : u === 60 ? (n === 60 ? T("Stunde") : T("Stunden")) : T("Min.")}`; };
 function tnHTML(sel, adding = false) {
   const vals = [...new Set([...NOTIFS.filter(([v]) => v !== "").map(([v]) => v), ...sel])].sort((a, b) => a - b);
   return `<div class="st-chips st-tn" data-f="notify" data-val="${esc(JSON.stringify(sel))}">
     <button type="button" class="st-chip is-sm${sel.length ? "" : " is-on"}" data-tn="">${T("Keine")}</button>${vals.map(v => `<button type="button" class="st-chip is-sm${sel.includes(v) ? " is-on" : ""}" data-tn="${v}">${tnLabel(v)}</button>`).join("")}
-    ${adding ? "" : `<button type="button" class="st-chip is-sm is-add" data-act="tnAdd">${T("Custom")}</button>`}</div>
+    ${adding ? "" : `<button type="button" class="st-chip is-sm" data-act="tnAdd"><span aria-hidden="true">+</span>${T("Andere Zeit")}</button>`}</div>
     ${adding ? `<div class="st-tnadd"><input class="st-in st-num" type="number" min="1" data-tn-n aria-label="${T("Wie lange vorher")}"><div class="st-seg st-seg-sm">${TN_UNITS.map(([l, f], i) => `<button type="button" class="${i === 1 ? "is-on" : ""}" data-tn-u="${f}">${l}</button>`).join("")}</div><button type="button" class="st-save st-save-sm" data-act="tnOk">${T("Hinzufügen")}</button><button type="button" class="st-link" data-act="tnNo">${T("Abbrechen")}</button></div>` : ""}`;
 }
 function tnRedraw(sel, adding) { // nur den Baustein neu zeichnen, die übrigen Felder der Vorlage bleiben

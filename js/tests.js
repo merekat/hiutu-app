@@ -51,7 +51,7 @@ import { icalEntries, parseIcal } from "ical";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
 import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings } from "settings";
-import { openSheet, shortAddr, takeShownTime } from "sheet";
+import { fmtLead, openSheet, shortAddr, takeShownTime } from "sheet";
 import { clockTick, planTemplate, show, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, planHours, setWeekOffset, T_START, twoLines, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
@@ -802,6 +802,11 @@ async function uiTests() {
     for (const [k, v] of Object.entries(HE)) if (ph(k) !== ph(v)) out.push("Platzhalter he: " + k);
     for (const k of Object.keys(EN)) if (!(k in HE)) out.push("he fehlt: " + k);
     if (out.length) throw new Error(out.slice(0, 8).join(" | ") + (out.length > 8 ? ` (+${out.length - 8})` : ""));
+  });
+  await step("Vorlaufzeit: Beschriftung nur in glatt aufgehenden Einheiten", async () => {
+    const want = [[30, "30 Min."], [90, "90 Min."], [120, "2 Stunden"], [5400, "90 Stunden"], [2880, "2 Tage"], [10080, "1 Woche"], [20160, "2 Wochen"]];
+    const bad = want.filter(([n, s]) => fmtLead(n) !== s).map(([n, s]) => `${n}: ${fmtLead(n)} statt ${s}`);
+    if (bad.length) throw new Error(bad.join(" | "));
   });
   await step("Jüdische Feiertage: feste und verschobene Tage", async () => {
     const on = (y, m, d) => holidaysOn(new Date(y, m - 1, d, 12)).join();

@@ -60,7 +60,7 @@
   <!-- ES-Module (js/*.js): jedes Modul steht in der Import-Map, damit alle Dateien bei jedem Aufruf mit frischer Versionsnummer geladen werden (kein veralteter Cache).
        Einstieg ist start; ein neues Modul braucht hier einen Eintrag und, falls es nur Ereignisse anmeldet, einen "import" in start.js. -->
   <script>
-    const MODULES = ["dom", "store", "cals", "fa-icons", "fa-all", "icons", "templates", "teamup", "btwb", "ical", "debug", "core", "db", "undo", "help", "views", "tasks", "shell", "task-gestures", "month", "sheet", "wod", "applinks", "detail", "dnd", "notify", "search", "panels", "agenda", "settings", "start"];
+    const MODULES = ["dom", "store", "cals", "fa-icons", "fa-all", "icons", "templates", "teamup", "btwb", "ical", "debug", "core", "db", "undo", "help", "views", "tasks", "shell", "task-gestures", "month", "wheel", "sheet", "wod", "applinks", "detail", "dnd", "notify", "search", "panels", "agenda", "settings", "start"];
     const TEST = /[?&]test\b/.test(location.search); // Selbsttest (js/tests.js) nur auf Anfrage
     const imports = Object.fromEntries([...MODULES, ...(TEST ? ["tests"] : [])].map(n => [n, `./js/${n}.js` + "?v=" + APP_V]));
     document.write(`<script type="importmap">${JSON.stringify({ imports })}<\/script><script type="module">import "start";${TEST ? ` import "tests";` : ""}<\/script>`);

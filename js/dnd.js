@@ -166,7 +166,7 @@ function dragMove(x, y) {
   const t = dnd.target = dragTarget(x, y);
   if (t && dnd.firstStart == null) dnd.firstStart = t.start; // Ausgangslage (bei Terminen vor 8 Uhr nicht der echte Start): dort loslassen = nichts ändern
   applyGhost(dnd, `translate(${x - dnd.grabDx}px, ${y - dnd.grabDy + lift}px) scale(1.05)`, dragTilt(x, t?.col.getBoundingClientRect()));
-  if (!t) { dnd.drop.remove(); dnd.tip.hidden = true; }
+  if (!t) { dnd.drop.remove(); dnd.drop2?.remove(); dnd.tip.hidden = true; }
   else {
     if (dnd.drop.parentNode !== t.col) t.col.appendChild(dnd.drop);
     const vs = Math.min(Math.max(t.start, T_START * 60), T_END * 60), ve = Math.min(t.start + dnd.dur, 1440, T_END * 60), block = ve > vs; // sichtbarer Teil im Raster (vor 8 Uhr: oben abgeschnitten, ganz davor: nur eine Linie am oberen Rand)
@@ -174,6 +174,16 @@ function dragMove(x, y) {
     Object.assign(dnd.drop.style, { top: pct(vs) + "%", height: block ? (ve - vs) / SPAN * 100 + "%" : "" });
     dnd.drop.classList.toggle("is-block", block);
     markDark(dnd.drop, $view); // vor dunklen Terminen: helles Violett
+    // Reicht der Termin über Mitternacht, zeigt der nächste Tag den Rest (wie nach dem Ablegen); liegt der ganz vor dem Raster: Linie am oberen Rand
+    const over = t.start + dnd.dur - 1440, next = over > 0 && $view.querySelectorAll(".g-body .g-col")[t.i + 1];
+    if (next) {
+      const d2 = dnd.drop2 ||= Object.assign(document.createElement("div"), { className: "g-drop" });
+      if (d2.parentNode !== next) next.appendChild(d2);
+      const vs2 = T_START * 60, ve2 = Math.min(over, T_END * 60), block2 = ve2 > vs2;
+      d2.classList.toggle("is-line", !block2); d2.classList.toggle("is-block", block2);
+      Object.assign(d2.style, { top: pct(vs2) + "%", height: block2 ? (ve2 - vs2) / SPAN * 100 + "%" : "" });
+      markDark(d2, $view);
+    } else dnd.drop2?.remove();
     dnd.tip.hidden = false;
     dnd.tip.textContent = fmtMin(t.start); // nur der Start, kein Wochentag, kein Ende
     const dr = dnd.drop.getBoundingClientRect(), r = t.col.getBoundingClientRect(), th = dnd.tip.offsetHeight || 22, hw = (dnd.tip.offsetWidth || 50) / 2;
@@ -198,7 +208,7 @@ function endDrag(drop) {
   clearTimeout(d.edgeTimer);
   if (!d.active) return;
   const gr = d.ghost?.getBoundingClientRect(); // Ort, an dem der Chip losgelassen wurde: von dort gleitet der Eintrag an seinen Platz
-  d.ghost?.remove(); d.tip.remove(); d.drop?.remove();
+  d.ghost?.remove(); d.tip.remove(); d.drop?.remove(); d.drop2?.remove();
   d.el.classList.remove("is-dragging-src");
   if (d.sticky) { d.el.remove(); d.hint?.remove(); d.origin?.classList.remove("is-dragging-src"); }
   document.body.classList.remove("is-dnd");
@@ -365,7 +375,7 @@ function cancelDrag() {
   if (!d?.active) return;
   dnd = null;
   clearTimeout(d.timer); clearTimeout(d.edgeTimer);
-  d.tip.remove(); d.drop?.remove();
+  d.tip.remove(); d.drop?.remove(); d.drop2?.remove();
   document.body.classList.remove("is-dnd");
   lastDragEnd = Date.now(); suppressClickUntil = Date.now() + 400;
   if (d.resize) { d.el.style.height = d.h0; return; }

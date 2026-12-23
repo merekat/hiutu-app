@@ -1,6 +1,7 @@
 // Menüs: neuer Termin/Erinnerung (Plus) und Aufgaben-Menü
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { agendaDay, agTimes } from "agenda";
+import { initWheels, pickRow, ROW, wheelHTML, wheelInput } from "wheel";
 import {
   ALLDAY_CAL,
   calName,
@@ -14,6 +15,7 @@ import {
   buildRepeat,
   closeLayer,
   esc,
+  EVREFS,
   EXTRA,
   fmtDay,
   isNight,
@@ -71,8 +73,6 @@ const $sheet = Object.assign(document.createElement("section"), { className: "sh
 document.body.append($scrim, $sheet);
 export let sheetOpen = false, draft = null;
 export const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const ROW = 32; // Zeilenhöhe der Zeitwahl
-const TP_REPS = 9, TP_MID = 4; // Zeitwahl endlos: so viele Durchläufe stehen untereinander, der mittlere ist der Start
 
 // Wiederholen: ohne Auswahl = nie
 const REPEATS = [["daily", "Täglich"], ["weekly", "Wöchentlich"], ["monthly", "Monatlich"], ["yearly", "Jährlich"]];
@@ -201,14 +201,8 @@ const rpHTML = () => {
 
 // Eigene Uhrzeitwahl (Rädchen) statt des Browser-Pickers
 function tpHTML(which) {
-  const [h, m] = draft[which].split(":").map(Number);
-  // Endlos: die Werte stehen TP_REPS-mal hintereinander, die mittlere Runde ist die Ausgangslage (commitTime springt nach dem Loslassen dorthin zurück)
-  const wheel = (len, step, cur) => Array.from({ length: len * TP_REPS }, (_, n) => { const v = (n % len) * step; return `<div class="tp-i${n === TP_MID * len + cur / step ? " is-sel" : ""}" data-v="${v}">${pad2(v)}</div>`; }).join("");
-  const mi = Math.round(m / 5) % 12;
   return `<div class="tp">
-    <div class="tp-wheel"><div class="tp-band"></div>
-      <div class="tp-col" data-k="h" data-idx="${TP_MID * 24 + h}">${wheel(24, 1, h)}</div><b class="tp-colon">:</b><div class="tp-col" data-k="m" data-idx="${TP_MID * 12 + mi}">${wheel(12, 5, mi * 5)}</div>
-    </div>
+    ${wheelHTML(draft[which])}
     <button type="button" class="tp-ok">Fertig</button></div>`;
 }
 
@@ -305,6 +299,20 @@ function saveTask() {
   saveTasks();
   closeSheet();
   show(tabs.find(x => x.getAttribute("aria-selected") === "true").dataset.view, 0, true); // in der gerade gezeigten Ansicht bleiben
+  flashSaved(e => e.task === t);
+}
+// Plan: gerade gespeicherten Termin bzw. Task markieren („Welle“): ein Ring in der dunklen Kalenderfarbe läuft nach außen, der Termin hebt sich kurz. Liegt er in einem Sammeltermin, dieser
+function flashSaved(hit) {
+  if (tabs.find(x => x.getAttribute("aria-selected") === "true")?.dataset.view !== "week") return;
+  const els = [...document.querySelectorAll("#view .g-event[data-ev], #view .g-event[data-group]")].filter(el => (el.dataset.ev ?? el.dataset.group).split(",").some(i => { const e = EVREFS[Number(i)]; return e && hit(e); }));
+  els.forEach(el => {
+    const dark = getComputedStyle(el).getPropertyValue("--cfg").trim() || "#1a1a1a", ring = (px, pct) => `0 0 0 ${px}px color-mix(in srgb, ${dark} ${pct}%, transparent)`;
+    const lift = reduced() ? "none" : "scale(1.04)"; // bei „weniger Bewegung“ nur der Ring
+    const col = el.closest(".g-col"); // eigene Stapelebene je Tag: ohne das läge die Welle unter den Terminen des Folgetags
+    if (col) col.style.zIndex = "2";
+    el.animate([{ boxShadow: ring(0, 55), transform: "none", zIndex: 50 }, { boxShadow: ring(6, 28), transform: lift, zIndex: 50, offset: .35 }, { boxShadow: ring(14, 0), transform: "none", zIndex: 50 }], { duration: 1100, easing: "cubic-bezier(.2, .8, .2, 1)" })
+      .finished.catch(() => {}).then(() => { if (col) col.style.zIndex = ""; });
+  });
 }
 function taskSheetClick(e) {
   const t = e.target, d = draft;
@@ -326,7 +334,7 @@ function taskSheetClick(e) {
   if (star) { d.important = !d.important; star.classList.toggle("is-on", d.important); star.setAttribute("aria-pressed", String(d.important)); return; }
   if (t.closest("[data-tclear-time]")) { syncDraft(); d.noTime = true; return d.panel || hadErr ? (d.panel = null, renderSheet(true)) : patchWhen(); }
   const tpi = t.closest(".tp-i");
-  if (tpi) return tpPick(tpi);
+  if (tpi) return pickRow(tpi);
   if (t.closest(".tp-ok")) { syncDraft(); takeShownTime(d); d.panel = null; return renderSheet(hadErr); }
   if (t.closest("[data-tclear]")) { syncDraft(); d.noDate = d.noTime = true; return d.panel || hadErr ? (d.panel = null, renderSheet(true)) : patchWhen(); }
   const fb = t.closest(".sh-fbtn[data-panel]");
@@ -432,11 +440,8 @@ function renderSheet(animate = false) {
   const note = $sheet.querySelector(".tk-note"); if (note) fitNote(note);
   const cals = $sheet.querySelector(".sh-cals"); // Kalender-Chips bleiben, wo sie waren; beim ersten Öffnen scrollt der gewählte ins Bild
   if (cals) { if (calScroll != null) cals.scrollLeft = calScroll; else cals.querySelector(".is-on")?.scrollIntoView({ inline: "nearest", block: "nearest" }); }
-  $sheet.querySelectorAll(".tp-col").forEach(col => {
-    col.scrollTop = Number(col.dataset.idx) * ROW;
-    col._panel = draft.panel; col._idx = Number(col.dataset.idx); // für commitTime: zu welchem Feld das Rad gehört und wo es steht
-    col.addEventListener("scroll", () => { clearTimeout(col._t); col._t = setTimeout(() => commitTime(col), 80); }, { passive: true });
-  });
+  $sheet.querySelectorAll(".tp-col").forEach(col => { col._panel = draft.panel; }); // zu welchem Feld das Rad gehört
+  initWheels($sheet, applyTime, col => draft.panel && col._panel === draft.panel); // Rad eines schon ersetzten Felds (z. B. nach dem Wechsel Von → Bis) schreibt nichts mehr
   markTimeCol();
   if (!animate || reduced()) return;
   const h1 = $sheet.offsetHeight;
@@ -446,26 +451,6 @@ function renderSheet(animate = false) {
 
 // „Fertig“ im Zeitrad bei „Uhrzeit: Keine“: die angezeigte Zeit (09:00) gilt als gewählt, auch ohne Drehen (eine Uhrzeit braucht ein Datum: dann das vorbelegte)
 export const takeShownTime = d => { if (d.panel === "start" && d.noTime) { d.noTime = false; d.noDate = false; } };
-function commitTime(col) {
-  if (!draft.panel || !col.isConnected || col._panel !== draft.panel) return; // Zeitgeber eines schon ersetzten Rads (z. B. nach dem Wechsel Von → Bis) schreibt nichts mehr
-  const len = col.children.length / TP_REPS, idx = Math.max(0, Math.min(col.children.length - 1, Math.round(col.scrollTop / ROW)));
-  if (idx === col._idx) return; // nicht bewegt (z. B. die Ausgangslage beim Öffnen): „Uhrzeit: Keine“ bleibt Keine
-  col._idx = idx;
-  applyTime(col, idx);
-  if (idx < 3 * len || idx >= 6 * len) { // zu weit vom Mittelpunkt: unsichtbar in die mittlere Runde springen
-    const to = TP_MID * len + idx % len;
-    col._idx = to;
-    col.scrollTop = to * ROW;
-    [...col.children].forEach((c, i) => c.classList.toggle("is-sel", i === to));
-  }
-}
-// Tipp auf eine Zeile im Rad: dorthin gleiten (commitTime übernimmt); steht sie schon in der Mitte, gleich übernehmen (z. B. 09 bei „Uhrzeit: Keine“)
-const tpPick = item => {
-  if (Date.now() < tpNoClick) return;
-  const col = item.parentElement, i = [...col.children].indexOf(item);
-  if (i === Math.round(col.scrollTop / ROW)) { col._idx = i; applyTime(col, i); }
-  else col.scrollTo({ top: i * ROW, behavior: "smooth" });
-};
 function applyTime(col, idx) {
   const which = draft.panel;
   const v = Number(col.children[idx].dataset.v);
@@ -537,6 +522,7 @@ function closeSheet() {
 function saveDraft() {
   if (draft.type === "task") return saveTask();
   syncDraft();
+  const oldX = new Set(EXTRA), oldT = new Set(TASKS), isSaved = e => e.extra ? !oldX.has(e.extra) : !!e.task && !oldT.has(e.task); // neu angelegt oder ersetzt (bearbeitete Einträge sind neue Objekte)
   const d = draft, rem = d.type === "reminder", title = $sheet.querySelector(".sh-title");
   if (!d.title.trim()) { title.focus(); title.classList.add("is-bad"); return; }
   if (rem) { // "Tasks" im Plus-Menü: wird eine Aufgabe mit Datum und Uhrzeit (Erinnerungen gibt es nicht mehr)
@@ -547,11 +533,12 @@ function saveDraft() {
     saveTasks();
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
     closeSheet();
-    return show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+    show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+    return flashSaved(isSaved);
   }
   const ex = d.editing;
   if (ex?.repeat && !d.scope && EXTRA.includes(ex)) { d.ask = true; return renderSheet(); } // Serie: erst fragen, welche Termine
-  const entry = { title: d.title.trim(), calendar: rem ? "Erinnerungen" : d.calendar, date: d.date, dateEnd: rem ? undefined : d.dateEnd || undefined, repeat: !rem && d.calendar === ALLDAY_CAL ? "yearly" : d.repeat || undefined, notify: rem ? 0 : d.notify ?? undefined, loc: rem ? undefined : d.loc.trim() || undefined, locLink: !rem && d.editing?.locLink && d.editing.loc === d.loc.trim() ? d.editing.locLink : undefined, link: rem ? undefined : d.link.trim() || undefined, allDay: !rem && !!d.dateEnd, reminder: rem, list: rem ? d.list : undefined, important: rem && d.important && d.inCal ? true : undefined, note: rem ? d.note.trim() || undefined : undefined, inCal: rem && !d.inCal ? false : undefined, start: d.start, end: d.end, icon: d.icon || (rem || FIXED_CAL_ICON[d.calendar] ? undefined : queryIcon()) || undefined };
+  const entry = { title: d.title.trim(), calendar: rem ? "Erinnerungen" : d.calendar, date: d.date, dateEnd: rem ? undefined : d.dateEnd || undefined, repeat: !rem && d.calendar === ALLDAY_CAL ? "yearly" : d.repeat || undefined, notify: rem ? 0 : d.notify ?? undefined, loc: rem ? undefined : d.loc.trim() || undefined, locLink: !rem && d.editing?.locLink && d.editing.loc === d.loc.trim() ? d.editing.locLink : undefined, link: rem ? undefined : d.link.trim() || undefined, allDay: !rem && !!d.dateEnd, reminder: rem, list: rem ? d.list : undefined, important: rem && d.important && d.inCal ? true : undefined, note: rem ? d.note.trim() || undefined : undefined, inCal: rem && !d.inCal ? false : undefined, start: d.start, end: d.end, icon: d.icon || (rem || FIXED_CAL_ICON[d.calendar] ? undefined : queryIcon()) || undefined , feedUid: rem ? undefined : d.feedUid || ex?.feedUid || undefined }; // feedUid: zu welcher Teamup-Anmeldung der Termin gehört (auch nach dem Bearbeiten)
   const at = d.editing ? EXTRA.indexOf(d.editing) : -1;
   const occ = d.occ || ex?.date;
   if (at >= 0 && ex.repeat && d.scope === "one") { // nur dieses Vorkommen: aus der Serie nehmen, als eigener Eintrag ablegen
@@ -574,6 +561,7 @@ function saveDraft() {
   if ((rem || d.notify != null) && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
   closeSheet();
   show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+  flashSaved(isSaved);
 }
 
 // Icon-Leiste neu aufbauen (Auto-Icon und Vorschläge)
@@ -782,53 +770,10 @@ $sheet.addEventListener("click", e => {
     syncDraft(); draft.date = day.dataset.date; draft.dateEnd = null; draft.panel = null; return renderSheet();
   }
   const item = t.closest(".tp-i");
-  if (item) return tpPick(item);
+  if (item) return pickRow(item);
   if (t.closest(".tp-ok")) { syncDraft(); takeShownTime(draft); draft.panel = null; return renderSheet(); }
 });
-// Uhrzeit-Rad mit der Maus ziehen (Touch scrollt ohnehin): während des Ziehens ohne Einrasten, beim Loslassen mit etwas Schwung auf die nächste Zeile
-let tpDrag = null, tpNoClick = 0;
-$sheet.addEventListener("pointerdown", e => {
-  const col = e.target.closest(".tp-col");
-  if (!col || e.pointerType !== "mouse" || e.button !== 0) return;
-  e.preventDefault(); // keine Textauswahl
-  tpDrag = { col, id: e.pointerId, y0: e.clientY, top0: col.scrollTop, moved: false, v: 0, ly: e.clientY, lt: performance.now() };
-});
-$sheet.addEventListener("pointermove", e => {
-  const d = tpDrag;
-  if (!d) return;
-  const dy = e.clientY - d.y0;
-  if (!d.moved && Math.abs(dy) < 3) return;
-  if (!d.moved) { d.moved = true; d.col.style.scrollSnapType = "none"; d.col.classList.add("is-drag"); d.col.setPointerCapture(d.id); } // erst beim Ziehen festhalten: sonst landet ein einfacher Klick auf der Spalte statt auf der Zahl
-  const now = performance.now();
-  d.v = (e.clientY - d.ly) / Math.max(1, now - d.lt); d.ly = e.clientY; d.lt = now; // px/ms, letzter Abschnitt
-  d.col.scrollTop = d.top0 - dy;
-});
-const tpDragEnd = () => {
-  const d = tpDrag; tpDrag = null;
-  if (!d?.moved) return;
-  d.col.classList.remove("is-drag");
-  const fresh = performance.now() - d.lt < 80 ? d.v : 0, len = d.col.children.length;
-  const idx = Math.max(0, Math.min(len - 1, Math.round((d.col.scrollTop - fresh * 160) / ROW))); // Schwung: schnell losgelassen dreht es ein Stück weiter
-  d.col.scrollTo({ top: idx * ROW, behavior: reduced() ? "auto" : "smooth" });
-  setTimeout(() => { d.col.style.scrollSnapType = ""; }, 400);
-  tpNoClick = Date.now() + 300; // der Klick nach dem Ziehen wählt keine Zeile
-};
-$sheet.addEventListener("pointerup", tpDragEnd);
-// Mausrad über dem Rad: eine Raste = eine Zeile (sonst springt es um drei); Touchpad: eine Zeile je ca. 40 px
-$sheet.addEventListener("wheel", e => {
-  const col = e.target.closest(".tp-col");
-  if (!col || e.ctrlKey) return;
-  e.preventDefault();
-  const px = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
-  col._acc = (Math.abs(px) >= 50 ? 0 : col._acc || 0) + px; // Mausrad (große Schritte): jede Raste zählt sofort
-  const n = Math.abs(px) >= 50 ? Math.sign(px) : Math.trunc(col._acc / 40);
-  if (!n) return;
-  col._acc -= n * 40;
-  const len = col.children.length, cur = col._to ?? Math.round(col.scrollTop / ROW), to = Math.max(0, Math.min(len - 1, cur + n));
-  col._to = to; clearTimeout(col._toT); col._toT = setTimeout(() => { col._to = null; }, 250); // schnelles Drehen: Ziel zählt weiter, auch wenn das Gleiten noch läuft
-  col.scrollTo({ top: to * ROW, behavior: reduced() ? "auto" : "smooth" });
-}, { passive: false });
-$sheet.addEventListener("pointercancel", tpDragEnd);
+wheelInput($sheet);
 // Aufgaben-Menü und „Tasks“ im Plus-Menü: Rechtsklick (Handy: lange drücken) auf Datum, Uhrzeit oder Wiederholen leert das jeweilige Feld
 $sheet.addEventListener("contextmenu", e => { // Handy: langes Drücken löst ebenfalls contextmenu aus
   if (draft?.type !== "task" && draft?.type !== "reminder") return;

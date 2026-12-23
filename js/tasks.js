@@ -67,14 +67,24 @@ function taskBox(key, icon, tasks, count, state) {
     <div class="imp-body"><div><button type="button" class="imp-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neue Aufgabe</button>${tasks.length ? taskListHTML(key, tasks, state) : `<p class="imp-empty">Keine Aufgaben.</p>`}</div></div><!-- Eingabe für neue Aufgaben oben, über der Liste -->
   </section>`;
 }
+// Reihenfolge in den Boxen: Gruppen wichtig, übrige, versteckte wichtige, versteckte übrige (rankOf); innerhalb einer Gruppe die eigene Reihenfolge (pos, per Ziehen, task-gestures.js).
+// Ohne pos (neu oder nie verschoben) oben in der Gruppe, untereinander wie in TASKS (neue werden vorn eingefügt). Die Box „Wichtig“ nutzt dieselbe Reihenfolge
+export const rankOf = t => (listHidden(t) ? 2 : 0) + (t.important ? 0 : 1);
+const posOf = t => t.pos ?? -1e15;
+export const byOrder = (a, b) => rankOf(a) - rankOf(b) || posOf(a) - posOf(b);
+// t an Stelle idx der Gruppe setzen (group: die Gruppe in Anzeige-Reihenfolge, ohne t). Nur t bekommt eine neue pos zwischen den Nachbarn;
+// fehlt einem Nachbarn der Gruppe noch eine pos, bekommt die ganze Gruppe einmal Abstände von 1024 in ihrer jetzigen Reihenfolge
+export function placeTask(t, group, idx) {
+  if (group.some(x => x.pos == null)) group.forEach((x, i) => { x.pos = (i + 1) * 1024; });
+  const prev = group[idx - 1], next = group[idx];
+  t.pos = prev && next ? (prev.pos + next.pos) / 2 : prev ? prev.pos + 1024 : next ? next.pos - 1024 : 0;
+}
 export function tasksHTML() {
   const all = TASKS.filter(t => !t.done), state = boxState(); // Erledigtes wird nirgends gezeigt
-  // Reihenfolge in den Boxen: nicht im Kalender gezeigte unten (ausgegraut), sonst wichtige zuerst; innerhalb davon nach Fälligkeit (Überfälliges zuerst, ohne Datum zuletzt)
-  const rank = t => (listHidden(t) ? 2 : 0) + (t.important ? 0 : 1), byRank = (a, b) => rank(a) - rank(b) || (a.due || "9999").localeCompare(b.due || "9999");
-  const imp = all.filter(t => t.important && t.inCal !== false && !t.done).sort(byRank); // im Kalender ausgeblendete Aufgaben können nicht wichtig sein; „Nur Kalender“ steht auch hier hinter dem Augen-Symbol
+  const imp = all.filter(t => t.important && t.inCal !== false && !t.done).sort(byOrder); // im Kalender ausgeblendete Aufgaben können nicht wichtig sein; „Nur Kalender“ steht auch hier hinter dem Augen-Symbol
   const boxes = [taskBox(META_LIST, `<svg class="imp-star" viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>`, imp, imp.length, state)];
   TASK_LISTS.forEach(l => {
-    const mine = all.filter(t => listOf(t) === l).sort(byRank);
+    const mine = all.filter(t => listOf(t) === l).sort(byOrder);
     boxes.push(taskBox(l, `<i class="imp-dot" style="--c:${TASK_COLORS[l]}"></i>`, mine, mine.filter(t => !listHidden(t)).length, state)); // Zähler: nur die sichtbaren
   });
   return `<div class="tasks">
@@ -186,9 +196,10 @@ export function animateRowChanges(before) {
   });
 }
 export function refreshTasks(rows = snapshotRows()) {
-  const y = $view.scrollTop;
+  const y = $view.scrollTop, inner = new Map([...$view.querySelectorAll(".imp-box")].map(b => [b.dataset.box, b.querySelector(".imp-body > div")?.scrollTop || 0])); // auch lange Listen bleiben, wo sie waren
   show("future", 0, true);
   $view.scrollTop = y;
+  $view.querySelectorAll(".imp-box").forEach(b => { const sc = b.querySelector(".imp-body > div"), t = inner.get(b.dataset.box); if (sc && t) sc.scrollTop = t; });
   animateRowChanges(rows);
 }
 // Erledigen: Haken füllt sich violett und federt, dann klappt die Zeile weg (erledigte Aufgaben werden nicht gezeigt, Rückgängig bleibt 5 s).

@@ -22,7 +22,7 @@ public class TaskActionReceiver extends BroadcastReceiver {
         int row = i.getIntExtra(TaskAlarms.EXTRA_ROW, -1);
         JSONObject o;
         if (row >= 0) o = TaskAlarms.markRow(c, id, row); // Kreis im Überblick/Rückblick: die Meldung bleibt, der Task ist darin abgehakt ({ id: Task, occ })
-        else { NotificationManagerCompat.from(c).cancel(id); o = TaskAlarms.find(c, id); }
+        else { NotificationManagerCompat.from(c).cancel(id); if (TaskAlarms.summaryActive(c)) TaskAlarms.summary(c, id); o = TaskAlarms.find(c, id); }
         if (o == null || act == null) return;
         String task = row >= 0 ? o.optString("id") : o.optString("task");
         String uid = UUID.randomUUID().toString();

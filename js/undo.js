@@ -26,15 +26,21 @@ function hideUndo() {
   const t = $undo; $undo = null;
   if (t) t.style.pointerEvents = "none"; // blockiert beim Ausblenden keine Chips darunter
   if (t) setTimeout(() => t.remove(), 400); // Absicherung, falls onfinish nie feuert
-  if (t) t.animate([{ opacity: 1, transform: "translate(-50%, 0)" }, { opacity: 0, transform: "translate(-50%, -8px)" }], { duration: 180, fill: "forwards" }).onfinish = () => t.remove();
+  if (t) t.animate([{ opacity: 1, transform: "translate(-50%, 0)" }, { opacity: 0, transform: "translate(-50%, 8px)" }], { duration: 180, fill: "forwards" }).onfinish = () => t.remove();
 }
+// Platz des Hinweises: mittig über der Leiste, oberhalb des Plus-Knopfs (ragt 23 px heraus), in Reichweite des Daumens. Ohne sichtbare Leiste: oben (CSS)
+function place(t) {
+  const bar = document.querySelector(".bar")?.getBoundingClientRect();
+  if (bar && bar.height && bar.top > 100) t.style.setProperty("--undo-top", `${bar.top - 23 - 12 - t.offsetHeight}px`);
+}
+const ENTER = [{ opacity: 0, transform: "translate(-50%, 10px)" }, { opacity: 1, transform: "translate(-50%, 0)" }];
 // before: Zustand aus snap() oder eine Funktion, die den alten Zustand selbst wiederherstellt
-// Kurzer Hinweis oben (wie die Rückgängig-Leiste, aber ohne Knopf)
+// Kurzer Hinweis (wie die Rückgängig-Leiste, aber ohne Knopf)
 export function showNote(msg) {
   document.querySelectorAll(".undo.is-note").forEach(n => n.remove());
   const t = Object.assign(document.createElement("div"), { className: "undo is-note", innerHTML: `<span>${msg}</span>` });
-  document.body.appendChild(t);
-  if (!reduced()) t.animate([{ opacity: 0, transform: "translate(-50%, -10px)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 220, easing: "ease-out" });
+  document.body.appendChild(t); place(t);
+  if (!reduced()) t.animate(ENTER, { duration: 220, easing: "ease-out" });
   setTimeout(() => t.remove(), 3500);
 }
 export function offerUndo(msg, before) {
@@ -43,11 +49,15 @@ export function offerUndo(msg, before) {
   UNDO_STACK.push(typeof before === "string" ? { before, after: snap() } : before); if (UNDO_STACK.length > UNDO_MAX) UNDO_STACK.shift();
   const t = $undo = document.createElement("div");
   t.className = "undo";
-  t.innerHTML = `<span>${msg}</span><button type="button">Rückgängig</button>`;
+  t.innerHTML = `<span>${msg}</span><button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Rückgängig</button>`;
   t.querySelector("button").addEventListener("click", doUndo);
-  document.body.appendChild(t);
-  t.animate([{ opacity: 0, transform: "translate(-50%, -10px)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 220, easing: "ease-out" });
-  undoTimer = setTimeout(hideUndo, 5000);
+  document.body.appendChild(t); place(t);
+  t.animate(ENTER, { duration: 220, easing: "ease-out" });
+  // Berühren oder Maus darüber hält den Ablauf an (auch die Fläche des Knopfs, CSS .is-held); danach läuft der Rest weiter
+  let left = 5000, since = Date.now();
+  undoTimer = setTimeout(hideUndo, left);
+  t.addEventListener("pointerenter", () => { if ($undo !== t || t.classList.contains("is-held")) return; clearTimeout(undoTimer); left -= Date.now() - since; t.classList.add("is-held"); });
+  t.addEventListener("pointerleave", () => { if ($undo !== t || !t.classList.contains("is-held")) return; t.classList.remove("is-held"); since = Date.now(); undoTimer = setTimeout(hideUndo, Math.max(left, 0)); });
 }
 function doUndo() {
   const prev = UNDO_STACK.pop(); // der jüngste noch nicht zurückgenommene Zustand

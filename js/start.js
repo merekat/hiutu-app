@@ -21,7 +21,7 @@ import { searchOpen } from "search";
 import { settingsOpen } from "settings";
 import { tabs } from "dom";
 import { sheetOpen } from "sheet";
-import { show, trayOpen, VIEW_HASH } from "shell";
+import { clockTick, show, trayOpen, VIEW_HASH } from "shell";
 import { getSetting, reloadStore, SYNC_KEYS } from "store";
 import { loadAllIcons, onAllIcons } from "icons";
 import { FEED, loadFeed, onFeed } from "teamup";
@@ -49,6 +49,11 @@ function checkDayChange() {
 }
 setInterval(checkDayChange, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkDayChange(); loadFeed(); } });
+
+// Uhrzeit: vergangene, laufende und nächste Termine und die Jetzt-Linie nachziehen, sobald eine neue Minute beginnt (Plan und Agenda),
+// und sofort beim Zurückkehren in die App (im Hintergrund laufen keine Zeitgeber). Nicht, solange ein Menü offen ist, gezogen oder getippt wird
+setInterval(() => clockTick(), 5000);
+document.addEventListener("visibilitychange", () => clockTick());
 
 // Teamup-Feed (nur mit Adresse in den Einstellungen): beim Start und beim Zurückkehren abrufen, danach neu zeichnen
 // Anmeldungen ohne eigenen Termin bekommen einen (core.js, adoptFeed); mit Abgleich erst, wenn die Termine vom Server da sind, sonst entstünden Doppel

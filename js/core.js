@@ -215,7 +215,9 @@ export function eventsForWeek(monday) {
     (DAY_DEMO[isoDay(day)]?.events || list).forEach(([s, e, title, calendar, status, icon, loc, feedLink, fromFeed, feedUid]) => {
       if (!fromFeed && HIDE.has(`${title}|${isoDay(day)}|${s}`)) return; // Anmeldungen aus dem Feed lassen sich nicht ausblenden (früher Gelöschte kommen zurück)
       buildTemplates();
-      const t = (getSetting("tplApply", true) && TEMPLATES.find(t => t.title === title)) || {}; // Demo-Termine übernehmen Ort, Link und Benachrichtigung ihrer Vorlage (abschaltbar)
+      const tt = fromFeed ? feedOwnTitle(title) || title : title; // Teamup-Eintrag ohne eigenen Termin: Werte der Vorlage des eigenen Titels (WOD → Crossfit)
+      const t = (getSetting("tplApply", true) && TEMPLATES.find(t => t.title === tt)) || {}; // Demo-Termine übernehmen Ort, Link und Benachrichtigung ihrer Vorlage (abschaltbar)
+      if (fromFeed) { loc = undefined; feedLink = undefined; } // Ort und Link aus Teamup nicht zeigen: nur, was die Vorlage hat
       icon = icon || t.icon || (t.title ? titleIcon(title) : undefined); // Vorlagen-Termine behalten ihr Titel-Icon, auch wenn der Kalender ein eigenes hat
       out.push({ title, calendar, status, icon, repeat: calendar === ALLDAY_CAL ? "yearly" : undefined, notify: t.notify, loc: loc || t.loc, locLink: loc ? undefined : t.locLink, link: feedLink || t.link, feed: fromFeed || undefined, feedUid, day, allDay: s === "allday" || calendar === ALLDAY_CAL, start: s === "allday" || calendar === ALLDAY_CAL ? null : s, end: e });
     });

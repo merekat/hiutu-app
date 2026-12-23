@@ -14,6 +14,7 @@ import {
   adoptFeed,
   addDays,
   buildRepeat,
+  EVREFS,
   EXTRA,
   eventLink,
   eventsForWeek,
@@ -40,8 +41,9 @@ import {
   suggestsList,
   TASKS
 } from "core";
-import { leadText, openDetail, sameEntries } from "detail";
-import { alarmPlan, digestPlan, inLead, nativeItem, noticeActs, takeActions } from "notify";
+import { detailOpen, leadText, openDetail, sameEntries } from "detail";
+import { wheelHTML } from "wheel";
+import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, takeActions } from "notify";
 import { moveEvent, moveTask, nightMove } from "dnd";
 import { agSuggestions, nestParents } from "agenda";
 import { freeSlots } from "panels";
@@ -50,10 +52,11 @@ import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules
 import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings } from "settings";
 import { openSheet, shortAddr, takeShownTime } from "sheet";
-import { show, trayTasks } from "shell";
-import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, planHours, T_START, twoLines } from "views";
+import { clockTick, planTemplate, show, trayTasks } from "shell";
+import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, planHours, setWeekOffset, T_START, twoLines, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
-import { applyTaskAction, bySuggest, listHidden, nextDue, rolloverTasks, TASK_LISTS } from "tasks";
+import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS } from "tasks";
+import { buildSearchIndex, searchRefs } from "search";
 import { classKind, FEED, loadClasses, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
 import { noClass } from "wod";
 import { appTarget } from "applinks";
@@ -302,6 +305,18 @@ function unitTests() {
       eq("Feed: Anmeldung ohne eigenen Termin wird zu Crossfit, angemeldet, einmal", [n1, n2, w.map(e => [e.title, e.booked, !!e.feed])], [1, 0, [["Crossfit", true, false]]]);
       EXTRA.splice(n0); setSetting("feedAdopted", adopted);
     }
+    { // Anmeldung, deren eigener Termin verschoben wurde: der Teamup-Eintrag zeigt keinen Ort aus Teamup; ein eigener Termin darüber (Bearbeiten) nimmt ihn auf
+      const n0 = EXTRA.length, f3 = parseIcs("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:z7\r\nDTSTART:20300111T110000\r\nDTEND:20300111T120000\r\nLOCATION:Halle\r\nSUMMARY:WOD\r\nEND:VEVENT\r\nEND:VCALENDAR");
+      setFeed(f3);
+      EXTRA.push({ title: "Crossfit", calendar: "Sport", date: "2030-01-11", start: "12:45", end: "13:45", feedUid: f3[0].uid }); // verschoben
+      const at11 = () => withSetting("teamupUrl", "https://example.invalid/feed.ics", () => eventsForWeek(m30)).filter(e => isoDay(e.day) === "2030-01-11" && e.start === "11:00");
+      const raw = at11();
+      EXTRA.push({ title: "Crossfit", calendar: "Sport", date: "2030-01-11", start: "11:00", end: "12:00", feedUid: f3[0].uid, notify: 15 }); // wie nach „Bearbeiten“ gespeichert
+      eq("Feed: Anmeldung ohne eigenen Termin ohne Ort/Link aus Teamup; eigener Termin darüber ist angemeldet",
+        [raw.map(e => [e.title, !!e.feed, e.loc === "Halle", /goteamup/.test(e.link || "")]), at11().map(e => [e.title, !!e.feed, e.booked, e.notify])],
+        [[["WOD", true, false, false]], [["Crossfit", false, true, 15]]]);
+      EXTRA.splice(n0);
+    }
     EXTRA.push({ title: "Yoga", calendar: "Sport", date: "2030-01-09", start: "18:00", end: "19:00", ics: "t3" }, { title: "Laufen", calendar: "Sport", date: "2030-01-09", start: "18:00", end: "19:00", ics: "t4" });
     const w2 = withSetting("teamupUrl", "https://example.invalid/feed.ics", () => eventsForWeek(m30));
     eq("Import + Feed: Yoga offen, andere Titel normal", ["Yoga", "Laufen"].map(t => w2.find(e => e.title === t)?.status), ["planned", undefined]);
@@ -324,6 +339,23 @@ function unitTests() {
     eq("Über Mitternacht: 00:00 als Ende bleibt am selben Tag", [isNight({ start: "23:00", end: "00:00" }), isNight({ start: "23:00", end: "10:00" })], [false, true]);
     EXTRA.splice(n0);
   }
+  { // Vorlage über Mitternacht abgelegt: endet am nächsten Tag statt um 24:00
+    const n0 = EXTRA.length, before = snap();
+    planTemplate({ title: "Nachtschicht", calendar: "Arbeit", dur: 600 }, parseDay("2030-02-04"), 1200);
+    const x = EXTRA[n0], w = eventsForWeek(parseDay("2030-02-04")).filter(e => e.title === "Nachtschicht").map(e => `${isoDay(e.day)} ${e.start}-${e.end}`);
+    eq("Vorlage 10 h auf 20 Uhr: 20:00–06:00, über zwei Tage", [x?.start, x?.end, w], ["20:00", "06:00", ["2030-02-04 20:00-24:00", "2030-02-05 00:00-06:00"]]);
+    restoreSnap(before);
+  }
+  { // Suche: wiederkehrende Aufgabe nur mit dem nächsten Vorkommen, wiederkehrender Termin mit jedem
+    const n0 = TASKS.length, e0 = EXTRA.length, d = isoDay(addDays(new Date(), 3));
+    TASKS.push({ id: "tSuch", title: "Suchshake", due: d, time: "18:00", repeat: "weekly" });
+    EXTRA.push({ title: "Suchtermin", calendar: "Privat", date: d, start: "09:00", end: "10:00", repeat: "weekly" });
+    const ix = buildSearchIndex(), hits = t => ix.filter(x => x.title === t).map(x => isoDay(x.e.day));
+    EXTRA.push({ title: "Suchalt", calendar: "Privat", date: isoDay(addDays(new Date(), -60)), start: "09:00", end: "10:00", repeat: "weekly", until: isoDay(addDays(new Date(), -20)) });
+    const ix2 = buildSearchIndex(), h2 = t => ix2.filter(x => x.title === t).map(x => isoDay(x.e.day));
+    eq("Suche: wiederkehrende Aufgabe und Termin je einmal (nächstes Vorkommen), beendete Serie mit dem letzten", [hits("suchshake"), h2("suchtermin"), h2("suchalt").length, h2("suchalt")[0] <= isoDay(addDays(new Date(), -20))], [[d], [d], 1, true]);
+    TASKS.splice(n0); EXTRA.splice(e0);
+  }
   { // Zwei gleichnamige Tasks zur selben Zeit (auch ausgeblendete): je ein Alarm
     const n0 = TASKS.length;
     TASKS.push({ id: "tA", title: "Shake", due: "2030-01-15", time: "17:45", inCal: false }, { id: "tB", title: "Shake", due: "2030-01-15", time: "17:45", inCal: false });
@@ -338,10 +370,20 @@ function unitTests() {
   { // Termin-Meldungen über TaskAlarms.java: Knöpfe als Liste, Farbe des Kalenders, Kanal; Teamup „Anmelden“; ohne Kalender Koralle
     const hex = () => "#4fb3bb";
     eq("Java-Meldung: Termin mit Videolink und Telefon", nativeItem({ id: 1, at: 2, title: "T", body: "B", cal: "Privat", ch: "termine", urls: { join: "https://meet.google.com/x", call: "tel:123" }, act: "join-call", day: "2030-01-15", start: "09:00", name: "T", ic: [1, 1, "M0 0"] }, hex),
-      { id: 1, at: 2, title: "T", body: "B", color: "#4fb3bb", ic: [1, 1, "M0 0"], ch: "termine", acts: [{ k: "join", url: "https://meet.google.com/x" }, { k: "call", url: "tel:123" }], day: "2030-01-15", start: "09:00", name: "T" });
+      { id: 1, at: 2, title: "T", body: "B", color: "#4fb3bb", ic: [1, 1, "M0 0"], ch: "termine", acts: [{ k: "join", url: "https://meet.google.com/x" }, { k: "call", url: "tel:123" }], day: "2030-01-15", start: "09:00", name: "T", end: 0 });
     eq("Java-Meldung: Teamup und „Hiutu kurz öffnen“", [nativeItem({ act: "signup", url: "u", cal: "Sport", ch: "teamup" }, hex).acts, nativeItem({ cal: "", ch: "termine", act: "" }, hex).color, nativeItem({ cal: "", ch: "termine", act: "" }, hex).acts],
       [[{ k: "signup", url: "u" }], "#e2506a", []]);
-    eq("Java-Meldung: Task mit Farbe nach Wichtigkeit", [nativeItem({ task: "t1", imp: true }).color, nativeItem({ task: "t2" }).color], ["#c2405a", "#6b7487"]);
+    const d = new Date(2030, 0, 15), at = (dd, h, m) => new Date(2030, 0, dd, h, m).getTime();
+    eq("Termin-Ende: mit Uhrzeit, über Mitternacht, ganztägig", [eventEnd({ day: d, start: "09:30", end: "10:30" }), eventEnd({ day: d, start: "22:00", night: true, extra: { end: "01:00" } }), eventEnd({ day: d, allDay: true })],
+      [at(15, 10, 30), at(16, 1, 0), at(16, 0, 0)]);
+    eq("Terminmeldung: verschwindet zum Ende, Ausnahmen bleiben; umgestellt umgekehrt",
+      withSetting("evKeepX", ["Zahnarzt"], () => [withSetting("evHide", undefined, () => [keepsAfterEnd("Meeting"), keepsAfterEnd(" zahnarzt ")]), withSetting("evHide", false, () => [keepsAfterEnd("Meeting"), keepsAfterEnd("Zahnarzt")])]),
+      [[false, true], [true, false]]);
+    eq("Zeitrad nur Stunden (Tag im Plan): ein Rad 0–24, 24 gewählt; sonst Stunde und Minute",
+      (() => { const w = document.createElement("div"); w.innerHTML = wheelHTML("24:00", 25); const v = document.createElement("div"); v.innerHTML = wheelHTML("09:35"); return [w.querySelectorAll(".tp-col").length, w.querySelector(".is-sel").dataset.v, w.querySelector(".tp-col").children.length / 9, v.querySelectorAll(".tp-col").length, [...v.querySelectorAll(".is-sel")].map(x => x.dataset.v)]; })(),
+      [1, "24", 25, 2, ["9", "35"]]);
+    eq("Java-Meldung: Ende wird mitgeschickt", nativeItem({ ch: "termine", end: 123 }, hex).end, 123);
+    eq("Java-Meldung: Task mit Farbe nach Wichtigkeit", [nativeItem({ task: "t1", imp: true }).color, nativeItem({ task: "t2" }).color], [NOTIF_HEX.rose, NOTIF_HEX.grey]);
   }
   { // Kein Kurs zur Uhrzeit: nur offene Crossfit/Endurance/Yoga, nur wenn der Tag geladen ist und kein Kurs der Art zur Startzeit
     const d = new Date(2030, 0, 15), at = h => new Date(2030, 0, 15, h).getTime();
@@ -534,6 +576,19 @@ async function uiTests() {
   await step("Agenda", () => show("today", 0, true));
   await step("Plan", () => show("week", 0, true));
   await step("Tasks", () => show("future", 0, true));
+  await step("Tasks: lange Liste bleibt nach dem Neuzeichnen (z. B. Umsortieren) an ihrer Scrollstelle", async () => {
+    const n0 = TASKS.length, L = TASK_LISTS[0], st0 = localStorage.getItem("box-open");
+    for (let i = 0; i < 40; i++) TASKS.push({ id: "scrolltest" + i, title: "Scrolltest " + i, list: L });
+    try {
+      localStorage.setItem("box-open", JSON.stringify({ [L]: true }));
+      show("future", 0, true); await sleep(100);
+      const sc = () => document.querySelector(`.imp-box[data-box="${L}"] .imp-body > div`);
+      sc().scrollTop = 300; const y = sc().scrollTop;
+      if (y < 100) throw new Error("Liste scrollt nicht: " + y);
+      refreshTasks();
+      if (Math.abs(sc().scrollTop - y) > 1) throw new Error(`Scrollstelle ${y} → ${sc().scrollTop}`);
+    } finally { TASKS.splice(n0); if (st0 == null) localStorage.removeItem("box-open"); else localStorage.setItem("box-open", st0); show("future", 0, true); }
+  });
   await step("Plan: mehr als 3 Erinnerungen zur gleichen Zeit zeigen 2 und ein Plus", async () => {
     const d = new Date(), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, n0 = TASKS.length;
     for (let i = 0; i < 4; i++) TASKS.push({ id: "pilltest" + i, title: "Pillentest " + i, due: iso, time: "10:00", list: "Alltag" });
@@ -544,6 +599,16 @@ async function uiTests() {
     } finally { TASKS.splice(n0); show("week", 0, true); }
   });
   await step("Suche", () => { click("#bar-search"); const i = document.getElementById("search-in"); i.value = "cross"; i.dispatchEvent(new Event("input")); });
+  await step("Suche: Tipp auf freie Stelle schließt sie", async () => { click(".search-list"); await sleep(400); if (!document.querySelector(".search").hidden) throw new Error("Suche blieb offen"); });
+  await step("Suche erneut", () => { click("#bar-search"); const i = document.getElementById("search-in"); i.value = "cross"; i.dispatchEvent(new Event("input")); i.click(); if (document.querySelector(".search").hidden) throw new Error("Tipp ins Feld schloss die Suche"); });
+  await step("Suche: Treffer öffnet Details und dahinter den Plan in seiner Woche", async () => {
+    const hit = [...document.querySelectorAll(".search-list .s-hit")].find(h => searchRefs[Number(h.dataset.ev)]?.day && !searchRefs[Number(h.dataset.ev)].taskOnly); if (!hit) throw new Error("kein Treffer mit Tag");
+    const e = searchRefs[Number(hit.dataset.ev)]; hit.click(); await sleep(400);
+    const tab = document.querySelector('[role="tab"][aria-selected="true"]')?.dataset.view, wk = Math.round((mondayOf(e.day) - mondayOf(new Date())) / (7 * 864e5));
+    if (tab !== "week" || weekOffset !== wk || !detailOpen || !document.querySelector(".search").hidden) throw new Error(`Reiter ${tab}, Woche ${weekOffset} statt ${wk}, Details ${detailOpen}`);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(400); if (detailOpen) throw new Error("Details blieben offen"); show("week", 0, true); setWeekOffset(0); show("week", 0, true);
+    click("#bar-search"); const i = document.getElementById("search-in"); i.value = "cross"; i.dispatchEvent(new Event("input"));
+  });
   await step("Suche schließen", () => click(".search-x"));
   await step("Einstellungen", () => openSettings());
   for (const p of ["general", "colors", "cals", "templates", "auto", "keys", "sync"]) {
@@ -565,6 +630,16 @@ async function uiTests() {
     for (const e of ["📅", "💼", "🔔", "🎂", "🏋🏼‍♂️", "🏃🏻‍♂️", "🧘🏻‍♂️", "💇🏻‍♂️", "🙋🏼‍♂️", "🪚", "🍲", "🧺", "📞", "🦷", "⭐", "💬", "🧑‍💻", "👩🏻‍💻"]) if (!iconHTML(e).includes("ic-svg")) throw new Error("kein SVG für " + e);
     for (const n of ["headset", "comments", "users", "chalkboard", "bus-side", "road", "location-arrow"]) if (!iconHTML("fa:" + n).includes("ic-svg")) throw new Error("kein SVG für fa:" + n);
     if (iconHTML("🦄") !== "🦄") throw new Error("fremdes Emoji verändert");
+  });
+  await step("Listen: eigene Reihenfolge in der Gruppe, neue oben, wichtige vor den übrigen", () => {
+    const a = { id: "a" }, b = { id: "b" }, c = { id: "c" }, n = { id: "n" }, i = { id: "i", important: true, pos: 5000 };
+    placeTask(c, [a, b], 0); // c nach vorn: a und b bekommen einmal Abstände, c davor
+    const order = () => [n, a, b, c, i].slice().sort(byOrder).map(x => x.id).join("");
+    if (order() !== "incab") throw new Error("Reihenfolge " + order());
+    placeTask(a, [n, c, b].filter(x => x.pos != null), 2); // a ans Ende (n ohne pos bleibt oben)
+    if (order() !== "incba" || c.pos >= b.pos) throw new Error("Reihenfolge " + order());
+    const keep = c.pos; placeTask(b, [c, a], 1); // b zwischen c und a: nur b ändert sich
+    if (c.pos !== keep || !(c.pos < b.pos && b.pos < a.pos)) throw new Error("Nachbarn geändert");
   });
   await step("Vorschlagslisten: Geschenke standardmäßig aus, Alltag an", () => { if (suggestsList("Geschenke") || !suggestsList("Alltag")) throw new Error("falscher Standard"); });
   await step("Anzeigen: „Nur Kalender“ und „Versteckt“ stehen in der Liste hinter dem Augen-Symbol, „Überall“ offen", () => {
@@ -645,6 +720,19 @@ async function uiTests() {
   });
   await step("Neuer Termin", () => openSheet());
   await step("Neuer Termin schließen", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  { // Plan: gespeicherter Termin leuchtet kurz in der dunklen Kalenderfarbe auf
+    const n0 = EXTRA.length, d = isoDay(new Date());
+    await step("Speichern im Plan: Termin leuchtet auf", async () => {
+      setWeekOffset(0); show("week", 0, true);
+      const x = { title: "Leuchttest", calendar: "Sport", date: d, start: "10:00", end: "11:00" }; EXTRA.push(x);
+      openSheet(x); await sleep(300); click(".sh-save"); await sleep(100);
+      const el = [...document.querySelectorAll("#view .g-event[data-ev], #view .g-event[data-group]")].find(g => (g.dataset.ev ?? g.dataset.group).split(",").some(i => EVREFS[Number(i)]?.title === "Leuchttest"));
+      if (!el) throw new Error("Termin nicht im Plan");
+      if (!el.getAnimations().length) throw new Error("kein Aufleuchten");
+      if (el.closest(".g-col")?.style.zIndex !== "2") throw new Error("Tagesspalte nicht angehoben: Welle läge unter dem Folgetag");
+    });
+    EXTRA.splice(n0); show("week", 0, true);
+  }
   { // Serie bearbeiten: Rückfrage, "Nur diesen Termin" lässt die Serie unberührt
     const x = { title: "Serientest", calendar: "Privat", date: "2026-01-05", start: "09:00", end: "10:00", repeat: "weekly" };
     EXTRA.push(x);
@@ -694,6 +782,25 @@ async function uiTests() {
     try { const day = addDays(new Date(), 40); await loadClasses([day]); await loadClasses([day]); }
     finally { window.fetch = f0; setSetting("teamupStudio", had); }
     if (n !== 1) throw new Error("Abrufe: " + n);
+  });
+  await step("Neue Minute: Ansicht zeichnet neu (vergangene Termine), nicht bei offenem Menü", async () => {
+    show("week", 0, true); document.activeElement?.blur?.();
+    const t = Date.now() + 61000;
+    if (!clockTick(t)) throw new Error("nicht neu gezeichnet");
+    if (clockTick(t)) throw new Error("in derselben Minute doppelt gezeichnet");
+    openSheet(null, null); await sleep(200);
+    const drawn = clockTick(t + 60000);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(300);
+    if (drawn) throw new Error("bei offenem Menü neu gezeichnet");
+  });
+  await step("Rückgängig: Berühren hält den Ablauf an", async () => {
+    offerUndo("Halten", () => {});
+    const t = [...document.querySelectorAll(".undo:not(.is-note)")].pop(); // ein älterer Hinweis kann noch ausblenden
+    t.dispatchEvent(new PointerEvent("pointerenter"));
+    const held = t.classList.contains("is-held") && getComputedStyle(t.querySelector("button")).animationPlayState === "paused";
+    t.dispatchEvent(new PointerEvent("pointerleave"));
+    if (!held) throw new Error("nicht angehalten");
+    if (t.classList.contains("is-held")) throw new Error("läuft nach dem Loslassen nicht weiter");
   });
   await step("Esc in den Einstellungen macht nichts rückgängig", () => {
     const before = snap();

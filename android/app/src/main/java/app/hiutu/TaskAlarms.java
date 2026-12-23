@@ -18,7 +18,7 @@ import org.json.JSONObject;
 // Die App übergibt die Liste (TaskAlarmsPlugin.schedule); sie liegt in den SharedPreferences, damit Alarm, Knopf und Neustart (BootReceiver) sie ohne App finden.
 // Eintrag: Task { id, at, title, body, color, ic, task, occ, move }; Termin { id, at, title, body, color, ic, ch, acts: [{k, url}], day, start, name }; Tagesüberblick/Abendrückblick zusätzlich { kind: "day" | "eve", lines: [...] } (showDigest)
 final class TaskAlarms {
-    static final String PREFS = "hiutu-task-alarms", KEY_ITEMS = "items", KEY_QUEUE = "queue", KEY_SHOWN = "shown", CHANNEL = "aufgaben";
+    static final String PREFS = "hiutu-task-alarms", KEY_ITEMS = "items", KEY_QUEUE = "queue", KEY_SHOWN = "shown", KEY_COLORS = "colors", CHANNEL = "aufgaben";
     static final long MISSED_MS = 3600000L; // nach einem Neustart oder Neuplanen: verpasste Meldungen der letzten Stunde nachholen
     static final String EXTRA_ID = "id", EXTRA_ACT = "act";
 
@@ -99,7 +99,9 @@ final class TaskAlarms {
         }
     }
 
-    static void show(Context c, JSONObject o) {
+    static void show(Context c, JSONObject o) { show(c, o, false); }
+    // again: schon gezeigte Meldung neu einordnen (in die eigene Gruppe, ohne erneut zu klingeln)
+    static void show(Context c, JSONObject o, boolean again) {
         java.util.Set<String> shown = new java.util.HashSet<>(prefs(c).getStringSet(KEY_SHOWN, new java.util.HashSet<>()));
         shown.add(String.valueOf(o.optInt("id")));
         if (shown.size() > 200) { // nur für „schon gezeigt?“ (showMissed): behalten, was noch gespeichert ist (gezeigte bis 2 Tage), sonst käme eine eben gezeigte doppelt
@@ -109,7 +111,9 @@ final class TaskAlarms {
             shown.retainAll(keep);
         }
         prefs(c).edit().putStringSet(KEY_SHOWN, shown).apply();
-        if (!o.optString("kind").isEmpty()) { showDigest(c, o); return; }
+        if (!o.optString("kind").isEmpty()) { showDigest(c, o, again); return; }
+        long end = o.optLong("end"), left = end - System.currentTimeMillis(); // Termin vorbei: keine Meldung mehr (z. B. nachgeholt nach Neustart); sonst verschwindet sie zum Ende
+        if (end > 0 && left <= 0) return;
         // Task (task gesetzt): Erledigt/Verschieben über TaskActionReceiver. Termin, Teamup-Anmeldung, „Hiutu kurz öffnen“: Knöpfe aus acts [{k, url}]
         boolean isTask = !o.optString("task").isEmpty();
         String chId = isTask ? CHANNEL : o.optString("ch", "termine");
@@ -157,12 +161,14 @@ final class TaskAlarms {
             .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
             .extend(watch(kb, pis));
         if (!o.optString("body").isEmpty()) b.setContentText(o.optString("body"));
-        try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException ignored) {} // ohne Erlaubnis für Benachrichtigungen
+        if (end > 0) b.setTimeoutAfter(left);
+        post(c, id, b, again);
     }
 
     // Tagesüberblick (morgens) und Abendrückblick (abends): Liste der Zeilen, leise; Antippen öffnet die Agenda, abends „Alle auf morgen“ (TaskActionReceiver, act "tomorrow")
     static final String DIGEST_CHANNEL = "ueberblick";
-    static void showDigest(Context c, JSONObject o) {
+    static void showDigest(Context c, JSONObject o) { showDigest(c, o, false); }
+    static void showDigest(Context c, JSONObject o, boolean again) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm.getNotificationChannel(DIGEST_CHANNEL) == null) { // die App legt ihn sonst selbst an (notify.js); gleiche Vorgaben
             NotificationChannel ch = new NotificationChannel(DIGEST_CHANNEL, "Tagesüberblick und Abendrückblick", NotificationManager.IMPORTANCE_LOW);
@@ -199,7 +205,7 @@ final class TaskAlarms {
                 v = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_task);
                 v.setTextViewText(R.id.digest_text, r.optString("title"));
                 v.setTextViewText(R.id.digest_small, r.optString("time"));
-                if (r.optBoolean("imp")) { v.setImageViewResource(R.id.digest_ring, R.drawable.digest_ring_imp); v.setTextColor(R.id.digest_text, 0xFFC2405A); }
+                if (r.optBoolean("imp")) { v.setInt(R.id.digest_ring, "setColorFilter", hex(c, "roseRing")); v.setTextColor(R.id.digest_text, hex(c, "rose")); }
                 if (!r.optString("id").isEmpty()) v.setOnClickPendingIntent(R.id.digest_hit, rowIntent(c, id, i)); // Kreis rechts: abhaken, ohne die App zu öffnen; die Zeile verschwindet
             }
             big.addView(R.id.digest_rows, v);
@@ -224,7 +230,84 @@ final class TaskAlarms {
         int col = parseColor(o.optString("color"), 0xFF8D93A3);
         b.setColor(col);
         if (eve) { String[][] kb = { { "tomorrow", "Alle auf morgen" } }; PendingIntent[] pis = { actionIntent(c, id, "tomorrow") }; big.setViewVisibility(R.id.kb_row, android.view.View.VISIBLE); buttons(c, big, col, kb, pis, true); b.extend(watch(kb, pis)); } // abends: eigene Farben des Knopfs (buttons, eve)
-        try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException ignored) {}
+        post(c, id, b, again);
+    }
+
+    // Sammelmeldung: Die Meldungen bleiben einzeln, bis Android sie selbst bündelt (Android 16 schon ab 2, ältere ab 4; abschalten lässt sich das nicht).
+    // Dann hängen wir alle in die eigene Gruppe um, damit die Gruppe Rosé ist statt Systemlila; neue kommen gleich hinein, solange die Sammelmeldung steht.
+    // Auf dem Handy geprüft am 2026-12-23 (Android 16 bündelt nach ~60 ms).
+    static final String GROUP = "hiutu", SUM_TAG = "sammel";
+    static final int SUM_ID = 1;
+    static void post(Context c, int id, NotificationCompat.Builder b, boolean again) {
+        boolean inGroup = again || summaryActive(c);
+        if (inGroup) b.setGroup(GROUP).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN);
+        if (again) b.setOnlyAlertOnce(true);
+        try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException e) { return; } // ohne Erlaubnis für Benachrichtigungen
+        if (inGroup) { if (!again) summary(c, 0); }
+        else watchGroup(c);
+    }
+
+    static boolean summaryActive(Context c) {
+        for (android.service.notification.StatusBarNotification sb : c.getSystemService(NotificationManager.class).getActiveNotifications())
+            if (sb.getId() == SUM_ID && SUM_TAG.equals(sb.getTag())) return true;
+        return false;
+    }
+
+    static boolean mine(android.service.notification.StatusBarNotification sb) { return sb.getTag() == null && sb.getNotification().getGroup() == null && (sb.getNotification().flags & android.app.Notification.FLAG_GROUP_SUMMARY) == 0; }
+
+    // Kurz nach dem Zeigen nachsehen, ob Android gebündelt hat (Schlüssel „Aggregate…“ ab Android 16, vorher „ranker_group“)
+    static void watchGroup(Context c) {
+        Context app = c.getApplicationContext();
+        new Thread(() -> {
+            NotificationManager nm = app.getSystemService(NotificationManager.class);
+            long t0 = System.currentTimeMillis();
+            while (System.currentTimeMillis() - t0 < 2000) {
+                for (android.service.notification.StatusBarNotification sb : nm.getActiveNotifications()) {
+                    String k = sb.getGroupKey();
+                    if (mine(sb) && (k.contains("Aggregate") || k.contains("ranker_group"))) { regroup(app); return; }
+                }
+                try { Thread.sleep(60); } catch (InterruptedException e) { return; }
+            }
+        }).start();
+    }
+
+    static synchronized void regroup(Context c) {
+        if (summaryActive(c)) return;
+        for (android.service.notification.StatusBarNotification sb : c.getSystemService(NotificationManager.class).getActiveNotifications()) {
+            if (!mine(sb)) continue;
+            JSONObject o = find(c, sb.getId());
+            if (o != null) show(c, o, true);
+        }
+        summary(c, 0);
+    }
+
+    // Sammelmeldung zeigen oder anpassen; gone: eben entfernte Meldung (steht womöglich noch in der Liste). Ohne Meldungen in der Gruppe: weg.
+    // Verschwinden alle Meldungen zu ihrem Ende (setTimeoutAfter), geht die Sammelmeldung mit der letzten; wischt man sie weg, räumt Android selbst auf.
+    static synchronized void summary(Context c, int gone) {
+        java.util.List<String> titles = new java.util.ArrayList<>();
+        long until = 0; boolean forever = false;
+        for (android.service.notification.StatusBarNotification sb : c.getSystemService(NotificationManager.class).getActiveNotifications()) {
+            android.app.Notification n = sb.getNotification();
+            if (sb.getTag() != null || sb.getId() == gone || !GROUP.equals(n.getGroup()) || (n.flags & android.app.Notification.FLAG_GROUP_SUMMARY) != 0) continue;
+            CharSequence t = n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE);
+            titles.add(t != null ? t.toString() : "");
+            if (n.getTimeoutAfter() > 0) until = Math.max(until, sb.getPostTime() + n.getTimeoutAfter()); else forever = true;
+        }
+        NotificationManagerCompat nm = NotificationManagerCompat.from(c);
+        if (titles.isEmpty()) { nm.cancel(SUM_TAG, SUM_ID); return; }
+        channel(c, "termine");
+        NotificationCompat.InboxStyle inbox = new NotificationCompat.InboxStyle();
+        for (String t : titles) inbox.addLine(t);
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, "termine")
+            .setSmallIcon(R.drawable.ic_stat_hiutu)
+            .setColor(hex(c, "rose")) // Rosé wie der Tagesüberblick
+            .setContentTitle(titles.size() == 1 ? titles.get(0) : titles.size() + " Meldungen")
+            .setStyle(inbox)
+            .setGroup(GROUP).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setSilent(true).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(c, SUM_ID, new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("hiutu://open")).setClass(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        if (!forever) { long left = until - System.currentTimeMillis(); if (left <= 0) { nm.cancel(SUM_TAG, SUM_ID); return; } b.setTimeoutAfter(left); }
+        try { nm.notify(SUM_TAG, SUM_ID, b.build()); } catch (SecurityException ignored) {}
     }
 
     // Eingeklappte Zeile: „4 Termine · 3 Tasks“, abends „3 Tasks“; zählt nach dem Abhaken neu
@@ -253,6 +336,10 @@ final class TaskAlarms {
         return androidx.core.graphics.drawable.IconCompat.createWithResource(c, R.drawable.ic_stat_hiutu);
     }
 
+    // Farbe aus NOTIF_HEX (notify.js), mit jeder Planung übergeben; Grau nur, falls noch nie geplant wurde (dann gibt es auch keine Meldungen)
+    static int hex(Context c, String k) {
+        try { return Color.parseColor(new JSONObject(prefs(c).getString(KEY_COLORS, "{}")).getString(k)); } catch (Exception e) { return 0xFF6B7487; }
+    }
     static int parseColor(String s, int def) { try { return Color.parseColor(s); } catch (Exception e) { return def; } }
     static int mix(int a, int b, float t) { // t Anteil von a
         return 0xFF000000 | (Math.round(Color.red(a) * t + Color.red(b) * (1 - t)) << 16) | (Math.round(Color.green(a) * t + Color.green(b) * (1 - t)) << 8) | Math.round(Color.blue(a) * t + Color.blue(b) * (1 - t));
@@ -329,7 +416,7 @@ final class TaskAlarms {
             prefs(c).edit().putString(KEY_ITEMS, a.toString()).apply();
             boolean open = false, evs = false;
             for (int k = 0; k < rows.length(); k++) { JSONObject x = rows.optJSONObject(k); if (x == null) continue; String xk = x.optString("k"); if (xk.equals("task") && !x.optBoolean("done")) open = true; else if (xk.equals("ev") || xk.equals("bd")) evs = true; }
-            if (!open && (o.optString("kind").equals("eve") || !evs)) NotificationManagerCompat.from(c).cancel(id); // nichts mehr zu zeigen: weg
+            if (!open && (o.optString("kind").equals("eve") || !evs)) { NotificationManagerCompat.from(c).cancel(id); if (summaryActive(c)) summary(c, id); } // nichts mehr zu zeigen: weg
             else showDigest(c, o);
             return r;
         }

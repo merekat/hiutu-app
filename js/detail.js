@@ -3,6 +3,7 @@
 import { calName, CAL_COLORS, CAL_ICONS } from "cals";
 import {
   addDays,
+  feedOwnTitle,
   closeLayer,
   esc,
   EVREFS,
@@ -46,6 +47,7 @@ import { show } from "shell";
 import { listOf, nextDue, TASK_COLORS } from "tasks";
 import { offerUndo, showNote } from "undo";
 import { feedActive } from "teamup";
+import { buildTemplates, TEMPLATES } from "templates";
 import { joinSlot, wodSlot } from "wod";
 import { shortTitle, SPAN, T_END, T_START } from "views";
 // ---------- Detailansicht (Tipp auf einen Termin) ----------
@@ -115,7 +117,7 @@ function detailHTML(e) {
     <button type="button" class="dt-cancel">Abbrechen</button>` : `<div class="dt-rows">${rows}</div>
     ${e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove">${e.task ? "Entplanen" : "Entfernen"}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">Bearbeiten</button>` : ""}</div>`
       : e.extra ? `<div class="dt-actions"><button type="button" class="dt-del">Löschen</button><button type="button" class="dt-edit">Bearbeiten</button></div>`
-      : e.feed ? "" // aus dem Teamup-Feed: nicht löschbar und nicht bearbeitbar, abmelden geht nur in Teamup
+      : e.feed ? `<div class="dt-actions"><button type="button" class="dt-del dt-fdel">Löschen</button><button type="button" class="dt-edit dt-fedit">Bearbeiten</button></div>` // aus dem Teamup-Feed: Löschen erklärt nur, Bearbeiten legt einen eigenen Termin darüber
       : !e.task ? `<div class="dt-actions"><button type="button" class="dt-del dt-pdel">Löschen</button><button type="button" class="dt-edit dt-pedit">Bearbeiten</button></div>` : ""}`}`;
 }
 
@@ -292,6 +294,17 @@ $detail.addEventListener("click", e => {
   }
   if (detailEv && t.closest(".dt-remove")) return completeReminder(detailEv, true);
   if (detailEv?.task && t.closest(".dt-edit")) { const tk = detailEv.task; closeDetail(true); return openTaskSheet(tk); }
+  if (detailEv?.feed && t.closest(".dt-fdel")) { // Anmeldung aus Teamup: hier nicht löschbar
+    const b = t.closest(".dt-fdel");
+    if (!reduced()) b.animate([{ transform: "none" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "none" }], { duration: 260 });
+    return showNote("Aus Teamup übernommen. Abmelden geht nur in Teamup.");
+  }
+  if (detailEv?.feed && t.closest(".dt-fedit")) { // Anmeldung aus Teamup bearbeiten: neuer eigener Termin zur selben Zeit (mit Werten der Vorlage); der Teamup-Eintrag geht in ihm auf und bestätigt ihn
+    const ev = detailEv; buildTemplates();
+    const title = feedOwnTitle(ev.title) || ev.title, tp = TEMPLATES.find(x => x.title === title) || {};
+    closeDetail(true);
+    return openSheet(null, { slot: true, feedUid: ev.feedUid, title, calendar: ev.calendar, date: isoDay(ev.day), start: ev.start, end: ev.end, icon: tp.icon || ev.icon || null, notify: tp.notify ?? null, loc: tp.loc || "", link: tp.link || "", showLoc: !!tp.loc, showLink: !!tp.link });
+  }
   if (detailEv && !detailEv.extra && !detailEv.task && t.closest(".dt-pdel")) { // Platzhalter: ausblenden
     const ev = detailEv, before = snap();
     HIDE.add(`${ev.title}|${isoDay(ev.day)}|${ev.allDay ? "allday" : ev.start}`); saveHide(); // Ganztägige Platzhalter stehen im Muster mit "allday" als Zeit

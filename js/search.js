@@ -19,11 +19,11 @@ import { detailOpen, openDetail } from "detail";
 import { iconFor, iconHTML, norm } from "icons";
 import { closeMonth } from "month";
 import { openSettings, settingsButtonHTML } from "settings";
-import { openTaskSheet, reduced, sheetOpen } from "sheet";
-import { closeTray } from "shell";
+import { openTaskSheet, reduced, repeatText, sheetOpen } from "sheet";
+import { closeTray, show } from "shell";
 import { DATA_V } from "store";
 import { listOf } from "tasks";
-import { isPast } from "views";
+import { isPast, setWeekOffset } from "views";
 // Der Einstellungen-Knopf unter dem Suchfeld erscheint, solange nichts eingegeben ist oder die Eingabe (ganz oder teilweise) zu einem dieser Begriffe passt
 const SETTINGS_KW = ["einstellungen", "eigenschaften", "settings", "optionen", "konfiguration", "konfigurieren", "farbschema", "farben", "farbe", "theme", "design", "aussehen", "dunkel", "hell", "tastenkürzel", "tastaturkürzel", "tastatur", "shortcuts", "kürzel", "keybindings", "vorlagen", "templates", "automatismen", "automatisch", "automatik", "symbole", "icons", "emoji", "zuordnung", "hilfe", "präferenzen", "preferences", "setup", "personalisieren", "anpassen", "profil"].map(norm);
 const settingsMatch = words => !words.length || words.every(w => { const n = norm(w); return SETTINGS_KW.some(k => k.startsWith(n) || (n.length >= 3 && k.includes(n))); });
@@ -45,15 +45,26 @@ $search.innerHTML = `<div class="search-top">
 document.body.append($search);
 const $sIn = $search.querySelector("#search-in"), $sList = $search.querySelector(".search-list");
 // Alle Termine -12 bis +40 Wochen um heute, mehrtägige nur einmal
-function buildSearchIndex() {
-  const seen = new Set(), out = [], m0 = mondayOf(new Date());
+export function buildSearchIndex() {
+  const seen = new Set(), out = [], m0 = mondayOf(new Date()), t0 = new Date(new Date().setHours(0, 0, 0, 0));
+  const entry = e => ({ e, title: e.title.toLowerCase(), words: [calName(e.calendar), e.loc].filter(Boolean).join(" ").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean) });
+  // Wiederkehrender Termin: ein Treffer je Serie, das nächste kommende Vorkommen; liegt keins mehr vorn, das letzte. Einzeln herausgelöste Vorkommen sind eigene Einträge und bleiben eigene Treffer
+  const series = new Map();
   for (let w = -12; w <= 40; w++) eventsForWeek(addDays(m0, w * 7)).forEach(e => {
-    const k = e.extra ? `${EXTRA.indexOf(e.extra)}|${e.occ}` : `${e.title}|${isoDay(e.day)}|${e.start}`;
+    if (e.extra && e.repeat) {
+      if (e.cont) return; // zweite Hälfte über Mitternacht
+      const cur = series.get(e.extra), fut = e.day >= t0;
+      if (!cur?.fut) series.set(e.extra, { e, fut }); // Wochen laufen aufsteigend: Vergangenes überschreibt sich bis zum ersten künftigen, das bleibt
+      return;
+    }
+    // Wiederkehrende Aufgabe: nur das nächste Vorkommen (das erste, die Wochen laufen aufsteigend; eine offene Aufgabe hat keine Vorkommen vor ihrer Fälligkeit). Termine: jedes Vorkommen
+    const k = e.task ? e.task : e.extra ? `${EXTRA.indexOf(e.extra)}|${e.occ}` : `${e.title}|${isoDay(e.day)}|${e.start}`;
     if (seen.has(k)) return;
     seen.add(k);
     // Titel: Teilstring irgendwo; Kalender und Ort: nur am Wortanfang (sonst trifft "u" jede "Erinnerung")
-    out.push({ e, title: e.title.toLowerCase(), words: [calName(e.calendar), e.loc].filter(Boolean).join(" ").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean) });
+    out.push(entry(e));
   });
+  series.forEach(({ e }) => out.push(entry(e)));
   // Offene Aufgaben ohne Uhrzeit stehen in keiner Woche: eigene Treffer (Liste und Notiz zählen als Wörter); mit Fälligkeit zeigen sie ihren Tag, sonst "Ohne Termin"
   TASKS.filter(t => !t.done && !t.time).forEach(t => out.push({
     e: { title: t.title, calendar: "Tasks", reminder: true, task: t, taskOnly: true, icon: t.icon, day: t.due ? parseDay(t.due) : null, start: "", end: "", allDay: false },
@@ -69,7 +80,7 @@ function searchWhen(e) {
   if (e.taskOnly) return e.day ? `${fmtDay(e.day)}, ${fmtShort(e.day)} · ${listOf(e.task)}` : `Ohne Termin · ${listOf(e.task)}`;
   const d = e.day.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short", year: e.day.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }).replace(".,", ",");
   const t = e.allDay ? "ganztägig" : e.reminder || e.start === e.end ? e.start : `${e.start}–${e.end}`;
-  return `${d} · ${t}`;
+  return `${d} · ${t}${e.extra && e.repeat ? ` · ${repeatText(e.repeat)}` : ""}`; // Serie: ein Treffer, die Wiederholung dazu
 }
 export function renderSearch() {
   const words = $sIn.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -118,13 +129,17 @@ document.getElementById("bar-search").addEventListener("click", openSearch);
 $search.querySelector(".search-x").addEventListener("click", closeSearch);
 $sIn.addEventListener("input", renderSearch);
 $sIn.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Escape") closeSearch(); }); // Pfeiltasten sollen nur den Cursor bewegen, nicht die Seite wechseln
+// Tipp auf eine freie Stelle (neben oder unter den Treffern, nicht ins Feld, auf einen Treffer oder einen Knopf): Suche schließen
+$search.addEventListener("click", e => { if (searchOpen && !detailOpen && !e.target.closest(".search-box, .s-hit, button, a, input, .search-sep")) closeSearch(); });
 $sList.addEventListener("click", e => {
   if (e.target.closest(".search-settings")) { closeSearch(); openSettings(); return; }
   const b = e.target.closest(".s-hit");
   if (b) {
     $sIn.blur();
     const e = searchRefs[Number(b.dataset.ev)];
-    if (e.taskOnly) { closeSearch(); openTaskSheet(e.task); } // Aufgabe ohne Termin: gleich das Aufgaben-Menü
+    closeSearch();
+    if (e.day) { setWeekOffset(Math.round((mondayOf(e.day) - mondayOf(new Date())) / (7 * 864e5))); show("week", 0, true); } // dahinter der Plan mit der Woche des Treffers
+    if (e.taskOnly) openTaskSheet(e.task); // Aufgabe ohne Uhrzeit: gleich das Aufgaben-Menü
     else openDetail(e);
   }
 });

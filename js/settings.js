@@ -15,14 +15,17 @@ import {
   renameCalendar
 } from "cals";
 import {
+  addDays,
   closeLayer,
   esc,
+  eventsForWeek,
   EXTRA,
   FLOW,
   layerClosed,
   layerOpen,
   listWindows,
   leads,
+  mondayOf,
   SUGGEST_OFF_DEFAULT,
   saveExtra,
   saveTasks,
@@ -49,6 +52,7 @@ import {
 } from "icons";
 import { GRIP, LIST_PALETTE, listsClick, listsColor, listsDelete, listsHTML, listsMove, listsRename } from "panels";
 import { NOTIFS, reduced, sheetOpen, xSVG } from "sheet";
+import { initWheels, pickRow, wheelHTML, wheelInput } from "wheel";
 import { renderTray, show, tintPast, trayOpen } from "shell";
 import { getSetting, readStore, saveLocal, setSetting } from "store";
 import { dbStatus, exportBackup, listBackups, onDb, signIn, signOutDb, syncAgain } from "db";
@@ -97,7 +101,9 @@ function setCalColor(cal, hex, quiet) { // hex = eigene Farbe, null = Standard d
   requestAnimationFrame(tintPast); // vergangene Termine mischen sich mit der neuen Farbe
 }
 const calColor = cal => (cal in customCals() ? CAL_COLORS[cal] : calOverrides()[cal] || getComputedStyle(document.documentElement).getPropertyValue(`--cal-${cal.toLowerCase()}`)).trim();
-const keepScroll = () => { const y = $set.scrollTop; render(); $set.scrollTop = y; };
+// Neu zeichnen auf derselben Seite: Scrollstelle bleibt, und das Fenster wächst nicht (z. B. neue Ausnahme): der Inhalt scrollt stattdessen; erst ein Seitenwechsel gibt die Höhe frei
+// Neu zeichnen auf derselben Seite: Scrollstand und Höhe des Fensters bleiben (genau, auch beim Schrumpfen; sonst rückt das mittig stehende Fenster auf dem Desktop um Bruchteile von Pixeln)
+const keepScroll = () => { const y = $set.scrollTop, h = $set.getBoundingClientRect().height; render(); if (Math.abs($set.getBoundingClientRect().height - h) > .1) $set.style.height = h + "px"; $set.scrollTop = y; };
 const gearSVG = `<svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>`;
 export const settingsButtonHTML = `<button type="button" class="search-settings">${gearSVG}<span>Einstellungen</span></button>`;
 const chev = `<svg class="st-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>`;
@@ -117,12 +123,46 @@ function render() {
   queueMicrotask(showOverlay);
   $set.innerHTML = `<div class="st-top"><div class="sh-grab"></div><div class="pn-head">${back}<b>${TITLES[page]}</b><button type="button" class="sh-x" data-close aria-label="Schließen">${xSVG}</button></div></div><div class="st-body">${PAGES[page]()}</div>`;
   if (page !== lastPage) { // Seitenwechsel: Inhalt gleitet von oben nach unten herein
-    lastPage = page; $set.scrollTop = 0;
+    lastPage = page; $set.scrollTop = 0; $set.style.height = "";
     const h1 = $set.offsetHeight;
     if (h0 && h1 !== h0 && !reduced()) $set.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)" });
     if (!reduced()) $set.querySelector(".st-body").animate([{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(.2, .8, .2, 1)" });
   }
+  initWheels($set, pickTime);
 }
+// Zeitrad gedreht: Wert ins versteckte Feld, Knopf zeigt ihn, gespeichert über "change"
+function pickTime(col, idx) {
+  const box = col.closest(".st-tw"), inp = box.querySelector("input[type=hidden]"), v = Number(col.children[idx].dataset.v);
+  let [h, m] = inp.value.split(":").map(Number);
+  if (col.dataset.k === "h") h = v; else m = v;
+  inp.value = hhmm(h * 60 + m);
+  box.querySelector(".st-time").innerHTML = twLabel(inp.value);
+  [...col.children].forEach((c, i) => c.classList.toggle("is-sel", i === idx));
+  inp.dispatchEvent(new Event("change", { bubbles: true }));
+}
+wheelInput($set);
+// Tastatur (Handy): Die Hülle verkleinert die Seite, das Fenster säße sofort an neuer Stelle (auch der Browser scrollt das Feld ins Bild). Stattdessen gleitet es dorthin:
+// Lage eines Ankers (Feld mit Fokus, sonst das Fenster) vor jeder möglichen Änderung merken, nach der Größenänderung den Unterschied weich auflösen.
+let kbMark = null;
+const kbAnchor = () => $set.contains(document.activeElement) ? document.activeElement : $set;
+const kbShift = () => { const tf = getComputedStyle($set).transform; return tf && tf !== "none" ? new DOMMatrix(tf).m42 : 0; }; // laufende Verschiebung
+const kbNote = () => { if (settingsOpen) { const a = kbAnchor(), t = kbShift(); kbMark = { a, y: a.getBoundingClientRect().top - t, top: $set.getBoundingClientRect().top - t }; } };
+["touchstart", "touchend", "focusin"].forEach(ev => $set.addEventListener(ev, kbNote, { passive: true, capture: true }));
+$set.addEventListener("scrollend", kbNote);
+let kbUntil = 0, kbTouch = false; // kurz nach der Größenänderung scrollt der Browser das Feld ins Bild: auch das gleitet
+$set.addEventListener("touchstart", () => { kbTouch = true; }, { passive: true });
+$set.addEventListener("touchend", () => { kbTouch = false; }, { passive: true });
+function kbGlide() {
+  const m = kbMark; if (!settingsOpen || !m) return;
+  const cur = $set.getAnimations().find(a => a.id === "kb"), from = cur ? kbShift() : 0; // läuft schon eine: von der aktuellen Lage weiter
+  cur?.cancel(); // erst ohne Verschiebung messen (Merkpunkte sind Lagen ohne Verschiebung)
+  const d = m.a.isConnected && m.a !== $set ? m.y - m.a.getBoundingClientRect().top : m.top - $set.getBoundingClientRect().top;
+  kbNote();
+  if (Math.abs(d + from) < 2 || reduced()) return;
+  $set.animate([{ transform: `translateY(${d + from}px)` }, { transform: "none" }], { id: "kb", duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)" });
+}
+addEventListener("resize", () => { kbUntil = performance.now() + 700; if (settingsOpen) $set.style.height = ""; kbGlide(); }); // gehaltene Höhe gilt nur für dieselbe Fenstergröße (sonst bliebe das Fenster nach dem Schließen der Tastatur so niedrig wie mit ihr)
+$set.addEventListener("scroll", () => { if (performance.now() < kbUntil && !kbTouch) kbGlide(); }, { passive: true });
 // Erlaubnis „Über anderen Apps einblenden“ (nur in der Hülle): Stand und Knopf, auch nach der Rückkehr aus den Systemeinstellungen
 async function showOverlay() {
   const hint = $set.querySelector("[data-ov]");
@@ -137,7 +177,13 @@ const seg = (key, opts, def) => { const cur = JSON.stringify(getSetting(key, def
 const setBox = (title, sub, ctrl) => `<div class="st-set"><span class="st-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${ctrl}</div>`;
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const numIn = (key, val, min, max, unit = "") => `<span class="st-unit"><input class="st-in st-num" type="number" data-sk="${key}" data-kind="num" min="${min}" max="${max}" value="${val}">${unit}</span>`;
-const nestIn = (key, path, kind, val) => kind === "min" ? `<input class="st-in st-num" type="time" data-sk="${key}" data-sp="${path}" data-kind="min" value="${hhmm(val)}">` : `<input class="st-in st-num" type="number" data-sk="${key}" data-sp="${path}" data-kind="num" min="5" step="5" value="${val}">`;
+// Uhrzeit: Knopf mit der Zeit, darunter auf Tipp das Zeitrad der App (wheel.js); das Rad schreibt ins versteckte Feld und löst "change" aus (gespeichert wie jedes Feld)
+let twOpen = null; // offenes Rad: "Seite|Feld"
+// hours: nur volle Stunden (val in Stunden, gespeichert als Zahl), Rad 0 … hours-1
+const clockSVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>`;
+const twLabel = t => `${clockSVG}<b>${t}</b><small>Uhr</small>`;
+const timeIn = (id, attrs, val, hours = 0) => { const on = twOpen === page + "|" + id, t = hhmm(hours ? val * 60 : val); return `<span class="st-tw"><button type="button" class="st-in st-num st-time${on ? " is-on" : ""}" data-tw="${id}" aria-expanded="${on}" aria-label="${t} Uhr">${twLabel(t)}</button><input type="hidden" ${attrs} data-kind="${hours ? "hr" : "min"}" value="${t}">${on ? `<div class="tp st-tp${hours ? " is-hr" : ""}">${wheelHTML(t, hours)}<button type="button" class="tp-ok" data-tw-ok>Fertig</button></div>` : ""}</span>`; };
+const nestIn = (key, path, kind, val) => kind === "min" ? timeIn(key + "." + path, `data-sk="${key}" data-sp="${path}"`, val) : `<input class="st-in st-num" type="number" data-sk="${key}" data-sp="${path}" data-kind="num" min="5" step="5" value="${val}">`;
 const switchRow = (key, title, sub, def = true) => `<div class="st-sw-row"><span class="st-txt"><b>${title}</b><small>${sub}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${getSetting(key, def)}" data-set="${key}" data-def="${def}"><i></i></button></div>`;
 const askHTML = (name, sub, attr) => `<div class="st-rule st-ask" ${attr}><span class="st-txt"><b>„${esc(name)}“ löschen?</b>${sub ? `<small>${sub}</small>` : ""}</span><button type="button" class="st-link" data-act="delNo">Abbrechen</button><button type="button" class="st-del" data-act="delOk">Löschen</button></div>`; // Rückfrage in der Zeile
 const row = (go, icon, title, sub) => `<button type="button" class="st-row" data-go="${go}"><i class="st-ico">${icon}</i><span class="st-txt"><b>${title}</b><small>${sub}</small></span>${chev}</button>`;
@@ -167,7 +213,7 @@ const PAGES = {
       ${row("cals", `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3"/></svg>`, "Kalender und Listen", "Anlegen, sortieren, ein- und ausblenden")}
       ${row("templates", `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3M12 13v4M10 15h4"/></svg>`, "Vorlagen und Symbole", `${loadTemplates().length} Vorlagen · ${own} Symbol-Zuordnungen`)}
       ${row("auto", `<svg viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>`, "Automatismen", "Was die App von selbst erledigt")}
-      ${row("notify", `<svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>`, "Benachrichtigungen", "Tagesüberblick und Abendrückblick")}
+      ${row("notify", `<svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>`, "Benachrichtigungen", "Termine, Tagesüberblick und Abendrückblick")}
       ${row("keys", `<svg viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="10" rx="2.5"/><path d="M7 10.5h.01M10 10.5h.01M13 10.5h.01M16 10.5h.01M8 14h8"/></svg>`, "Tastenkürzel", "Alle Tastenkombinationen für die Bedienung am Rechner")}
       ${row("sync", `<svg viewBox="0 0 24 24"><path d="M7.5 19.5a4.5 4.5 0 0 1-.9-8.9 6 6 0 0 1 11.6-1 5 5 0 0 1-.7 9.9z"/><path d="M12 10.5v4.6M9.9 13l2.1 2.1 2.1-2.1"/></svg>`, "Konto", `${dbSub()} · Sicherung, Import`)}
     </div>`;
@@ -179,7 +225,7 @@ const PAGES = {
     const cals = calOrder().filter(c => c !== "Tasks"), saved = getSetting("icsCal", ""), def = cals.includes(saved) ? saved : cals.includes("Privat") ? "Privat" : cals[0];
     return `<p class="st-sec st-sec-first">Abgleich</p>
       <p class="pn-hint">${line}</p>
-      <div class="st-actions">${s.uid ? `<button type="button" class="st-save" data-act="dbNow">Jetzt abgleichen</button><button type="button" class="st-link" data-act="dbOut">Abmelden</button>` : `<button type="button" class="st-save" data-act="dbIn"${s.state === "loading" ? " disabled" : ""}>Mit Google anmelden</button>`}</div>
+      <div class="st-actions">${s.uid ? `<button type="button" class="st-save st-flat" data-act="dbNow">Jetzt abgleichen</button><button type="button" class="st-link" data-act="dbOut">Abmelden</button>` : `<button type="button" class="st-save st-flat" data-act="dbIn"${s.state === "loading" ? " disabled" : ""}>Mit Google anmelden</button>`}</div>
       <p class="st-sec">Sicherung</p>
       <p class="pn-hint">Lädt alle Termine, Aufgaben und Einstellungen dieses Geräts als Datei herunter. Beim ersten Verbinden eines Geräts wird vor der Übernahme der Serverdaten still eine Sicherung im Browser abgelegt, ohne Download.</p>
       <div class="st-actions"><button type="button" class="st-link" data-act="dbBackup">Sicherung herunterladen</button></div>
@@ -190,7 +236,7 @@ const PAGES = {
         ${setBox("Ziel-Kalender", "", `<div class="st-chips" data-f="icsCal" data-val="${esc(def)}">${cals.map(c => `<button type="button" class="st-chip is-cal${c === def ? " is-on" : ""}" data-chip="${c}" data-cal="${c}" style="--c:${calColor(c)}">${esc(calName(c))}</button>`).join("")}</div>`)}
         ${setBox("Dateien", "", `<label class="st-file"><input type="file" data-f="icsFiles" accept=".ics,text/calendar" multiple hidden><span class="st-file-btn">Auswählen</span><span class="st-file-name" data-ics-names>Keine Datei gewählt</span></label>`)}
       </div>
-      <div class="st-actions st-actions-gap"><button type="button" class="st-save" data-act="icsImport">Importieren</button></div>
+      <div class="st-actions st-actions-gap"><button type="button" class="st-save st-flat" data-act="icsImport">Importieren</button></div>
       <p class="pn-hint" data-ics-result></p>
       ${EXTRA.some(x => x.ics) ? `<div class="st-actions"><button type="button" class="st-link" data-act="icsClear">Alle importierten Einträge löschen (${EXTRA.filter(x => x.ics).length})</button></div>` : ""}
       ${s.uid ? `<p class="st-sec">Konto-Kennung</p><p class="pn-hint">Für die Firestore-Regeln: <code>${esc(s.uid)}</code></p>` : ""}`;
@@ -198,7 +244,7 @@ const PAGES = {
   general() {
     return `${setBox("Woche beginnt am", "Gilt für Plan, Agenda-Leiste und Monatsansicht.", seg("weekStart", [["Montag", 1], ["Sonntag", 0]], 1))}
       ${setBox("Startseite", "Welche Seite beim Öffnen der App erscheint.", seg("startView", [["Agenda", "today"], ["Plan", "week"], ["Tasks", "future"]], "today"))}
-      ${setBox("Tag im Plan", "Welche Stunden der Plan zeigt. Frühere und spätere Termine bleiben erreichbar.", `<span class="st-range">${numIn("planStart", planHours()[0], 0, 22, "Uhr")}<span>bis</span>${numIn("planEnd", planHours()[1], 2, 24, "Uhr")}</span>`)}`;
+      ${setBox("Tag im Plan", "Welche Stunden der Plan zeigt. Frühere und spätere Termine bleiben erreichbar.", `<div class="st-pair">${timeIn("planStart", `data-sk="planStart"`, planHours()[0], 25)}<span>bis</span>${timeIn("planEnd", `data-sk="planEnd"`, planHours()[1], 25)}</div>`)}`;
   },
   cals() {
     const order = calOrder(), hid = calHidden();
@@ -267,16 +313,20 @@ const PAGES = {
       <p class="st-sec">Probieren</p><p class="pn-hint">Welcher Titel bekommt welches Symbol?</p>
       <div class="st-form"><input class="st-in" data-f="probe" placeholder="Titel eingeben" autocomplete="off" aria-label="Titel zum Probieren"><div class="st-probe"></div></div>`;
   },
-  notify() { // Tagesüberblick und Abendrückblick: Meldungen der Android-App (notify.js digestPlan, TaskAlarms.java)
-    const t = (k, def) => `<input class="st-in st-num" type="time" data-sk="${k}" data-kind="min" value="${hhmm(getSetting(k, def))}">`;
-    const app = window.Capacitor?.isNativePlatform?.();
+  notify() { // Terminmeldungen zum Ende (notify.js keepsAfterEnd), Tagesüberblick und Abendrückblick: Meldungen der Android-App (notify.js digestPlan, TaskAlarms.java)
+    // Schalter mit der Uhrzeit als kleinem Knopf darunter (nur, solange die Meldung an ist)
+    const digestRow = (k, at, def, title, sub) => { const on = getSetting(k, true); return `<div class="st-sw-row st-dg"><span class="st-txt"><b>${title}</b><small>${sub}</small>${on ? timeIn(at, `data-sk="${at}"`, getSetting(at, def)) : ""}</span><button type="button" class="st-switch" role="switch" aria-checked="${on}" data-set="${k}" data-def="true"><i></i></button></div>`; };
+    const app = window.Capacitor?.isNativePlatform?.(), hide = getSetting("evHide", true), xs = getSetting("evKeepX", []);
     return `<p class="st-sec st-sec-first">Täglich</p>
       ${app ? "" : `<p class="pn-hint">Diese Meldungen kommen nur in der Android-App.</p>`}
       <div class="st-list">
-        ${switchRow("digestDay", "Tagesüberblick", "Morgens: Termine und Tasks des Tages. Antippen öffnet die Agenda.", false)}
-        ${setBox("Uhrzeit des Tagesüberblicks", "", t("digestDayAt", 480))}
-        ${switchRow("digestEve", "Abendrückblick", "Abends, nur wenn Tasks des Tages offen sind. „Alle auf morgen“ verschiebt sie, ohne die App zu öffnen.", false)}
-        ${setBox("Uhrzeit des Abendrückblicks", "", t("digestEveAt", 1260))}
+        ${digestRow("digestDay", "digestDayAt", 480, "Tagesüberblick", "Termine und Tasks des Tages. Antippen öffnet die Agenda.")}
+        ${digestRow("digestEve", "digestEveAt", 1260, "Abendrückblick", "Nur wenn Tasks des Tages offen sind. „Alle auf morgen“ verschiebt sie, ohne die App zu öffnen.")}
+      </div>
+      <p class="st-sec">Termine</p>
+      <div class="st-list">
+        ${switchRow("evHide", "Zum Ende des Termins entfernen", hide ? "An: Die Meldung verschwindet, sobald der Termin endet." : "Aus: Die Meldung bleibt, bis du sie wegwischst.")}
+        ${setBox("Ausnahmen", hide ? "Meldungen dieser Termine bleiben auch nach dem Ende stehen." : "Meldungen dieser Termine verschwinden, sobald sie enden.", `<div class="st-addrow"><div class="st-combo"><input class="st-in" data-f="keepT" placeholder="Titel des Termins" autocomplete="off" aria-label="Titel des Termins" aria-autocomplete="list" aria-controls="keep-sugg"><div class="st-sugg" id="keep-sugg" role="listbox" hidden></div></div><button type="button" class="st-save st-flat" data-act="keepAdd">Hinzufügen</button></div>${xs.length ? `<div class="st-keeps">${xs.map((x, i) => `<div class="st-rule"><span class="st-txt"><b>${esc(x)}</b></span><button type="button" class="pn-ico is-del" data-act="keepDel" data-i="${i}" aria-label="Ausnahme entfernen">${xSVG}</button></div>`).join("")}</div>` : ""}`)}
       </div>`;
   },
   auto() {
@@ -336,6 +386,40 @@ function saveCalIcon(box) { // Kalender-Symbol: leer = Standard
   const o = { ...getSetting("calIcons", {}) }, v = box.querySelector("input[type=hidden]").value;
   if (v) o[calIconEdit] = v; else delete o[calIconEdit];
   setSetting("calIcons", o); refreshViews(); keepScroll();
+}
+// Vorschläge für Ausnahmen: Titel der Termine von 8 Wochen zurück bis 8 Wochen voraus, die häufigsten oben (schon eingetragene nicht)
+function keepCands() {
+  const n = new Map(), have = new Set(getSetting("evKeepX", []).map(x => x.toLowerCase()));
+  for (let i = 0, w = addDays(mondayOf(new Date()), -56); i < 17; i++, w = addDays(w, 7))
+    eventsForWeek(w).forEach(e => { const k = e.title?.trim().toLowerCase(); if (e.reminder || e.cont || !k || have.has(k)) return; const c = n.get(k); if (c) c.n++; else n.set(k, { title: e.title.trim(), n: 1 }); });
+  return [...n.values()].sort((a, b) => b.n - a.n || a.title.localeCompare(b.title, "de"));
+}
+let keepList = null; // Vorschläge, solange das Eingabefeld offen ist
+function keepSugg() {
+  const f = fieldVal("keepT"), box = $set.querySelector("#keep-sugg");
+  if (!f || !box) return;
+  keepList ||= keepCands();
+  const q = f.value.trim().toLowerCase(), hits = keepList.filter(c => c.title.toLowerCase().includes(q)).slice(0, 8);
+  box.innerHTML = hits.map(c => `<button type="button" class="st-sugg-row" role="option" data-keep="${esc(c.title)}"><b>${esc(c.title)}</b></button>`).join("");
+  box.hidden = !hits.length || document.activeElement !== f;
+  box.scrollTop = 0; markSugg(box);
+}
+const markSugg = box => box.classList.toggle("more-down", box.scrollTop + box.clientHeight < box.scrollHeight - 2);
+// Ausnahme für Terminmeldungen hinzufügen (Titel, doppelte ohne Groß/klein ignoriert)
+function addKeep() {
+  const f = fieldVal("keepT"), v = f.value.trim(), xs = getSetting("evKeepX", []), typing = document.activeElement === f;
+  if (!v) return f.focus();
+  const isNew = !xs.some(x => x.toLowerCase() === v.toLowerCase());
+  setSetting("evKeepX", [isNew ? v : xs.find(x => x.toLowerCase() === v.toLowerCase()), ...xs.filter(x => x.toLowerCase() !== v.toLowerCase())]); // neu (oder schon vorhanden) oben: direkt unter dem Feld sichtbar, die übrigen rücken nach unten
+  keepList = null; keepScroll(); // Höhe des Fensters bleibt (keepScroll), der Inhalt darunter wächst
+  if (typing) { keepQuiet = true; fieldVal("keepT").focus({ preventScroll: true }); } // Tastatur bleibt offen (sie zu schließen ließ das Fenster springen), Vorschläge bleiben zu
+  // Rückmeldung: Zeile aufklappen und aufleuchten lassen
+  const row = $set.querySelector(".st-keeps .st-rule"); if (!row) return;
+  const rb = row.getBoundingClientRect(), vb = (visualViewport?.height ?? innerHeight) - 12; // über der Tastatur ins Bild, vor growIn gemessen
+  if (rb.bottom > vb) $set.scrollBy({ top: rb.bottom - vb, behavior: reduced() ? "auto" : "smooth" });
+  if (isNew) { growIn(row); if (!reduced()) row.animate([{ marginBottom: "-6px" }, { marginBottom: "0px" }], { duration: FLOW.ms - 100, easing: FLOW.ease }); }
+  const c = "color-mix(in srgb, var(--seg-active) 22%, transparent)", o = "color-mix(in srgb, var(--seg-active) 0%, transparent)";
+  row.animate([{ background: c }, { background: c, offset: .35 }, { background: o }], { duration: reduced() ? 900 : 1400, easing: "ease-out" });
 }
 function fieldVal(name) { return $set.querySelector(`[data-f="${name}"]`); }
 // Auf- und Zuklappen eines Einschubs (Höhe samt Innenabstand und Deckkraft)
@@ -437,6 +521,12 @@ $set.addEventListener("pointerup", endSort);
 $set.addEventListener("pointercancel", endSort);
 $set.addEventListener("click", e => {
   const t = e.target;
+  const ti = t.closest(".st-tp .tp-i"); if (ti) return pickRow(ti);
+  const tw = t.closest("[data-tw]"); if (tw) { const id = page + "|" + tw.dataset.tw; twOpen = twOpen === id ? null : id; keepScroll(); const tp = $set.querySelector(".st-tp"); if (!tp) return;
+    const over = tp.getBoundingClientRect().right - ($set.getBoundingClientRect().right - 12); if (over > 0) tp.style.left = -over + "px"; // am Knopf links ausgerichtet, rechts nicht über den Fensterrand
+    return tp.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" }); } // Rad ganz ins Bild
+  if (t.closest("[data-tw-ok]")) { twOpen = null; return keepScroll(); }
+  if (twOpen && !t.closest(".st-tp")) { twOpen = null; keepScroll(); if (!t.closest("[data-act], [data-set], [data-go], [data-close]")) return; } // Tipp daneben schließt das Rad
   if (t.closest(".st-sortable .st-grip")) return; // Griff öffnet nichts (z. B. die Vorlage)
   if (t.closest("[data-close]")) return closeSettings();
   const go = t.closest("[data-go]"); if (go) { page = go.dataset.go; delAsk = null; backups = null; editIdx = null; ruleEdit = null; mixCal = null; calIconEdit = null; calNew = false; return render(); }
@@ -451,7 +541,7 @@ $set.addEventListener("click", e => {
   const dg = t.closest(".st-theme[data-design]"); // nicht [data-design]: das trägt auch <html>
   if (dg) { applyDesign(dg.dataset.design); render(); requestAnimationFrame(tintPast); return; }
   const sw = t.closest("[data-set]");
-  if (sw) { const k = sw.dataset.set, v = !getSetting(k, sw.dataset.def !== "false"); setSetting(k, v); sw.setAttribute("aria-checked", String(v)); refreshViews(); return; }
+  if (sw) { const k = sw.dataset.set, v = !getSetting(k, sw.dataset.def !== "false"); setSetting(k, v); sw.setAttribute("aria-checked", String(v)); refreshViews(); if (k === "evHide" || k === "digestDay" || k === "digestEve") keepScroll(); return; } // evHide: Texte des Schalters und der Ausnahmen wechseln
   const pk = t.closest("[data-pick]"); if (pk) { const box = pk.closest(".st-icon"); setPicked(box, box.querySelector("input[type=hidden]").value === pk.dataset.pick ? "" : pk.dataset.pick); if (box.dataset.picker === "calicon") saveCalIcon(box); return; }
   const sg = t.closest("[data-sseg] button"); if (sg) { const k = sg.parentElement.dataset.sseg; setSetting(k, JSON.parse(sg.dataset.v)); if (k === "weekStart") refreshViews(); return keepScroll(); }
   const tg = t.closest("[data-togl]"); if (tg) { tg.setAttribute("aria-checked", String(tg.getAttribute("aria-checked") !== "true")); return; }
@@ -502,6 +592,15 @@ $set.addEventListener("click", e => {
   if (act === "saveTpl") return saveTemplate();
   if (act === "delTpl") { const list = loadTemplates().filter((_, i) => i !== editIdx); saveTemplates(list); buildTemplates(); if (trayOpen) renderTray(); page = "templates"; editIdx = null; return render(); }
   if (act === "resetTpl") { saveTemplates(defaultTemplates()); buildTemplates(); if (trayOpen) renderTray(); return render(); }
+  if (act === "keepAdd") return addKeep();
+  const kp = t.closest("[data-keep]"); if (kp) { fieldVal("keepT").value = kp.dataset.keep; return addKeep(); }
+  if (act === "keepDel") {
+    const xs = getSetting("evKeepX", []), i = Number(t.closest("[data-i]").dataset.i), name = xs[i], row = t.closest(".st-rule");
+    const typing = document.activeElement?.matches('[data-f="keepT"]');
+    const drop = () => { setSetting("evKeepX", xs.filter((_, k) => k !== i)); keepScroll(); if (typing) { keepQuiet = true; fieldVal("keepT")?.focus({ preventScroll: true }); } }; // Tastatur bleibt offen: das Fenster springt nicht
+    if (reduced() || !row) drop(); else { row.style.pointerEvents = "none"; row.animate([{ marginTop: "0px" }, { marginTop: i ? "-6px" : "0px", marginBottom: i ? "0px" : "-6px" }], { duration: 240, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "forwards" }); shrinkOut(row, drop); } // Zeile klappt zu (samt Abstand), die übrigen rücken weich nach
+    return offerUndo(`„${name}“ entfernt`, () => { setSetting("evKeepX", xs); if (settingsOpen && page === "notify") keepScroll(); });
+  }
   if (act === "delRule") { saveIconRules(loadIconRules().filter((_, i) => i !== Number(t.closest("[data-i]").dataset.i))); ruleEdit = null; refreshViews(); return render(); }
   if (act === "editRule") { ruleEdit = Number(t.closest("[data-i]").dataset.i); render(); return $set.querySelector(".st-addrule").scrollIntoView({ block: "center" }); }
   if (act === "ruleNew") { ruleEdit = ruleEdit === "new" ? null : "new"; render(); return $set.querySelector(".st-addrule")?.scrollIntoView({ block: "center" }); }
@@ -514,8 +613,14 @@ $set.addEventListener("click", e => {
     ruleEdit = null; saveIconRules(list); refreshViews(); render();
   }
 });
+$set.addEventListener("scroll", e => { if (e.target.id === "keep-sugg") markSugg(e.target); }, true);
+let keepQuiet = false; // nach dem Hinzufügen: Feld bleibt fokussiert, Vorschläge erst wieder beim Tippen (sonst decken sie die neue Zeile zu)
+$set.addEventListener("focusin", e => { if (e.target.matches('[data-f="keepT"]') && !keepQuiet) keepSugg(); });
+$set.addEventListener("focusout", e => { if (e.target.matches('[data-f="keepT"]')) { const b = $set.querySelector("#keep-sugg"); if (b) b.hidden = true; } });
+$set.addEventListener("pointerdown", e => { if (e.target.closest(".st-sugg") || e.target.closest('[data-act="keepAdd"], [data-act="keepDel"]') && document.activeElement?.matches('[data-f="keepT"]')) e.preventDefault(); }); // Vorschlag oder Hinzufügen antippen lässt das Feld fokussiert: die Tastatur bleibt offen, das Fenster springt nicht
 $set.addEventListener("input", e => {
-  if (e.target.matches('[data-f="probe"]')) probe();
+  if (e.target.matches('[data-f="keepT"]')) { keepQuiet = false; keepSugg(); }
+  else if (e.target.matches('[data-f="probe"]')) probe();
   else if (e.target.matches("[data-picksearch]")) { const box = e.target.closest(".st-icon"); fillPicks(box.querySelector(".st-picks"), e.target.value, box.querySelector("input[type=hidden]").value); }
   else if (e.target.matches('[data-f="words"]')) { const box = $set.querySelector(".st-icon"), q = e.target.value.split(",")[0].trim(); if (box && !box.querySelector("[data-picksearch]").value) fillPicks(box.querySelector(".st-picks"), q, box.querySelector("input[type=hidden]").value); } // Wörter vorschlagen
   else e.target.classList.remove("is-bad");
@@ -526,7 +631,7 @@ $set.addEventListener("change", e => { // gewählte .ics-Dateien neben dem Knopf
   $set.querySelector("[data-ics-names]").textContent = !f.length ? "Keine Datei gewählt" : f.length === 1 ? f[0].name : `${f.length} Dateien`;
 });
 $set.addEventListener("keydown", e => {
-  if (e.key === "Enter" && e.target.matches(".pn-name")) { e.target.blur(); return; } if (e.key === "Enter" && e.target.matches("[data-tn-n]")) { e.preventDefault(); tnAddValue(); return; } if (e.key === "Enter" && e.target.matches("input.st-in") && page === "tplEdit") { e.preventDefault(); saveTemplate(); } });
+  if (e.key === "Enter" && e.target.matches(".pn-name")) { e.target.blur(); return; } if (e.key === "Enter" && e.target.matches('[data-f="keepT"]')) { e.preventDefault(); addKeep(); return; } if (e.key === "Enter" && e.target.matches("[data-tn-n]")) { e.preventDefault(); tnAddValue(); return; } if (e.key === "Enter" && e.target.matches("input.st-in") && page === "tplEdit") { e.preventDefault(); saveTemplate(); } });
 $set.addEventListener("input", e => { // Farbmischer: Farbe live übernehmen, ohne neu zu zeichnen
   const m = e.target.closest("[data-mix]"); if (!m || !e.target.matches(".st-rng")) return;
   const v = a => Number(m.querySelector(`[data-mix-${a}]`).value), h = v("h"), s = v("s"), l = v("l"), hex = hslToHex(h, s, l), tr = mixTrack(h, s, l);
@@ -544,12 +649,15 @@ $set.addEventListener("change", e => {
   }
   const el = e.target.closest("[data-sk]"); if (!el) return;
   const k = el.dataset.sk, kind = el.dataset.kind;
-  let v = kind === "min" ? (() => { const [h, m] = el.value.split(":").map(Number); return h * 60 + m; })() : kind === "num" ? Math.max(Number(el.min) || 0, Number(el.value) || 0) : el.value.trim();
+  let v = kind === "hr" ? Number(el.value.split(":")[0]) : kind === "min" ? (() => { const [h, m] = el.value.split(":").map(Number); return h * 60 + m; })() : kind === "num" ? Math.max(Number(el.min) || 0, Number(el.value) || 0) : el.value.trim();
   if (Number.isNaN(v)) return keepScroll(); // Uhrzeit-Feld geleert: nichts speichern, das Feld zeigt wieder den alten Wert
   if (el.dataset.sp) { const base = k === "windows" ? listWindows() : k === "durs" ? taskDurs() : getSetting(k, {}), o = JSON.parse(JSON.stringify(base)), ps = el.dataset.sp.split("."); let tg = o; ps.slice(0, -1).forEach(p => { tg = tg[p] ??= {}; }); tg[ps.at(-1)] = v; setSetting(k, o); }
   else setSetting(k, v);
   if (k === "teamupUrl") loadFeed(true); // neue Adresse: sofort abrufen
-  if (k === "planStart" || k === "planEnd") { loadHours(); keepScroll(); } // Tag im Plan: Raster neu, Felder zeigen die gültigen Werte
+  if (k === "planStart" || k === "planEnd") { // Tag im Plan: Raster neu, beide Knöpfe zeigen die gültigen Werte (ohne neu zu zeichnen, sonst springt das offene Rad)
+    loadHours();
+    planHours().forEach((h, i) => { const b = $set.querySelector(`[data-tw="${i ? "planEnd" : "planStart"}"]`); if (b) { b.innerHTML = twLabel(hhmm(h * 60)); b.nextElementSibling.value = hhmm(h * 60); } });
+  }
   refreshViews();
 });
 onFeed(() => { if (settingsOpen && page === "auto") keepScroll(); }); // Stand des Abrufs aktualisieren
@@ -557,6 +665,7 @@ onDb(() => { if (settingsOpen && (page === "sync" || page === "main")) keepScrol
 $sscrim.addEventListener("click", closeSettings);
 
 export function openSettings(quiet = false, start = "main") { // quiet: Übergabe von einem anderen Fenster, der abgedunkelte Hintergrund bleibt ruhig stehen
+  $set.style.height = ""; // feste Höhe vom letzten Mal (keepScroll) gilt nicht mehr
   if (settingsOpen) return;
   settingsOpen = true; page = start; editIdx = null; delAsk = null; lastPage = start;
   render();

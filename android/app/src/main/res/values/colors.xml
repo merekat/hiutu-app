@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Zweite Zeile einer Meldung (Zeit, Ort): grau, ruhiger als der Titel (notif_task.xml) -->
+  <color name="notif_sub">#6B7487</color>
+</resources>

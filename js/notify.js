@@ -89,6 +89,15 @@ function tuOpen(now, t1) {
     eventsForWeek(w).forEach(e => { if (e.status === "planned" && !e.cont && e.day && e.start && tuKind(e) && e.day.getTime() + 864e5 > now.getTime() && e.day.getTime() <= t1 + 11 * 864e5) out.push(e); });
   return out;
 }
+// Ende eines Termins (ms): mit Uhrzeit das Ende (über Mitternacht am Folgetag), ganztägig Mitternacht danach
+export function eventEnd(e) {
+  const d = new Date(e.day), to = e.allDay ? "" : e.night ? e.extra?.end : e.end, en = to ? mins(to) : 1440; // über Mitternacht: e.end ist das Tagesende, das echte Ende steht in extra
+  d.setHours(0, !to || en > mins(e.start) ? en : en + 1440, 0, 0);
+  return d.getTime();
+}
+// Einstellungen › Benachrichtigungen: Terminmeldungen verschwinden zum Ende (evHide an, Standard); Ausnahmen (evKeepX, Titel ohne Groß/klein) machen es umgekehrt
+export const keepTitles = () => getSetting("evKeepX", []);
+export const keepsAfterEnd = title => getSetting("evHide", true) === keepTitles().some(x => x.toLowerCase() === (title || "").trim().toLowerCase());
 // Alle Erinnerungen ab now für days Tage, nach Zeit sortiert, höchstens max (Android erlaubt einer App etwa 500 Alarme).
 // Ohne geöffnete App plant niemand nach: darum weit voraus, und am Ende des geplanten Zeitraums eine Meldung „Hiutu öffnen“ (refresh)
 export const PLAN_DAYS = 180, PLAN_MAX = 400;
@@ -107,7 +116,8 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
         body: e.reminder ? "" : e.allDay ? "Ganztägig" : [`${e.start}–${e.night ? e.extra.end : e.end} Uhr`, place].filter(Boolean).join(" · "),
         act: Object.keys(acts).join("-"), urls: acts, url: Object.values(acts)[0] || "", day, start: e.start, name: e.title,
         task: e.task?.id || "", occ: e.occ || day, move: !!e.task && !e.task.repeat, // Task mit Uhrzeit: eigene Alarme mit Knöpfen (TaskAlarms.java)
-        imp: !!e.task?.important, ic: iconPath(iconFor(e)) // ic: eigenes Symbol im Kreis (Icon des Termins bzw. Tasks), [Breite, Höhe, Pfad]
+        imp: !!e.task?.important, ic: iconPath(iconFor(e)), // ic: eigenes Symbol im Kreis (Icon des Termins bzw. Tasks), [Breite, Höhe, Pfad]
+        end: e.reminder || keepsAfterEnd(e.title) ? 0 : eventEnd(e) // ab hier entfernt Android die Meldung (0 = bleibt)
       });
     }));
   // Teamup: Anmeldung öffnet (registrations_open_at) für eigene offene Crossfit-/Endurance-/Yoga-Termine mit passendem Kurs; Knopf „Anmelden“ zum Kurs
@@ -125,7 +135,7 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
     body: `Erinnerungen sind bis ${new Date(until).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" })} geplant. Einmal öffnen, dann plant Hiutu weiter.`, act: "", url: "", day: "", start: "", name: "" });
   return list;
 }
-// ---------- Tagesüberblick morgens und Abendrückblick (Einstellungen › Benachrichtigungen, beide standardmäßig aus) ----------
+// ---------- Tagesüberblick morgens und Abendrückblick (Einstellungen › Benachrichtigungen, beide standardmäßig an) ----------
 // Inhalt wird beim Planen festgehalten (die App plant nach jeder Änderung neu). Morgens: Termine und Tasks des Tages. Abends: nur, wenn Tasks des Tages offen sind, mit „Alle auf morgen“.
 // Gezeigt werden sie von TaskAlarms.java (Kanal „ueberblick“, leise); kind: "day" | "eve"
 export const DIGEST_DAYS = 30;
@@ -143,7 +153,7 @@ export function dayDigest(d) {
 const rowsOf = list => list.map(({ k, time = "", title, color = "", imp = false, id = "", occ = "" }) => ({ k, time: k === "task" ? "" : time, title, color, imp, id, occ })); // Tasks ohne Uhrzeit dahinter; id/occ: Kreis hakt ab (TaskActionReceiver)
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function digestPlan(now = new Date(), days = DIGEST_DAYS) {
-  const on = { day: getSetting("digestDay", false), eve: getSetting("digestEve", false) }, at = { day: getSetting("digestDayAt", 480), eve: getSetting("digestEveAt", 1260) };
+  const on = { day: getSetting("digestDay", true), eve: getSetting("digestEve", true) }, at = { day: getSetting("digestDayAt", 480), eve: getSetting("digestEveAt", 1260) };
   const out = [];
   if (!on.day && !on.eve) return out;
   for (let i = 0; i < days; i++) {
@@ -180,12 +190,15 @@ export function takeActions(list) {
 onActions(a => takeActions([a]));
 const calHex = cal => { const v = getComputedStyle(document.documentElement).getPropertyValue(`--caldot-${cal.toLowerCase()}`).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : CAL_COLORS[cal]; };
 // Kreis der Task-Meldungen wie die Tasks in der App: wichtige Rosé-Rot, übrige grau (dunkler als --ds-task-imp-bg/--ds-task-bg, sonst dunkelt Android sie selbst ab)
-export const TASK_HEX = { imp: "#c2405a", norm: "#6b7487" };
+// Farben der Meldungen, nur hier: Rosé (wichtige Tasks, Tagesüberblick, Sammelmeldung), Ring wichtiger Tasks im Überblick, Nachtblau (Abendrückblick), Grau (Tasks).
+// TaskAlarms.java bekommt sie mit jeder Planung (schedule, colors). Dunkel genug halten: Android dunkelt Kreisfarben mit weniger als 4,5:1 Kontrast zu Weiß ab
+export const NOTIF_HEX = { rose: "#c2405a", roseRing: "#e96f86", night: "#2c3e78", grey: "#6b7487" };
+export const TASK_HEX = { imp: NOTIF_HEX.rose, norm: NOTIF_HEX.grey };
 // Eintrag für TaskAlarms.java (alle Meldungen der Hülle laufen dort, mit eigenen Knöpfen): Task bzw. Termin, Teamup, „Hiutu kurz öffnen“
 export function nativeItem(a, hex = calHex) {
   if (a.task) return { id: a.id, at: a.at, title: a.title, body: a.body, color: a.imp ? TASK_HEX.imp : TASK_HEX.norm, task: a.task, occ: a.occ, move: a.move, ic: a.ic };
   const acts = a.act === "signup" ? [{ k: "signup", url: a.url }] : Object.entries(a.urls || {}).map(([k, url]) => ({ k, url })); // Reihenfolge wie noticeActs: Beitreten, dann Anrufen bzw. Route
-  return { id: a.id, at: a.at, title: a.title, body: a.body, color: (a.cal && hex(a.cal)) || "#e2506a", ic: a.ic || null, ch: a.ch, acts, day: a.day, start: a.start, name: a.name };
+  return { id: a.id, at: a.at, title: a.title, body: a.body, color: (a.cal && hex(a.cal)) || "#e2506a", ic: a.ic || null, ch: a.ch, acts, day: a.day, start: a.start, name: a.name, end: a.end || 0 };
 }
 const TA = LN ? window.Capacitor.Plugins?.TaskAlarms : null; // eigenes Plugin: Tasks mit Uhrzeit, „Erledigt“/„Verschieben“ ohne die App zu öffnen
 let planned = "", planV = -1, planning = false;
@@ -204,8 +217,8 @@ async function planAlarms() {
     const rest = TA ? [] : list; // mit TaskAlarms läuft alles dort (eigene Knöpfe); das Plugin nur, falls es fehlt
     const old = (await LN.getPending()).notifications; // früher vom Plugin geplante Termine zuerst weg: sonst käme jede Meldung doppelt, und zusammen mit den neuen läge die App über Androids Grenze von 500 Alarmen
     if (old.length) await LN.cancel({ notifications: old.map(o => ({ id: o.id })) });
-    if (TA) await TA.schedule({ items: [...list.map(a => nativeItem(a)),
-      ...dg.map(a => ({ ...a, color: a.kind === "day" ? "#c2405a" : "#2c3e78" }))] }); // Kreis des kleinen Symbols: morgens Rot wie wichtige Tasks in der Meldung (TaskAlarms), abends Nachtblau; zu helle Töne dunkelt Android ab, abends Nachtblau (sketch.html › Icons)
+    if (TA) await TA.schedule({ colors: NOTIF_HEX, items: [...list.map(a => nativeItem(a)),
+      ...dg.map(a => ({ ...a, color: a.kind === "day" ? NOTIF_HEX.rose : NOTIF_HEX.night }))] }); // Kreis des kleinen Symbols: morgens Rot wie wichtige Tasks in der Meldung (TaskAlarms), abends Nachtblau; zu helle Töne dunkelt Android ab, abends Nachtblau (sketch.html › Icons)
     if (rest.length) await LN.schedule({ notifications: rest.map(a => ({
       id: a.id, title: a.title, body: a.body, channelId: a.ch, schedule: { at: new Date(a.at), allowWhileIdle: true },
       iconColor: calHex(a.cal), actionTypeId: a.act || undefined, extra: { day: a.day, start: a.start, title: a.name, url: a.url, urls: a.urls || {} }

@@ -270,12 +270,6 @@ export function agendaHTML(now) {
   </div>`;
 }
 
-setInterval(() => { // Jetzt-Markierung, laufender und nächster Termin wandern mit
-  if (!isTodayAgenda() || tp?.active || sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen) return;
-  if (document.activeElement && document.activeElement !== document.body) return; // Fokus nicht wegnehmen
-  show("today", 0, true);
-}, 60000);
-const isTodayAgenda = () => agendaOffset === 0 && !!$view.querySelector(".agenda");
 
 // ---------- Animation beim Tagwechsel: die Wochenleiste bleibt stehen, die gewählte Pille gleitet zum neuen Tag, der Inhalt blendet sanft von unten ein ----------
 export const agendaDayCapture = () => ({ pill: $view.querySelector(".a-day.is-sel")?.getBoundingClientRect() || null }); // vor dem Neuzeichnen: Lage der gewählten Pille

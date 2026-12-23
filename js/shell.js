@@ -36,6 +36,7 @@ import {
   TASKS
 } from "core";
 import { detailOpen } from "detail";
+import { tp } from "agenda";
 import { dnd, fmtMin, lastDragEnd, markDragEnd, suppressClickUntil } from "dnd";
 import { $bar, $range, $toggle, $view, tabs } from "dom";
 import { iconFor, iconHTML, titleIcon } from "icons";
@@ -44,7 +45,7 @@ import { panelOpen } from "panels";
 import { searchOpen } from "search";
 import { settingsOpen } from "settings";
 import { openTaskSheet, reduced, sheetOpen, SPRING_TOGGLE } from "sheet";
-import { taskGestureUntil } from "task-gestures";
+import { taskDragging, taskGestureUntil } from "task-gestures";
 import {
   boxState,
   bySuggest,
@@ -309,7 +310,7 @@ export function show(name, slide = 0, keep = false) {
   $view.classList.toggle("wide", wide);
   $view.classList.toggle("scroll", name === "future");
   cutWatch.disconnect();
-  if (name === "future") $view.querySelectorAll(".tasks, .imp-box, .imp-body .task-list").forEach(el => cutWatch.observe(el));
+  if (name === "future") { $view.querySelectorAll(".tasks, .imp-box, .imp-body .task-list").forEach(el => cutWatch.observe(el)); markMore(); } // gleich begrenzen (nicht erst im ResizeObserver), damit refreshTasks die Scrollstelle langer Listen halten kann
   $range.textContent = range;
   $view.classList.add("no-fade"); // frisch gezeichnete Stundenzahlen sofort richtig ein-/ausblenden (sonst blendet eine verdeckte erst sichtbar aus)
   snapEvents();
@@ -460,10 +461,10 @@ document.addEventListener("click", e => {
 }, true);
 $barPlan.addEventListener("click", () => openTray("tasks"));
 $barTpl.addEventListener("click", () => openTray("templates"));
-// Vorlage abgelegt: neuer Termin mit Kalender, Icon und üblicher Dauer der Vorlage
+// Vorlage abgelegt: neuer Termin mit Kalender, Icon und üblicher Dauer der Vorlage; reicht er über Mitternacht, endet er am nächsten Tag (Ende < Beginn, core.js isNight)
 export function planTemplate(t, day, start) {
   const before = snap();
-  EXTRA.push({ title: t.title, calendar: t.calendar, status: t.status, icon: t.icon || titleIcon(t.title), date: isoDay(day), start: fmtMin(start), end: fmtMin(Math.min(start + t.dur, 1440)), notify: t.notify, loc: t.loc, locLink: t.locLink, link: t.link });
+  EXTRA.push({ title: t.title, calendar: t.calendar, status: t.status, icon: t.icon || titleIcon(t.title), date: isoDay(day), start: fmtMin(start), end: start + t.dur > 1440 && t.dur < 1440 ? fmtMin(start + t.dur - 1440) : fmtMin(Math.min(start + t.dur, 1440)), notify: t.notify, loc: t.loc, locLink: t.locLink, link: t.link });
   saveExtra();
   show("week", 0, true);
   offerUndo("Eingeplant", before);
@@ -586,7 +587,7 @@ const stepList = d => {
 };
 document.addEventListener("touchstart", e => { bsy = e.target.closest(".tasks") && !e.target.closest(".imp-in") ? e.touches[0].clientY : null; bsDir = 0; }, { passive: true });
 document.addEventListener("touchmove", e => {
-  if (bsy == null || monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen || settingsOpen || Date.now() < taskGestureUntil) return;
+  if (bsy == null || monthOpen || sheetOpen || detailOpen || panelOpen || searchOpen || settingsOpen || taskDragging() || Date.now() < taskGestureUntil) return;
   const y = e.touches[0].clientY, dy = y - bsy, d = dy < 0 ? 1 : -1;
   if (Math.abs(dy) < (bsDir ? 160 : 60) || (bsDir && d !== bsDir)) return;
   if (!stepList(d)) return; // oberste Liste bzw. letzte Seite: es passiert nichts
@@ -700,3 +701,16 @@ document.addEventListener("pointermove", e => {
 });
 document.addEventListener("pointerup", () => headDragEnd(true));
 document.addEventListener("pointercancel", () => headDragEnd(false));
+
+// Uhrzeit: neu zeichnen, sobald eine neue Minute beginnt (start.js prüft alle 5 s und beim Zurückkehren in die App). Gibt true zurück, wenn gezeichnet wurde
+let drawnMin = Math.floor(Date.now() / 60000);
+export function clockTick(now = Date.now()) {
+  const m = Math.floor(now / 60000);
+  if (m === drawnMin || document.hidden) return false;
+  if (sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen || settingsOpen || trayOpen || dnd || taskDragging() || tp?.active) return false;
+  const f = document.activeElement;
+  if (f && (/INPUT|TEXTAREA|SELECT/.test(f.tagName) || f.isContentEditable)) return false; // beim Tippen nichts neu zeichnen; Knöpfe dürfen den Fokus haben
+  drawnMin = m;
+  show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+  return true;
+}

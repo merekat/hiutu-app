@@ -14,6 +14,8 @@ public class TaskAlarmsPlugin extends Plugin {
     @PluginMethod
     public void schedule(PluginCall call) {
         JSArray items = call.getArray("items");
+        JSObject colors = call.getObject("colors");
+        if (colors != null) TaskAlarms.prefs(getContext()).edit().putString(TaskAlarms.KEY_COLORS, colors.toString()).apply();
         TaskAlarms.replace(getContext(), items != null ? items : new JSONArray());
         call.resolve();
     }

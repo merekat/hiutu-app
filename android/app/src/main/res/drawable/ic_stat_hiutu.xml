@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- App-Icon "Plan-Blöcke" für die Statusleiste, einfarbig (Quelle: icons/icon-full.svg) -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="60" android:viewportHeight="60">
+    <group android:translateX="-24" android:translateY="-24"> <!-- nur die Blöcke (x 31–77, y 30–78), sonst ist das Symbol im Kreis winzig -->
     <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M38,30 h16 a7,7 0 0 1 7,7 v34 a7,7 0 0 1 -7,7 h-16 a7,7 0 0 1 -7,-7 v-34 a7,7 0 0 1 7,-7 z"/>
     <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M51,40 h19 a7,7 0 0 1 7,7 v8 a7,7 0 0 1 -7,7 h-19 a7,7 0 0 1 -7,-7 v-8 a7,7 0 0 1 7,-7 z"/>
     <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M50,66 h21 a6,6 0 0 1 6,6 v0 a6,6 0 0 1 -6,6 h-21 a6,6 0 0 1 -6,-6 v-0 a6,6 0 0 1 6,-6 z"/>
+    </group>
 </vector>

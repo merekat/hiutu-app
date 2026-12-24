@@ -1,576 +1,80 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-design="pastell">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sketch</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="design.css">
 <style>
-  /* Skizze der Benachrichtigungen (PLAN.md, „Benachrichtigungen“). Festgelegt: Symbol der Art im kleinen Kreis in Kalenderfarbe, keine Emojis. Akzent = Aquarell. */
-  :root { --acc: #4471c4; --ink: #1d1b20; --sub: #49454f; --card: #f7f9fd; --shade: #eef1f7; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.35 Roboto, "Segoe UI", system-ui, sans-serif; color: #1d1b2e; background: #e9ebf1; }
-  .pick { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 10px 20px; background: #fff; border-bottom: 1px solid #e2e1ea; }
-  .pick div { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-  .pick b { font-size: 12.5px; margin-right: 4px; color: #5a5870; font-weight: 600; }
-  .pick button { min-width: 30px; height: 30px; padding: 0 8px; border: 0; border-radius: 9px; background: #f1f1f7; font: inherit; font-weight: 700; cursor: pointer; }
-  .pick button.on { background: var(--acc); color: #fff; }
-  .pick small { color: #7c7b92; }
-  main { display: flex; flex-wrap: wrap; gap: 32px; justify-content: center; padding: 16px 20px 60px; }
-  .col { width: min(400px, 100%); display: grid; gap: 12px; align-content: start; }
-  h2 { margin: 14px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #6b6a80; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
-  h2 em { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 400; color: #8b8a9e; }
-  .why { font-size: 12.5px; color: #5a5870; margin: -4px 0 0; }
-  .tag { display: inline-block; padding: 1px 7px; border-radius: 99px; background: #2b2940; color: #fff; font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; }
-  /* Benachrichtigungsleiste */
-  .shade { padding: 12px 10px; border-radius: 28px; background: var(--shade); display: grid; gap: 3px; }
-  .n { --c: var(--acc); position: relative; padding: 14px 14px 12px 60px; border-radius: 6px; background: var(--card); }
-  .shade .n:first-child { border-radius: 22px 22px 6px 6px; } .shade .n:last-child { border-radius: 6px 6px 22px 22px; } .shade .n:only-child { border-radius: 22px; }
-  .si { position: absolute; left: 14px; top: 14px; width: 34px; height: 34px; border-radius: 50%; background: var(--ci, var(--c)); display: grid; place-items: center; } /* --ci: eigene, hellere Kreisfarbe (normale Tasks) */
-  .si svg { width: 17px; height: 17px; fill: #fff; }
-  .hd { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--sub); }
-  .hd b { font-weight: 500; color: var(--ink); } .hd .chev { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; background: #e2e6ef; display: grid; place-items: center; font-size: 11px; }
-  .t { margin-top: 2px; font-size: 15px; font-weight: 500; color: var(--ink); }
-  .b { color: var(--sub); }
-  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .acts span { padding: 7px 14px; border-radius: 99px; background: var(--cb); color: var(--c); font-weight: 500; font-size: 13px; } /* Fläche und Schrift des Kalenders: nie grau-blass, damit kein Knopf deaktiviert wirkt */
-  .n.silent { background: #f3f4f7; } .n.silent .t { font-size: 14px; }
-  /* Inhalt des Überblicks: reiner Text (Plugin) oder eigenes Layout (Kotlin) */
-  .txt { margin-top: 6px; display: grid; gap: 2px; color: var(--sub); }
-  .txt .h { margin-top: 6px; font-size: 12px; color: #7c7b92; }
-  .ag { margin-top: 8px; display: grid; gap: 5px; }
-  .ag .r { display: grid; grid-template-columns: 42px 4px 1fr; gap: 8px; align-items: center; color: var(--ink); }
-  .ag .r time { font-size: 12.5px; color: var(--sub); font-variant-numeric: tabular-nums; }
-  .ag .r i { height: 18px; border-radius: 2px; background: var(--k); }
-  .ag .r small { color: #7c7b92; margin-left: 6px; }
-  .ag .bd { display: flex; gap: 8px; align-items: center; color: var(--sub); }
-  .ag .bd svg { width: 14px; height: 14px; fill: #7a1f62; }
-  .ag hr { border: 0; border-top: 1px solid #e3e6ee; margin: 4px 0; width: 100%; }
-  .tk { display: flex; gap: 9px; align-items: center; color: var(--ink); }
-  .tk .box { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #8a93a6; flex: none; } /* rund wie die Haken in der App */
-  .tk.imp { color: #c2405a; } .tk.imp .box { border-color: #e96f86; } /* wichtige: Rosé-Rot wie im Plan, nur Schrift und Kreis */
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chips span { padding: 4px 9px; border-radius: 8px; background: color-mix(in srgb, var(--k) 22%, #fff); color: var(--ink); font-size: 13px; }
-  .chips span b { font-weight: 500; color: var(--sub); margin-right: 5px; font-size: 12px; }
-  /* Kanäle und Einstellungen */
-  .chan { padding: 6px 16px; border-radius: 22px; background: #fff; }
-  .chan div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee; }
-  .chan div > span:first-child { flex: 1; }
-  .chan div:last-child { border: 0; } .chan small { display: block; color: #7c7b92; }
-  .sw { width: 36px; height: 20px; border-radius: 99px; background: var(--acc); position: relative; flex: none; } .sw::after { content: ""; position: absolute; right: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
-  .sw.off { background: #cfcdd8; } .sw.off::after { right: auto; left: 3px; }
-  .val { flex: none; color: var(--acc); font-weight: 600; }
-  .note { font-size: 12.5px; color: #5a5870; }
-  /* Umschalter oben: Benachrichtigungen oder WOD (Workout of the Day in den Details) */
-  .pick button { padding: 0 12px; white-space: nowrap; }
-  #wod { display: block; width: 100%; min-height: calc(100vh - 51px); border: 0; }
-  #wod[hidden] { display: none; }
-  [hidden] { display: none !important; }
-  /* Icons für Tagesüberblick und Abendrückblick: ganz links das kleine Symbol (Android: nur einfarbig), farbiges Bild links vor dem Titel */
-  .n.has-lg .t { display: flex; gap: 10px; align-items: center; }
-  .n.has-lg .t small { display: block; font-size: 12.5px; font-weight: 400; color: var(--sub); }
-  .lg { flex: none; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; }
-  .lg svg { display: block; width: 100%; height: 100%; }
-  .n.has-lg .si svg { width: 20px; height: 20px; }
-  .ic-wrap { width: min(840px, 100%); display: grid; gap: 14px; }
-  .ic-pair { display: flex; gap: 10px; align-items: center; }
-  .ic-glyph { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--c); } .ic-glyph svg { width: 26px; height: 26px; }
-  .ic-glyph.sm { width: 24px; height: 24px; } .ic-glyph.sm svg { width: 14px; height: 14px; } /* so klein wie in der Statusleiste */
-  .ic-wrap .shade { width: min(400px, 100%); }
-  /* Teamup-Kontingent: Balken aus besucht (voll), angemeldet, geplant (heller), frei (Spur); zu viel rot */
-  .qcol { width: min(390px, 100%); display: grid; gap: 10px; align-content: start; }
-  .qb { display: flex; gap: 2px; height: 10px; margin-top: 8px; }
-  .qb i { border-radius: 3px; } .qb .u, .ql .u { background: #1d437a; } .qb .b, .ql .b { background: #6f9be0; } .qb .p, .ql .p { background: #c5d7f3; } .qb .f, .ql .f { background: #e8ebf1; } .qb .o, .ql .o { background: #d6455d; }
-  .ql { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; color: var(--sub); }
-  .ql span { display: inline-flex; align-items: center; gap: 5px; } .ql i { width: 8px; height: 8px; border-radius: 2px; } .ql .warn { color: #c0394f; font-weight: 600; }
-  .qd { padding: 16px; border-radius: 22px; background: #fff; display: grid; gap: 12px; }
-  .qd-h b { display: block; font-size: 18px; } .qd-h span, .qd-r small { color: var(--sub); font-size: 13px; }
-  .qd-r { display: flex; gap: 10px; align-items: center; } .ico { width: 18px; text-align: center; color: #1d437a; }
-  .qd-q { padding: 12px; border-radius: 14px; background: #eef3fb; }
-  .qd-qh { display: flex; justify-content: space-between; font-size: 13px; } .qd-qh span { color: var(--sub); font-variant-numeric: tabular-nums; }
-  .qhint { margin: 8px 0 0; font-size: 12px; color: var(--sub); }
-  .qp { position: relative; padding: 14px; border-radius: 22px; background: #fff; display: grid; gap: 10px; }
-  .qp-h { display: flex; justify-content: space-between; align-items: center; } .qp-w { font-weight: 600; }
-  .qr .tr { fill: none; stroke: #e8ebf1; stroke-width: 3.5; } .qr .on { fill: none; stroke: #4471c4; stroke-width: 3.5; stroke-linecap: round; } .qr .hot { fill: none; stroke: #d6455d; stroke-width: 3.5; stroke-linecap: round; }
-  .qr text { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--ink); }
-  .qp-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; } .qp-g div { min-height: 90px; padding: 4px; border-radius: 8px; background: #f4f6fa; display: grid; align-content: start; gap: 4px; }
-  .qp-g small { font-size: 11px; color: var(--sub); } .qp-g em { font-style: normal; font-size: 10px; padding: 2px 3px; border-radius: 4px; background: #e3edf8; color: #1d437a; overflow: hidden; }
-  .qp-pop { position: absolute; right: 10px; top: 52px; width: 250px; padding: 12px; border-radius: 16px; background: #fff; box-shadow: 0 8px 28px rgba(30, 40, 70, .18); font-size: 13px; }
-  .qok { color: #1d437a; font-weight: 500; } .qwarn { color: #c0394f; font-weight: 600; }
-  .qs { padding: 14px 16px; border-radius: 22px; background: #fff; display: grid; gap: 4px; }
-  .qs-r { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eee; } .qs-m { padding: 8px 0 10px; border-bottom: 1px solid #eee; }
-  .ic-row2 { display: flex; flex-wrap: wrap; gap: 16px; }
-  /* Knöpfe der Meldungen: eigene (im Layout) gegen Android-Aktionen (nur Text). Blass wie das Aquarell-Design */
-  .acts-now { display: flex; gap: 24px; margin-top: 12px; } .acts-now span { color: #6a4fa3; font-weight: 500; font-size: 14px; }
-  .kb { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .kb span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 99px; font-weight: 500; font-size: 13px; white-space: nowrap; color: var(--kfg); }
-  .kb svg { width: 12px; height: 12px; fill: currentColor; flex: none; opacity: .85; }
-  .kb1 span { background: var(--kbg); }
-  .kv { width: min(1100px, 100%); display: grid; grid-template-columns: 130px 1fr 1fr; gap: 14px 16px; align-items: start; }
-  .kv > b { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #6b6a80; } .kv > b small { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; color: #8b8a9e; margin-top: 3px; }
-  .kv .lab { padding-top: 16px; }
-  .hu { box-shadow: 0 6px 22px rgba(30, 40, 70, .16); }
-  /* Alle Meldungen */
-  .algrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 28px 24px; align-items: start; }
-  .alc { display: grid; gap: 10px; align-content: start; }
-  .alc h2 .tag { margin-left: auto; } .tag.pl { background: #8b8a9e; }
-  .spec { margin: 0; display: grid; grid-template-columns: 74px 1fr; gap: 4px 10px; font-size: 12.5px; color: #3d3c50; }
-  .spec dt { color: #8b8a9e; } .spec dd { margin: 0; }
-  .tk.rt span { flex: 1; } .tk.rt .box { width: 18px; height: 18px; }
-  .ev-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 24px; }
-  .acts-now { gap: 20px; }
-  @media (max-width: 760px) { .kv { grid-template-columns: 1fr; } .kv > b:not(.lab) { display: none; } }
+/* Skizze: Zeichen links im mitlaufenden Text nach der Aufnahme (die rote Welle beim Zuhören bleibt). Nur Entwurf. Farben aus design.css. */
+* { box-sizing: border-box; margin: 0; }
+body { font-family: var(--ds-font); color: var(--fg); background: var(--bg); padding: 24px 16px 60px; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+h1 { font-size: 18px; text-align: center; } .lede { text-align: center; font-size: 13px; color: var(--muted); margin: 4px 0 20px; }
+.grid { display: grid; gap: 16px; max-width: 760px; margin: 0 auto; }
+.v { background: var(--sheet); border-radius: 22px; padding: 14px 16px 16px; box-shadow: 0 8px 24px rgba(60, 40, 90, .08); }
+.v h2 { font-size: 14px; margin-bottom: 10px; } .v h2 small { font-weight: 400; color: var(--muted); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+.cap { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+.live { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 16px; background: var(--surface); font-size: 15px; line-height: 1.55; min-height: 48px; }
+.live p { flex: 1; } .live p span { padding: 1px 6px; border-radius: 8px; }
+.t { background: #69738a; color: #fff; } .w { background: var(--cal-sport); color: var(--calfg-sport); }
+.ico { flex: none; width: 28px; height: 24px; display: grid; place-items: center; }
+
+/* 0: heute */
+.v0 .ico { display: inline-flex; gap: 3px; align-items: center; } .v0 .ico i { width: 3px; height: 4px; border-radius: 2px; background: var(--muted); }
+.v0 .rec .ico i { background: var(--vx-rec); animation: wv .9s ease-in-out infinite; } .v0 .rec .ico i:nth-child(2) { animation-delay: .15s; } .v0 .rec .ico i:nth-child(3) { animation-delay: .3s; } .v0 .rec .ico i:nth-child(4) { animation-delay: .45s; }
+@keyframes wv { 0%, 100% { height: 4px; } 50% { height: 18px; } }
+
+/* 1: Welle bleibt stehen – nach der Aufnahme eine ruhige graue Welle (unterschiedlich hohe Balken), kein Punkte-Muster */
+.v1 .ico { display: inline-flex; gap: 3px; align-items: center; } .v1 .ico i { width: 3px; border-radius: 2px; background: var(--muted); opacity: .7; }
+.v1 .ico i:nth-child(1) { height: 6px; } .v1 .ico i:nth-child(2) { height: 13px; } .v1 .ico i:nth-child(3) { height: 18px; } .v1 .ico i:nth-child(4) { height: 9px; }
+.v1 .rec .ico i { background: var(--vx-rec); opacity: 1; animation: wv1 1s ease-in-out infinite; } .v1 .rec .ico i:nth-child(2n) { animation-delay: .2s; } .v1 .rec .ico i:nth-child(3) { animation-delay: .35s; }
+@keyframes wv1 { 0%, 100% { transform: scaleY(.45); } 50% { transform: scaleY(1.15); } }
+
+/* 2: Punkt – roter, atmender Aufnahme-Punkt; danach ein grauer Haken (fertig gehört) */
+.v2 .ico b { width: 10px; height: 10px; border-radius: 50%; background: var(--vx-rec); box-shadow: 0 0 0 0 var(--vx-rec-glow); animation: dot 1.3s ease-out infinite; }
+@keyframes dot { 0% { box-shadow: 0 0 0 0 var(--vx-rec-glow); } 100% { box-shadow: 0 0 0 9px transparent; } }
+.v2 .ico svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 3: Mikrofon – klein in Rosé mit Schallbögen, danach graues Mikrofon ohne Bögen */
+.v3 .ico svg { width: 22px; height: 22px; fill: none; stroke-width: 2; stroke-linecap: round; }
+.v3 .rec .ico svg { stroke: var(--vx-rec); } .v3 .idle .ico svg { stroke: var(--muted); }
+.v3 .arc { animation: arc 1.2s ease-in-out infinite; } .v3 .arc + .arc { animation-delay: .25s; }
+@keyframes arc { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
+
+.wv { display: inline-flex; gap: 3px; align-items: center; } .wv i { width: 3px; height: 4px; border-radius: 2px; background: var(--vx-rec); animation: wv .9s ease-in-out infinite; } .wv i:nth-child(2) { animation-delay: .15s; } .wv i:nth-child(3) { animation-delay: .3s; } .wv i:nth-child(4) { animation-delay: .45s; }
+.a1 { display: inline-flex; gap: 4px; align-items: center; } .a1 i { width: 4px; height: 14px; border-radius: 2px; background: var(--muted); }
+.a2 { display: inline-flex; gap: 0; align-items: center; } .a2 i { width: 5px; height: 2px; border-radius: 1px; background: var(--muted); animation: flat 1.6s ease-out infinite; }
+@keyframes flat { 0% { height: 16px; } 35%, 100% { height: 2px; } }
+.a3 svg { width: 20px; height: 20px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.stage { height: 96px; border-radius: 16px; background: linear-gradient(180deg, var(--g1), var(--g3)); display: grid; place-items: center; }
+.fab { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; }
+.fab svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.f0 { background: var(--vx-idle-bg); color: var(--vx-idle-fg); box-shadow: 0 6px 16px rgba(60, 70, 100, .18), 0 1px 3px rgba(60, 70, 100, .12); }
+.f1 { background: var(--sheet); color: var(--vx-rec); box-shadow: inset 0 0 0 2px var(--vx-rec), 0 6px 16px rgba(60, 70, 100, .16); }
+.f2 { background: color-mix(in srgb, var(--vx-rec) 16%, var(--sheet)); color: var(--vx-rec); box-shadow: 0 6px 16px var(--vx-rec-glow); }
+.f3 { background: linear-gradient(145deg, var(--warm1), var(--warm2)); color: #fff; box-shadow: 0 8px 18px var(--warm-glow); }
 </style>
 </head>
 <body>
-<nav class="pick"><div><b>Skizze</b><button type="button" data-p="al">Alle Meldungen</button><button type="button" data-p="m">Benachrichtigungen</button><button type="button" data-p="wod">WOD</button><button type="button" data-p="ic">Icons</button><button type="button" data-p="tu">Kontingent</button><button type="button" data-p="kn">Knöpfe</button></div><div id="tupick" hidden><b>Variante</b></div></nav>
-<main id="al" hidden></main>
-<main id="m" hidden></main>
-<main id="ic" hidden></main>
-<main id="tu" hidden></main>
-<main id="kn" hidden></main>
-<!-- WOD-Skizze im eigenen Rahmen: nutzt die echten Stile der App (style.css, design.css), ohne die Skizze der Benachrichtigungen zu stören -->
-<iframe id="wod" title="WOD in den Details" hidden></iframe>
-<template id="wod-src">
-<meta charset="utf-8">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="design.css">
-<style>
-  html, body { height: auto; overflow: visible; overscroll-behavior: auto; } body { margin: 0; } /* die App sperrt das Scrollen (overflow hidden, overscroll none); hier soll das Mausrad an die Seite weitergehen */
-  .sk { box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 28px; justify-content: center; padding: 20px 16px 40px; }
-  .sk-col { width: min(390px, 100%); display: grid; gap: 10px; align-content: start; }
-  .sk-col h2 { margin: 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  .sk-col > p { margin: -4px 0 0; font-size: 12.5px; color: var(--muted); }
-  .sk-phone { position: relative; padding-top: 72px; border-radius: 28px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--line); }
-  .sk-phone .scrim { position: absolute; }
-  .sk-phone .sheet { position: relative; inset: auto; max-height: none; margin: 0; border-radius: 26px 26px 0 0; }
-
-  /* WOD in den Details (Vorschlag für style.css): Fläche im Ton des Kalenders Sport mit Überschrift, darin je Teil eine helle Karte */
-  .dt-wod { --k: var(--cal-sport); --kd: var(--caldot-sport, var(--k)); --kf: var(--calfg-sport); display: flex; flex-direction: column; gap: 8px; padding: 11px 12px 12px; border-radius: 14px; background: color-mix(in srgb, var(--kd) 32%, var(--sheet)); color: var(--kf); }
-  .wod-hd { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
-  .wod-hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .wod-part { display: grid; grid-template-columns: 18px 1fr; gap: 0 10px; padding: 11px 12px 12px; border-radius: 14px; background: color-mix(in srgb, var(--sheet) 72%, transparent); }
-  .wod-part.is-solo { grid-template-columns: 1fr; }
-  .wod-key { grid-row: 1 / 4; margin-top: 2px; width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; font-size: 10.5px; font-weight: 600; line-height: 1; padding-top: 1.5px; box-sizing: border-box; color: var(--kf); background: color-mix(in srgb, var(--kd) 20%, transparent); } /* Großbuchstabe optisch mittig: ohne den Platz für Unterlängen stand er gut 1px zu hoch */
-  .wod-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-  .wod-type { font-size: 14px; font-weight: 700; }
-  .wod-dur { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 500; color: var(--muted); }
-  .wod-dur svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-  .wod-sub { width: 100%; font-size: 12px; color: var(--muted); }
-  .wod-mv { margin: 6px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 3px 9px; font-size: 13.5px; color: var(--fg); }
-  .wod-mv li { display: contents; }
-  .wod-mv .rep { font-weight: 700; color: var(--kf); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-  .wod-mv .wide { grid-column: span 2; } /* ohne Last: Name über die Spalte der Last, bricht nicht unnötig um */
-  .wod-mv .ld { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; } /* Last als Nebentext rechts, ohne Hinterlegung */
-  .wod-note { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
-  .wod-note svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-  .wod-ttl { flex: 1; min-width: 0; color: inherit; text-decoration: none; /* Link zu BTWB, sieht aus wie die Überschrift */ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .wod-tu { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--kf); font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; } /* Belegung aus Teamup, nur Nebentext */
-  .wod-hd .wod-tu svg { width: 14px; height: 14px; margin: -2px 0; stroke-width: 1.8; position: relative; top: -.5px; } /* Strich so hoch wie die Ziffern, auf gleicher Höhe */
-  /* Ohne WOD: keine blaue Box, sondern eine Zeile wie Datum und Ort, Zustand klein darunter, Belegung rechts */
-  .dt-rows { gap: 8px; } /* WOD (Box oder Zeile) ganz oben, darunter Datum, Anmelden und Ort, überall 8px auseinander */
-  .wod-row { --k: var(--cal-sport); --kd: var(--caldot-sport, var(--k)); --kf: var(--calfg-sport); }
-  .wod-row > div { flex: 1; }
-  .wod-row .wod-tu svg { width: 14px; height: 14px; margin: -2px 0; stroke: currentColor; stroke-width: 1.8; position: relative; top: -.5px; }
-  /* Keine Verbindung: die ganze Zeile lädt neu; beim Laden dreht sich das Symbol, misslingt es wieder, wackelt die Zeile kurz; klappt es, blendet die Box ein */
-  .dt-aside { display: inline; font-size: 12px; color: var(--muted); } /* in derselben Zeile wie „Anmelden“ */
-  .nc-alt { color: var(--seg-active); text-decoration: none; font-weight: 500; } /* Kein Kurs um …: andere Zeiten des Tages als Links */
-  .dt-row.is-off { color: var(--muted); cursor: default; } /* Anmelden noch nicht möglich: grau, kein Link */
-  .wod-retry-row { cursor: pointer; }
-  .wod-retry-row b { display: block; font-weight: 600; color: var(--seg-active); } /* Aufforderung immer als eigene Zeile, bricht so nie mitten im Ausdruck um */
-  .wod-spin { animation: wod-spin .9s linear infinite; }
-  @keyframes wod-spin { to { transform: rotate(360deg); } }
-  .wod-row.is-again { animation: sh-shake .3s; }
-  .dt-wod.is-new { animation: wod-in .35s ease-out; }
-  @keyframes wod-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-</style>
-<div class="sk" id="sk"></div>
-<script type="module">
-document.documentElement.dataset.design = "pastell";
-const { FA_ALL: FA } = await import(new URL("js/fa-all.js", document.baseURI).href);
-const fa = n => { const [w, h, d] = FA[n]; return `<svg class="ic-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}"/></svg>`; };
-const ROW_CALX = `<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18M9.5 13.5l5 5M14.5 13.5l-5 5"/></svg>`; // Kalender mit Kreuz: kein Kurs
-const ROW_CAL = `<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg>`;
-const ROW_JOIN = `<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.7-3.7 3.3-6 6.5-6 1.6 0 3 .5 4.1 1.5M18.5 14v6M15.5 17h6"/></svg>`; // Person mit Plus: anmelden
-const ROW_LOCK = `<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 017 0v3"/></svg>`; // Schloss: Anmeldung noch zu
-const ROW_WAIT = `<svg viewBox="0 0 24 24"><path d="M20.5 11A8.5 8.5 0 1012 20.5"/><path d="M12 7v5l3 2M18.5 15v6M15.5 18h6"/></svg>`; // Uhr mit Plus: auf die Warteliste
-const ROW_LOC = `<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>`;
-const BOARD = `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M7 9h6M7 12.5h9M9 21l3-4 3 4"/></svg>`; // Whiteboard
-const CLOCK = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
-
-// Daten wie von BTWB (webwidgets/wods, Track der Box), abgerufen am 21.12.2026; t = wod_title, name = workout_name, desc = workout_description.
-// Zuordnung: Einträge mit „Endurance“ im wod_title gehören zum Termin „Endurance“, alle anderen zum Termin „Crossfit“; der Titel „Endurance WOD“ wird nicht gezeigt.
-const DAYS = {
-  mo: [
-    { name: "Every 2 mins for 10 mins: Bench Press", desc: "3 Bench Press, 75% 1RM\n\nEvery 2 mins for 10 mins." },
-    { name: "AMRAP 14 mins: Row Calories, Wall Balls, and Hand Release Push-ups", desc: "Complete as many rounds as possible in 14 mins of:\n20/16 Row Calories\n15 Wall Balls, 9/6 kg\n12 Hand Release Push-ups" }],
-  diEnd: [
-    { name: "\"Tabata\" - Shuttle Runs, Rows, Farmer Carry Holds, and Sit-ups : 16 x 2 mins / 20 secs", desc: "Tabata Shuttle Run\nTabata Row\nTabata Farmer Carry Hold, 24/16 kg\nTabata Sit-up\n\nThe Tabata interval is 2 mins of work followed\nby 20 secs of rest for 16 intervals.\nTabata score is the total reps performed in all of the intervals." }],
-  di: [
-    { name: "Deadlift : 5x3 at 75% 1RM", desc: "Deadlift 5x3 at 75% 1RM\n\nRest as needed between sets." },
-    { name: "10 RFT: Sumo Deadlift High-pulls and Double Unders", desc: "10 rounds for time of:\n9 Sumo Deadlift High-pulls, 52.5/35 kg\n35 Double Unders" }],
-  mi: [
-    { t: "Teams of 2, 12 Days of Christmas x Groundhog Day", name: "Chipper: Burpees, Push Press, Front Squats, and 9 more", desc: "For time:\n1 Burpee\n2 Push Press, 42.5/30 kg\n3 Front Squats, 42.5/30 kg\n4 Hang Power Cleans, 42.5/30 kg\n5 Deadlifts, 42.5/30 kg\n6 Pull-ups\n7 Chest-to-bar Pull-ups\n8 Sit-ups\n9 V-ups\n10 Box Jumps, 24/20 in\n11 Box Step-ups, 30/24 in\n120 Lateral Hop Over Barbells" }]
-};
-// Kopf aus workout_name: Format, Dauer, Zusatz. Zeilen aus workout_description: Block bis zur ersten Leerzeile = Übungen, danach Hinweis (klein).
-const fmt = name => {
-  let m = name.match(/^"?Tabata"?.*:\s*(\d+) x (\d+) mins? \/ (\d+) secs?/i); if (m) return { type: "Tabata", dur: `${m[1] * m[2] + Math.round(m[1] * m[3] / 60)} min`, sub: `${m[1]} Intervalle: ${m[2]} min Arbeit, ${m[3]} s Pause` };
-  m = name.match(/^AMRAP (\d+) mins?/i); if (m) return { type: "AMRAP", dur: `${m[1]} min` };
-  m = name.match(/^Every (\d+) mins? for (\d+) mins?/i); if (m) return { type: m[1] === "1" ? "EMOM" : `E${m[1]}MOM`, dur: `${m[2]} min`, sub: `alle ${m[1]} min, ${m[2] / m[1]} Runden` };
-  m = name.match(/^(\d+) RFT/i); if (m) return { type: "For Time", sub: `${m[1]} Runden` };
-  m = name.match(/^Chipper/i); if (m) return { type: "Chipper", sub: "auf Zeit" };
-  m = name.match(/^(.+?)\s*:\s*\d+x\d+/); if (m) return { type: "Kraft" };
-  return { type: name.split(":")[0].trim() };
-};
-// Zahlen nach der Spracheinstellung (heute nur Deutsch): Dezimaltrennzeichen über Intl, aus „52.5“ wird „52,5“
-const LANG = "de", DEC = new Intl.NumberFormat(LANG).format(1.5).charAt(1);
-const pct = s => s?.replace(/(\d)%/, "$1 %").replace(/(\d)\.(\d)/g, `$1${DEC}$2`);
-const mv = line => {
-  let m = line.match(/^(.+?) (\d+)x(\d+) at (.+)$/); if (m) return { rep: `${m[2]}×${m[3]}`, name: m[1], ld: pct(m[4]) }; // Deadlift 5x3 at 75% 1RM
-  m = line.match(/^Tabata (.+?)(?:,\s*(.+))?$/); if (m) return { rep: "", name: m[1], ld: pct(m[2]) };
-  m = line.match(/^([\d/x.-]+)\s+(.+?)(?:,\s*(.+))?$/); return m ? { rep: m[1], name: m[2], ld: pct(m[3]) } : { rep: "", name: line };
-};
-// Ein Teil als Daten: Buchstabe (nur bei mehreren Teilen), Format, Dauer, Besonderes, Übungen, Hinweis
-const parse = (w, i, all) => {
-  const f = fmt(w.name), title = w.name.split(":")[0].trim();
-  const sub = [f.sub, w.t?.match(/teams of \d+/i)?.[0]].filter(Boolean).join(" · "); // erst die Art, darunter Besonderes: Runden, Intervalle, aus dem Titel der Box nur „Teams of 2“ (sonst meist leer, selten Namen wie „Simson“)
-  const [block, ...rest] = w.desc.split(/\n\s*\n/);
-  const seen = new Set(), lines = block.split("\n").map(s => s.trim()).filter(s => s && !s.endsWith(":")).map(mv)
-    .map(l => !l.ld || !seen.has(l.ld) ? (seen.add(l.ld), l) : { ...l, ld: "" }); // gleiche Last nur beim ersten Mal, andere (z. B. Boxhöhe) bleiben
-  let note = rest.join(" ").replace(/\s+/g, " ").trim();
-  if (note.replace(/\.$/, "") === title || /^The Tabata interval|^Tabata score/i.test(note)) note = "";
-  return { key: all.length > 1 ? "ABCDEF"[i] : "", ...f, sub, lines, note };
-};
-const mvHTML = p => `<ul class="wod-mv">${p.lines.map(l => `<li><span class="rep">${l.rep}</span>${l.ld ? `<span>${l.name}</span><span class="ld">${l.ld}</span>` : `<span class="wide">${l.name}</span>`}</li>`).join("")}</ul>`;
-const noteHTML = p => p.note ? `<p class="wod-note"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>${p.note}</p>` : "";
-const durHTML = p => p.dur ? `<span class="wod-dur">${CLOCK}${p.dur}</span>` : "";
-const subHTML = p => p.sub ? `<span class="wod-sub">${p.sub}</span>` : "";
-const partHTML = p => `<div class="wod-part${p.key ? "" : " is-solo"}">${p.key ? `<span class="wod-key">${p.key}</span>` : ""}<div class="wod-top"><span class="wod-type">${p.type}</span>${durHTML(p)}${subHTML(p)}</div>${mvHTML(p)}${noteHTML(p)}</div>`;
-// Überschrift verlinkt auf BTWB, nur den Startbildschirm (ein Tag oder Workout lässt sich nicht öffnen, siehe HANDOFF): in der Hülle die App über ihren Paketnamen, im Browser die Webseite
-const btwbHref = () => window.Capacitor?.isNativePlatform?.() ? "intent:#Intent;package=com.beyondthewhiteboard.johnnyutah;S.browser_fallback_url=https%3A%2F%2Fbeyondthewhiteboard.com;end" : "https://beyondthewhiteboard.com/";
-// Überschrift: „Workout of the Day“, beim Termin Endurance „Endurance“
-const head = (label = "Workout of the Day") => `<div class="wod-hd">${BOARD}<a class="wod-ttl" href="${btwbHref()}" target="_blank" rel="noopener" title="Beyond the Whiteboard öffnen">${label}</a><!--TU--></div>`; // <!--TU-->: Platz für die Belegung aus Teamup
-const wodFull = (day, label) => `<div class="dt-wod">${head(label)}${DAYS[day].map(parse).map(partHTML).join("")}</div>`;
-// Ohne WOD (zukünftig, keine Verbindung): eine Zeile wie Datum und Ort, damit „liegt vor“ und „liegt nicht vor“ auf einen Blick zu unterscheiden sind
-const wodMsg = (text, icon = BOARD, cls = "", attrs = "", label = "Workout of the Day") => `<div class="dt-row wod-row${cls}"${attrs}>${icon}<div>${label}<small>${text}</small></div><!--TU--></div>`;
-const SPIN = `<svg class="wod-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-9-9"/></svg>`;
-const wodLater = (label) => wodMsg("Noch nicht veröffentlicht", BOARD, "", "", label); // beim Termin Endurance „Endurance“ wie in der Box
-// Keine Verbindung → antippen → „Wird geladen …“ → Box (geklappt) oder „Weiterhin keine Verbindung“ mit kurzem Wackeln
-const TAP = ' role="button" tabindex="0"';
-const dl = l => l ? ` data-l="${l}"` : ""; // Beschriftung merken, damit nach dem Laden die passende Box kommt
-const wodOff = l => wodMsg("Keine Verbindung zu BTWB<b>Tippen zum Laden</b>", BOARD, " wod-retry-row", TAP + dl(l), l);
-const wodLoading = l => wodMsg("Wird geladen …", SPIN, "", ' aria-busy="true"' + dl(l), l);
-const wodAgain = l => wodMsg("Weiterhin keine Verbindung<b>Tippen zum Laden</b>", BOARD, " wod-retry-row is-again", TAP + dl(l), l);
-// Teamup (öffentliche Schnittstelle, je Kurs attending_count/max_occupancy/waiting_count): Belegung als Zeile, rechts der Knopf zum Kurs in der Teamup-App
-const ROW_PPL = `<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.4.1 4.3 1.7 4.9 4.8"/></svg>`;
-// Belegung oben rechts in der WOD-Box: „14/14“, dahinter das Personen-Symbol, bei Warteliste danach „1 wartet“
-// Link zum Kurs: in der Android-Hülle die Teamup-App (am Gerät geprüft), im Browser die Kursseite auf goteamup.com
-const TU_ID = "PROVIDER"; // Studio-ID aus den Einstellungen (nicht im Code)
-const tuHref = id => window.Capacitor?.isNativePlatform?.() ? `teamup:///business/${TU_ID}/schedule/event/${id}` : `https://goteamup.com/p/${TU_ID}/e/${id}/`;
-const tuChip = ({ n, max, wait = 0, id }) => `<a class="wod-tu" href="${tuHref(id)}" target="_blank" rel="noopener" title="Kurs in Teamup öffnen">${n}/${max}${ROW_PPL}${wait ? `${wait} wartet` : ""}</a>`;
-// Unbestätigt: Zeile zum Anmelden unter dem Datum, öffnet den Kurs in Teamup (App, im Browser die Kursseite); ist er voll, auf die Warteliste
-// Anmelden geht erst 10 Tage vor Beginn: davor ist die Zeile ausgegraut und kein Link (Annahme: genau 10 × 24 h vor Kursbeginn)
-const NOW = new Date(2026, 11, 21, 12), OPEN_DAYS = 10;
-// Wie lange noch bis zur Anmeldung, in der Sprache der App: „in 4 Tagen“, „in 5 Stunden“, „in 20 Minuten“
-const until = t => { const ms = t - NOW, rtf = new Intl.RelativeTimeFormat(LANG, { numeric: "always" });
-  return ms >= 864e5 ? rtf.format(Math.floor(ms / 864e5), "day") : ms >= 36e5 ? rtf.format(Math.floor(ms / 36e5), "hour") : rtf.format(Math.max(1, Math.ceil(ms / 6e4)), "minute"); };
-const opensAt = start => new Date(start - OPEN_DAYS * 864e5);
-// „Anmelden · Noch 1 Platz frei“: Aktion im Link-Blau, freie Plätze grau
-const joinText = tu => { const free = tu.max - tu.n; return `<span>Anmelden<span class="dt-aside"> · Noch ${free} ${free === 1 ? "Platz" : "Plätze"} frei</span></span>`; };
-const joinRow = tu => tu.start && opensAt(tu.start) > NOW
-  ? `<div class="dt-row is-off" aria-disabled="true">${ROW_LOCK}<div>Anmeldung ${until(opensAt(tu.start))} möglich</div></div>`
-  : `<a class="dt-row dt-link" href="${tuHref(tu.id)}" target="_blank" rel="noopener">${tu.n >= tu.max ? `${ROW_WAIT}<div>Auf die Warteliste setzen</div>` : `${ROW_JOIN}<div>${joinText(tu)}</div>`}</a>`;
-// Status: unbestätigt (nicht angemeldet) → angemeldet (in Teamup gebucht) → teilgenommen (angemeldet und vorbei)
-const detail = (day, time, wod, title = "Crossfit", tu = { n: 15, max: 14, past: true, id: 105646700 }) => `<div class="scrim"></div><section class="sheet detail"><div class="sh-grab"></div>
-  <div class="dt-head"><span class="dt-ico" data-cal="Sport">${fa("dumbbell")}</span>
-    <div class="dt-title"><b>${title}</b><span><i data-cal="Sport"></i>Sport · ${tu.booked === false ? (tu.past ? "nicht teilgenommen" : "unbestätigt") : tu.past ? "teilgenommen" : "angemeldet"}</span></div>
-    <button type="button" class="sh-x" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <div class="dt-rows">${wod.replace("<!--TU-->", tuChip(tu))}
-    <div class="dt-row">${ROW_CAL}<div>${day}<small>${time}</small></div></div>
-    ${tu.booked === false && !tu.past ? joinRow(tu) : ""}
-    <a class="dt-row dt-link" href="#">${ROW_LOC}<div>Beispielstr. 23</div></a></div>
-  <div class="dt-actions"><button type="button" class="dt-del">Löschen</button><button type="button" class="dt-edit">Bearbeiten</button></div></section>`;
-const col = (title, note, body) => `<div class="sk-col"><h2>${title}</h2><p>${note}</p><div class="sk-phone">${body}</div></div>`;
-window.renderWOD = () => document.getElementById("sk").innerHTML =
-  col("1a · WOD geladen: Mo 21.12.", "Nur bei Crossfit-Terminen. Belegung aus Teamup oben rechts (Schreibweise wie dort, 15/14 = überbucht); antippen öffnet die Anmeldung zu diesem Kurs in Teamup. Der Kurs ist vorbei und war gebucht: „teilgenommen“ statt „angemeldet“.",
-    detail("Montag, 21. Dezember", "16:45 – 17:45", wodFull("mo")))
-  + col("1b · WOD geladen: Di 22.12., Crossfit", "Hinweise wie „Rest as needed“ stehen klein unter den Übungen.",
-    detail("Dienstag, 22. Dezember", "16:45 – 17:45", wodFull("di"), "Crossfit", { n: 14, max: 14, wait: 1, id: 105777742 }))
-  + col("1c · WOD geladen: Di 22.12., Endurance", "Eigener Termin „Endurance“: nur der Endurance-Teil, Überschrift „Endurance Workout“ statt „Workout of the Day“. Die Tabata-Erklärung von BTWB fällt weg, sie steckt im Kopf.",
-    detail("Dienstag, 22. Dezember", "19:15 – 20:15", wodFull("diEnd", "Endurance Workout"), "Endurance", { n: 13, max: 14, id: 105719597 }))
-  + col("1d · WOD geladen: Mi 23.12.", "Langer Chipper mit zwölf Übungen: die Detailansicht scrollt.",
-    detail("Mittwoch, 23. Dezember", "16:45 – 17:45", wodFull("mi"), "Crossfit", { n: 14, max: 14, id: 105857659 }))
-  + col("2 · Zukünftiger Termin, Endurance", "Die Box veröffentlicht erst kurz vorher (ab 24.12. noch nichts). Hiutu schaut von selbst wieder nach.",
-    detail("Mittwoch, 30. Dezember", "19:15 – 20:15", wodLater("Endurance Workout"), "Endurance", { n: 13, max: 14, booked: false, id: 106058498 }))
-  + col("2b · Unbestätigt, Kurs voll", "Nur bei „unbestätigt“ gibt es unter dem Datum die Zeile zum Anmelden; sie öffnet den Kurs in der Teamup-App. Ist er voll, setzt sie einen stattdessen auf die Warteliste (Uhr mit Plus). Bei „angemeldet“ und „teilgenommen“ fehlt sie.",
-    detail("Dienstag, 22. Dezember", "16:45 – 17:45", wodFull("di"), "Crossfit", { n: 14, max: 14, wait: 1, booked: false, id: 105777742 }))
-  + col("2c · Unbestätigt, mehr als 10 Tage vorher", "Teamup nennt je Kurs, ab wann die Anmeldung offen ist (registrations_open_at, beim Studio 10 Tage vorher). Bis dahin ist die Zeile grau und nicht antippbar und sagt, wie lange es noch dauert.",
-    detail("Donnerstag, 31. Dezember", "17:00 – 18:00", wodLater(), "Crossfit", { n: 2, max: 14, booked: false, id: 106058498, start: new Date(2026, 11, 31, 17, 0) }))
-  + col("2d · Unbestätigt und vorbei", "Nicht gebucht und vorbei: „nicht teilgenommen“ statt „unbestätigt“, ohne Zeile zum Anmelden.",
-    detail("Montag, 21. Dezember", "12:00 – 13:00", wodFull("mo"), "Crossfit", { n: 13, max: 14, booked: false, past: true, id: 105648245 }))
-  + col("3 · Nicht erreichbar, Endurance", "BTWB antwortet nicht. Nur wenn auch keine gespeicherte Kopie da ist; sonst zeigt Hiutu die Kopie.",
-    detail("Dienstag, 22. Dezember", "19:15 – 20:15", wodOff("Endurance Workout"), "Endurance", { n: 13, max: 14, id: 105719597 }))
-  + col("3a · Nach dem Antippen: lädt", "Das Symbol dreht sich, die Zeile ist so lange nicht antippbar. In der Skizze lässt sich Karte 3 antippen: erst misslingt es, beim zweiten Mal klappt es.",
-    detail("Dienstag, 22. Dezember", "19:15 – 20:15", wodLoading("Endurance Workout"), "Endurance", { n: 13, max: 14, id: 105719597 }))
-  + col("3b · Geladen", "Die Zeile wird zur Box, die kurz einblendet. Mehr Bestätigung braucht es nicht.",
-    detail("Montag, 21. Dezember", "16:45 – 17:45", wodFull("mo").replace('class="dt-wod"', 'class="dt-wod is-new"')))
-  + col("3c · Wieder keine Verbindung", "Der Text wechselt zu „Weiterhin“, die Zeile wackelt kurz; antippen versucht es erneut.",
-    detail("Dienstag, 22. Dezember", "19:15 – 20:15", wodAgain("Endurance Workout"), "Endurance", { n: 13, max: 14, id: 105719597 }));
-renderWOD();
-// Yoga: wie Crossfit, aber ohne Workout; an dessen Stelle eine Zeile „Yoga-Kurs“ mit der Belegung
-const { FA: FA_APP } = await import(new URL("js/fa-icons.js", document.baseURI).href);
-const yogaIco = (() => { const [w, h, d] = FA_APP.yoga; return `<svg class="ic-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}"/></svg>`; })();
-const yogaRow = `<div class="dt-row wod-row">${ROW_PPL}<div>Yoga-Kurs</div><!--TU--></div>`;
-// Kein Kurs zur Uhrzeit: eigener Termin Crossfit um 15:00, in Teamup gibt es an dem Tag nur 11:00 und 12:15
-const noClass = (none) => {
-  let h = detail("Sonntag, 27. Dezember", "15:00 – 16:00", wodLater(), "Crossfit", { n: 0, max: 0, booked: false, id: 0 });
-  h = h.replace(/<a class="dt-row dt-link" href="[^"]*\/e\/0\/"[\s\S]*?<\/a>/, `<div class="dt-row is-off">${ROW_CALX}<div>Kein Kurs um 15:00<small>${none || `Verschieben auf <a class="nc-alt" href="#">11:00</a> · <a class="nc-alt" href="#">12:15</a>`}</small></div></div>`);
-  h = h.replace(/<a class="wod-tu"[\s\S]*?<\/a>/, "");
-  return h;
-};
-document.getElementById("sk").insertAdjacentHTML("beforeend",
-  col("4 · Kein Kurs zur Uhrzeit", "Eigener Termin um 15:00, in Teamup gibt es an dem Tag keinen Kurs zu der Zeit. Statt „Anmelden“ eine graue Zeile unter dem Datum, darunter die Kurszeiten des Tages; ein Klick verschiebt den Termin dorthin (ohne „Rückgängig“-Meldung, sie läge über den Details).", noClass())
-  + col("4b · Am ganzen Tag kein Kurs", "Gibt es an dem Tag gar keinen Kurs dieser Art, steht das statt der Zeiten.", noClass("An diesem Tag gibt es keinen Kurs"))
-  + col("5 · Yoga", "Yoga wird wie Crossfit und Endurance behandelt (Status, Anmelden, Warteliste, gesperrt, kein Kurs). Es gibt kein Workout; an seiner Stelle steht die Belegung in der Zeile „Yoga-Kurs“.", detail("Sonntag, 10. Januar", "12:45 – 13:45", yogaRow, "Yoga", { n: 5, max: 14, booked: false, id: 106466729, start: new Date(2027, 0, 10, 12, 45) }).replace(fa("dumbbell"), yogaIco)));
-// Karte 3 zum Ausprobieren: erster Versuch misslingt, zweiter klappt
-let tries = 0;
-const retry = row => {
-  const tu = row.querySelector(".wod-tu")?.outerHTML ?? "", put = html => { row.outerHTML = html.replace("<!--TU-->", tu); };
-  const at = [...document.querySelectorAll(".wod-row, .dt-wod")].indexOf(row);
-  const l = row.dataset.l; put(wodLoading(l));
-  setTimeout(() => { const now = [...document.querySelectorAll(".wod-row, .dt-wod")][at];
-    now.outerHTML = (tries++ ? (l ? wodFull("diEnd", l) : wodFull("mo")).replace('class="dt-wod"', 'class="dt-wod is-new"') : wodAgain(l)).replace("<!--TU-->", tu); }, 1400);
-};
-document.addEventListener("click", e => { const row = e.target.closest(".wod-retry-row"); if (row && !e.target.closest(".wod-tu")) retry(row); });
-document.addEventListener("keydown", e => { const row = e.target.closest?.(".wod-retry-row"); if (row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); retry(row); } });
-// Höhe an den Rahmen melden
-const $sk = document.body, report = () => { parent.postMessage({ wodH: Math.max($sk.scrollHeight, document.documentElement.scrollHeight) }, "*"); scrollTo(0, 0); };
-new ResizeObserver(report).observe($sk); report();
-</script>
-</template>
-<script type="module">
-import { FA_ALL as FA } from "./js/fa-all.js";
-const LOGO = `<svg viewBox="27 26 54 56"><rect x="31" y="30" width="30" height="48" rx="7" opacity=".55"/><rect x="44" y="40" width="33" height="22" rx="7"/><rect x="44" y="66" width="33" height="12" rx="6" opacity=".85"/></svg>`; // Hiutu-Logo (icons/icon.svg)
-const I = n => { if (n === "logo") return LOGO; const [w, h, d] = FA[n]; return `<svg viewBox="0 0 ${w} ${h}"><path d="${d}"/></svg>`; };
-// je Kalender aus Aquarell: c = Schriftfarbe (--calfg-*, Kreis und Knopfschrift), b = Fläche (--cal-*, Knopf), k = Punkt (--caldot-*, Balken im Überblick)
-const tint = x => ({ c: x, b: `color-mix(in srgb, ${x} 14%, #fff)` });
-const C = { work: { c: "#3d4657", b: "#e6e9ef", k: "#97a0b2" }, priv: { c: "#145e63", b: "#d3eef0", k: "#4fb3bb" }, sport: { c: "#1d437a", b: "#e3edf8", k: "#6f9be0" },
-  bday: { c: "#7a1f62", b: "#f6d6ee", k: "#d877bd" }, task: { c: "#4a5366", b: "#eceff4", i: "#848da0" }, imp: { c: "#c2405a", b: "#fde3e8" }, sys: { c: "#5a5870", b: "#eceef2" },
-  day: tint("#c2405a"), eve: tint("#2c3e78") }; // Tasks wie im Plan (--ds-task-*, wichtige --ds-task-imp-bg); Überblick morgens Rot, Rückblick abends Nachtblau
-// Kopfzeile nur „Hiutu“: kein Zusatz (subText), keine Uhrzeit (setShowWhen(false), Kotlin)
-const n = ({ t, b = "", body = "", sym, cal = "task", acts = [], chev = "⌃", cls = "" }) =>
-  `<div class="n ${cls}" style="--c:${C[cal].c};--cb:${C[cal].b}${C[cal].i ? `;--ci:${C[cal].i}` : ""}"><div class="si">${I(sym)}</div><div class="hd"><b>Hiutu</b><span class="chev">${chev}</span></div>
-   <div class="t">${t}</div>${b ? `<div class="b">${b}</div>` : ""}${body}${acts.length ? `<div class="acts">${acts.map(a => `<span>${a}</span>`).join("")}</div>` : ""}</div>`;
-const sec = (title, sub, why, body) => `${title ? `<h2>${title}<em>${sub}</em></h2>` : ""}${why ? `<p class="why">${why}</p>` : ""}<div class="shade">${body}</div>`;
-
-const EV = [["09:00", "Standup", "work", "30 Min"], ["12:30", "Mittag mit Kim", "priv", "1 Std"], ["15:00", "Redaktionskonferenz", "work", "1:30 Std"], ["16:45", "Crossfit", "sport", "1 Std"]];
-const TASKS = [["Steuererklärung abschicken", true], ["Geschenk für Anna besorgen", false], ["Fahrrad aufpumpen", false]];
-const bday = `<div class="bd">${I("cake-candles")}Anna hat Geburtstag</div>`;
-const taskRows = () => TASKS.map(([t, imp]) => `<div class="tk${imp ? " imp" : ""}"><i class="box"></i><span>${t}</span></div>`).join("");
-const overview = () => `<div class="ag">${bday}${EV.map(([h, t, k, d]) => `<div class="r" style="--k:${C[k].k}"><time>${h}</time><i></i><span>${t}</span></div>`).join("")}<hr>${taskRows()}</div>`;
-const evening = () => `<div class="ag">${taskRows()}</div>`;
-const kt = () => ` <span class="tag">Kotlin</span>`;
-
-document.getElementById("m").innerHTML = `
-<div class="col">
-  ${sec("1 · Termin", "zum Beginn oder früher (je Termin)", "Symbol = Icon des Termins (wie in der App), Farbe = Kalender. „Beitreten“ bei Link zu einem Videocall, „Route“ bei Ort.",
-    n({ t: "Redaktionskonferenz in 10 Minuten", b: "15:00–16:30", sym: "users", cal: "work", acts: ["Beitreten"] })
-    + n({ t: "Zahnarzt in 1 Stunde", b: "09:30–10:30 · Hauptstr. 5", sym: "tooth", cal: "priv", acts: ["Route"] }))}
-  <h2>2 · Task mit Uhrzeit</h2><p class="why">Wie bei Google: Titel = Task, darunter die Knöpfe. „Erledigt“ hakt ab, ohne die App zu öffnen (Kotlin); „Verschieben“ öffnet in der App ein Fenster mit Zeit und Tag. Wichtige: Glocke und Knöpfe in Rosé-Rot, sonst grau wie im Plan.</p>
-  <div class="shade">${n({ t: "Steuererklärung abschicken", sym: "bell", cal: "imp", acts: ["Erledigt", "Verschieben"] })
-    + n({ t: "Geschenk für Anna besorgen", sym: "bell", cal: "task", acts: ["Erledigt", "Verschieben"] })}</div>
-  <h2>3 · Tagesüberblick<em>optional, morgens</em>${kt()}</h2><p class="why">Antippen öffnet die Agenda. Der Kreis hakt den Task direkt ab.</p>
-  <div class="shade">${n({ t: "Heute", body: overview(), sym: "sun", cal: "day", chev: "⌄" })}</div>
+<h1>A · Zeichen nach der Aufnahme</h1>
+<p class="lede">Neue Vorschläge (die rote Welle beim Zuhören bleibt).</p>
+<div class="grid">
+  <section class="v"><h2>hört zu <small>bleibt so</small></h2><div class="live rec"><span class="ico wv"><i></i><i></i><i></i><i></i></span><p><span class="t">Zahnarzt</span> <span class="w">morgen um 10 Uhr</span></p></div></section>
+  <section class="v"><h2>A1 · Pause <small>zwei graue Striche: angehalten, es geht weiter</small></h2><div class="live idle"><span class="ico a1"><i></i><i></i></span><p><span class="t">Zahnarzt</span> <span class="w">morgen um 10 Uhr</span></p></div></section>
+  <section class="v"><h2>A2 · Welle wird zur Linie <small>die Balken sinken zu einer flachen grauen Linie (Ton aus)</small></h2><div class="live idle"><span class="ico a2"><i></i><i></i><i></i><i></i></span><p><span class="t">Zahnarzt</span> <span class="w">morgen um 10 Uhr</span></p></div></section>
+  <section class="v"><h2>A3 · Sprechblase <small>grauer Umriss: hier steht, was gesagt wurde</small></h2><div class="live idle"><span class="ico a3"><svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg></span><p><span class="t">Zahnarzt</span> <span class="w">morgen um 10 Uhr</span></p></div></section>
 </div>
-<div class="col">
-  <h2>4 · Abendrückblick<em>optional, abends, nur wenn Tasks offen sind</em>${kt()}</h2>
-  <div class="shade">${n({ t: "Noch offen", body: evening(), sym: "moon", cal: "eve", chev: "⌄", acts: ["Alle auf morgen"] })}</div>
-  ${sec("5 · Teamup: Anmeldung offen", "zum Zeitpunkt, ab dem man sich anmelden kann (10 Tage vorher)", "„Anmelden“ öffnet den Kurs in der alten Teamup-App (sonst Browser).",
-    n({ t: "Freie Plätze: Crossfit", b: "Do 31.12. · 11:00 · 1/14 belegt", sym: "dumbbell", cal: "sport", acts: ["Anmelden"] }))}
-  ${sec("5b · Crossfit startet", "normale Termin-Erinnerung (Vorlage: 45 Min vorher)", "Wie Meldung 1, in der Farbe von Sport. „Route“ öffnet den Ort in Maps.",
-    n({ t: "Crossfit in 45 Minuten", b: "16:45–17:45 · Beispielstr. 23", sym: "dumbbell", cal: "sport", acts: ["Route"] }))}
-  ${sec("6 · Teamup: Termin entfällt", "selten", "„Aus Kalender entfernen“ löscht ohne die App zu öffnen (Kotlin). Antippen öffnet den Termin in Hiutu.",
-    n({ t: "Crossfit Mi 23.12. entfällt", b: "16:45–17:45", sym: "calendar-xmark", cal: "sport", acts: ["Aus Kalender entfernen"] }))}
-  ${sec("7 · Geburtstag", "am Vortag", "",
-    n({ t: "Morgen: Anna hat Geburtstag", b: "wird 40 · Di 22.12.", sym: "cake-candles", cal: "bday", acts: ["Morgen früh erinnern"] }))}
-  ${sec("8 · Systemhinweise", "leise, nur wenn etwas klemmt", "",
-    n({ t: "Teamup lädt nicht", b: "Seit 3 Tagen kein Abruf möglich. Anmeldungen sind evtl. veraltet.", sym: "rotate", cal: "sys", cls: "silent", acts: ["Jetzt abrufen"] })
-    + n({ t: "Abgleich mit dem Rechner gestoppt", b: "Google-Anmeldung abgelaufen. Änderungen vom Rechner kommen nicht an.", sym: "cloud-arrow-up", cal: "sys", cls: "silent", acts: ["Neu anmelden"] }))}
+<h1 style="margin-top:34px">B · Mikrofon-Knopf nach der Aufnahme</h1>
+<p class="lede">Heute: weiß mit grauem Symbol. Während der Aufnahme bleibt er rosé und pulsiert.</p>
+<div class="grid fabs">
+  <section class="v"><h2>heute</h2><div class="stage"><span class="fab f0"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div></section>
+  <section class="v"><h2>B1 · Rosé-Rand <small>weiß, Symbol und dünner Ring in Rosé</small></h2><div class="stage"><span class="fab f1"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div></section>
+  <section class="v"><h2>B2 · Rosé, hell <small>zart rosé Fläche, Symbol rosé, ohne Pulsieren</small></h2><div class="stage"><span class="fab f2"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div></section>
+  <section class="v"><h2>B3 · wie der Plus-Knopf <small>Farbe des Plus-Knopfs, weißes Mikrofon</small></h2><div class="stage"><span class="fab f3"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div></section>
 </div>
-<div class="col">
-  <h2>Kanäle<em>Android-Einstellungen › Apps › Hiutu</em></h2>
-  <p class="why">Ton, Vibration und Pop-up stellt Android je Kanal ein; die App gibt nur Vorgaben.</p>
-  <div class="chan">
-    <div><span>Termine<small>Ton · Pop-up</small></span><i class="sw"></i></div>
-    <div><span>Tasks<small>Ton · Pop-up</small></span><i class="sw"></i></div>
-    <div><span>Wichtige Tasks<small>Ton · Pop-up · auch bei „Nicht stören“</small></span><i class="sw"></i></div>
-    <div><span>Sport (Teamup)<small>Ton · Pop-up</small></span><i class="sw"></i></div>
-    <div><span>Geburtstage<small>Ton</small></span><i class="sw"></i></div>
-    <div><span>Tagesüberblick<small>leise</small></span><i class="sw"></i></div>
-    <div><span>Abendrückblick<small>leise</small></span><i class="sw"></i></div>
-    <div><span>System<small>stumm</small></span><i class="sw"></i></div>
-  </div>
-  <h2>Einstellungen in der App<em>Einstellungen › Benachrichtigungen</em></h2>
-  <div class="chan">
-    <div><span>Tagesüberblick</span><span class="val">07:00</span><i class="sw off"></i></div>
-    <div><span>Abendrückblick<small>nur wenn Tasks offen sind</small></span><span class="val">20:00</span><i class="sw off"></i></div>
-    <div><span>Geburtstage<small>am Vortag</small></span><span class="val">19:00</span><i class="sw"></i></div>
-    <div><span>Teamup: Erinnerung zum Anmelden<small>Meldung 5, für deine offenen Kurse</small></span><i class="sw"></i></div>
-    <div><span>Teamup: Hinweis, wenn ein Kurs entfällt<small>Meldung 6</small></span><i class="sw"></i></div>
-  </div>
-  <p class="note">Termine aus ausgeblendeten Kalendern erinnern trotzdem.</p>
-</div>`;
-
-// ── Kleines Symbol im Kreis für Tagesüberblick und Abendrückblick: Android zeigt nur die Form in Weiß, die Kreisfarbe bestimmen wir.
-// Entschieden (2026-12-22): morgens Sonne mit spitzen Strahlen auf Sonnengelb, abends Mondsichel mit zwei Sternen auf Nachtblau (res/drawable/ic_stat_sun, ic_stat_moon)
-const MOON = "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z";
-const star = (x, y, r) => `M${x} ${y - r}l${r * .3} ${r * .7} ${r * .7} ${r * .3}-${r * .7} ${r * .3}-${r * .3} ${r * .7}-${r * .3}-${r * .7}-${r * .7}-${r * .3} ${r * .7}-${r * .3}z`;
-const g = inner => `<svg viewBox="0 0 24 24" fill="#fff">${inner}</svg>`;
-const W = (w = 2) => `stroke="#fff" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
-const EVEC = "#2c3e78";
-const EVE = g(`<g transform="translate(1.6 2.6) scale(.82)"><path d="${MOON}"/></g><path d="${star(18.2, 4.6, 2.3)}"/><path d="${star(20.6, 11, 1.4)}"/>`);
-const ray = (a, r0, r1, w) => { const c = Math.cos(a * Math.PI / 180), s = Math.sin(a * Math.PI / 180), cx = 12, cy = 16;
-  return `M${(cx + c * r1).toFixed(2)} ${(cy - s * r1).toFixed(2)}L${(cx + c * r0 - s * w).toFixed(2)} ${(cy - s * r0 - c * w).toFixed(2)}L${(cx + c * r0 + s * w).toFixed(2)} ${(cy - s * r0 + c * w).toFixed(2)}z`; };
-const rayC = (cx, cy, a, r0, r1, w) => { const c = Math.cos(a * Math.PI / 180), s = Math.sin(a * Math.PI / 180);
-  return `M${(cx + c * r1).toFixed(2)} ${(cy - s * r1).toFixed(2)}L${(cx + c * r0 - s * w).toFixed(2)} ${(cy - s * r0 - c * w).toFixed(2)}L${(cx + c * r0 + s * w).toFixed(2)} ${(cy - s * r0 + c * w).toFixed(2)}z`; };
-const dot = (a, r, rr) => `<circle cx="${(12 + Math.cos(a * Math.PI / 180) * r).toFixed(2)}" cy="${(15.5 - Math.sin(a * Math.PI / 180) * r).toFixed(2)}" r="${rr}"/>`;
-const DAY = g(`<circle cx="12" cy="12" r="5.5"/>${[0, 45, 90, 135, 180, 225, 270, 315].map(a => `<path d="${rayC(12, 12, a, 7, 12, 1.95)}"/>`).join("")}`), DAYC = "#c2405a";
-const withIcon = (html, glyph, bg, sub) => html.replace(/<div class="si">[\s\S]*?<\/div>/, `<div class="si" style="--ci:${bg};--c:${bg}">${glyph}</div>`).replace('class="n ', 'class="n has-lg ')
-  .replace(/<div class="t">([^<]*)<\/div>/, `<div class="t"><span>$1<small>${sub}</small></span></div>`);
-document.getElementById("ic").innerHTML = `<div class="ic-wrap"><h2>Tagesüberblick und Abendrückblick<em>kleines Symbol im Kreis, Form in Weiß</em></h2>
-  <div class="ic-row2"><div class="shade">${withIcon(n({ t: "Tagesüberblick", body: overview(), sym: "sun", cal: "day", chev: "⌄" }), DAY, DAYC, "Di 22.12. · 4 Termine, 3 Tasks")}</div>
-  <div class="shade">${withIcon(n({ t: "Offen von heute", body: evening(), sym: "moon", cal: "eve", chev: "⌄", acts: ["Alle auf morgen"] }), EVE, EVEC, "3 Tasks")}</div></div>
-  <div class="ic-pair"><span class="ic-glyph" style="--c:${DAYC}">${DAY}</span><span class="ic-glyph" style="--c:${EVEC}">${EVE}</span><span class="ic-glyph sm" style="--c:${DAYC}">${DAY}</span><span class="ic-glyph sm" style="--c:${EVEC}">${EVE}</span></div></div>`;
-// ── Teamup-Kontingent (30 Anmeldungen pro Kalendermonat): wo und wie die App den Stand zeigt. 1–3 Vorschläge
-const Q = { max: 30, used: 14, booked: 4, plan: 6 }, QT = { max: 30, used: 19, booked: 5, plan: 8 }; // normal, knapp (5 + 8 + 19 = 32: zu viel)
-const left = q => q.max - q.used - q.booked - q.plan;
-const bar = q => { const seg = (n, cls) => n > 0 ? `<i class="${cls}" style="flex:${n}"></i>` : ""; const over = Math.max(0, -left(q));
-  return `<div class="qb">${seg(q.used, "u")}${seg(q.booked, "b")}${seg(q.plan - over, "p")}${seg(over, "o")}${seg(left(q), "f")}</div>`; };
-const legend = q => `<div class="ql"><span><i class="u"></i>${q.used} besucht</span><span><i class="b"></i>${q.booked} angemeldet</span><span><i class="p"></i>${q.plan} geplant</span>${left(q) >= 0 ? `<span><i class="f"></i>${left(q)} frei</span>` : `<span class="warn"><i class="o"></i>${-left(q)} zu viel</span>`}</div>`;
-const ring = (q, s = 30) => { const r = 12, C2 = 2 * Math.PI * r, f = Math.min(1, (q.used + q.booked + q.plan) / q.max), tight = left(q) < 2;
-  return `<svg class="qr" width="${s}" height="${s}" viewBox="0 0 30 30"><circle cx="15" cy="15" r="${r}" class="tr"/><circle cx="15" cy="15" r="${r}" class="${tight ? "hot" : "on"}" stroke-dasharray="${f * C2} ${C2}" transform="rotate(-90 15 15)"/><text x="15" y="19">${Math.max(0, left(q))}</text></svg>`; };
-const det = (q, extra = "") => `<div class="qd"><div class="qd-h"><b>Crossfit</b><span>Mi 30.12. · 18:00–19:00</span></div>
-  <div class="qd-r"><span class="ico">⏱</span>Mi 30.12., 18:00–19:00</div><div class="qd-r"><span class="ico">＋</span>Anmelden <small>· Noch 6 Plätze frei</small></div>${extra}</div>`;
-const TU = {
-  1: { name: "Balken in den Details", sub: "Unter „Anmelden“ jedes Crossfit-/Endurance-/Yoga-Termins: der Monat als Balken, darunter die Zahlen",
-    html: q => det(q, `<div class="qd-q"><div class="qd-qh"><b>Dezember</b><span>${q.used + q.booked + q.plan} von ${q.max}</span></div>${bar(q)}${legend(q)}${left(q) < 0 ? `<p class="qhint">Einmal verzichten, sonst reicht der Monat nicht.</p>` : `<p class="qhint">Mit allem Geplanten bleiben ${left(q)} bis zum 31.12.</p>`}</div>`) },
-  2: { name: "Ring im Plan", sub: "Kleiner Ring oben rechts im Plan (frei übrig in der Mitte), Tippen öffnet die Übersicht; rot, wenn es knapp wird",
-    html: q => `<div class="qp"><div class="qp-h"><span class="qp-w">KW 52 · Dezember</span>${ring(q)}</div><div class="qp-g">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((d, i) => `<div><small>${d}</small>${[1, 3, 5].includes(i) ? `<em>Crossfit</em>` : ""}</div>`).join("")}</div>
-      <div class="qp-pop"><b>Teamup im Dezember</b>${bar(q)}${legend(q)}</div></div>` },
-  3: { name: "Zeile in der Meldung + Einstellungen", sub: "Die Meldung „Freie Plätze“ sagt, was danach übrig ist; Übersicht und Kontingent unter Einstellungen › Teamup",
-    html: q => `<div class="shade">${n({ t: "Freie Plätze: Crossfit", b: `Mi 30.12. · 18:00 · 8/14 belegt<br><span class="${left(q) < 2 ? "qwarn" : "qok"}">${left(q) < 0 ? `Mit dieser Anmeldung ${-left(q)} über dem Kontingent` : `Danach noch ${left(q)} von ${q.max} im Dezember`}</span>`, sym: "dumbbell", cal: "sport", acts: ["Anmelden"] })}</div>
-      <div class="qs"><b>Teamup-Kontingent</b><div class="qs-r"><span>Anmeldungen pro Monat</span><span class="val">${q.max}</span></div><div class="qs-r"><span>Zählt mit</span><span class="val">Crossfit, Endurance, Yoga</span></div><div class="qs-m"><div class="qd-qh"><b>Dezember</b><span>${q.used + q.booked + q.plan} von ${q.max}</span></div>${bar(q)}${legend(q)}</div><div class="qs-r"><span>Stand korrigieren</span><span class="val">${q.used} besucht ›</span></div></div>` },
-};
-let tuV = localStorage.getItem("sk-tu") ?? "1"; if (!(tuV in TU)) tuV = "1";
-const renderTu = () => {
-  const v = TU[tuV];
-  document.getElementById("tu").innerHTML = `<div class="ic-wrap"><h2>Variante ${tuV} · ${v.name}<em>${v.sub}</em></h2>
-    <p class="why">Gezählt wird aus dem Teamup-Feed (besucht und angemeldet) und aus deinen eigenen offenen Kursterminen (geplant). Zu spät Abgesagtes merkt sich die App als besucht.</p>
-    <div class="ic-row2"><div class="qcol"><h2>Normal</h2>${v.html(Q)}</div><div class="qcol"><h2>Knapp</h2>${v.html(QT)}</div></div></div>`;
-  document.querySelectorAll("#tupick button").forEach(b => b.classList.toggle("on", b.dataset.tu === tuV));
-};
-document.getElementById("tupick").insertAdjacentHTML("beforeend", Object.keys(TU).map(k => `<button type="button" data-tu="${k}">${k}</button>`).join(""));
-document.addEventListener("click", e => { const b = e.target.closest("[data-tu]"); if (b) { tuV = b.dataset.tu; localStorage.setItem("sk-tu", tuV); renderTu(); } });
-renderTu();
-// ── Knöpfe in den Meldungen: Android-Aktionen (nur Text, Farbe gibt Android vor) gegen eigene Knöpfe im Layout. 1–3: Gestaltung der eigenen
-const KC = { eve: ["#eceff8", "#4b5a8c", "#d3d9ee"], imp: ["#fcedf0", "#b5506a", "#f3cdd5"], priv: ["#e4f3f4", "#2f7f86", "#c3e4e6"], work: ["#eff1f5", "#5b6578", "#dadee6"] }; // Fläche, Schrift, Linie: blass wie Aquarell
-// Entschieden 2026-12-22: Variante 1 (getönte Pille), gebaut in TaskAlarms.buttons; Termine folgen, wenn ihre Meldungen in TaskAlarms.java umgezogen sind
-const KI = { "Alle auf morgen": "forward", "Erledigt": "circle-check", "Verschieben": "calendar-day", "Route": "location-arrow", "Beitreten": "video", "Anrufen": "phone" };
-const kbtn = (v, cal, acts) => { const [bg, fg, ln] = KC[cal]; return `<div class="kb kb1" style="--kbg:${bg};--kfg:${fg};--kln:${ln}">${acts.map(a => `<span>${I(KI[a] || "check")}${a}</span>`).join("")}</div>`; };
-const acts = (own, v, cal, a) => own ? kbtn(v, cal, a) : `<div class="acts-now">${a.map(x => `<span>${x}</span>`).join("")}</div>`;
-// Zustände: eingeklappt (ohne Knöpfe, bei beiden gleich), aufgeklappt, Pop-up oben (Heads-up: Android zeigt es aufgeklappt mit Aktionen; eigene Knöpfe dort über ein eigenes Pop-up-Layout)
-const card = (x, state, own, v, cls = "") => {
-  const h = n({ t: x.t, b: state === "zu" ? x.sum : x.b, body: state === "auf" ? x.body : "", sym: x.sym, cal: x.cal, chev: state === "zu" ? "⌄" : "⌃", cls });
-  return state === "zu" ? h : h.replace(/<\/div>$/, `${acts(own, v, x.cal, x.acts)}</div>`);
-};
-const KX = [
-  { t: "Offen von heute", sum: "3 Tasks", b: "", body: evening(), sym: "moon", cal: "eve", acts: ["Alle auf morgen"] },
-  { t: "Zahnarzt in 1 Stunde", sum: "09:30–10:30 · Hauptstr. 5", b: "09:30–10:30 · Hauptstr. 5", body: "", sym: "tooth", cal: "priv", acts: ["Route", "Anrufen"] },
-  { t: "Steuererklärung abschicken", sum: "", b: "", body: "", sym: "bell", cal: "imp", acts: ["Erledigt", "Verschieben"] },
-];
-const renderKb = () => {
-  const v = 1, col = own => `<div class="shade">${KX.map(x => card(x, "auf", own, v)).join("")}</div>`;
-  document.getElementById("kn").innerHTML = `<div class="ic-wrap" style="width:min(1100px,100%)"><h2>Eigene Knöpfe<em>Blasse Fläche im Ton des Kalenders, Schrift mittel, kein Rand (gebaut für Tasks und Abendrückblick)</em></h2>
-    <p class="why">Links, was Android heute zeigt: Aktionen als Text unter dem Inhalt, Farbe kommt vom System (hier Violett). Rechts unsere: als Teil des eigenen Layouts, Farbe vom Kalender. In beiden Fällen gibt es Knöpfe nur aufgeklappt und im Pop-up; eingeklappt zeigt Android bei keiner Meldung Knöpfe.</p>
-    <div class="kv"><b></b><b>Android-Aktionen<small>heute</small></b><b>Eigene Knöpfe<small>neu</small></b>
-      <b class="lab">Aufgeklappt<small>in der Leiste</small></b>${col(false)}${col(true)}
-      <b class="lab">Pop-up<small>kommt oben herein (Termine, Tasks)</small></b><div class="shade" style="background:none;padding:0">${card(KX[1], "hu", false, v, "hu")}</div><div class="shade" style="background:none;padding:0">${card(KX[1], "hu", true, v, "hu")}</div>
-      <b class="lab">Eingeklappt<small>beide gleich, ohne Knöpfe</small></b><div class="shade">${KX.slice(0, 2).map(x => card(x, "zu", false, v)).join("")}</div><div class="shade">${KX.slice(0, 2).map(x => card(x, "zu", true, v)).join("")}</div></div></div>`;
-};
-renderKb();
-// ── Alle Meldungen, wie sie heute gebaut sind (notify.js alarmPlan/digestPlan, TaskAlarms.java), Stand 2026-12-23. Texte und Farben aus dem Code
-// Kreis des kleinen Symbols = Farbe der Meldung (setColor/iconColor); Symbol überall das Hiutu-Logo, außer Sonne/Mond. Eigene Knöpfe: Farben wie TaskAlarms.buttons
-const hx = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), toHex = a => "#" + a.map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
-const mixC = (a, b, t) => toHex(hx(a).map((v, i) => v * t + hx(b)[i] * (1 - t)));
-const pill = col => { const [r, gg, b] = hx(col), lum = (.2126 * r + .7152 * gg + .0722 * b) / 255; return [mixC(col, "#ffffff", .12), lum < .25 ? mixC(col, "#ffffff", .82) : mixC(col, "#000000", .78)]; };
-const HOOK = `<svg viewBox="0 0 24 24"><path d="M4.5 12.8l4.8 4.8L19.5 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`; // Erledigt: schlichter Haken (entschieden 2026-12-23)
-const AI = { "Erledigt": "hook", "Verschieben": "calendar-day", "Alle auf morgen": "forward", "Route": "location-arrow", "Anrufen": "phone", "Beitreten": "video", "Anmelden": "user-plus" };
-const own = (col, a) => { const [bg, fg] = pill(col); return `<div class="kb kb1" style="--kbg:${bg};--kfg:${fg}">${a.map(x => `<span>${AI[x] === "hook" ? HOOK : I(AI[x])}${x}</span>`).join("")}</div>`; };
-const txt = a => `<div class="acts-now">${a.map(x => `<span>${x}</span>`).join("")}</div>`;
-const AL_SYM = { logo: LOGO, sun: DAY, moon: EVE };
-// Eine Meldung aufgeklappt; kb: "own" (eigene Knöpfe), "txt" (Android-Aktionen des Plugins), "plan" (geplant: eigene Knöpfe nach dem Umzug)
-const al = ({ col, t, b = "", body = "", sym = "logo", a = [], kb = "txt", sum = "", solid = false }) =>
-  `<div class="n" style="--c:${col}"><div class="si" style="--ci:${col}">${AL_SYM[sym] || I(sym)}</div><div class="hd"><b>Hiutu</b>${sum ? `<span>· ${sum}</span>` : ""}<span class="chev">⌃</span></div>
-   <div class="t">${t}</div>${b ? `<div class="b">${b}</div>` : ""}${body}${a.length ? (kb === "txt" ? txt(a) : solid ? `<div class="kb kb1" style="--kbg:#eceff8;--kfg:#4b5a8c">${a.map(x => `<span>${AI[x] === "hook" ? HOOK : I(AI[x])}${x}</span>`).join("")}</div>` : own(col, a)) : ""}</div>`;
-const spec = rows => `<dl class="spec">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
-const box = (nr, title, sub, who, cards, rows, plan) => `<section class="alc"><h2>${nr} · ${title}<em>${sub}</em><span class="tag ${who === "Java" ? "" : "pl"}">${who}</span></h2>
-  <div class="shade">${cards}</div>${spec(rows)}${plan ? `<p class="why"><b>Nach dem Umzug nach Java:</b></p><div class="shade">${plan}</div>` : ""}</section>`;
-const COL = { work: "#97a0b2", priv: "#4fb3bb", sport: "#6f9be0", bday: "#d877bd", task: "#6b7487", imp: "#c2405a", day: "#c2405a", eve: "#2c3e78", none: "#e2506a" };
-const dRows = (rows, done = []) => `<div class="ag">${rows}</div>`;
-const tkRow = (t, imp) => `<div class="tk rt${imp ? " imp" : ""}"><span>${t}</span><i class="box"></i></div>`; // Kreis rechts wie in der App
-const evRow = (h, t, k) => `<div class="r" style="--k:${COL[k]}"><time>${h}</time><i></i><span>${t}</span></div>`;
-document.getElementById("al").innerHTML = `<div class="ic-wrap" style="width:min(1240px,100%)"><h2>Alle Meldungen<em>Stand 23.12., so wie sie heute gebaut sind; aufgeklappt (eingeklappt zeigt Android nur Titel und Text, keine Knöpfe)</em></h2>
-<p class="why">Kreis = Farbe der Meldung, darin das kleine Symbol: das Icon des Termins bzw. Tasks (Überblick/Rückblick Sonne bzw. Mond, „Hiutu kurz öffnen“ das Logo). Zu helle Kreisfarben dunkelt Android selbst ab. Alle Meldungen zeigt TaskAlarms.java mit eigenen Knöpfen.</p>
-<div class="algrid">
-${box(1, "Termin", "je Erinnerung des Termins (Vorlauf)", "Java",
-  al({ col: COL.priv, sym: "tooth", t: "Zahnarzt in 1 Stunde", b: "09:30–10:30 · Hauptstr. 5", a: ["Route"], kb: "own" })
-  + al({ col: COL.work, sym: "users", t: "Redaktionskonferenz in 10 Minuten", b: "15:00–16:30", a: ["Beitreten"], kb: "own" })
-  + al({ col: COL.priv, sym: "hand-holding-medical", t: "Physiotherapie morgen", b: "11:00–11:45", a: ["Anrufen"], kb: "own" })
-  + al({ col: COL.work, sym: "handshake", t: "Kundengespräch", b: "14:00–15:00", a: ["Beitreten", "Anrufen"], kb: "own" })
-  + al({ col: COL.sport, sym: "dumbbell", t: "Crossfit in 45 Minuten", b: "16:45–17:45 · Beispielstr. 23", a: ["Route"], kb: "own" }),
-  [["Titel", "Termin + Vorlauf: „in 10 Minuten“, „in 1 Stunde“, „in 2 Stunden“, „morgen“, „in 3 Tagen“; zum Beginn nur der Titel"],
-   ["Text", "„09:30–10:30“ und, wenn der Ort eine Adresse ist, „· Hauptstr. 5“ (kurz); ganztägig: „Ganztägig“ (Meldung um 9:00)"],
-   ["Knöpfe", "Beitreten (video), Anrufen (phone), Route (location-arrow): öffnen Videocall, Telefon bzw. Maps direkt. Anrufen und Route nie zusammen"],
-   ["Antippen", "öffnet den Termin in Hiutu"], ["Kanal", "Termine (Ton, Vibration, Pop-up)"], ["Farbe", "Punktfarbe des Kalenders"], ["Symbol", "Icon des Termins"]])}
-${box(2, "Task mit Uhrzeit", "zur Uhrzeit des Tasks", "Java",
-  al({ col: COL.imp, sym: "bell", t: "Steuererklärung abschicken", a: ["Erledigt", "Verschieben"], kb: "own" })
-  + al({ col: COL.task, sym: "seedling", t: "Blumen gießen", a: ["Erledigt"], kb: "own" }),
-  [["Titel", "Titel des Tasks, kein Text darunter (auch kein Vorlauf, Tasks erinnern zur Uhrzeit)"],
-   ["Knöpfe", "Erledigt (schlichter Haken), Verschieben (calendar-day); wiederkehrende Tasks nur Erledigt. Beide wirken ohne die App zu öffnen"],
-   ["Antippen", "öffnet den Task in Hiutu"], ["Kanal", "Aufgaben mit Uhrzeit (Ton, Vibration, Pop-up)"],
-   ["Farbe", "wichtig Rosé-Rot #c2405a, sonst Grau #6b7487 (wie in der App, etwas dunkler, sonst dunkelt Android ab)"], ["Symbol", "Icon des Tasks (ohne eigenes: Glocke)"]])}
-${box(3, "Tagesüberblick", "morgens, Standard 08:00, nur wenn es Termine oder Tasks gibt", "Java",
-  al({ col: COL.day, sym: "sun", t: "Tagesüberblick", body: dRows(`<div class="bd">${I("cake-candles")}Anna</div>` + evRow("09:00", "Standup", "work") + evRow("12:30", "Mittag mit Kim", "priv") + evRow("16:45", "Crossfit", "sport") + `<hr>` + tkRow("Steuererklärung abschicken", true) + tkRow("Geschenk für Anna besorgen")) }),
-  [["Titel", "„Tagesüberblick“; eingeklappt darunter „4 Termine · 3 Tasks“"],
-   ["Zeilen", "Ganztägiges zuerst (Geburtstag mit Torte, nur der Titel des Eintrags), dann Termine mit Zeit und Balken; Linie; Tasks mit Kreis rechts, wichtige zuerst und rot, keine Uhrzeit. Ab 11 Zeilen „+ N weitere“"],
-   ["Kreis", "hakt ab, ohne die App zu öffnen; die Zeile verschwindet, die Zählung oben passt sich an; ist nichts mehr übrig, verschwindet die Meldung"], ["Knöpfe", "keine"],
-   ["Antippen", "öffnet die Agenda (Seite 1)"], ["Kanal", "Tagesüberblick und Abendrückblick (leise, ohne Pop-up), ohne Uhrzeit im Kopf"]])}
-${box(4, "Abendrückblick", "abends, Standard 21:00, nur wenn Tasks von heute offen sind", "Java",
-  al({ col: COL.eve, sym: "moon", t: "Offen von heute", body: dRows(tkRow("Steuererklärung abschicken", true) + tkRow("Geschenk für Anna besorgen") + tkRow("Fahrrad aufpumpen")), a: ["Alle auf morgen"], kb: "own", solid: true }),
-  [["Titel", "„Offen von heute“; eingeklappt „3 Tasks“"], ["Zeilen", "nur offene Tasks des Tages, wichtige zuerst"],
-   ["Kreis", "rechts; hakt ab, die Zeile verschwindet; ist nichts mehr offen, verschwindet die Meldung"],
-   ["Knöpfe", "Alle auf morgen (forward): verschiebt alle offenen auf morgen, ohne die App zu öffnen. Fläche helles Blau #eceff8, Schrift und Symbol #4b5a8c (wie unter „Knöpfe“). <b>Text noch offen</b>"],
-   ["Antippen", "öffnet die Agenda"], ["Kanal", "wie Tagesüberblick (leise)"]])}
-${box(5, "Teamup: Anmeldung offen", "wenn die Anmeldung für deinen offenen Kurstermin öffnet (10 Tage vorher)", "Java",
-  al({ col: COL.sport, sym: "dumbbell", t: "Freie Plätze: Crossfit", b: "Do 31.12. · 11:00 · 1/14 belegt", a: ["Anmelden"], kb: "own" }),
-  [["Titel", "„Freie Plätze: “ + Titel des eigenen Termins (Crossfit, Endurance, Yoga)"], ["Text", "Wochentag, Datum, Beginn, Belegung „n/max belegt“ zum Zeitpunkt der Planung"],
-   ["Knöpfe", "Anmelden (user-plus): öffnet den Kurs in der Teamup-App (über Hiutu)"], ["Antippen", "öffnet den Termin in Hiutu"], ["Kanal", "Teamup-Anmeldung (Ton, Vibration, Pop-up)"]])}
-${box(6, "Hiutu kurz öffnen", "einen Tag bevor die geplanten Erinnerungen enden (180 Tage bzw. 400 Alarme)", "Java",
-  al({ col: COL.none, t: "Hiutu kurz öffnen", b: "Erinnerungen sind bis 24.3. geplant. Einmal öffnen, dann plant Hiutu weiter." }),
-  [["Knöpfe", "keine"], ["Antippen", "öffnet Hiutu"], ["Kanal", "Termine"], ["Farbe", "Koralle #e2506a (kein Kalender), Symbol Hiutu-Logo"]])}
-</div>
-<p class="why">Nur entworfen, nicht gebaut: Teamup „Termin entfällt“, Geburtstag am Vortag, Systemhinweise (Reiter „Benachrichtigungen“).</p></div>`;
-</script>
-<script>
-// Umschalter: #wod in der Adresse öffnet die WOD-Skizze
-const $wod = document.getElementById("wod"), $m = document.getElementById("m"), $ic = document.getElementById("ic"), $tu = document.getElementById("tu"), $tup = document.getElementById("tupick"), $kn = document.getElementById("kn");
-const pick = p => {
-  document.getElementById("al").hidden = p !== "al"; $m.hidden = p !== "m"; $wod.hidden = p !== "wod"; $ic.hidden = p !== "ic"; $tu.hidden = $tup.hidden = p !== "tu"; $kn.hidden = p !== "kn";
-  document.querySelectorAll(".pick [data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === p));
-  history.replaceState(null, "", p === "al" ? location.pathname : "#" + p);
-};
-document.querySelectorAll(".pick [data-p]").forEach(b => b.onclick = () => pick(b.dataset.p));
-pick(["#wod", "#ic", "#tu", "#kn", "#m"].includes(location.hash) ? location.hash.slice(1) : "al");
-</script>
 </body>
 </html>

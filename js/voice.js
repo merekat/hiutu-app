@@ -1,0 +1,756 @@
+// Spracheingabe, Logik ohne Oberfläche: gesprochenen Satz in Felder zerlegen (parseVoice), Folgesätze zusammenführen (mergeVoice)
+// und Fehlendes aus früheren Einträgen bzw. Wortlisten ergänzen (guessVoice). Die Oberfläche (Sprechblase) steht in dictate.js und sheet.js.
+// ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+// Ohne KI: feste Muster je Sprache. Was keinem Muster gehört und kein Füllwort ist, wird Titel.
+import { addDays, EXTRA, isoDay, mins, pad2, TASKS } from "core";
+import { LANG } from "i18n";
+// Welche Erkennung live läuft. Deutsch: Google-Dienst (auf dem Gerät gehen die Minuten verloren: „12 Uhr“ statt „12:30“, deine Aufnahmen vom 2026-12-24); Englisch: auf dem Gerät (weniger Fehler); Hebräisch: nur Google. voice-ondevice = "on" bzw. "0" schaltet um
+// Kölner Phonetik: Wörter, die im Deutschen gleich klingen, bekommen denselben Code („Odet“, „Odit“, „Oded“ → 022)
+export function phonetic(word) {
+  const w = word.toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "s").replace(/ph/g, "f").replace(/[^a-z]/g, "");
+  let out = "";
+  for (let i = 0; i < w.length; i++) {
+    const c = w[i], p = w[i - 1] || "-", n = w[i + 1] || "-"; // „-“: Wortrand (passt in keine Buchstabenliste)
+    let d;
+    if ("aeijouy".includes(c)) d = "0";
+    else if (c === "h") d = "";
+    else if (c === "b") d = "1";
+    else if (c === "p") d = n === "h" ? "3" : "1";
+    else if ("dt".includes(c)) d = "csz".includes(n) ? "8" : "2";
+    else if ("fvw".includes(c)) d = "3";
+    else if ("gkq".includes(c)) d = "4";
+    else if (c === "c") d = i === 0 ? ("ahkloqrux".includes(n) ? "4" : "8") : ("sz".includes(p) ? "8" : "ahkoqux".includes(n) ? "4" : "8");
+    else if (c === "x") d = "ckq".includes(p) ? "8" : "48";
+    else if (c === "l") d = "5";
+    else if ("mn".includes(c)) d = "6";
+    else if (c === "r") d = "7";
+    else if ("sz".includes(c)) d = "8";
+    else d = "";
+    out += d;
+  }
+  return out.replace(/(.)\1+/g, "$1").replace(/(?!^)0/g, "");
+}
+// Bekannte Namen (Kalender, Listen, frühere Titel und Orte) gegen Hörfehler: klingt ein Wort (oder zwei Wörter zusammen) wie ein bekannter Eigenname, gilt der Name
+// („Odet“ → „Oded“, „Mail Prep“ → „Meal Prep“, „in Durance“ → „Endurance“). Nur groß geschriebene Namen und Codes ab 3 Stellen (kurze Codes passen auf zu vieles)
+export function fixNames(text, names) {
+  const known = new Map(), have = new Set();
+  for (const n of names || []) {
+    const ws = String(n).split(/[^\p{L}]+/u).filter(Boolean);
+    ws.forEach(w => have.add(w.toLowerCase()));
+    if (!ws.length || ws.length > 2 || ws[0][0] !== ws[0][0].toUpperCase() || ws[0][0] === ws[0][0].toLowerCase()) continue;
+    const code = ws.map(phonetic).join(" ");
+    if (code.replace(/ /g, "").length >= 3 && ws.join("").length >= 4 && !known.has(code)) known.set(code, ws.join(" "));
+    if (ws.length === 1 && code.length >= 3) known.set("+" + code, ws[0]); // für zwei gehörte Wörter, die zusammen klingen wie der Name
+  }
+  const toks = [...text.matchAll(/\p{L}+/gu)];
+  const out = [];
+  let last = 0;
+  for (let i = 0; i < toks.length; i++) {
+    const a = toks[i], b = toks[i + 1], wa = a[0], gap = b ? text.slice(a.index + wa.length, b.index) : "";
+    const pick = (code, words) => { const k = known.get(code); return k && words.some(w => !have.has(w.toLowerCase())) && words.join(" ").toLowerCase() !== k.toLowerCase() ? k : null; };
+    let hit = null, n = 1;
+    if (b && /^\s+$/.test(gap)) { hit = pick(phonetic(wa) + " " + phonetic(b[0]), [wa, b[0]]) || pick("+" + phonetic(wa + b[0]), [wa, b[0]]); if (hit) n = 2; }
+    if (!hit && wa.length >= 3) hit = pick(phonetic(wa), [wa]);
+    if (!hit) continue;
+    const end = n === 2 ? b.index + b[0].length : a.index + wa.length;
+    out.push(text.slice(last, a.index), hit); last = end; i += n - 1;
+  }
+  out.push(text.slice(last));
+  return out.join("");
+}
+export const voiceOnDevice = () => { const v = localStorage.getItem("voice-ondevice"); return LANG === "en" ? v !== "0" : LANG === "de" && v === "on"; };
+import { norm } from "icons";
+
+const B = "(?<![\\p{L}\\p{N}])", E = "(?![\\p{L}\\p{N}])"; // Wortgrenzen auch für Umlaute und Hebräisch (\b kennt nur a–z)
+const alt = o => Object.keys(o).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+
+// ---------- Wörter je Sprache ----------
+const DE = {
+  num: { ein: 1, eine: 1, einen: 1, einer: 1, eins: 1, zwei: 2, drei: 3, vier: 4, "fünf": 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, "zwölf": 12, "fünfzehn": 15, zwanzig: 20, "dreißig": 30, vierzig: 40, "fünfundvierzig": 45, neunzig: 90, halbe: .5, halben: .5, "eine halbe": .5, "einer halben": .5, "eine dreiviertel": .75, dreiviertel: .75, anderthalb: 1.5, eineinhalb: 1.5, zweieinhalb: 2.5, "dreizehn": 13, vierzehn: 14, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19, einundzwanzig: 21, zweiundzwanzig: 22, dreiundzwanzig: 23, vierundzwanzig: 24, "fünfundzwanzig": 25, "fünfunddreißig": 35, "fünfzig": 50, "fünfundfünfzig": 55 },
+  unit: { min: 1, "min.": 1, minute: 1, minuten: 1, std: 60, "std.": 60, stunde: 60, stunden: 60, tag: 1440, tage: 1440, tagen: 1440, woche: 10080, wochen: 10080, viertelstunde: 15, dreiviertelstunde: 45 },
+  wd: { sonntag: 0, montag: 1, dienstag: 2, mittwoch: 3, donnerstag: 4, freitag: 5, samstag: 6, sonnabend: 6 },
+  wdPl: { sonntags: 0, montags: 1, dienstags: 2, mittwochs: 3, donnerstags: 4, freitags: 5, samstags: 6 },
+  month: { januar: 1, "jänner": 1, februar: 2, "märz": 3, april: 4, mai: 5, juni: 6, juli: 7, august: 8, september: 9, oktober: 10, november: 11, dezember: 12 },
+  rel: { heute: 0, morgen: 1, "übermorgen": 2, "am kommenden tag": 1, "am nächsten tag": 1, "am folgenden tag": 1, "nächsten tag": 1, "kommenden tag": 1, "in zwei tagen": 2 },
+  relPart: "früh|morgen|vormittag|mittag|nachmittag|abend|nacht", relAm: "früh|morgen|vormittag|mittag",
+  every: "jeden|jede|jedes|alle",
+  repWord: { "täglich": "daily", "wöchentlich": "weekly", monatlich: "monthly", "jährlich": "yearly" },
+  chatter: "wie ich sagte|wie ich schon sagte|wie gesagt|ich sage dir|ich sag dir|sag ich dir|ich sage mal|sagen wir mal|sagen wir|und zwar|na ja|nun ja|ach ja|ach so|ähm|äh|öhm|hm|okay|ok|genau|eigentlich|irgendwie|sozusagen|quasi|bitte|danke|ich hätte gern|ich hätte gerne|ich möchte|ich will|mach mal|mach bitte|trag ein|trage ein|eintragen|bitte eintragen|leg an|lege an|anlegen|erstelle|erstell|speicher|speichern|neuer eintrag|einen neuen|eine neue|trag mal ein|trag bitte ein|trag mir ein|trage mir ein|trag mal|kannst du mir bitte|kannst du bitte|kannst du mir|kannst du|könntest du|würdest du|mach mir bitte|mach mir|einen eintrag für|einen eintrag|eintrag für|setz mir bitte|setz mir|setze mir|noch schnell|wir treffen uns|ich treffe mich|ich habe|ich hab|wir haben|es gibt",
+  noRep: "keine wiederholung|ohne wiederholung|nicht wiederholen|wiederholen nie|wiederholung nie|nur einmal|einmalig",
+  repUnit: { tag: "daily", woche: "weekly", monat: "monthly", jahr: "yearly", tage: "d", wochen: "w", monate: "m", morgen: "daily", abend: "daily", werktag: "1w:12345", wochentag: "1w:12345" },
+  on: "am|an|diesen|kommenden|nächsten|den",
+  at: "um|ab|gegen",
+  from: "von",
+  to: "bis",
+  oclock: "uhr",
+  half: "halb",
+  pm: "nachmittags|abends|am nachmittag|am abend|heute abend",
+  am: "morgens|vormittags|früh|am morgen|am vormittag|nachts|in der nacht",
+  midnight: "mitternacht|um mitternacht", past: "nach", toH: "vor", quarter: "viertel", threeQ: "dreiviertel",
+  noon: "mittags",
+  noonAt: "mittags|zu mittag|am mittag|um mittag",
+  forDur: "für|dauert|dauer|geht|dauert etwa|dauert ungefähr|dauert circa",
+  before: "vorher|davor|früher|im voraus|vor beginn|vor dem termin|vor dem start|vor start|vor(?=\\s+(?:erinner|benachrichtig|informier|bescheid|meld))",
+  remindWord: "erinnern|erinnere mich|benachrichtigen|benachrichtige mich|informieren|informiere mich|bescheid geben|bescheid sagen|melden", please: "bitte|mich",
+  noNotify: "keine benachrichtigung|ohne benachrichtigung|keine erinnerung|ohne erinnerung|nicht erinnern|nicht benachrichtigen|keine meldung|ohne meldung|keinen alarm|ohne alarm|kein alarm",
+  atStart: "zur startzeit|zum start|zum beginn|pünktlich|zu beginn",
+  note: "notiz|anmerkung|hinweis",
+  noteLead: "und als|als|unter|in die|in der|mit der|mit|und die|die|eine|einer", noteIs: "ist|lautet|soll sein|schreibe mir auf|schreib mir auf|schreibe auf|schreib auf|dazu",
+  link: "link|webseite|website|url|internetseite",
+  dot: "punkt",
+  imp: "als wichtig markieren|wichtig markieren|als wichtig|ganz wichtig|sehr wichtig|ganz dringend|wichtig|dringend|unbedingt|hohe priorität|mit priorität",
+  showCal: "nur im kalender anzeigen|im kalender anzeigen|nur im kalender|nur in den kalender",
+  showList: "versteckt|nicht im kalender|nur in der liste|verstecken",
+  icon: "mit dem icon|mit icon|mit dem symbol|mit symbol|icon|symbol",
+  iconLead: "soll|sollte|ist|sei|wäre|wird|nimm|nehmen wir|bitte", art: "ein|eine|einen|einem|der|die|das|den", iconTail: "sein|haben|werden|nehmen|bitte",
+  calKw: "der kalender ist|der kalender soll|kalender ist|im kalender|in den kalender|kalender",
+  listKw: "die liste ist|liste ist|auf die liste|in die liste|auf der liste|liste",
+  task: "reminder|erinnere mich daran|erinnere mich an|erinnere mich|erinner mich|erinnert mich|erinnerung an|erinnerung für|erinnerung|ich muss noch|ich muss|neue aufgabe|neuer task|neues todo|neues to-do|neuer tag|lege einen task an|leg einen task an|lege eine aufgabe an|leg eine aufgabe an|denk daran|denk dran|vergiss nicht|nicht vergessen|merk dir|merke dir|notier dir|notiere|ich darf nicht vergessen|to-do|to do|todo|aufgabe|task|tag",
+  remindTask: "erinnere mich daran|erinnere mich an|erinnere mich|erinner mich|erinnert mich|erinnerung|denk daran|denk dran|vergiss nicht|nicht vergessen|merk dir|merke dir|ich darf nicht vergessen|ich muss noch|ich sollte",
+  event: "neuer termin|termin",
+  place: "bei|beim|im|in der|in|an der|am|auf dem|auf der|ort|adresse|treffpunkt",
+  filler: ["um", "am", "an", "und", "zu", "bitte", "ich", "mich", "mir", "noch", "dann", "also", "äh", "ähm", "ein", "eine", "einen", "der", "die", "das", "den", "dem", "daran", "dass", "für", "mit", "auf", "in", "im", "von", "bis", "erinnern", "erinnere", "benachrichtigen", "informieren", "uhr", "es", "ist", "wird", "werden", "will", "wollen", "geht", "darum", "er", "sie", "wir", "du", "kann", "soll", "sollte", "möchte", "muss", "habe", "hat", "haben", "sein", "würde", "dran", "also", "so", "jetzt", "mal", "doch", "ja", "nur", "gerne", "gern", "dauern", "dauert", "dauer", "beginnt", "beginnen", "startet", "starten", "fängt", "anfangen", "endet", "enden", "los", "statt", "stattfinden", "findet", "daraus", "mach", "hab", "uns", "termin", "eintrag", "schnell", "zum", "zur", "einmal", "kein", "keine", "keinen"],
+  edgeOnly: ["einmal", "zum", "zur", "und", "ein", "eine", "einen", "der", "die", "das", "den", "dem", "für", "mit", "auf", "in", "im", "von", "bis"], // nur am Rand eines Titelstücks weg, in der Mitte bleiben sie („Milch und Brot“)
+  inner: ["zu"], // auch mitten im Titel weg („Brot zu kaufen“ → „Brot kaufen“)
+  // Korrektur: was danach kommt, ersetzt das passende Feld; „nicht X, sondern Y“ und „Y statt X“ streichen X
+  cmdSave: "okay speichern|ok speichern|okay dann speichern|dann speichern|jetzt speichern|bitte speichern|speichern bitte|und speichern|so speichern|so passt das speichern|passt speichern|fertig speichern|gut speichern|alles klar speichern|speichern|speicher das|speichere das|speicher das ab|speichere das ab|speicher ab|speichere ab|abspeichern|eintrag speichern|termin speichern|task speichern|aufgabe speichern|den eintrag speichern|den termin speichern|speicher es|speichere es|trag das ein|trag es ein|trag ihn ein|eintragen bitte|ich bestätige|leg das an|leg es an|anlegen bitte|passt so|das wars|das war's|das ist alles",
+  cmdDrop: "verwerfen|verwirf das|verwirf es|verwirf|eintrag verwerfen|termin verwerfen|alles verwerfen|lösch das|lösche das|lösch es|lösche es|lösch den eintrag|lösche den eintrag|eintrag löschen|termin löschen|task löschen|alles löschen|abbrechen bitte|okay abbrechen|ok abbrechen|dann abbrechen|vergiss es|vergiss das|vergiss den eintrag|nicht speichern|bitte nicht speichern|doch nicht speichern|doch nicht|nein doch nicht|lass es|lass das|lass gut sein|weg damit|schmeiß das weg|schmeiß weg|neu anfangen|noch mal von vorne|nochmal von vorne|von vorne",
+  corr: "ich sagte doch|ich sagte|ich hab gesagt|ich habe gesagt|sie sagte|ich meinte|ich meine|ich wollte sagen|ich korrigiere|korrigiere|korrektur|nein nein|nein|nee|ne doch|doch lieber|lieber doch|besser gesagt|genauer gesagt|vielmehr|beziehungsweise|bzw|das war falsch|das ist falsch|falsch|stimmt nicht|das stimmt nicht|quatsch|sorry|entschuldigung|verzeihung|ach nein|äh nein|oh nein|halt|stopp|moment|warte|gemeint war|gemeint ist|richtig ist|es muss heißen|muss heißen|es heißt|streich das|vergiss das|ich verbessere|verbesserung|ach so nein|also doch|das heißt|oder besser|oder nein|oder doch|oder nicht",
+  not: "nicht|kein|keine|keinen", but: "sondern", neg: "kein|keine|keinen|nicht",
+  allDay: "ganztägig|ganztags|den ganzen tag", nextWeek: "nächste woche|kommende woche|nächster woche",
+  titleKw: "der titel ist|der titel lautet|der titel soll|titel ist|titel lautet|titel soll|titel|überschrift|es heißt|nenne es|nenn es|name ist|name",
+  durAfter: "dauern|dauert|lang|dauernd|dauer",
+  iconAlias: "ikon|eikon|aikon|heike|eike|haiko|ike",
+  eventIn: "ein termin|einen termin|als termin|ist ein termin|termin und kein|terminen|termin",
+  taskIn: "eine aufgabe|ein task|einen task|als task|als aufgabe|ist eine aufgabe|ist ein task|als erinnerung|eine erinnerung|als todo|als to-do|als to do|ein todo|ein to-do|auf die todo-liste|auf die to-do-liste|auf meine liste|auf die liste", instead: "statt|anstatt|anstelle von|anstelle|an stelle von",
+  street: "straße|strasse|str|weg|platz|allee|gasse|ring|damm|ufer|chaussee|steig|pfad|markt|stieg|berg|hof|park|brücke|tor|garten|kamp|feld|graben",
+  ord: { ersten: 1, zweiten: 2, dritten: 3, vierten: 4, "fünften": 5, sechsten: 6, siebten: 7, achten: 8, neunten: 9, zehnten: 10, elften: 11, "zwölften": 12, dreizehnten: 13, vierzehnten: 14, "fünfzehnten": 15, sechzehnten: 16, siebzehnten: 17, achtzehnten: 18, neunzehnten: 19, zwanzigsten: 20, einundzwanzigsten: 21, zweiundzwanzigsten: 22, dreiundzwanzigsten: 23, vierundzwanzigsten: 24, "fünfundzwanzigsten": 25, sechsundzwanzigsten: 26, siebenundzwanzigsten: 27, achtundzwanzigsten: 28, neunundzwanzigsten: 29, "dreißigsten": 30, "einunddreißigsten": 31 },
+  monthly: "(?:am\\s+)?(?:ersten|1\\.)\\s+(?:jedes|jeden|im)\\s+monats?",
+  wdRange: "bis",
+  eventVerbs: ["gehen", "essen", "treffen", "feiern", "spielen", "fahren", "fliegen", "tanzen", "schwimmen", "trainieren", "joggen", "laufen", "wandern", "frühstücken"],
+  taskVerbs: ["kaufen", "einkaufen", "besorgen", "holen", "abholen", "anrufen", "bezahlen", "überweisen", "erledigen", "schreiben", "schicken", "zurückgeben", "bestellen", "buchen", "putzen", "reparieren", "aufräumen", "waschen", "packen", "kündigen", "beantragen"],
+};
+const EN = {
+  num: { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, "forty five": 45, ninety: 90, half: .5, "half an": .5, "one and a half": 1.5, thirteen: 13, fourteen: 14, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, "twenty five": 25, "thirty five": 35, fifty: 50, "fifty five": 55 },
+  unit: { min: 1, mins: 1, minute: 1, minutes: 1, hour: 60, hours: 60, hr: 60, hrs: 60, day: 1440, days: 1440, week: 10080, weeks: 10080 },
+  wd: { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 },
+  wdPl: { sundays: 0, mondays: 1, tuesdays: 2, wednesdays: 3, thursdays: 4, fridays: 5, saturdays: 6 },
+  month: { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 },
+  rel: { today: 0, tonight: 0, tomorrow: 1, "the day after tomorrow": 2, "day after tomorrow": 2, "the next day": 1, "the following day": 1, "next day": 1 },
+  relPart: "morning|noon|afternoon|evening|night", relAm: "morning|noon",
+  every: "every|each",
+  repWord: { daily: "daily", weekly: "weekly", monthly: "monthly", yearly: "yearly", annually: "yearly" },
+  chatter: "i want to go|i want to|i'd like to|as i said|like i said|let's say|you know|well|okay|ok|uh|um|erm|hmm|actually|basically|please|thanks|thank you|i'd like|i want|create|add|schedule|put in|save|new entry|can you|could you|would you|please add|set up|put in",
+  noRep: "no repeat|don't repeat|do not repeat|does not repeat|no recurrence|just once|only once|one time",
+  repUnit: { day: "daily", week: "weekly", month: "monthly", year: "yearly", days: "d", weeks: "w", months: "m", morning: "daily", evening: "daily", weekday: "1w:12345", workday: "1w:12345" },
+  on: "on|this|next|coming",
+  at: "at|around|from",
+  from: "from",
+  to: "to|until|till",
+  oclock: "o'clock|oclock|o clock|a clock",
+  half: "half past",
+  pm: "pm|p\\.m\\.|in the afternoon|in the evening|tonight",
+  am: "am|a\\.m\\.|in the morning|at night",
+  midnight: "midnight|at midnight", past: "past|after", toH: "to|before", quarter: "quarter", threeQ: "",
+  noon: "at noon",
+  noonAt: "at noon|at midday|noon",
+  forDur: "for",
+  before: "before|beforehand|ahead|earlier",
+  remindWord: "remind me|reminder|notify me|alert me", please: "please",
+  noNotify: "no notification|no notifications|without notification|no reminder|without reminder|no alert|don't remind me|do not remind me|don't notify me",
+  atStart: "at start time|at the start time|at the start|at start|on time",
+  note: "note|notes",
+  noteLead: "and as a|and as|as a|as|with a|with|add a|and the|the", noteIs: "is|says|should say",
+  link: "link|website|url",
+  dot: "dot",
+  imp: "important|urgent",
+  showCal: "only in the calendar|only in calendar|calendar only",
+  showList: "hidden|hide it|not in the calendar|only in the list",
+  icon: "with the icon|with icon|with the symbol|icon",
+  iconLead: "should be|will be|is|as|to be|please", art: "a|an|the", iconTail: "please",
+  calKw: "the calendar is|calendar is|in the calendar|in calendar|calendar",
+  listKw: "the list is|list is|on the list|to the list|on list|list",
+  task: "creator reminder|create a reminder|create reminder|add a reminder|set a reminder|remind me to|remind me|i need to|i have to|i must|new task|new to do|new todo|reminder to|reminder|don't forget to|don't forget|todo|to do|task",
+  remindTask: "creator reminder|create a reminder|create reminder|remind me to|remind me|don't forget to|don't forget|reminder",
+  event: "new event|appointment|event",
+  place: "at|in|at the|in the|location|address",
+  filler: ["at", "on", "and", "to", "please", "i", "me", "the", "a", "an", "then", "so", "uh", "um", "for", "with", "in", "from", "remind", "o'clock", "it", "is", "will", "be", "want", "go", "going", "it's", "i'm", "need", "should", "would", "just", "really", "that", "appointment", "event", "add", "this", "not", "no"],
+  edgeOnly: ["to", "and", "the", "a", "an", "for", "with", "in", "from", "on", "at"],
+  inner: [],
+  cmdSave: "okay save it|ok save it|okay save|ok save|save it|save this|save that|save the entry|save the event|save the task|save the appointment|go ahead and save|please save|save please|and save|then save|save|add it|add that|confirm|confirm it|create it|that's it|that's all",
+  cmdDrop: "delete|discard it|discard this|discard that|discard|delete it|delete this|delete that|delete the entry|delete the event|delete the task|cancel it|cancel that|cancel this|cancel|never mind|nevermind|forget it|forget that|scrap that|scrap it|throw it away|don't save|do not save|start over|start again",
+  corr: "i said|no i said|i meant|i mean|what i meant|i wanted to say|correction|no no|no wait|no sorry|nope|sorry|scratch that|make that|change that to|rather|or rather|actually no|that's wrong|wrong|wait|hold on|i correct|let me correct|no actually|actually no|or rather|i mean",
+  not: "not", but: "but", neg: "not|no|isn't",
+  allDay: "all day|all-day|whole day", nextWeek: "next week",
+  titleKw: "the title is|the title's|the titless|title is|title's|titless|title should be|title|call it|name it|name is",
+  durAfter: "long",
+  iconAlias: "eye con|i con|ikon",
+  eventIn: "an event|an appointment|as an event|is an event|is an appointment|appointment|event",
+  taskIn: "creator reminder|create a reminder|create reminder|add a reminder|set a reminder|a task|as a task|is a task|a to do|as a reminder|a reminder|as a to do|as a todo|on my to do list|on my list", instead: "instead of|rather than",
+  street: "street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd|way|place|square|court",
+  ord: { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12, fifteenth: 15, twentieth: 20, "twenty first": 21, thirtieth: 30, "thirty first": 31 },
+  monthly: "(?:on\\s+)?the\\s+(?:first|1st)\\s+of\\s+(?:every|each)\\s+month",
+  wdRange: "to|through|till|until",
+  eventVerbs: ["go", "meet", "eat", "play", "fly", "dance", "swim", "run", "train"],
+  taskVerbs: ["water", "file", "check", "walk", "bake", "take", "bring", "renew", "prepare", "submit", "empty", "feed", "mow", "remember", "buy", "get", "pick", "call", "pay", "finish", "write", "send", "return", "order", "book", "clean", "fix", "tidy", "wash", "pack", "cancel", "apply"],
+};
+const HE = {
+  num: { "אחת": 1, "אחד": 1, "שתיים": 2, "שתי": 2, "שני": 2, "שלוש": 3, "שלושה": 3, "ארבע": 4, "חמש": 5, "שש": 6, "שבע": 7, "שמונה": 8, "תשע": 9, "עשר": 10, "עשרים": 20, "שלושים": 30, "חצי": .5 },
+  unit: { "דקה": 1, "דקות": 1, "שעה": 60, "שעות": 60, "יום": 1440, "ימים": 1440, "שבוע": 10080, "שבועות": 10080 },
+  unitWord: { "שעתיים": 120, "יומיים": 2880, "שבועיים": 20160, "חצי שעה": 30, "רבע שעה": 15 },
+  wd: { "ראשון": 0, "שני": 1, "שלישי": 2, "רביעי": 3, "חמישי": 4, "שישי": 5, "שבת": 6 },
+  wdPl: {},
+  month: { "ינואר": 1, "פברואר": 2, "מרץ": 3, "אפריל": 4, "מאי": 5, "יוני": 6, "יולי": 7, "אוגוסט": 8, "ספטמבר": 9, "אוקטובר": 10, "נובמבר": 11, "דצמבר": 12 },
+  rel: { "היום": 0, "הערב": 0, "מחר": 1, "מחרתיים": 2, "למחרת": 1, "ביום למחרת": 1 },
+  relPart: "בבוקר|בצהריים|אחר הצהריים|בערב|בלילה", relAm: "בבוקר|בצהריים",
+  every: "כל",
+  repWord: {},
+  chatter: "כמו שאמרתי|כמו שאמרתי כבר|בעצם|אוקיי|טוב|אממ|בבקשה|תודה|אני רוצה|תוסיף|תוסיפי|תיצור|תשמור",
+  noRep: "בלי חזרה|ללא חזרה|חד פעמי|פעם אחת",
+  repUnit: { "יום": "daily", "שבוע": "weekly", "חודש": "monthly", "שנה": "yearly" },
+  wdPre: "ביום|יום|ב",
+  on: "ביום|יום",
+  at: "בשעה|ב-|ב|סביב",
+  from: "מ-|מ|משעה",
+  to: "עד",
+  oclock: "",
+  half: "",
+  pm: "אחר הצהריים|אחה״צ|בערב|בלילה",
+  am: "בבוקר",
+  noon: "בצהריים",
+  noonAt: "בצהריים",
+  forDur: "למשך|במשך",
+  before: "לפני|מראש",
+  remindWord: "להזכיר לי|תזכיר לי|תזכירי לי|להזכיר|תזכורת", please: "בבקשה",
+  noNotify: "בלי התראה|ללא התראה|בלי תזכורת|ללא תזכורת|אל תזכיר לי",
+  atStart: "בזמן|בהתחלה",
+  note: "הערה|הערות",
+  link: "קישור|אתר|לינק",
+  dot: "נקודה",
+  imp: "חשוב|דחוף",
+  showCal: "רק ביומן",
+  showList: "מוסתר|לא ביומן|רק ברשימה",
+  icon: "עם האייקון|עם אייקון|עם הסמל|עם סמל|אייקון",
+  calKw: "ביומן|יומן",
+  listKw: "לרשימה|ברשימה|רשימה",
+  task: "תזכיר לי|תזכירי לי|תזכירו לי|אני צריך|אני צריכה|צריך|צריכה|משימה",
+  event: "פגישה חדשה|אירוע",
+  place: "אצל|במקום|בכתובת|כתובת|מקום",
+  filler: ["ו", "את", "של", "עם", "בבקשה", "אני", "לי", "גם", "אז"],
+  edgeOnly: ["ו", "את", "של", "עם"],
+  inner: [],
+  cmdSave: "שמור את זה|תשמור את זה|שמרי את זה|שמור|תשמור|שמרי|לשמור|אישור|תאשר|סיימתי|זהו",
+  cmdDrop: "מחק את זה|תמחק את זה|מחקי את זה|מחק|תמחק|מחקי|בטל את זה|תבטל|בטל|ביטול|לא לשמור|אל תשמור|עזוב|תשכח מזה|שכח מזה|תתחיל מחדש",
+  corr: "אמרתי|התכוונתי|כוונתי|כלומר|לא לא|לא נכון|סליחה|תיקון|רגע|בעצם|טעות|יותר נכון",
+  not: "לא", but: "אלא", instead: "במקום",
+  street: "",
+  taskVerbs: ["לקנות", "להביא", "לאסוף", "להתקשר", "לשלם", "לסיים", "לכתוב", "לשלוח", "להחזיר", "להזמין", "לנקות", "לתקן", "לסדר", "לכבס", "לארוז", "לבטל"],
+};
+const WORDS = { de: DE, en: EN, he: HE };
+
+// ---------- Zerlegen ----------
+// Ergebnis: kind ("event" | "task" | null = offen), f (erkannte Felder), segs (der Text in Stücken mit Gruppe für die Pillen:
+// title, when, where, imp, show, icon, note; "kind" = Steuer- und Füllwort, blass; "" = ungenutzt, normal)
+function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = [] } = {}) {
+  const W = WORDS[lang] || DE, src = String(text || "");
+  const low = src.toLowerCase();
+  const claims = []; // [a, b, group]
+  const free = (a, b) => !claims.some(([x, y]) => a < y && b > x);
+  const claim = (a, b, g) => { if (a < b) claims.push([a, b, g]); };
+  const f = {};
+  let kind = null;
+  const num = s => { s = s.trim().toLowerCase(); return /^\d+([.,]\d+)?$/.test(s) ? Number(s.replace(",", ".")) : W.num[s]; };
+  const NUM = `(\\d+(?:[.,]\\d+)?|${alt(W.num)})`, UNIT = `(${alt(W.unit)})`;
+  const re = (s, fl = "giu") => new RegExp(s, fl);
+  // läuft ein Muster über den Text; fn(m) liefert die Stücke [[von, bis, Gruppe], …] relativ zum Treffer oder false (kein Treffer)
+  const each = (pattern, fn) => {
+    for (const m of low.matchAll(re(pattern))) {
+      if (!free(m.index, m.index + m[0].length)) continue;
+      const parts = fn(m);
+      if (!parts) continue;
+      parts.forEach(([a, b, g]) => claim(m.index + a, m.index + (b === Infinity ? m[0].length : b), g));
+    }
+  };
+  const pos = (m, i) => { const at = m[0].lastIndexOf(m[i]); return [at, at + m[i].length]; };
+
+  // Notiz: alles nach dem Schlüsselwort
+  // endet vor einem neuen Feld („Notiz … Icon Bücher“, „… als Icon Elefant“) oder vor der nächsten Notiz; die letzte Notiz zählt
+  const nLead = W.noteLead ? `(?:(?:${W.noteLead})\\s+)*` : "";
+  const noteStop = re(`[\\s,.;:]+(?:(?:und|dann|also|and|then|ו)\\s+)*${nLead}(?=(?:${[W.icon, W.calKw, W.listKw, W.showCal, W.showList, W.note].filter(Boolean).join("|")})${E})`);
+  each(`${B}${nLead}(?:${W.note})${E}(?:\\s+(?:${W.noteIs || "$^"})${E})*\\s*:?\\s*(?=\\S)`, m => {
+    const a = m[0].length, rest = low.slice(m.index + a), k = rest.search(noteStop), end = a + (k >= 0 ? k : rest.length), gap = k >= 0 ? rest.slice(k).match(new RegExp(noteStop.source, "iu"))[0].length : 0;
+    const v = src.slice(m.index + a, m.index + end).trim();
+    if (!v) return false;
+    f.note = v;
+    return [[0, a, "kind"], [a, end, "note"], [end, end + gap, "kind"]]; // „… als Icon“: das „als“ gehört nicht in den Titel
+  });
+  // Link
+  each(`${B}(${W.link})${E}\\s*:?\\s*([\\p{L}\\p{N}][\\p{L}\\p{N}\\-_/:.?=&%#~]*(?:\\s+(?:${W.dot})\\s+[\\p{L}]{2,})*)`, m => {
+    let v = m[2].replace(re(`\\s+(?:${W.dot})\\s+`), ".").replace(/[.,;]+$/, "");
+    if (!/[.]/.test(v)) return false;
+    f.link = /^https?:\/\//i.test(v) ? v : "https://" + v;
+    const [a] = pos(m, 2);
+    return [[0, a, "kind"], [a, a + m[2].replace(/[.,;]+$/, "").length, "where"]];
+  });
+  // Füllformulierungen („wie ich sagte“, „ähm“, „trag ein“): blass, nie im Titel
+  each(`${B}(?:${W.chatter})${E}[,.]?`, m => [[0, m[0].length, "kind"]]);
+  // Benachrichtigung: „eine Stunde vorher (erinnern)“, „zur Startzeit erinnern“
+  const lead = (n, u) => Math.round(n * u);
+  if (W.noNotify) each(`${B}(?:${W.noNotify})${E}`, m => { f.notify = "none"; return [[0, m[0].length, "when"]]; }); // „keine Benachrichtigung“
+  if (W.unitWord) each(`(?:(?:${W.remindWord})\\s+)?${B}(${alt(W.unitWord)})${E}\\s+(?:${W.before})${E}(?:\\s+(?:${W.please}\\s+)?(?:${W.remindWord})${E})?`, m => { f.notify = W.unitWord[m[1]]; return [[0, m[0].length, "when"]]; });
+  each(`(?:(?:${W.remindWord})\\s+)?${B}${NUM}\\s*${UNIT}${E}\\s+(?:${W.before})${E}(?:\\s+(?:${W.please}\\s+)?(?:${W.remindWord})${E})?`, m => {
+    const n = num(m[1]), u = W.unit[m[2]];
+    if (n == null || !u) return false;
+    f.notify = lead(n, u);
+    const head = m[0].indexOf(m[1]), tail = m[0].lastIndexOf(m[2]) + m[2].length;
+    const vor = m[0].slice(tail).match(re(`^\\s+(?:${W.before})`, "iu"))?.[0].length || 0;
+    return [[0, head, "kind"], [head, tail + vor, "when"], [tail + vor, m[0].length, "kind"]];
+  });
+  each(`(?:(?:${W.remindWord})\\s+)?${B}(?:${W.atStart})${E}(?:\\s+(?:${W.please}\\s+)?(?:${W.remindWord})${E})?`, m => { f.notify = 0; return [[0, m[0].length, "when"]]; });
+  // „erinnere mich an …“, „Erinnerung …“, „vergiss nicht …“ ohne „… vorher“: das ist ein Task (die Vorlaufzeit hat sich oben schon ihre Wörter genommen)
+  if (W.remindTask) each(`${B}(?:${W.remindTask})${E}`, m => { if (!f.type) kind = f.type = "task"; return [[0, m[0].length, "kind"]]; });
+  // Wiederholen: „jeden Donnerstag“, „jeden Montag und Mittwoch“, „jede Woche“, „alle 2 Wochen“, „täglich“
+  const WD = alt(W.wd);
+  each(`${B}(?:${W.every})\\s+(?:(?:${W.wdPre || "\\0"})\\s*)?((?:${WD})(?:(?:\\s*,\\s*|\\s+(?:und|and|ו|${W.wdRange || "\\0"})\\s+|\\s+)(?:${WD}))*)${E}`, m => {
+    let days = [...m[1].matchAll(re(`${B}(${WD})${E}`))].map(x => W.wd[x[1]]);
+    if (W.wdRange && days.length === 2 && re(`${B}(?:${W.wdRange})${E}`).test(m[1])) { const out = []; for (let d = days[0]; ; d = (d + 1) % 7) { out.push(d); if (d === days[1] || out.length > 7) break; } days = out; } // „Montag bis Freitag“
+    f.rep = days.length === 1 ? "weekly" : `1w:${[...new Set(days)].sort().join("")}`;
+    f.date ??= isoDay(days.map(d => nextWd(today, d, false)).sort((a, b) => a - b)[0]); // erster Termin der Serie
+    return [[0, m[0].length, "when"]];
+  });
+  if (Object.keys(W.wdPl).length) each(`${B}(${alt(W.wdPl)})${E}`, m => { f.rep = "weekly"; f.date ??= isoDay(nextWd(today, W.wdPl[m[1]], true)); return [[0, m[0].length, "when"]]; });
+  if (W.monthly) each(`${B}${W.monthly}${E}`, m => { f.rep = "monthly"; const t = new Date(today); f.date ??= isoDay(t.getDate() === 1 ? t : new Date(t.getFullYear(), t.getMonth() + 1, 1)); return [[0, m[0].length, "when"]]; }); // „am ersten jedes Monats“
+  each(`${B}(?:${W.noRep})${E}`, m => { f.rep = "none"; return [[0, m[0].length, "when"]]; }); // „keine Wiederholung“: ausdrücklich nie
+  each(`${B}(?:${W.every})\\s+(?:${NUM}\\s+)?(${alt(W.repUnit)})${E}`, m => {
+    const u = W.repUnit[m[2]], n = m[1] ? num(m[1]) : 1;
+    if (u.length === 1) { if (!(n > 0)) return false; f.rep = `${n}${u}`; }
+    else f.rep = u;
+    return [[0, m[0].length, "when"]];
+  });
+  if (Object.keys(W.repWord).length) each(`${B}(${alt(W.repWord)})${E}`, m => { f.rep = W.repWord[m[1]]; return [[0, m[0].length, "when"]]; });
+  if (W.allDay) each(`${B}(?:${W.allDay})${E}`, m => { f.allDay = true; return [[0, m[0].length, "when"]]; });
+  if (W.nextWeek) each(`${B}(?:${W.nextWeek})${E}`, m => { f.date ??= isoDay(nextWd(today, 1, false)); return [[0, m[0].length, "when"]]; }); // Montag der nächsten Woche, ein Wochentag danach gilt
+  // Datum: heute/morgen, „am Freitag“, „am 24. Dezember“, „am 24.12.“, „in 3 Tagen“
+  each(`${B}(${alt(W.rel)})${E}(?:\\s+(${W.relPart}))?${E}`, m => { // „morgen früh“, „heute Abend“: Tageszeit gilt für die Uhrzeit
+    if (lang === "de" && m[1] === "morgen" && /guten\s*$/i.test(low.slice(0, m.index))) return false;
+    f.date = isoDay(addDays(today, W.rel[m[1]]));
+    if (m[1] === "tonight" || m[1] === "הערב" || (m[2] && !re(`^(?:${W.relAm})$`, "iu").test(m[2]))) f.pm = true;
+    else if (m[2] && !/mittag|noon/.test(m[2])) f.am = true; // „morgen früh um 6“ = 6 Uhr
+    return [[0, m[0].length, "when"]];
+  });
+  each(`${B}(?:(?:${W.on})\\s+){0,2}(?:${W.wdPre ? `(?:${W.wdPre})\\s*` : ""})?(${WD})${E}`, m => {
+    if (lang === "he" && !/^(ביום|יום|ב)/.test(m[0])) return false; // Hebräisch: „שני“ ist auch „zweiter“: nur mit „יום“
+    f.date = isoDay(nextWd(today, W.wd[m[1]], false));
+    return [[0, m[0].length, "when"]];
+  });
+  const MON = alt(W.month);
+  const ORD = W.ord ? alt(W.ord) : "\\0", dayOf = x => /^\d/.test(x) ? +x : W.ord?.[x];
+  each(`${B}(?:(?:am|den|on|the|ב)\\s+)?(\\d{1,2}(?!\\d)|${ORD})(?:\\.|st|nd|rd|th)?\\s*(?:of\\s+)?(?:(${MON})|(\\d{1,2})\\.)(?:\\s*(\\d{4}))?${E}`, m => {
+    const d = dayOf(m[1]), mo = m[2] ? W.month[m[2]] : +m[3];
+    if (!(d >= 1 && d <= 31 && mo >= 1 && mo <= 12)) return false;
+    f.date = isoDay(dateOf(today, d, mo, m[4] ? +m[4] : null));
+    return [[0, m[0].length, "when"]];
+  });
+  // „am 24 12“ (Erkennung ohne Punkte), „am 25.“ bzw. „am dritten“ ohne Monat: dieser Monat, schon vorbei = nächster
+  each(`${B}(?:am|den)\\s+(\\d{1,2})\\s+(\\d{1,2})(?!\\s*(?:${W.oclock || "\\0"}|[:.]|\\d|${alt(W.unit)}))${E}`, m => { const d = +m[1], mo = +m[2]; if (!(d >= 1 && d <= 31 && mo >= 1 && mo <= 12)) return false; f.date = isoDay(dateOf(today, d, mo, null)); return [[0, m[0].length, "when"]]; });
+  each(`${B}(?:am|den|on the|the)\\s+(\\d{1,2}\\.|\\d{1,2}(?:st|nd|rd|th)|${ORD})(?!\\s*\\d)${E}`, m => {
+    const d = dayOf(m[1].replace(/\D+$/, "")) ?? dayOf(m[1]); if (!(d >= 1 && d <= 31)) return false;
+    const nx = /^\s+(\p{L}+)/u.exec(src.slice(m.index + m[0].length))?.[1]; if (nx && /^\p{Lu}/u.test(nx)) return false; // „am ersten Weihnachtstag“
+    const t = new Date(today); t.setHours(0, 0, 0, 0); let x = new Date(t.getFullYear(), t.getMonth(), d); if (x < t) x = new Date(t.getFullYear(), t.getMonth() + 1, d);
+    f.date = isoDay(x); return [[0, m[0].length, "when"]];
+  });
+  each(`${B}(?:on\\s+)?(${MON})\\s+(\\d{1,2})(?:st|nd|rd|th)?${E}`, m => { f.date = isoDay(dateOf(today, +m[2], W.month[m[1]], null)); return [[0, m[0].length, "when"]]; });
+  each(`${B}(?:in|בעוד)\\s+${NUM}\\s+(${alt({ ...W.unit })})${E}`, m => {
+    const n = num(m[1]), u = W.unit[m[2]];
+    if (!n || u < 1440) return false;
+    f.date = isoDay(addDays(today, n * u / 1440));
+    return [[0, m[0].length, "when"]];
+  });
+  // Uhrzeit: „von 10 bis 12 Uhr“, „um 15 Uhr“, „um 15:30“, „15 Uhr 30“, „halb drei“, „bis 16 Uhr“, „für eine Stunde“
+  const H = `(\\d{1,2}|${alt(W.num)})`, MW = `(\\d{1,2}|${alt(Object.fromEntries(Object.entries(W.num).filter(([, v]) => v >= 5 && v < 60 && v % 1 === 0)))})`, TM = `${H}(?:[:.](\\d{2}))?(?:\\s*(?:${W.oclock || "\\0"})(?:\\s+${MW}(?!\\s*(?:${alt(W.unit)})${E}))?)?`;
+  const dayPart = s => re(`^\\s*(?:${W.pm})${E}`, "iu").test(s) ? "pm" : re(`^\\s*(?:${W.am})${E}`, "iu").test(s) ? "am" : re(`^\\s*(?:${W.noon})${E}`, "iu").test(s) ? "noon" : "";
+  const partLen = s => (s.match(re(`^\\s*(?:${W.pm}|${W.am}|${W.noon})${E}`, "iu"))?.[0] || "").length;
+  const hhmm = (h, m, part, explicit) => {
+    h = num(h); m = m ? num(String(m)) : 0;
+    if (h == null || m == null || h > 24 || m > 59 || h !== Math.floor(h) || m !== Math.floor(m)) return null;
+    if ((part === "pm" || f.pm && part !== "am") && h < 12) h += 12;
+    else if (part === "noon" && h <= 6) h += 12; // „zwei Uhr mittags“
+    else if (!part && !explicit && !f.am && h >= 1 && h <= 5) h += 12; // „um 3“ ohne Tageszeit: nachmittags; „um 6“ eher früh (Aufstehen, Abflug, Training)
+    if (part === "am" && h === 12) h = 0;
+    return `${pad2(h % 24)}:${pad2(m)}`;
+  };
+  // Tageszeit irgendwo im Satz („abends um 8“, „nachts um 2“): gilt für die Uhrzeit
+  each(`${B}(?:${W.pm})${E}`, m => { f.pm = true; return [[0, m[0].length, "when"]]; });
+  each(`${B}(?:${W.am})${E}`, m => { if (lang === "en" && m[0] === "am") return false; f.am = true; return [[0, m[0].length, "when"]]; });
+  if (W.midnight) each(`${B}(?:${W.midnight})${E}`, () => { f.start = "00:00"; return [[0, Infinity, "when"]]; });
+  // „viertel nach zehn“, „zehn vor drei“, „fünf nach halb vier“, „dreiviertel vier“, „quarter past nine“
+  if (W.past) each(`${B}(?:(?:${W.at})\\s+)?(${W.quarter}|half|\\d{1,2}|${alt(W.num)})\\s+(${W.past}|${W.toH})\\s+(${W.half && lang === "de" ? W.half + "\\s+" : "\\0"})?${H}${E}`, m => {
+    const n = m[1] === W.quarter ? 15 : m[1] === "half" ? 30 : num(m[1]), h = num(m[4]);
+    if (n == null || h == null || n >= 60 || h > 24 || n !== Math.floor(n)) return false;
+    if (lang === "en" && re(`^(?:${W.toH})$`, "iu").test(m[2]) && (/\d/.test(m[1]) || /(?:from|between)\s*$/.test(low.slice(0, m.index)))) return false; // „from 9 to 10“ ist eine Spanne
+    const t = (m[3] ? (h - 1) * 60 + 30 : h * 60) + (re(`^(?:${W.past})$`, "iu").test(m[2]) ? n : -n), hh = Math.floor(((t + 1440) % 1440) / 60);
+    const after = low.slice(m.index + m[0].length), s = hhmm(String(hh), String(((t % 60) + 60) % 60), dayPart(after), false);
+    if (!s) return false;
+    f.start = s;
+    return [[0, m[0].length + partLen(after), "when"]];
+  });
+  if (W.threeQ) each(`${B}(?:(?:${W.at})\\s+)?(?:${W.threeQ})\\s+${H}${E}`, m => { const h = num(m[1]), after = low.slice(m.index + m[0].length); if (h == null) return false; f.start = hhmm(String((h + 23) % 24), "45", dayPart(after), false); return f.start ? [[0, m[0].length + partLen(after), "when"]] : false; });
+  // „17 Uhr und 30 Minuten“, „17 Uhr 30 Minuten“: Uhrzeit, keine Dauer
+  if (W.oclock) each(`${B}(?:(?:${W.at})\\s+)?(\\d{1,2})\\s*(?:${W.oclock})\\s+(?:(?:und|and)\\s+)?${NUM}\\s*(?:minuten|minute|min|minutes)${E}`, m => { const n = num(m[2]), after = low.slice(m.index + m[0].length); if (n == null || n > 59 || n % 1) return false; const s = hhmm(m[1], String(n).padStart(2, "0"), dayPart(after), true); if (!s) return false; f.start = s; return [[0, m[0].length + partLen(after), "when"]]; });
+  // „um 10 30“, „at 6 30“ (Erkennung ohne Doppelpunkt)
+  each(`${B}(?:${W.at})\\s+(\\d{1,2})\\s+([0-5]\\d)(?!\\s*(?:${W.oclock || "\\0"}|${alt(W.unit)}|[:.\\d]))${E}`, m => { const after = low.slice(m.index + m[0].length), s = hhmm(m[1], m[2], dayPart(after), false); if (!s) return false; f.start = s; return [[0, m[0].length + partLen(after), "when"]]; });
+  if (W.half) each(`${B}(?:(?:${W.at})\\s+)?(?:${W.half})\\s+${H}${E}`, m => {
+    const after = low.slice(m.index + m[0].length), part = dayPart(after), h = num(m[1]);
+    if (h == null) return false;
+    let base = lang === "de" ? h - 1 : h; // „halb drei“ = 2:30, „half past two“ = 2:30
+    if (base === 0 && !part && !f.am) base = 12; // „halb eins“ = 12:30
+    f.start = hhmm(String((base + 24) % 24), "30", part, false);
+    return [[0, m[0].length + partLen(after), "when"]];
+  });
+  each(`${B}(?:(?:${W.from})\\s*)?${TM}\\s*(?:${W.to})\\s*${TM}${E}`, m => {
+    if (!m[2] && !m[3] && !/\d/.test(m[1])) return false;
+    const after = low.slice(m.index + m[0].length), part = dayPart(after);
+    const s = hhmm(m[1], m[2] || m[3], part, !!m[2]), e = hhmm(m[4], m[5] || m[6], part, !!m[5]);
+    if (!s || !e) return false;
+    f.start = s; f.end = mins(e) <= mins(s) && mins(e) + 720 > mins(s) && +m[4] <= 12 ? hhmm(String(+m[4] + 12), m[5] || m[6], "", true) : e;
+    if (mins(f.end) <= mins(s)) f.end = hhmm(m[4], m[5] || m[6], "am", true) || f.end; // „von 22 bis 6 Uhr“: über Nacht
+    return [[0, m[0].length + partLen(after), "when"]];
+  });
+  each(`${B}(?:${W.at})\\s*${TM}${E}`, m => {
+    const after = low.slice(m.index + m[0].length), part = dayPart(after), hasClock = !!(W.oclock && re(W.oclock, "iu").test(m[0]));
+    if (!/\d/.test(m[1]) && !hasClock && !part && (re(`^\\s*(?:${alt(W.unit)})${E}`, "iu").test(after) || num(m[1]) < 1)) return false; // „um neun“ ja, „um eine Stunde“ nicht
+    const s = hhmm(m[1], m[2] || m[3], part, !!m[2] || /^\d{2}$/.test(m[1]) && +m[1] > 12);
+    if (!s) return false;
+    f.start = s;
+    return [[0, m[0].length + partLen(after), "when"]];
+  });
+  each(`${B}(?:${W.to})\\s*${TM}${E}`, m => {
+    if (!/\d/.test(m[1]) && !(W.oclock && re(W.oclock, "iu").test(m[0])) && !f.start) return false; // „von halb zehn bis elf“
+    const after = low.slice(m.index + m[0].length), e = hhmm(m[1], m[2] || m[3], dayPart(after), !!m[2]);
+    if (!e) return false;
+    f.end = e;
+    return [[0, m[0].length + partLen(after), "when"]];
+  });
+  if (W.oclock) each(`${B}${H}(?:[:.](\\d{2}))?\\s*(?:${W.oclock})(?:\\s+${MW}(?!\\s*(?:${alt(W.unit)})${E}))?${E}`, m => {
+    const after = low.slice(m.index + m[0].length), part = dayPart(after), s = hhmm(m[1], m[2] || m[3], part, !!m[2]);
+    if (!s) return false;
+    f.start = s;
+    return [[0, m[0].length + partLen(after), "when"]];
+  });
+  each(`${B}(?:${W.noonAt})${E}`, () => { if (f.start) return false; f.start = "12:00"; return [[0, Infinity, "when"]]; }); // „at noon“, „mittags“ ohne Uhrzeit = 12 Uhr
+  if (W.unitWord) each(`${B}(?:${W.forDur})\\s+(${alt(W.unitWord)})${E}`, m => { f.dur = W.unitWord[m[1]]; return [[0, m[0].length, "when"]]; });
+  each(`${B}(?:${W.forDur})\\s+${NUM}\\s*${UNIT}${E}`, m => {
+    const n = num(m[1]), u = W.unit[m[2]];
+    if (n == null || !u || u > 60) return false;
+    f.dur = lead(n, u);
+    return [[0, m[0].length, "when"]];
+  });
+  // „es wird eine halbe Stunde dauern“, „zwei Stunden lang“
+  if (W.durAfter) each(`${B}${NUM}\\s*${UNIT}\\s+(?:${W.durAfter})${E}`, m => {
+    const n = num(m[1]), u = W.unit[m[2]];
+    if (f.dur || n == null || !u || u > 60) return false;
+    f.dur = lead(n, u);
+    return [[0, m[0].length, "when"]];
+  });
+  // „um 9 Uhr zwei Stunden“, „1 Stunde und 30 Minuten“, „jeden Tag eine Stunde“: Dauer ohne „für“, nur mit Uhrzeit oder Wiederholung
+  each(`(?<!(?:in|im|nach|after|within)\\s)${B}${NUM}\\s*${UNIT}(?:\\s+(?:und|and)\\s+${NUM}\\s*${UNIT})?${E}`, m => {
+    const n = num(m[1]), u = W.unit[m[2]], n2 = m[3] ? num(m[3]) : 0, u2 = m[4] ? W.unit[m[4]] : 0;
+    if (f.dur || !(f.start || f.rep) || n == null || !u || u > 60 || (m[3] && (n2 == null || !u2 || u2 > 60))) return false;
+    const d = lead(n, u) + (m[3] ? lead(n2, u2) : 0);
+    if (d > 720) return false;
+    f.dur = d;
+    return [[0, m[0].length, "when"]];
+  });
+  // wichtig, Anzeigen, Icon, Kalender bzw. Liste
+  each(`${B}(?:${W.imp})${E}`, m => { f.imp = true; return [[0, m[0].length, "imp"]]; });
+  each(`${B}(?:${W.showList})${E}`, m => { f.show = "list"; return [[0, m[0].length, "show"]]; });
+  each(`${B}(?:${W.showCal})${E}`, m => { f.show = "cal"; return [[0, m[0].length, "show"]]; });
+  // „Icon Doktor“, „das Icon soll ein Elefant sein“, „icon should be a dog“
+  each(`${B}(?:${W.icon})(?:\\s+(?:${W.iconLead || "\\uffff"})${E})*\\s+(?:(?:${W.art || "\\uffff"})\\s+)?([\\p{L}\\p{N}-]+)${E}(\\s+(?:${W.iconTail || "\\uffff"})${E})?`, m => {
+    const b = m[0].length - (m[2]?.length || 0), a = b - m[1].length;
+    f.icon = src.substr(m.index + a, m[1].length);
+    return [[0, a, "kind"], [a, b, "icon"], [b, m[0].length, "kind"]];
+  });
+  // verhörtes „Icon“ („Heike soll ein Einkaufswagen sein“): nur mit „soll/ist …“ dahinter
+  if (W.iconAlias && !f.icon) each(`${B}(?:(?:mit|with)\\s+(?:(?:dem|the)\\s+)?(?:${W.iconAlias})|(?:${W.iconAlias})(?:\\s+(?:${W.iconLead})${E})+)\\s+(?:(?:${W.art})\\s+)?([\\p{L}\\p{N}-]+)${E}(\\s+(?:${W.iconTail})${E})?`, m => {
+    const b = m[0].length - (m[2]?.length || 0), a = b - m[1].length;
+    f.icon = src.substr(m.index + a, m[1].length);
+    return [[0, a, "kind"], [a, b, "icon"], [b, m[0].length, "kind"]];
+  });
+  const named = (kw, items, key) => items.length && each(`${B}(?:${kw})\\s+(${items.map(([, n]) => norm(n) === n.toLowerCase() ? n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : n.toLowerCase()).join("|")})${E}`, m => {
+    const hit = items.find(([, n]) => n.toLowerCase() === m[1]);
+    if (!hit) return false;
+    f[key] = hit[0];
+    const [a] = pos(m, 1);
+    return [[0, a, "kind"], [a, m[0].length, "show"]];
+  });
+  named(W.calKw, cals, "cal");
+  named(W.listKw, lists, "list");
+  // Art: „Erinnere mich …“ = Task, „Termin …“ = Termin
+  each(`^\\s*(?:${W.task})${E}`, m => { kind = f.type = "task"; return [[0, m[0].length, "kind"]]; });
+  each(`^\\s*(?:${W.event})${E}`, m => { kind = f.type = "event"; return [[0, m[0].length, "kind"]]; });
+  const neg = m => re(`(?:${W.neg || "\\0"})\\s+(?:(?:ein|eine|einen|a|an)\\s+)?$`, "iu").test(low.slice(Math.max(0, m.index - 14), m.index)); // „kein Termin“ heißt Task
+  if (W.eventIn) each(`${B}(?:${W.eventIn})${E}`, m => { const t = neg(m) ? "task" : "event"; if (/^(termin|appointment|event)$/.test(m[0])) { if (!f.type) kind = t; } else kind = f.type = t; return [[0, m[0].length, "kind"]]; }); // „es ist ein Termin“; f.type = ausdrücklich gesagt, schlägt jede Vermutung, auch in späteren Aufnahmen irgendwo im Satz
+  if (W.taskIn) each(`${B}(?:${W.taskIn})${E}`, m => { kind = f.type = neg(m) ? "event" : "task"; return [[0, m[0].length, "kind"]]; });
+  // Ort (nur bei Terminen sinnvoll; Tasks haben keinen): „bei Doktor Weber, Hauptstraße 12“ bis zum nächsten erkannten Stück
+  const isTask = () => kind === "task";
+  const streetRe = W.street ? `(?:[\\p{L}-]*\\s?(?:${W.street})\\.?)` : null, isStreet = v => !!streetRe && re(`^${streetRe}(?:\\s+\\d+\\s?[a-z]?)?${E}`, "iu").test(v.trim());
+  if (!isTask()) each(`${B}(${W.place})\\s+`, m => {
+    const a = m.index + m[0].length;
+    const next = Math.min(src.length, ...claims.filter(([x]) => x >= a).map(([x]) => x));
+    let val = src.slice(a, next);
+    const first = val.trim()[0] || "";
+    if ((lang === "de" || lang === "en") && !/[\p{Lu}\d]/u.test(first) && !isStreet(val)) return false; // Ort beginnt groß, mit Ziffer oder ist eine Straße („bei Edeka“, „in der burgsdorfstraße 2“, nicht „bei schönem Wetter“)
+    val = val.replace(/[\s,.;:]+$/, "");
+    for (let w; (w = /(?:^|\s)([\p{L}]+)$/u.exec(val)) && (W.filler.includes(w[1]) || /^(termin|eintrag|appointment)$/i.test(w[1]));) val = val.slice(0, w.index).replace(/[\s,.;:]+$/, ""); // „Frau Hesse am“ → „Frau Hesse“
+    if (!val || src.slice(m.index, a).trim().length > 12) return false;
+    f.loc = val;
+    return [[0, m[0].length, "kind"], [m[0].length, m[0].length + val.length, "where"]];
+  });
+  // danach: Straße für sich, mit Hausnummer, auch klein geschrieben und ohne „in der“ („burgsdorfstraße 2“, „Main Street 5“)
+  if (streetRe && !isTask()) each(`${B}(?:(?:${W.place})\\s+)?([\\p{L}-]+\\s?(?:${W.street})\\.?(?:\\s+\\d+\\s?[a-z]?${E})?)${E}`, m => {
+    if (f.loc || !/\d/.test(m[1]) && !/(straße|strasse|street|road|avenue|allee|gasse|platz)$/i.test(m[1].replace(/\.$/, ""))) return false; // ohne Hausnummer nur eindeutige Endungen
+    if (m[1].length < 5) return false;
+    const [a] = pos(m, 1);
+    f.loc = src.substr(m.index + a, m[1].length);
+    return [[0, a, "kind"], [a, m[0].length, "where"]];
+  });
+  // „der Titel ist Einkaufen“: ausdrücklicher Titel bis zum nächsten erkannten Stück; dann zählt nur er
+  let named_ = null;
+  if (W.titleKw) each(`${B}(?:${W.titleKw})${E}(?:\\s+(?:${W.iconLead})${E})*\\s*:?\\s+`, m => {
+    const a = m.index + m[0].length, again = low.slice(a).search(re(`[\\s,.;:]+(?:${W.titleKw})${E}`)), next = Math.min(src.length, again >= 0 ? a + again : Infinity, ...claims.filter(([x]) => x >= a).map(([x]) => x)); // „Titel ist Malep, Titel ist Meal Prep“: der letzte zählt
+    const val = src.slice(a, next).replace(/[\s,.;:]+$/, "");
+    if (!val.trim()) return false;
+    named_ = val.trim();
+    return [[0, m[0].length, "kind"], [m[0].length, m[0].length + val.length, "title"]];
+  });
+  // Titel: was übrig ist, ohne Füllwörter
+  claims.sort((x, y) => x[0] - y[0]);
+  const segs = [], titleParts = [];
+  let i = 0;
+  const pushFree = (a, b) => {
+    const chunk = src.slice(a, b);
+    const words = [...chunk.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’\-.]*|[^\p{L}\p{N}]+/gu)];
+    const isWord = w => /[\p{L}\p{N}]/u.test(w[0][0]);
+    const fill = w => W.filler.includes(w.toLowerCase().replace(/[.,]$/, "")) || (lang === "he" && /^ו$/.test(w));
+    const wl = words.filter(isWord);
+    let lo = 0, hi = wl.length;
+    while (lo < hi && fill(wl[lo][0]) && (W.edgeOnly.includes(wl[lo][0].toLowerCase()) || !W.edgeOnly.length || true)) lo++;
+    const dangling = w => W.place.split("|").includes(w.toLowerCase()); // „… bei“ am Ende (Satz noch nicht fertig gesprochen): kein Titel
+    while (hi > lo && (fill(wl[hi - 1][0]) || dangling(wl[hi - 1][0]))) hi--;
+    const keep = new Set(wl.slice(lo, hi).filter(w => !(W.inner.includes(w[0].toLowerCase()) || (fill(w[0]) && !W.edgeOnly.includes(w[0].toLowerCase())))));
+    words.forEach(w => {
+      const g = keep.has(w) ? "title" : isWord(w) ? "kind" : "";
+      const last = segs.at(-1);
+      if (!isWord(w) && last?.g === "title" && keep.size) { segs.push({ t: w[0], g: "" }); return; }
+      if (last && last.g === g) last.t += w[0]; else segs.push({ t: w[0], g });
+    });
+    const t = [...keep].map(w => w[0].replace(/[.,;:]$/, "").replace(lang === "de" ? /^(ab|an|auf|aus|ein|mit|nach|vor|weg|zurück|her|hin|los|fest|um|durch|zusammen)zu(\p{Ll}{3,}en)$/u : /^$/, "$1$2").replace(lang === "de" ? /^(\p{L}{3,}?)-?termine?$/iu : /^$/, "$1")).join(" "); // „abzustellen“ → „abstellen“, „Kinotermin“ → „Kino“
+    if (t) titleParts.push(t);
+  };
+  claims.forEach(([a, b, g]) => {
+    if (a < i) return;
+    if (a > i) pushFree(i, a);
+    segs.push({ t: src.slice(a, b), g });
+    i = b;
+  });
+  if (i < src.length) pushFree(i, src.length);
+  // Leerraum zwischen Pillen ohne Gruppe; Titel-Lücken (Satzzeichen zwischen Titelwörtern) gehören zum Titel
+  segs.forEach((s, k) => { if (s.g === "" && /^\s*$/.test(s.t) && segs[k - 1]?.g === "title" && segs[k + 1]?.g === "title") s.g = "title"; });
+  for (let k = segs.length - 1; k > 0; k--) if (segs[k].g === segs[k - 1].g) { segs[k - 1].t += segs[k].t; segs.splice(k, 1); } // gleiche Gruppe am Stück = eine Pille
+  // Titel: „Zahnarzttermin“ → „Zahnarzt“ (passt so zu früheren Einträgen)
+  // mehrere Stücke ergeben selten einen Titel: über vier Wörter zählt nur das erste; doppelte Wörter („einkaufen einkaufen“) einmal
+  const tp = named_ ? [named_] : titleParts.join(" ").split(/\s+/).length > 4 ? titleParts.slice(0, 1) : titleParts;
+  if (f.type) { const t = f.type; delete f.type; f.type = t; } // feste Reihenfolge der Felder (Tests)
+  if (!tp.length && f.loc && kind !== "task" && !named_ && /termin|appointment|eintrag/.test(low)) tp.push(f.loc.replace(lang === "de" ? /^(?:der|die|das|dem|den)\s+/i : /^(?:the)\s+/i, "")); // „Termin beim Notar“: Titel = Notar
+  if (tp.length) { const t = [...new Set(tp.join(" ").split(/\s+/).filter(Boolean))].join(" ").replace(/\s+/g, " ").trim().replace(lang === "de" ? /^(\p{L}{3,})termin$/iu : /^$/, "$1"); f.title = t[0].toLocaleUpperCase(lang) + t.slice(1); }
+  delete f.pm; delete f.am;
+  if (f.loc) f.loc = f.loc.replace(/(^|\s)(frau|herrn?|dr\.?|doktor|mrs?\.?|ms\.?)\s+(\p{Ll})/giu, (_, a, t, c) => a + t[0].toUpperCase() + t.slice(1) + " " + c.toUpperCase()); // „bei Frau feste“: Namen groß
+  if (!kind) {
+    const tw = (f.title || "").split(/\s+/), last = tw.at(-1) || "", first = (tw[0] || "").toLowerCase();
+    const inf = lang === "de" && tw.length > 1 && last === last.toLowerCase() && /(en|ern|eln)$/.test(last) && !(W.eventVerbs || []).includes(last); // „Müll rausbringen“, „Blumen gießen“
+    const verbs = tw.some(w => W.taskVerbs.includes(w.toLowerCase())) || inf || (lang === "en" && W.taskVerbs.includes(first));
+    if (verbs && !f.end && !f.loc && !f.dur && !f.link) kind = "task";
+    else kind = f.start || f.end || f.loc || f.link || f.dur || (f.notify != null) ? "event" : verbs || f.imp || f.note || f.show || f.list ? "task" : f.cal ? "event" : null;
+  }
+  return { kind, f, segs: segs.filter(s => s.t), named: !!named_ };
+}
+// Mit Korrekturen: „…, ich meinte Burgsdorfstraße“, „nicht um 9, sondern um 10“, „um 10 statt um 9“.
+// Der Text wird an den Korrekturwörtern in Stücke geteilt; jedes Stück wird für sich zerlegt und korrigiert das vorige (fixVoice).
+// corr: der Text beginnt mit einer Korrektur (beim Nachsprechen korrigiert er die vorige Aufnahme)
+// Gesprochene Sprache am Text erkennen (die App kann deutsch sein, gesprochen wird englisch): hebräische Schrift → he; sonst zählen typische Wörter. Unklar → fallback (App-Sprache bzw. was Android erkannt hat)
+const LANG_WORDS = {
+  de: /\b(und|um|uhr|morgen|übermorgen|heute|termin|ich|mich|mir|der|die|das|dem|den|ein|eine|einen|mit|nicht|ist|zum|zur|nächste[nr]?|jeden|erinnere?|aufgabe|bis|von|im|beim|halb|viertel|minuten|stunden?|woche|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|kaufen|anrufen|abends|vormittags|nachmittags)\b/giu,
+  en: /\b(and|at|tomorrow|today|the|with|meeting|appointment|remind|me|my|to|on|for|next|every|until|from|in|of|o'?clock|half|quarter|minutes?|hours?|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|buy|call|pm|evening|morning|afternoon|task|event)\b/giu,
+};
+export function voiceLang(text, fallback = LANG) {
+  const t = String(text || "");
+  if (/[\u0590-\u05FF]/.test(t)) return "he";
+  const n = k => (t.match(LANG_WORDS[k]) || []).length, de = n("de"), en = n("en");
+  if (de === en) return fallback === "he" ? "en" : fallback; // lateinische Schrift bei hebräischer App: eher Englisch
+  return de > en ? "de" : "en";
+}
+// Sprachbefehl am Ende („okay, speichern“, „lösch das“): wird nicht ausgewertet, sondern als blasse Pille angehängt; res.cmd = "save" | "drop"
+export function parseVoice(text, opts = {}) {
+  const W = WORDS[opts.lang || LANG] || DE, src = String(text || "").trim().replace(/(\d)\s*([ap])\.\s?m\b\.?|(\d)\s*([ap])m\b/giu, (_, a, b, c, d) => `${a || c} ${(b || d).toLowerCase()}m`); // Erkennung schreibt „7 A.M“, „2PM“
+  const all = k => [W[k], ...Object.values(WORDS).filter(x => x !== W).map(x => x[k])].filter(Boolean).join("|"); // Befehl in jeder Sprache („… delete, löschen, verwerfen“)
+  const m = W.cmdSave && src.match(new RegExp(`(^|[\\s,.;:!?])((?:okay|ok|also|so|gut|und|dann|jetzt|bitte|ja)[\\s,]+)*(${all("cmdSave")}|${all("cmdDrop")})[\\s.!?]*$`, "iu"));
+  if (!m) return parseBody(src, opts);
+  let at = m.index + m[1].length;
+  const prevW = /(^|[\s,.;:!?])(\p{L}{4,})[\s,]*$/u.exec(src.slice(0, at)), cw = m[3].toLowerCase().split(/\s+/).at(-1);
+  if (prevW && dist(prevW[2].toLowerCase(), cw) <= 2) at = prevW.index + prevW[1].length; // „bewerfen verwerfen“: erster Versuch verhört
+  for (let k = 0; k < 3; k++) { const x = src.slice(0, at).match(new RegExp(`(^|[\\s,.;:!?])(${all("cmdSave")}|${all("cmdDrop")}|löschen|lösche|delete|discard|speichern|save|abbrechen|cancel)[\\s,.!?]*$`, "iu")); if (!x) break; at = x.index + x[1].length; } // „delete, löschen, verwerfen“: alle Befehlswörter am Ende weg
+  const head = src.slice(0, at), cmd = new RegExp(`^(?:${all("cmdDrop")})$`, "iu").test(m[3].toLowerCase()) ? "drop" : "save";
+  const r = head.trim() ? parseBody(head, opts) : { kind: null, f: {}, segs: [], corr: false };
+  return { ...r, segs: [...r.segs, { t: src.slice(at), g: "kind" }], cmd };
+}
+function parseBody(text, opts = {}) {
+  const lang = opts.lang || LANG, W = WORDS[lang] || DE, src = String(text || ""), low = src.toLowerCase();
+  const cuts = []; // [von, bis, Art]: "corr" = Korrekturwort (blass), "gone" = gestrichen
+  const hit = (a, b) => cuts.some(([x, y]) => a < y && b > x);
+  const scan = (pattern, fn) => { for (const m of low.matchAll(new RegExp(pattern, "giu"))) if (!hit(m.index, m.index + m[0].length)) fn(m); };
+  // „nicht X, sondern Y“: X gestrichen
+  scan(`${B}(${W.not})\\s+(.{1,40}?)[,\\s]+(${W.but})${E}[,]?`, m => { cuts.push([m.index, m.index + m[0].length - m[3].length - (m[0].endsWith(",") ? 1 : 0), "gone"], [m.index + m[0].lastIndexOf(m[3]), m.index + m[0].length, "corr"]); });
+  // „Mail Prep nicht Mail Prep, Meal Prep“: Wiederholung mit „nicht“ dazwischen, beides gestrichen
+  scan(`${B}(\\p{L}[\\p{L} ]{1,40}?)\\s+(?:${W.not})\\s+\\1${E}[,]?`, m => { cuts.push([m.index, m.index + m[0].length, "gone"]); });
+  // „statt X“: X bis zum Komma, zum Satzende oder bis dasselbe Einleitungswort wiederkommt („statt um 9 um 10“)
+  scan(`${B}(?:${W.instead})${E}\\s+`, m => {
+    const a = m.index + m[0].length, rest = low.slice(a), lead = /^[\p{L}\p{N}]+/u.exec(rest)?.[0] || "";
+    let end = rest.search(/[,.;]/); if (end < 0) end = rest.length;
+    const again = lead ? rest.slice(lead.length).search(new RegExp(`${B}${lead.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${E}`, "u")) : -1;
+    if (again >= 0 && again + lead.length < end) end = again + lead.length;
+    cuts.push([m.index, a, "corr"], [a, a + end, "gone"]);
+  });
+  scan(`(?:^|[\\s,.;])(?:${W.corr})${E}[,.:!]?`, m => { const a = m.index + (/^[\s,.;]/.test(m[0]) ? 1 : 0); cuts.push([a, m.index + m[0].length, "corr"]); });
+  if (!cuts.length) return parseOne(src, opts);
+  cuts.sort((x, y) => x[0] - y[0]);
+  // Stücke: zwischen den Schnitten; „gone“ bleibt außen vor; ein Korrekturwort beginnt ein neues Stück
+  let res = null, i = 0, corrNext = false, lead = true;
+  const segs = [], take = (a, b) => {
+    const t = src.slice(a, b);
+    if (!t.trim()) { if (t) segs.push({ t, g: "" }); return; }
+    let r = parseOne(t, opts);
+    if (corrNext && res?.f.start && !r.f.start && /^\s*\d{1,2}(?::\d{2})?(?!\s*(?:\.|\d))/.test(t)) { const r2 = parseOne(W.at.split("|")[0] + " " + t.trim(), opts); if (r2.f.start) r = { ...r2, segs: r.segs.map(x => /^\s*\d/.test(x.t) ? { ...x, g: "when" } : x) }; } // „um 9, nein 10“: Zahl allein = Uhrzeit
+    segs.push(...r.segs);
+    if (!Object.keys(r.f).length) return; // nur Füllwörter („okay“): zählt nicht als eigenes Stück
+    res = !res ? { ...r, corr: corrNext } : corrNext ? fixVoice(res, r) : { kind: r.f.type || res.f.type || res.kind || r.kind, f: { ...r.f, ...res.f, ...(r.f.type ? { type: r.f.type } : {}), ...(res.f.title && r.f.title ? { title: res.f.title + " " + r.f.title } : {}) } };
+    lead = false; corrNext = false;
+  };
+  cuts.forEach(([a, b, k]) => {
+    if (a < i) return;
+    take(i, a);
+    segs.push({ t: src.slice(a, b), g: k === "gone" ? "gone" : "kind" });
+    if (k === "corr") corrNext = true;
+    i = b;
+  });
+  take(i, src.length);
+  if (!res) return { kind: null, f: {}, segs, corr: true };
+  if (lead && corrNext) res.corr = true;
+  for (let k = segs.length - 1; k > 0; k--) if (segs[k].g === segs[k - 1].g) { segs[k - 1].t += segs[k].t; segs.splice(k, 1); }
+  return { kind: res.f.type || res.kind, f: res.f, segs: segs.filter(x => x.t), corr: !!res.corr };
+}
+// Ähnlichkeit zweier Wörter (Levenshtein), für „boxdorfstraße“ → „burgsdorfstraße“
+const dist = (a, b) => { const d = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
+// Korrektur einarbeiten: genannte Felder ersetzen; der Ort nur im passenden Teil („Frau Müller in der boxdorfstraße 2“ + „burgsdorfstraße“);
+// ein Titel, der nur Gesagtes wiederholt („ein Zahnarzttermin in der …“), lässt den Titel stehen
+export function fixVoice(prev, next) {
+  const f = { ...prev.f, ...next.f }, pf = prev.f, nf = next.f;
+  if (pf.title && nf.title && !next.named) { // „der Titel ist …“ ersetzt immer
+    const words = t => norm(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean), said = new Set(words((prev.segs || []).map(x => x.t).join(" ") + " " + pf.title));
+    if (words(nf.title).every(w => said.has(w))) f.title = pf.title; // nur ganze Wörter: „Juan“ steckt in „Juante“, ist aber eine Korrektur
+  }
+  if (pf.loc && nf.loc) {
+    const a = pf.loc.split(/\s+/), b = nf.loc.split(/\s+/), w0 = norm(b[0]);
+    let best = -1, bd = Infinity;
+    a.forEach((w, k) => { const x = norm(w), d = dist(x, w0); if (d < bd && d <= Math.max(2, Math.floor(Math.max(x.length, w0.length) * .45))) { bd = d; best = k; } });
+    if (best >= 0) {
+      const n = b.length; // nennt die Korrektur keine Hausnummer, bleibt die alte stehen
+      f.loc = [...a.slice(0, best), ...b, ...a.slice(best + n)].join(" ");
+    }
+  }
+  return { kind: f.type || next.kind || prev.kind, f, segs: [...(prev.segs || []), ...(next.segs || [])] };
+}
+// Protokoll der Spracheingaben (in der App gespeichert, die letzten 600; bleibt bei Updates erhalten): Rohtext je Aufnahme, Erkanntes, Gespeichertes, von Hand Korrigiertes.
+// Zum Auswerten und für neue Regeln; lesen über localStorage „voice-log“
+export function logVoice(rec) {
+  try { // rec.id: derselbe Eintrag wird ersetzt (Zwischenstand beim Wegwechseln aus der App, dann das Ende)
+    const a = JSON.parse(localStorage.getItem("voice-log") || "[]"), i = rec.id ? a.findIndex(x => x.id === rec.id) : -1, e = { at: new Date().toISOString(), ...rec };
+    if (i >= 0) a[i] = e; else a.push(e);
+    localStorage.setItem("voice-log", JSON.stringify(a.slice(-600)));
+  } catch {}
+}
+export function patchVoiceLog(id, patch) { try { const a = JSON.parse(localStorage.getItem("voice-log") || "[]"), e = a.find(x => x.id === id); if (e) { Object.assign(e, patch); localStorage.setItem("voice-log", JSON.stringify(a)); } } catch {} } // z. B. Gegenprobe nachtragen
+// nächster Wochentag wd ab heute (heute zählt, wenn includeToday)
+function nextWd(today, wd, includeToday) {
+  const d = new Date(today); d.setHours(0, 0, 0, 0);
+  let n = (wd - d.getDay() + 7) % 7;
+  if (n === 0 && !includeToday) n = 7;
+  return addDays(d, n);
+}
+// Tag und Monat ohne Jahr: der nächste solche Tag (schon vorbei = nächstes Jahr)
+function dateOf(today, d, mo, y) {
+  const t = new Date(today); t.setHours(0, 0, 0, 0);
+  let x = new Date(y ?? t.getFullYear(), mo - 1, d);
+  if (y == null && x < t) x = new Date(t.getFullYear() + 1, mo - 1, d);
+  return x;
+}
+
+// Nachsprechen: der neue Teil füllt die darin genannten Felder, später Gesagtes ersetzt früher Gesagtes. Der Text wird angehängt.
+export function mergeVoice(prev, next) {
+  if (!prev) return next;
+  const sep = prev.segs.length && next.segs.length ? [{ t: " ", g: "" }] : [];
+  if (next.corr) { const r = fixVoice(prev, next); return { ...r, segs: [...prev.segs, ...sep, ...next.segs] }; } // beginnt mit „ich meinte …“: korrigiert die vorige Aufnahme
+  const f = { ...prev.f, ...next.f };
+  return { kind: f.type || next.kind || prev.kind, f, segs: [...prev.segs, ...sep, ...next.segs] }; // ausdrücklich „Termin“/„Task“ gesagt: gilt, bis das Gegenteil gesagt wird
+}
+
+// ---------- Ergänzen ohne KI ----------
+// 1. Frühere Einträge mit gleichem Titel: je Feld gewinnt der Wert mit dem höchsten Gewicht. Neuere zählen mehr: Gewicht halbiert sich je älterem Eintrag,
+//    darum schlägt der letzte Eintrag jede Zahl älterer (der Zahnarzt ist umgezogen: die neue Adresse gilt, auch wenn die alte dreimal vorkam).
+// 2. Wortlisten je Kalender bzw. Liste (wie die Icon-Wortlisten). 3. Sonst nichts (die Oberfläche lässt den Standard stehen).
+const KEYWORDS = {
+  list: {
+    Shopping: ["kauf*", "einkauf*", "besorg*", "milch", "brot", "supermarkt", "edeka", "rewe", "aldi", "lidl", "drogerie", "dm", "buy", "groceries", "shopping", "supermarket", "לקנות", "קניות", "סופר", "חלב", "לחם"],
+    Finanzen: ["bezahl*", "überweis*", "rechnung*", "steuer*", "bank", "versicherung*", "miete", "pay*", "invoice*", "tax*", "bill*", "rent", "לשלם", "חשבון", "מס", "בנק"],
+    Geschenke: ["geschenk*", "gift*", "present*", "מתנה", "מתנות"],
+    Arbeit: ["präsentation*", "bericht*", "kunde*", "kunden*", "büro", "chef", "report*", "client*", "office", "boss", "מצגת", "לקוח", "משרד", "דוח"],
+    Sport: ["training*", "trainier*", "laufen", "joggen", "gym", "yoga", "crossfit", "schwimm*", "fitness", "workout*", "run", "running", "swim*", "אימון", "ריצה", "יוגה", "שחייה"],
+  },
+  cal: {
+    Arbeit: ["meeting*", "besprechung*", "call", "termin beim chef", "kunde*", "kunden*", "büro", "konferenz*", "präsentation*", "interview*", "office", "client*", "conference", "פגישת עבודה", "ישיבה", "לקוח", "משרד"],
+    Sport: ["training*", "laufen", "joggen", "gym", "yoga", "crossfit", "schwimm*", "fitness", "workout*", "fußball", "tennis", "run", "running", "football", "soccer", "swim*", "אימון", "ריצה", "יוגה", "שחייה", "כדורגל"],
+    Reisen: ["flug", "flight", "zug", "train", "reise*", "hotel", "urlaub", "trip", "vacation", "holiday", "טיסה", "רכבת", "מלון", "חופשה"],
+    Seminare: ["seminar*", "workshop*", "kurs", "course", "webinar*", "סמינר", "סדנה", "קורס"],
+    Geburtstage: ["geburtstag*", "birthday*", "יום הולדת"],
+  },
+};
+const kwHit = (title, kws) => { const w = norm(title).split(/[^\p{L}\p{N}]+/u).filter(Boolean), t = " " + w.join(" ") + " "; return kws.some(k => { const n = norm(k.replace(/\*$/, "")); return n.includes(" ") ? t.includes(" " + n + " ") : k.endsWith("*") ? w.some(x => x.startsWith(n)) : w.includes(n); }); };
+const created = (x, i) => { const m = /^[a-z](\w{8})/.exec(String(x.id || "")), t = m ? parseInt(m[1], 36) : NaN; return t > 1.5e12 && t < 4e12 ? t : i; }; // Zeitpunkt aus der ID (Präfix + Date.now in Basis 36), sonst die Reihenfolge
+export function guessVoice(title, kind, { extra = EXTRA, tasks = TASKS || [], calIds = null, listIds = null } = {}) {
+  const out = {}, src = {}, key = norm(title || "").trim();
+  if (!key) return { g: out, src };
+  const same = (kind === "task" ? tasks : extra).map((x, i) => [x, created(x, i)]).filter(([x]) => norm(x.title || "").trim() === key && !x.feed).sort((a, b) => b[1] - a[1]);
+  const vote = (get, field) => {
+    const score = new Map();
+    same.forEach(([x], rank) => { const v = get(x); if (v == null || v === "") return; const k = JSON.stringify(v); score.set(k, (score.get(k) || 0) + 0.5 ** rank); });
+    if (!score.size) return;
+    out[field] = JSON.parse([...score].sort((a, b) => b[1] - a[1])[0][0]);
+    src[field] = "hist";
+  };
+  if (kind === "task") {
+    vote(x => listIds && !listIds.includes(x.list) ? null : x.list, "list");
+    vote(x => x.icon, "icon");
+  } else {
+    vote(x => calIds && !calIds.includes(x.calendar) ? null : x.calendar, "cal");
+    vote(x => x.loc, "loc");
+    vote(x => x.start && x.end && !x.allDay ? (mins(x.end) - mins(x.start) + 1440) % 1440 || null : null, "dur");
+    vote(x => x.icon, "icon");
+    vote(x => x.notify, "notify");
+  }
+  const field = kind === "task" ? "list" : "cal", ids = kind === "task" ? listIds : calIds;
+  if (out[field] == null) {
+    const hit = Object.entries(KEYWORDS[kind === "task" ? "list" : "cal"]).find(([id, kws]) => (!ids || ids.includes(id)) && kwHit(title, kws));
+    if (hit) { out[field] = hit[0]; src[field] = "word"; }
+  }
+  return { g: out, src };
+}

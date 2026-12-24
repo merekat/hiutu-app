@@ -27,6 +27,7 @@ const CAL_NAMES = {
 };
 const defName = id => CAL_NAMES[LANG]?.[id] || id;
 export const calName = id => getSetting("calNames", {})[id] || defName(id);
+export const calNameIn = (id, lang) => getSetting("calNames", {})[id] || CAL_NAMES[lang]?.[id] || id; // für Sprache in einer anderen Sprache als der App
 export const calNameTaken = (name, except) => Object.keys(CAL_COLORS).some(id => id !== except && calName(id).toLowerCase() === name.trim().toLowerCase());
 export function renameCalendar(id, name) { const o = { ...getSetting("calNames", {}) }; if (!name.trim() || name.trim() === id || name.trim() === defName(id)) delete o[id]; else o[id] = name.trim(); setSetting("calNames", o); }
 // Reihenfolge (Standard unten); Tasks steht immer zuletzt

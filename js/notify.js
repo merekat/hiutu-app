@@ -115,7 +115,7 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
       const acts = noticeActs(e), place = acts.route ? shortAddr(e.loc) : ""; // Ort im Text: nur eine Adresse; Telefonnummer und Link stecken in den Knöpfen
       out.push({
         id: hash(`${e.task ? e.task.id + "|" : ""}${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar, ch: e.reminder ? "aufgaben" : "termine", // Task-ID in der ID: zwei gleichnamige Tasks zur selben Zeit bekommen je eine Meldung
-        title: e.reminder || !n ? e.title : `${e.title} ${inLead(n)}`,
+        title: e.reminder || !n || (e.allDay && n % 1440) ? e.title : `${e.title} ${inLead(n)}`, // ganztägig: „Um 10 Uhr“ (−60) ohne Zusatz
         body: e.reminder ? "" : e.allDay ? T("Ganztägig") : [T("{0}–{1} Uhr", e.start, e.night ? e.extra.end : e.end), place].filter(Boolean).join(" · "),
         act: Object.keys(acts).join("-"), urls: acts, url: Object.values(acts)[0] || "", day, start: e.start, name: e.title,
         task: e.task?.id || "", occ: e.occ || day, move: !!e.task && !e.task.repeat, // Task mit Uhrzeit: eigene Alarme mit Knöpfen (TaskAlarms.java)

@@ -9,6 +9,9 @@
 
 /* ---------- 1. Koralle (Standard): weiß, Rosé-Koralle als Aktionsfarbe, Reiter als gefüllte Pille mit farbigem Schatten ---------- */
 :root {
+  /* Spracheingabe (sketch.html): Pillen im mitlaufenden Text und Plaketten; Titel Schiefergrau, Ort/Link Flieder, Notiz hellgrau; Mikrofon nach der Aufnahme fast weiß */
+  --vx-title-b: #69738a; --vx-title-f: #fff; --vx-where-b: #ece7f5; --vx-where-f: #5b4c86; --vx-where-d: #a594d0; --vx-note-b: #e3e7ed; --vx-note-f: #4f596b; --vx-note-d: #a3abb9;
+  --vx-rec: #e96f86; --vx-rec-glow: rgba(233, 111, 134, .35);
   --bw: 1.5px; /* Rahmenstärke von Feldern und Chips; start.js rundet sie auf ganze Bildschirmpixel, sonst wirkt sie unscharf und ungleich dick */
   color-scheme: light;
   --bg: #ffffff; --fg: #1d1b2e; --muted: #7c7b92; --line: #ebebf2;
@@ -30,7 +33,7 @@
   --ds-font: "Nunito", "Segoe UI", system-ui, sans-serif;
   --ds-num-size: 18px; --ds-num-weight: 700; --ds-time-size: 12.5px; --ds-time-weight: 600;
   --ds-head-size: 16px; --ds-head-weight: 700; --ds-card-weight: 700;
-  --ds-r-ui: 16px; --ds-r-card: 12px; --ds-r-task: 8px; --ds-r-event: 8px; --ds-r-box: 18px; --ds-r-bar: 22px; --ds-r-fab: 21px; --ds-r-day: 14px;
+  --ds-r-ui: 16px; --ds-r-card: 12px; --ds-r-task: 8px; --ds-r-event: 8px; --ds-r-box: 18px; --ds-r-bar: 22px; --ds-r-fab: 50%; --ds-r-day: 14px;
   --ds-ui-ring: none; --ds-card-shadow: none; --ds-box-shadow: none;
   --ds-sel-bg: #e2506a; --ds-sel-fg: #ffffff; --ds-sel-shadow: 0 6px 14px rgba(226, 80, 106, .3);
   --ds-day-bg: #e2506a; --ds-day-fg: #ffffff; --ds-day-soft: rgba(255, 255, 255, .75); --ds-day-shadow: 0 6px 14px rgba(226, 80, 106, .32);
@@ -151,6 +154,9 @@ html:not([data-design="sonnenaufgang"]) .a-day, html:not([data-design="sonnenauf
 html:not([data-design="sonnenaufgang"]) .a-day b, html:not([data-design="sonnenaufgang"]) .g-head b { font-size: var(--ds-num-size); font-weight: var(--ds-num-weight); line-height: 24px; }
 html:not([data-design="sonnenaufgang"]) .a-day.is-sel, html:not([data-design="sonnenaufgang"]) .g-head.is-today { background: var(--ds-day-bg); color: var(--ds-day-soft); border-radius: var(--ds-r-day); box-shadow: var(--ds-day-shadow); }
 html:not([data-design="sonnenaufgang"]) .a-day.is-sel b, html:not([data-design="sonnenaufgang"]) .g-head.is-today b, html:not([data-design="sonnenaufgang"]) .g-head.is-today .month-handle { color: var(--ds-day-fg); }
+html:not([data-design="sonnenaufgang"]) .g-head.is-today.has-handle { background: none; box-shadow: none; } /* heute = Donnerstag mit Monatsgriff: Pille nur um Tag und Datum (style.css), Pfeil darunter */
+html:not([data-design="sonnenaufgang"]) .g-head.is-today.has-handle::before { background: var(--ds-day-bg); box-shadow: var(--ds-day-shadow); border-radius: var(--ds-r-day); }
+html:not([data-design="sonnenaufgang"]) .g-head.is-today.has-handle .month-handle { color: var(--ink); }
 html:not([data-design="sonnenaufgang"]) .a-day.is-today:not(.is-sel) b { color: var(--today-num); }
 
 /* Agenda: Termine als Flächen in der Kalenderfarbe */

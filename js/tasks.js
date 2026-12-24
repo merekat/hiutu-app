@@ -27,7 +27,7 @@ import { offerUndo } from "undo";
 // Listen wie in Google Tasks; "Wichtig" ist eine Metaliste (alle mit Stern markierten Aufgaben, listenübergreifend)
 // Listen und ihre Farben (unter "Listen verwalten" änderbar, gespeichert in "task-lists"); die erste Liste ist der Standard
 export const TASK_LISTS = ["Alltag", "Arbeit", "Sport", "Finanzen", "Shopping", "Geschenke"];
-export const TASK_COLORS = { Alltag: "#7b7fd4", Arbeit: "#8d93a3", Sport: "#4471c4", Finanzen: "#e5b30e", Shopping: "#1fb0b4", Geschenke: "#f0803c" };
+export const TASK_COLORS = { Alltag: "#4fb3bb", Arbeit: "#8d93a3", Sport: "#4471c4", Finanzen: "#e5b30e", Shopping: "#1fb0b4", Geschenke: "#f0803c" };
 const loadLists = () => { // gespeicherte Listen übernehmen (beim Start und wenn ein anderer Tab oder das Konto sie geändert hat); dieselben Objekte bleiben
   try {
     const saved = JSON.parse(readStore("task-lists"));
@@ -46,6 +46,7 @@ const LIST_NAMES = {
   he: { Alltag: "יומיום", Arbeit: "עבודה", Sport: "ספורט", Finanzen: "כספים", Shopping: "קניות", Geschenke: "מתנות" },
 };
 export const listName = n => LIST_NAMES[LANG]?.[n] || n;
+export const listNameIn = (n, lang) => LIST_NAMES[lang]?.[n] || n;
 export const listOf = t => TASK_LISTS.includes(t.list) ? t.list : TASK_LISTS[0];
 export const checkSVG = `<svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>`;
 export const starSVG = `<svg viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>`;

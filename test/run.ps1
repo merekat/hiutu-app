@@ -34,7 +34,7 @@ foreach ($m in $files.Keys) {
 $index = [IO.File]::ReadAllText("$root\index.html", [Text.Encoding]::UTF8)
 $listed = [regex]::Match($index, 'const MODULES = \[([^\]]*)\]').Groups[1].Value -split ',' | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ }
 foreach ($m in $files.Keys) {
-  if ($m -ne "tests" -and $listed -notcontains $m) { $fail += "index.html: Modul '$m' fehlt in MODULES" }
+  if ($m -notin @("tests", "voice-corpus") -and $listed -notcontains $m) { $fail += "index.html: Modul '$m' fehlt in MODULES" }
   $src = [IO.File]::ReadAllText($files[$m], [Text.Encoding]::UTF8)
   foreach ($x in [regex]::Matches($src, '(?<![\w.$])import\s*\{([^}]*)\}\s*from\s*"([\w-]+)"')) {
     $from = $x.Groups[2].Value

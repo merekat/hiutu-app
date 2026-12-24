@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(OverlayPlugin.class); // eigenes Plugin (Links in Apps, applinks.js)
         registerPlugin(CopyPlugin.class); // eigenes Plugin (Zwischenablage, detail.js)
+        registerPlugin(SpeechPlugin.class); // eigenes Plugin (Spracheingabe: Androids Spracherkennung, dictate.js)
         registerPlugin(TaskAlarmsPlugin.class); // eigenes Plugin (Tasks mit Uhrzeit: Alarme und Knöpfe, notify.js)
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);

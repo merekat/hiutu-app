@@ -5,6 +5,10 @@
     <queries>
         <package android:name="com.goteamup.app.customer" />
         <package android:name="com.beyondthewhiteboard.johnnyutah" />
+        <!-- Spracheingabe: Androids eingebaute Spracherkennung (SpeechPlugin.java) -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>
     <application
         android:allowBackup="true"
@@ -56,4 +60,6 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Über anderen Apps einblenden: Teamup-Kurs aus der Benachrichtigung öffnen (OverlayPlugin.java) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Spracheingabe: Plus-Knopf gedrückt halten (SpeechPlugin.java) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 </manifest>

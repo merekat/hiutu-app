@@ -51,12 +51,15 @@ import { icalEntries, parseIcal } from "ical";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
 import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings } from "settings";
-import { fmtLead, openSheet, shortAddr, takeShownTime } from "sheet";
+import { bdayNotify, fmtLead, openSheet, shortAddr, takeShownTime } from "sheet";
 import { clockTick, planTemplate, show, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, planHours, setWeekOffset, T_START, twoLines, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
 import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS } from "tasks";
 import { buildSearchIndex, searchRefs } from "search";
+import { fixNames, guessVoice, mergeVoice, parseVoice, phonetic, voiceLang } from "voice";
+import { CORPUS } from "voice-corpus";
+import { dictateText, endDictation, startDictation } from "dictate";
 import { classKind, FEED, loadClasses, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
 import { noClass } from "wod";
 import { appTarget } from "applinks";
@@ -111,6 +114,81 @@ function seedTestData() {
 }
 const J0 = o => JSON.stringify(o), reloadStoreT = k => reloadStore(k);
 function unitTests() {
+  { // Spracheingabe: Satz in Felder zerlegen (voice.js), heute = Mi 23.12.2026
+    const today = new Date(2026, 11, 23), P = (t, lang = "de", o = {}) => parseVoice(t, { today, lang, ...o });
+    const a = P("Jeden Donnerstag um 15 Uhr Zahnarzt bei Doktor Weber, Hauptstraße 12, 10115 Berlin Link weber-zahnarzt.de eine Stunde vorher erinnern");
+    eq("Sprache: Termin der Skizze", [a.kind, a.f], ["event", { link: "https://weber-zahnarzt.de", notify: 60, rep: "weekly", date: "2026-12-24", start: "15:00", loc: "Doktor Weber, Hauptstraße 12, 10115 Berlin", title: "Zahnarzt" }]);
+    eq("Sprache: Pillen decken den ganzen Text ab", a.segs.map(x => x.t).join(""), "Jeden Donnerstag um 15 Uhr Zahnarzt bei Doktor Weber, Hauptstraße 12, 10115 Berlin Link weber-zahnarzt.de eine Stunde vorher erinnern");
+    { const r = parseVoice("Reminder Wäsche aufhängen morgen"), z = P("Zahnarzt morgen keine Erinnerung").f, e = parseVoice("Meeting tomorrow at 3 pm no notification", { lang: "en" }).f;
+      eq("Sprache: „Reminder“ = Task, „keine Benachrichtigung“", [r.kind, r.f.title, z.title, z.notify, e.title, e.notify], ["task", "Wäsche aufhängen", "Zahnarzt", "none", "Meeting", "none"]);
+      eq("Sprache: Hörfehler bei Namen (Odet → Oded)", fixNames("Treffen mit Odet und gut", ["Oded", "Gut"]), "Treffen mit Oded und gut"); }
+    { const N = ["Oded", "Meal Prep", "Endurance", "Tim"], Q = t => parseVoice(fixNames(t, N));
+      const r = [Q("Task morgen um 18 Uhr einkaufen gehen bewerfen verwerfen"), Q("Eintrag um 18 Uhr morgen odit odet odet Korrektur odet der Titel ist odet"), Q("Eintrag Mail prep morgen Titel ist malep Titel ist meal prep"),
+        Q("Eintrag morgen 18 Uhr Mail prep nicht Mail prep meal prep"), Q("Task morgen einkaufen gehen 18 Uhr und als Notiz Petersilie kaufen als Icon ein Elefant"),
+        Q("erinnere mich morgen einkaufen zu gehen unter Notiz schreibe mir auf Zitronen als Icon Hund die Notiz ist Zitronen kaufen"), Q("Eintrag in Durance um 18 Uhr morgen")];
+      eq("Sprache: Protokoll 24.12. (Befehl verhört, Titel ist, nicht-Wiederholung, als Notiz/Icon, Namen nach Klang)", r.map(x => [x.cmd || "", x.f.title, x.f.note || "", x.f.icon || ""].join("|")),
+        ["drop|Einkaufen gehen||", "|Oded||", "|Meal prep||", "|Meal prep||", "|Einkaufen gehen|Petersilie kaufen|Elefant", "|Einkaufen gehen|Zitronen kaufen|Hund", "|Endurance||"]);
+      eq("Sprache: Klang-Code", ["Odet", "Odit", "Oded"].map(phonetic), ["022", "022", "022"]); }
+    { const E = t => parseVoice(t, { lang: "en" }), a = E("shopping Reminder at 12 a clock correction the titless shopping delete"), b = E("i want to go shopping tomorrow at 12 Creator Reminder delete"), c = E("cooking tomorrow at 12 delete löschen verwerfen");
+      eq("Sprache: Englisch in deutscher App (a clock, titless, creator reminder, Befehl in jeder Sprache)", [a.cmd, a.kind, a.f.title, a.f.start, b.kind, b.f.title, c.cmd, c.f.title], ["drop", "task", "Shopping", "12:00", "task", "Shopping", "drop", "Cooking"]); }
+    { const a = P("Bücher zurückbringen morgen Notiz die drei vom Regal oben Icon Bücher").f, b = P("Task lesen Notiz Kapitel drei und dann Icon Buch").f;
+      eq("Sprache: Notiz endet vor „Icon …“", [a.note, a.icon, b.note], ["die drei vom Regal oben", "Bücher", "Kapitel drei"]); }
+    { const k = P("kinotermin morgen 18 Uhr drei Stunden Dauer erinnere mich eine Stunde vorher dran").f, l = P("Kinotermin morgen 18 Uhr 15 Stunden Dauer").f;
+      eq("Sprache: „N Stunden Dauer“, „Kinotermin“ → Kino", [k.title, k.dur, k.start, k.notify, l.title, l.dur], ["Kino", 180, "18:00", 60, "Kino", 900]); }
+    eq("Sprache: Korrektur eines verhörten Namens", [P("Juante Treffen morgen Korrektur Juan Treffen").f.title, P("Juante-Treffen Korrektur Juan-Treffen").f.title], ["Juan Treffen", "Juan-Treffen"]);
+    { const z = P("zahnarzttermin bei Frau feste morgen um 10 Uhr bis 11 Uhr 15 Minuten vor erinnern ich sagte der Kalender ist Arbeit informieren", "de", { cals: [["Arbeit", "Arbeit"], ["Privat", "Privat"]] }).f;
+      eq("Sprache: „15 Minuten vor erinnern“, „der Kalender ist …“ als Korrektur", [z.title, z.notify, z.dur, z.cal, z.loc], ["Zahnarzt", 15, undefined, "Arbeit", "Frau Feste"]); }
+    eq("Sprache: Befehle speichern/verwerfen am Ende", ["Zahnarzt morgen um 10 Uhr okay speichern", "Zahnarzt morgen lösch das", "speichern", "Fotos sichern", "Müll wegwerfen", "Meeting tomorrow at 3 save it"].map((t, i) => { const r = P(t, i === 5 ? "en" : "de"); return [r.cmd || null, r.f.title || null]; }),
+      [["save", "Zahnarzt"], ["drop", "Zahnarzt"], ["save", null], [null, "Fotos sichern"], [null, "Müll wegwerfen"], ["save", "Meeting"]]);
+    eq("Sprache: „bei“ am Ende ist kein Titel (Zwischenstand)", [P("morgen um 10 Uhr bei").f.title, P("Zahnarzt bei").f.title], [undefined, "Zahnarzt"]);
+    eq("Sprache: „17 Uhr und 30 Minuten“ ist eine Uhrzeit", [P("Kochen morgen um 17 Uhr und 30 Minuten").f.start, P("die Anfangszeit ist 17 Uhr und 14 Minuten").f.start, P("17 Uhr 15 Minuten").f.dur], ["17:30", "17:14", undefined]);
+    eq("Sprache: gesprochene Sprache erkennen", [voiceLang("Meeting with Tom tomorrow at 3 pm", "de"), voiceLang("Morgen um 15 Uhr Zahnarzt", "en"), voiceLang("פגישה מחר", "de"), voiceLang("Zahnarzt", "de"), voiceLang("Dentist", "he")], ["en", "de", "he", "de", "en"]);
+    const b = P("Erinnere mich jeden Freitag Milch und Brot zu kaufen wichtig mit Icon Brot nur im Kalender Notiz: Hafermilch nehmen");
+    eq("Sprache: Task der Skizze", [b.kind, b.f], ["task", { note: "Hafermilch nehmen", rep: "weekly", date: "2026-12-25", imp: true, show: "cal", icon: "Brot", type: "task", title: "Milch und Brot kaufen" }]);
+    eq("Sprache: Titel als eine Pille, Füllwort „zu“ blass", b.segs.filter(x => x.g === "title" || x.t === "zu").map(x => [x.g, x.t]), [["title", "Milch und Brot"], ["kind", "zu"], ["title", "kaufen"]]);
+    eq("Sprache: Zeiten und Tage", [
+      P("Morgen um halb drei Friseur").f, P("Meeting von 10 bis 11:30 Uhr am Montag").f, P("Training morgen früh um 7 für 90 Minuten").f,
+      P("heute Abend um 8 Kino").f, P("jeden Montag und Mittwoch um 18 Uhr Yoga").f, P("am 24. Dezember um 18 Uhr Bescherung").f, P("Arzt in 3 Tagen um 9").f,
+    ], [
+      { date: "2026-12-24", start: "14:30", title: "Friseur" }, { date: "2026-12-28", start: "10:00", end: "11:30", title: "Meeting" }, { date: "2026-12-24", start: "07:00", dur: 90, title: "Training" },
+      { date: "2026-12-23", start: "20:00", title: "Kino" }, { rep: "1w:13", date: "2026-12-28", start: "18:00", title: "Yoga" }, { date: "2026-12-24", start: "18:00", title: "Bescherung" }, { date: "2026-12-26", start: "09:00", title: "Arzt" },
+    ]);
+    eq("Sprache: „um 10 Uhr 15 Minuten vorher“ (Satz vom Handy)", P("Zahnarzttermin bei Frau Hesse am kommenden Freitag um 10 Uhr 15 Minuten vorher bitte erinnern").f, { notify: 15, date: "2026-12-25", start: "10:00", loc: "Frau Hesse", title: "Zahnarzt" });
+    eq("Sprache: „keine Wiederholung“, „von 10 bis 12“, „informieren“ (Satz vom Handy)", P("Zahnarzttermin bei Frau Höste am kommenden Freitag, keine Wiederholung um 10 bis 12 Uhr, 5 Minuten vorher bitte informieren").f, { notify: 5, rep: "none", date: "2026-12-25", start: "10:00", end: "12:00", loc: "Frau Höste", title: "Zahnarzt" });
+    eq("Sprache: Füllformulierungen nicht im Titel", [P("Wie ich sagte, ähm, Zahnarzt morgen um 9, trag ein").f.title, P("As I said, dentist tomorrow at 9", "en").f.title], ["Zahnarzt", "Dentist"]);
+    eq("Sprache: „am kommenden Tag“ = morgen", [P("Friseur am kommenden Tag um 11").f, P("Haircut the next day at 11 am", "en").f], [{ date: "2026-12-24", start: "11:00", title: "Friseur" }, { date: "2026-12-24", start: "11:00", title: "Haircut" }]);
+    eq("Sprache: Dauer „eine halbe Stunde“, „anderthalb Stunden“", [P("Meeting um 15 Uhr dauert eine halbe Stunde").f, P("Zahnarzt um 15 Uhr dauert anderthalb Stunden").f], [{ start: "15:00", dur: 30, title: "Meeting" }, { start: "15:00", dur: 90, title: "Zahnarzt" }]);
+    eq("Sprache: Korrekturen (ich sagte, nicht … sondern, statt, nein, I meant)", [
+      P("Zahnarzttermin bei Frau Müller in der boxdorfstraße 2 Kalender Sport am kommenden Freitag von 9 Uhr bis 14 Uhr ich sagte burgsdorfstraße ich sagte ein Zahnarzttermin in der burgsdorfstraße 2", "de", { cals: [["Sport", "Sport"]] }).f,
+      P("Friseur morgen nicht um 9 sondern um 10 Uhr").f.start, P("Friseur morgen um 10 statt um 9").f.start, P("Friseur morgen statt um 9 um 10").f.start,
+      P("Meeting am Freitag nein am Donnerstag um 14 Uhr").f.date, P("Call tomorrow at 9 no wait at 10", "en").f.start,
+      mergeVoice(P("Zahnarzt bei Frau Müller in der Boxdorfstraße 2 morgen um 9"), P("ich meinte Burgsdorfstraße")).f.loc, P("Besser schlafen lernen").f.title],
+      [{ date: "2026-12-25", start: "09:00", end: "14:00", cal: "Sport", loc: "Frau Müller in der burgsdorfstraße 2", title: "Zahnarzt" }, "10:00", "10:00", "10:00", "2026-12-24", "10:00", "Frau Müller in der Burgsdorfstraße 2", "Besser schlafen lernen"]);
+    eq("Sprache: Icon in ganzen Sätzen, Füllwörter vor der Korrektur", (() => { const a = P("Zahnarzt um 7 Uhr Icon ist ein Doktor"), b = mergeVoice(a, P("ich sage dir das Icon soll ein Doktor sein")), c = mergeVoice(b, P("okay ich sagte das Icon soll ein Elefant sein")); return [a.f.icon, b.f.title, c.f.icon, c.f.title, P("call at 9 icon should be a dog", "en").f.icon]; })(), ["Doktor", "Zahnarzt", "Elefant", "Zahnarzt", "dog"]);
+    eq("Sprache: Termin statt Task ausdrücklich, Dauer danach, Titel ausdrücklich, verhörtes Icon", (() => { let r = null; ["am einen Termin dass ich morgen einkaufen gehen will es wird eine halbe Stunde dauern erinnere mich 15 Minuten vorher dran es ist kein Tag sondern einen Termin und er beginnt um 16 Uhr", "der Titel ist einkaufen", "einkaufen", "Heike soll ein Einkaufswagen sein"].forEach(x => { r = mergeVoice(r, P(x)); }); return [r.kind, r.f.title, r.f.start, r.f.dur, r.f.notify, r.f.icon, P("Mach einen Task daraus, kein Termin").kind]; })(), ["event", "Einkaufen", "16:00", 30, 15, "Einkaufswagen", "task"]);
+    { // Prüfliste (voice-corpus.js): Anteil der Sätze, die ganz richtig erkannt werden; darf nicht sinken
+      const cals = ["Privat", "Arbeit", "Sport", "Reisen", "Seminare", "Geburtstage"].map(c => [c, c]), lists = TASK_LISTS.map(l => [l, l]);
+      const bad = CORPUS.filter(([t, want, o = {}]) => { const r = P(t, o.lang || "de", { cals, lists }), got = { ...r.f, kind: r.kind }; return Object.keys(want).some(k => JSON.stringify(got[k]) !== JSON.stringify(want[k])); });
+      const rate = 1 - bad.length / CORPUS.length;
+      check(`Sprache: Prüfliste ${Math.round(rate * 100)} % von ${CORPUS.length} Sätzen`, rate >= .9, bad.slice(0, 5).map(x => x[0]).join(" | "));
+    }
+    eq("Sprache: Straße klein geschrieben ist ein Ort", [P("Zahnarzt in der burgsdorfstraße 2 morgen um 9").f.loc, P("Bahnhof abholen morgen um 9").f.loc], ["burgsdorfstraße 2", undefined]);
+    eq("Geburtstage: Vorgabe 9 Uhr + Vortag, zurück wieder Startzeit; eigene Wahl bleibt", (() => { const a = { notify: 0 }, b = { notify: 15 }; bdayNotify(a, true); const x = a.notify; bdayNotify(a, false); bdayNotify(b, true); return [x, a.notify, b.notify]; })(), [[0, 1440], 0, 15]);
+    eq("Sprache: „15 Uhr 30“", P("Treffen um 15 Uhr 30 im Café").f, { start: "15:30", loc: "Café", title: "Treffen" });
+    eq("Sprache: Art aus dem Satz", [P("Übermorgen Mama anrufen").kind, P("Zahnarzt um 9").kind, P("Kino").kind, P("Termin Kino").kind], ["task", "event", null, "event"]);
+    eq("Sprache: Kalender beim Namen", P("Kalender Arbeit Planung um 14 Uhr", "de", { cals: [["Arbeit", "Arbeit"]] }).f, { start: "14:00", cal: "Arbeit", title: "Planung" });
+    eq("Sprache: Englisch", [P("Dentist tomorrow at 3 pm at Dr Weber for 45 minutes", "en").f, P("Remind me to buy milk every Friday important", "en").f, P("Lunch with Anna on December 24 at noon", "en").f],
+      [{ date: "2026-12-24", start: "15:00", dur: 45, loc: "Dr Weber", title: "Dentist" }, { rep: "weekly", date: "2026-12-25", imp: true, type: "task", title: "Buy milk" }, { date: "2026-12-24", start: "12:00", title: "Lunch with Anna" }]);
+    eq("Sprache: Hebräisch", [P("מחר בשעה 15 רופא שיניים", "he").f, P("תזכיר לי לקנות חלב כל יום שישי חשוב", "he").f],
+      [{ date: "2026-12-24", start: "15:00", title: "רופא שיניים" }, { rep: "weekly", date: "2026-12-25", imp: true, type: "task", title: "לקנות חלב" }]);
+    const m = mergeVoice(a, P("bei Praxis Müller um 16 Uhr"));
+    eq("Sprache: Nachsprechen ersetzt nur Genanntes, Text hängt an", [m.f.loc, m.f.start, m.f.title, m.f.notify, m.segs.map(x => x.t).join("").endsWith(" bei Praxis Müller um 16 Uhr")], ["Praxis Müller", "16:00", "Zahnarzt", 60, true]);
+    // Ergänzen: der neueste Eintrag gleichen Titels zählt mehr als jede Zahl älterer (Zahnarzt umgezogen)
+    const id = t => "e" + t.toString(36) + "x";
+    const extra = [1, 2, 3].map(i => ({ id: id(1.7e12 + i), title: "Zahnarzt", calendar: "Privat", loc: "Alte Straße 1", start: "10:00", end: "10:30", notify: 60 })).concat([{ id: id(1.8e12), title: "zahnarzt", calendar: "Privat", loc: "Neue Straße 9", start: "15:00", end: "16:00" }]);
+    eq("Sprache: Ergänzen aus früheren Terminen, neuester gewinnt", guessVoice("Zahnarzt", "event", { extra, calIds: ["Privat", "Arbeit"] }), { g: { cal: "Privat", loc: "Neue Straße 9", dur: 60, notify: 60 }, src: { cal: "hist", loc: "hist", dur: "hist", notify: "hist" } });
+    eq("Sprache: Ergänzen aus Wortlisten", [guessVoice("Milch und Brot kaufen", "task", { tasks: [], listIds: ["Alltag", "Shopping"] }).g, guessVoice("Flug nach Rom", "event", { extra: [], calIds: ["Privat", "Reisen"] }).g, guessVoice("Steuer bezahlen", "task", { tasks: [], listIds: ["Alltag", "Shopping"] }).g], [{ list: "Shopping" }, { cal: "Reisen" }, {}]);
+  }
   eq("Beispiel-Aufgaben erkannt", [{ id: "d3" }, { id: "s0" }, { id: "t1763500000000" }, { id: "x1" }].map(isDemoTask), [true, true, false, false]);
   { // Abgleich von Einstellungen, Listen, Vorlagen … (Dreiwegevergleich gegen den Stand beim letzten Abgleich)
     const J = o => JSON.stringify(o), P = x => JSON.parse(x);
@@ -720,6 +798,28 @@ async function uiTests() {
       if (sel() !== n - 1) throw new Error("Strg+" + n + " wechselte nicht (Reiter " + (sel() + 1) + ")");
     }
   });
+  await step("Spracheingabe: Blase füllt sich, Nachsprechen ergänzt, Speichern legt den Termin an", async () => {
+    show("today", 0, true);
+    const n0 = EXTRA.length;
+    if (!startDictation({ engine: false })) throw new Error("Blase öffnete nicht");
+    await sleep(500);
+    dictateText("Morgen um 15 Uhr Sprachtest bei Praxis Weber eine Stunde vorher erinnern");
+    endDictation();
+    const sh = document.querySelector(".sheet.is-vx");
+    if (!sh) throw new Error("keine Sprechblase");
+    if (sh.querySelector(".sh-title").value !== "Sprachtest") throw new Error("Titel: " + sh.querySelector(".sh-title").value);
+    if (!sh.querySelector(".vx-title") || !sh.querySelector(".vx-when") || !sh.querySelector(".vx-where")) throw new Error("Pillen fehlen");
+    if (sh.querySelectorAll(".vx-ok:not(.is-auto)").length < 3) throw new Error("Plaketten fehlen");
+    if (!document.querySelector(".vx-mic.is-idle")) throw new Error("Mikrofon nicht im Ruhezustand");
+    startDictation({ engine: false }); dictateText("bis 17 Uhr"); endDictation();
+    click(".sheet .sh-save"); await sleep(500);
+    const x = EXTRA.slice(n0).find(e => e.title === "Sprachtest");
+    if (!x) throw new Error("nicht gespeichert");
+    const tm = isoDay(addDays(new Date(), 1));
+    if (x.date !== tm || x.start !== "15:00" || x.end !== "17:00" || x.loc !== "Praxis Weber" || x.notify !== 60) throw new Error(JSON.stringify(x));
+    if (document.querySelector(".sheet.is-vx")) throw new Error("Blase blieb offen");
+    EXTRA.splice(EXTRA.indexOf(x), 1); saveExtra();
+  }, 700);
   await step("Neuer Termin", () => openSheet());
   await step("Neuer Termin schließen", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   { // Plan: gespeicherter Termin leuchtet kurz in der dunklen Kalenderfarbe auf
@@ -833,6 +933,29 @@ async function uiTests() {
     t.dispatchEvent(new PointerEvent("pointerleave"));
     if (!held) throw new Error("nicht angehalten");
     if (t.classList.contains("is-held")) throw new Error("läuft nach dem Loslassen nicht weiter");
+  });
+  await step("Tipp daneben: leer schließt, mit Eingabe Verwerfen | Speichern", async () => {
+    const $s = document.querySelector(".sheet"), $c = document.querySelector(".scrim");
+    openSheet(); await sleep(200); $c.click(); await sleep(50);
+    if (!$s.hidden && !$s.classList.contains("is-closing") && document.querySelector(".sh-act")) throw new Error("leeres Menü fragt nach");
+    await sleep(400); openSheet(); await sleep(200);
+    const t = $s.querySelector(".sh-title"); t.value = "Rückfrage"; t.dispatchEvent(new Event("input", { bubbles: true }));
+    $c.click(); await sleep(50);
+    const h = $s.querySelector(".sh-act.is-ask")?.offsetHeight, sv = $s.querySelector(".sh-act .sh-save")?.offsetHeight;
+    if (!h || h !== sv) throw new Error("Reihe fehlt oder höher als Speichern");
+    $s.querySelector(".sh-drop").click(); await sleep(400);
+  });
+  await step("Neuer Eintrag: Rückgängig wird angeboten und entfernt ihn", async () => {
+    const before = snap(), n = TASKS.length + EXTRA.length, $s = document.querySelector(".sheet");
+    await sleep(400); openSheet(); await sleep(200);
+    const t = $s.querySelector(".sh-title"); t.value = "Undo-Probe"; t.dispatchEvent(new Event("input", { bubbles: true }));
+    $s.querySelector(".sh-save").click(); await sleep(100);
+    const b = document.querySelector(".undo button");
+    if (TASKS.length + EXTRA.length !== n + 1) { restoreSnap(before); throw new Error("nicht gespeichert"); }
+    if (!b) { restoreSnap(before); throw new Error("kein Rückgängig"); }
+    b.click(); await sleep(50);
+    const left = TASKS.length + EXTRA.length; restoreSnap(before); await sleep(400);
+    if (left !== n) throw new Error("Rückgängig entfernt den Eintrag nicht");
   });
   await step("Esc in den Einstellungen macht nichts rückgängig", () => {
     const before = snap();

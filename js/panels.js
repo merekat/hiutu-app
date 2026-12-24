@@ -43,7 +43,7 @@ const $panel = Object.assign(document.createElement("section"), { className: "sh
 document.body.append($pscrim, $panel);
 export let panelOpen = false, panelKind = null;
 const staleMin = () => getSetting("staleMin", 3); // ab so vielen Tagen automatischem Nachrücken gilt eine Aufgabe als Altlast (Einstellung)
-export const LIST_PALETTE = ["#7b7fd4", "#8d93a3", "#4471c4", "#4fa3f7", "#3fb58e", "#1fb0b4", "#e5b30e", "#f0803c", "#e45f90", "#b07cd8", "#e5484d", "#9c7a54"]; // enthält die Standardfarben der Listen (tasks.js)
+export const LIST_PALETTE = ["#4fb3bb", "#7b7fd4", "#8d93a3", "#4471c4", "#4fa3f7", "#3fb58e", "#1fb0b4", "#e5b30e", "#f0803c", "#e45f90", "#b07cd8", "#e5484d", "#9c7a54"]; // enthält die Standardfarben der Listen (tasks.js)
 
 const staleTasks = () => TASKS.filter(t => !t.done && (t.carried || 0) >= staleMin()).sort((a, b) => b.carried - a.carried);
 

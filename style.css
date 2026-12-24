@@ -102,7 +102,10 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
 .g-head.is-weekend:not(.is-today) b { color: var(--ink-we); }
 .g-head.is-today { background: linear-gradient(135deg, var(--acc1), var(--acc2)); color: rgba(255, 255, 255, .8); border-radius: 16px; align-self: start; } /* heute: wie der gewählte Tag in der Agenda; nicht auf die Zeilenhöhe strecken (der Donnerstag trägt den Monatsgriff und macht die Zeile höher) */
 .g-head.is-today b { color: #fff; }
-.g-head.is-today .month-handle { color: #fff; } /* Pfeil auf der violetten Pille weiß */
+.g-head.is-today.has-handle { background: none; z-index: 0; } /* heute = Donnerstag (trägt den Monatsgriff): Pille nur um Tag und Datum, der Pfeil darunter wie an den anderen Tagen */
+.g-head.is-today.has-handle::before { content: ""; position: absolute; inset: 0 0 15px; z-index: -1; border-radius: 16px; background: linear-gradient(135deg, var(--acc1), var(--acc2)); }
+.g-head.is-today.has-handle b { padding-bottom: 8px; } /* Pille so hoch wie an den anderen Tagen und in der Agenda */
+.g-head.is-today.has-handle .month-handle { color: var(--ink); }
 .g-chip .chip-ico { display: flex; align-items: center; justify-content: center; height: 1.1em; font-style: normal; font-size: 13px; line-height: 1; } /* Icon in der Box mittig (auch Bilder), nicht auf der Textlinie */
 .g-chip .chip-ico img { width: 1.2em; height: 1.2em; display: block; }
 .g-allday-cell { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; min-height: 4px; }
@@ -387,6 +390,8 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
   .sheet.sheet-top { top: 0; bottom: auto; max-height: 100%; /* reicht bis an die Tastatur, ohne Lücke */ padding: calc(14px + env(safe-area-inset-top)) 16px 8px; border-radius: 0 0 26px 26px; box-shadow: 0 12px 40px rgba(60, 20, 70, .22); }
   .sheet.sheet-top .sh-grab { order: 99; }
   .sheet > :not(.sh-grab) { zoom: 1.1; --edge: calc(16px / 1.1); } /* Handy: Inhalt der Menüs (Termin, Task) etwas größer; --edge: randlose Leisten reichen nach dem Vergrößern genau bis an den Rand (sonst 1–2 px seitlich scrollbar) */
+  .sheet .sh-act { position: sticky; bottom: 0; z-index: 2; background: var(--bg); box-shadow: 0 0 0 10px var(--bg); } /* Reihe übernimmt Haftung und Rand */
+  .sheet .sh-act .sh-save { position: static; box-shadow: 0 8px 18px rgba(123, 127, 212, .35); }
   .sheet .sh-save { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 8px 18px rgba(123, 127, 212, .35), 0 0 0 10px var(--bg); } /* bleibt bei offener Tastatur sichtbar; der Rand deckt, was dahinter durchscrollt */
   .sh-iconrow { display: flex; align-items: center; gap: 8px; } /* Icon-Suche schmal, die Icons gleich rechts daneben (sonst lägen sie unter dem Speichern-Knopf) */
   .sh-iconrow .sh-search { flex: none; width: calc(50% - 4px); box-sizing: border-box; } /* so breit wie Datum und Von */
@@ -418,13 +423,17 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 
 .sh-lbl { font-size: 11px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
 .sh-times { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sh-allday > * { grid-area: 1 / 1 / 2 / -1; } /* ganztägig: Hinweis so hoch wie die Von/Bis-Felder (unsichtbares Feld gibt die Höhe), die Box springt nicht */
+.sh-allday > .sh-fbtn { visibility: hidden; }
+.sh-allday > .sh-note { display: flex; align-items: center; }
 
 .sh-strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px 1px 4px; margin: 0 calc(-1 * var(--edge, 16px)); padding-inline-start: 16px; padding-inline-end: 16px; scrollbar-width: none; }
 .sh-strip::-webkit-scrollbar { display: none; }
 @media (min-width: 700px) { .sh-iconrow { display: contents; } } /* breit: Suche und Icons untereinander wie bisher */
-.sh-ic { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; line-height: 1; background: color-mix(in srgb, var(--surface) 70%, transparent); border: var(--bw) solid var(--line); transition: transform .15s, border-color .2s; }
+.sh-ic { position: relative; flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; line-height: 1; background: color-mix(in srgb, var(--surface) 70%, transparent); border: var(--bw) solid var(--line); transition: transform .15s, border-color .2s; }
 .sh-ic img { width: 18px; height: 18px; display: block; }
-.sh-ic.is-on { border-color: var(--seg-active); background: color-mix(in srgb, var(--seg-track) 75%, var(--surface)); transform: scale(1.06); }
+.sh-ic.is-on { border-color: var(--seg-active); background: color-mix(in srgb, var(--seg-track) 75%, var(--surface)); transform: scale(1.06); margin-inline: 1px; } /* Abstand ausgleichen: die Vergrößerung frisst sonst je Seite 1 px vom Abstand zu den Nachbarn */
+.sh-auto.is-on { margin-inline-end: 1.4px; } /* der breitere Auto-Knopf wächst um 1,4 px je Seite */
 .sh-auto { position: relative; width: auto; min-width: 46px; padding: 0 7px; grid-auto-flow: row; gap: 0; align-content: center; }
 .sh-auto small { font-size: 8.5px; color: var(--muted); line-height: 1; margin-top: 1px; }
 .sh-auto .sh-auto-i { font-size: 13px; line-height: 1; }
@@ -457,7 +466,7 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 }
 .sh-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 999px; background: var(--seg-track); position: relative; --i: 0; margin-top: 6px; margin-inline-end: 40px; }
 
-.sh-fbtn { display: flex; flex-direction: column; gap: 1px; align-items: flex-start; text-align: start; width: 100%; padding: 6px 11px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); border: var(--bw) solid var(--line); transition: border-color .2s; }
+.sh-fbtn { position: relative; display: flex; flex-direction: column; gap: 1px; align-items: flex-start; text-align: start; width: 100%; padding: 6px 11px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); border: var(--bw) solid var(--line); transition: border-color .2s; }
 .sh-fbtn span { font-size: 10px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
 .sh-fbtn.is-open { border-color: var(--seg-active); }
 
@@ -501,6 +510,7 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 .sh-cals .sh-chip { flex: none; }
 .sh-cals, .sh-strip { -webkit-user-select: none; user-select: none; }
 .sh-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
@@ -566,8 +576,10 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 
 /* Gewählte Chips bleiben gleich breit (keine Fettung) */
 .sh-chip.is-on { border-color: var(--seg-active); background: color-mix(in srgb, var(--seg-track) 75%, var(--surface)); font-weight: 400; color: var(--seg-active); }
+.sh-chip.is-on[data-tlist] { border-color: var(--lc); color: color-mix(in srgb, var(--lc) 65%, var(--fg)); background: color-mix(in srgb, var(--lc) 14%, var(--surface)); } /* gewählte Liste in ihrer eigenen Farbe, wie die Kalender */
 .sh-chip.is-cal { background: var(--c); color: var(--cfg, var(--fg)); border-color: transparent; } /* Kalenderwahl: Chip in der Kalenderfläche, gewählt = Rand in der Schriftfarbe */
-.sh-chip.is-cal.is-on { background: var(--c); color: var(--cfg, var(--fg)); border-color: var(--cfg, var(--fg)); } /* nur der Rand färbt sich: keine fette Schrift, sonst verschieben sich die anderen Chips */
+.sh-chip.is-cal.is-on { background: var(--c); color: var(--cfg, var(--fg)); border-color: var(--cfg, var(--fg)); }
+.sh-chip.is-cal.is-on[data-cal="Reisen"] { border-color: var(--caldot-reisen, var(--calfg-reisen)); } /* Gelb: dunkler Rand wirkt schmutzig, Goldton wie der Kalenderpunkt */ /* nur der Rand färbt sich: keine fette Schrift, sonst verschieben sich die anderen Chips */
 
 /* Ort und Link im Menü */
 
@@ -702,9 +714,9 @@ body.is-dnd, body.is-dnd * { cursor: grabbing !important; }
 .sh-tools { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; }
 .sh-tool { position: relative; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); transition: background .2s, color .2s; }
 .sh-tool svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.sh-tool.is-open { background: color-mix(in srgb, var(--seg-active) 12%, transparent); color: var(--seg-active); }
-.sh-tool.is-set { color: var(--seg-active); }
-.sh-tool.is-set::after { content: ""; position: absolute; top: 4px; inset-inline-end: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--seg-active); box-shadow: 0 0 0 2px var(--sheet); }
+.sh-tool.is-open { background: var(--vx-where-b); color: var(--vx-where-f); } /* Ort und Link: Flieder wie in der Spracheingabe */
+.sh-tool.is-set { color: var(--vx-where-f); }
+.sh-tool.is-set::after { content: ""; position: absolute; top: 4px; inset-inline-end: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--vx-where-d); }
 /* Subfenster für Ort und Link */
 .sh-anchor > .ip {
   position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 6; padding-block: 10px; padding-inline: 12px 10px; border-radius: 16px;
@@ -728,7 +740,7 @@ body.is-dnd, body.is-dnd * { cursor: grabbing !important; }
 .ip-ok, .nc-ok { flex: none; padding: 9px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; background: linear-gradient(135deg, var(--acc1), var(--acc2)); }
 
 /* ---------- Tasks-Design: weiche Milchglas-Karten (Entwurf 5), kompakt und mit runden Häkchen (aus 3), Listen-Tags in Listenfarbe (aus 4) ---------- */
-.tasks [data-list="Alltag"] { --lc: #7b7fd4; }
+.tasks [data-list="Alltag"] { --lc: #4fb3bb; }
 .tasks [data-list="Arbeit"] { --lc: #8d93a3; }
 .tasks [data-list="Sport"] { --lc: #4471c4; } /* Blau des Plan-Reiters (Pastell) */
 .tasks [data-list="Finanzen"] { --lc: #e5b30e; }
@@ -1025,7 +1037,6 @@ main.scroll::-webkit-scrollbar { display: none; }
 .a-day.is-weekend:not(.is-sel) b { color: var(--ink-we); }
 .a-day.is-today:not(.is-sel) b { color: var(--today-num); }
 .a-day.is-sel { background: linear-gradient(135deg, var(--acc1), var(--acc2)); color: rgba(255, 255, 255, .8); border-radius: 16px; } /* so hoch wie der heutige Tag im Plan */
-.a-day.is-sel:nth-child(4) { padding-bottom: 15px; } /* Donnerstag: im Plan sitzt dort der Monatspfeil (15 px), die Pille ist dort entsprechend höher */
 .a-day.is-sel b { color: #fff; }
 @media (min-width: 700px) { .a-day { font-size: 13px; } .a-day b { font-size: 20px; } }
 /* Ganztägiges und Tasks ohne Uhrzeit: eine kompakte Zeile */
@@ -1263,7 +1274,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 #view { position: relative; }
 .g-head { text-align: center; color: var(--muted); font-size: 11px; padding: 4px 0 8px; border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none; line-height: 13px; position: relative; }
 /* Heute als Pille: auf breiten Bildschirmen nicht breiter als 60 px (sonst wirkt sie massiv), auf schmalen bleibt sie wie sie ist */
-.g-head.is-today, .a-day.is-sel { max-width: 50px; margin-inline: auto; width: 100%; }
+.g-head.is-today, .a-day.is-sel { max-width: 47px; margin-inline: auto; width: 100%; }
 /* Heutige Spalte im Plan: zarter Lila-Ton passend zur Pille im Kopf (vergangene Termine mischen sich mit dieser Farbe) */
 .g-col.is-today { background-color: color-mix(in srgb, var(--acc1) 8%, transparent); --colbg: var(--page-today); z-index: 1; } /* z-index: über den Nachbarspalten, damit die Punkte der Jetzt-Linie (ragen 4,5 px hinaus) nicht unter Terminen am Vor- oder Folgetag liegen */
 /* Umschalter zum Testen (unten rechts in der Agenda) */
@@ -1510,3 +1521,84 @@ main.scroll::-webkit-scrollbar { display: none; }
 html[lang="he"][dir] body { font-family: "Heebo", var(--ds-font, system-ui), sans-serif; }
 .heb { display: block; font-style: normal; font-size: 9px; line-height: 11px; font-weight: 500; opacity: .7; white-space: nowrap; }
 .m-num .heb { font-size: 8px; line-height: 9px; }
+
+/* ---------- Spracheingabe (dictate.js, sheet.js; Entwurf: sketch.html) ---------- */
+/* Plus-Knopf: Mikrofon-Abzeichen unten an der Ecke, Ring beim Gedrückthalten */
+.bar-add .add-mic { display: none; position: absolute; inset-inline-end: -3px; bottom: -3px; width: 22px; height: 22px; border-radius: 50%; place-items: center; background: var(--sheet); color: var(--seg-active); box-shadow: 0 2px 6px rgba(40, 60, 110, .25); }
+.bar-add.can-voice .add-mic { display: grid; }
+.bar-add .add-mic svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.bar-add .add-ring { position: absolute; left: -5px; top: -5px; width: 64px; height: 64px; transform: rotate(-90deg); pointer-events: none; }
+.bar-add .add-ring circle { fill: none; stroke: var(--seg-active); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 189; stroke-dashoffset: 189; transition: stroke-dashoffset .1s; }
+.bar-add.is-hold .add-ring circle { stroke-dashoffset: 0; transition: stroke-dashoffset .4s linear; }
+.bar-add.is-hidden { visibility: hidden; }
+/* Schwebender Knopf über Blase und Abdunklung: Plus dreht sich weg, Mikrofon dreht sich hinein; Aufnahme = Rosé pulsierend, danach fast weiß mit grauem Mikrofon */
+.vx-mic { position: fixed; z-index: 33; border-radius: 50%; display: grid; place-items: center; color: var(--ds-fab-fg, #fff); background: var(--ds-fab-bg, var(--seg-active)); box-shadow: var(--ds-fab-shadow, none); transition: background .3s, color .3s, box-shadow .3s; }
+.vx-mic[hidden] { display: none; }
+.vx-mic svg { position: absolute; inset: 0; margin: auto; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: opacity .22s, transform .3s cubic-bezier(.3, .9, .3, 1.3); }
+.vx-mic .vx-m { opacity: 0; transform: scale(.3) rotate(-90deg); }
+.vx-mic.is-rec, .vx-mic.is-idle { color: #fff; }
+.vx-mic.is-rec { background: var(--vx-rec); box-shadow: 0 8px 20px var(--vx-rec-glow); animation: vx-pulse 1.4s ease-in-out .3s infinite, vx-buzz .25s linear; }
+.vx-mic.is-idle { background: color-mix(in srgb, var(--vx-rec) 16%, var(--sheet)); color: var(--vx-rec); box-shadow: 0 6px 16px var(--vx-rec-glow); } /* nach der Aufnahme: zart rosé, Symbol rosé */
+.vx-mic.is-rec .vx-plus, .vx-mic.is-idle .vx-plus { opacity: 0; transform: scale(.3) rotate(90deg); }
+.vx-mic.is-rec .vx-m, .vx-mic.is-idle .vx-m { opacity: 1; transform: none; }
+@keyframes vx-pulse { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--vx-rec) 22%, transparent), 0 8px 20px var(--vx-rec-glow); } }
+@keyframes vx-buzz { 20% { translate: -2px 0; } 40% { translate: 2px 0; } 60% { translate: -2px 0; } 80% { translate: 1px 0; } }
+/* Sprechblase: das Plus-Menü über dem Knopf (Lage setzt sheet.js placeVoice), Spitze zeigt aufs Mikrofon */
+.sheet.is-voice { right: auto; top: auto; margin: 0; max-width: none; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); padding: 12px 14px 14px; border-radius: 26px; background: var(--sheet); box-shadow: 0 16px 44px rgba(40, 20, 70, .28); gap: 9px; }
+.sheet.is-voice .sh-grab { display: none; }
+.sheet.is-voice > :not(.sh-grab) { zoom: 1; --edge: 14px; }
+.sheet.is-voice .sh-save { position: static; box-shadow: none; }
+.sheet.is-voice .sh-act { position: static; box-shadow: none; background: none; }
+.sh-act { display: flex; align-items: stretch; margin-top: 2px; } /* nicht gespeichert: Speichern wird schmaler, „Verwerfen“ zieht daneben auf; gleiche Höhe */
+.sh-act .sh-save { flex: 1 1 0; min-width: 0; margin-top: 0; }
+.sh-drop { color: #c0394f; background: rgba(192, 57, 79, .09); /* wie Löschen (.dt-del) */ flex: 0 0 0; min-width: 0; overflow: hidden; white-space: nowrap; padding: 11px 0; margin-inline-end: 0; border-radius: 16px; font-size: 15px; font-weight: 600; opacity: 0; transition: flex-basis .22s ease-out, margin .22s ease-out, opacity .18s; }
+.sh-act.is-ask .sh-drop { flex-basis: 36%; margin-inline-end: 8px; opacity: 1; }
+.sh-drop.is-nudge { animation: sh-shake .42s cubic-bezier(.36, .07, .19, .97) both; } /* Rütteln (Vorschlag 1 in sketch.html) */
+@keyframes sh-shake { 15% { transform: translateX(-5px); } 30% { transform: translateX(5px); } 45% { transform: translateX(-4px); } 60% { transform: translateX(3px); } 75% { transform: translateX(-2px); } 100% { transform: none; } }
+.sh-cals:has(.vx-ok), .sh-strip:has(.vx-ok) { padding-top: 8px; margin-top: -6px; } /* Platz für die Plakette (Sprechblase und danach von Hand weiter) */
+.sh-cals:has(.is-on) .sh-chip:not(.is-on, .is-open) { filter: grayscale(1); opacity: .5; transition: filter .4s, opacity .4s; } /* Plus- und Aufgaben-Menü (getippt wie gesprochen): neben der Auswahl sind die übrigen Kalender, Listen und Vorlaufzeiten ausgegraut; „+ Andere Zeit“ nur, solange sein Fenster offen ist, normal */
+.sheet.is-voice .tk-note { min-height: 58px; }
+.vx-tail { position: fixed; z-index: 32; width: 28px; height: 12px; background: var(--sheet); clip-path: path('M0 0 H28 C21 0 17.5 12 14 12 C10.5 12 7 0 0 0 Z'); pointer-events: none; }
+.vx-tail[hidden] { display: none; }
+/* Mitlaufender Text: erkannte Teile als weiche Pillen, Farbe nach Funktion */
+.vx-live { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 16px; background: var(--surface); font-size: 15px; line-height: 1.65; height: 151px; overflow-y: auto; scrollbar-width: none; color: var(--ink-we); }
+.vx-txt { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vx-txt span { border-radius: 999px; padding: 1px 8px; margin: 0 -1px; -webkit-box-decoration-break: clone; box-decoration-break: clone; font-weight: 500; }
+.vx-txt .vx-kind { padding: 0; margin: 0; font-weight: 400; color: var(--ink-we); }
+.vx-txt .vx-gone { padding: 0; margin: 0; font-weight: 400; color: var(--muted); text-decoration: line-through; } /* durch Korrektur gestrichen („nicht X, sondern …“, „statt X“) */
+.vx-txt .vx-title { background: var(--vx-title-b); color: var(--vx-title-f); font-weight: 600; }
+.vx-txt .vx-when { background: var(--cal-sport); color: var(--calfg-sport); }
+.vx-txt .vx-where { background: var(--vx-where-b); color: var(--vx-where-f); }
+.vx-txt .vx-imp { background: color-mix(in srgb, var(--star, var(--seg-active)) 15%, var(--sheet)); color: var(--star, var(--seg-active)); font-weight: 600; }
+.vx-txt .vx-show, .vx-txt .vx-icon { background: var(--cal-arbeit); color: var(--calfg-arbeit); }
+.vx-txt .vx-note { background: var(--vx-note-b); color: var(--vx-note-f); }
+.vx-txt .vx-hint, .vx-txt .vx-msg { padding: 0; font-weight: 400; color: var(--muted); }
+.vx-txt .vx-msg { display: block; color: var(--fg); } /* Fehler in eigener Zeile unter dem Text; allein auf Höhe des Zeichens davor */
+.vx-txt .vx-msg:not(:first-child) { margin-top: 4px; }
+.vx-wave { display: inline-flex; gap: 3px; align-items: center; justify-content: center; width: 21px; height: 24px; flex: none; } /* feste Breite: Welle (4 Striche) und Pause-Zeichen gleich breit, der Text springt nicht */
+.vx-wave i { width: 3px; height: 4px; border-radius: 2px; background: var(--muted); }
+.vx-live:not(.is-rec) .vx-wave { gap: 4px; } .vx-live:not(.is-rec) .vx-wave i { width: 4px; height: 14px; } .vx-live:not(.is-rec) .vx-wave i:nth-child(n+3) { display: none; } /* Aufnahme zu Ende: Pause-Zeichen (zwei graue Striche) */
+.vx-live.is-rec .vx-wave i { background: var(--vx-rec); animation: vx-wv .9s ease-in-out infinite; }
+.vx-live.is-rec .vx-wave i:nth-child(2) { animation-delay: .15s; } .vx-live.is-rec .vx-wave i:nth-child(3) { animation-delay: .3s; } .vx-live.is-rec .vx-wave i:nth-child(4) { animation-delay: .45s; }
+@keyframes vx-wv { 0%, 100% { height: 4px; } 50% { height: 18px; } }
+/* Plaketten: gesagt = Häkchen in der Farbe der Gruppe, ergänzt = graues „auto“; nächstes offenes Pflichtfeld fragt */
+.vx-ok { position: absolute; z-index: 2; top: -6px; inset-inline-end: -6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--sheet); box-sizing: content-box; font-style: normal; color: #fff; background: var(--seg-active); animation: vx-pop .35s cubic-bezier(.2, .9, .25, 1.5); pointer-events: none; }
+.vx-ok svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.vx-ok[data-g="title"] { background: var(--vx-title-b); }
+.vx-ok[data-g="when"] { background: var(--caldot-sport, var(--cal-sport)); }
+.vx-ok[data-g="where"] { background: var(--vx-where-d); }
+.vx-ok[data-g="imp"] { background: var(--star, var(--seg-active)); }
+.vx-ok[data-g="show"] { background: var(--caldot-arbeit, var(--muted)); }
+.vx-ok[data-g="note"] { background: var(--vx-note-d); }
+.sh-chip.is-cal .vx-ok:not(.is-auto) { background: color-mix(in oklab, var(--c) 35%, var(--cfg, var(--fg))); } /* Kalender: Haken in einer dunklen Fassung der Kalenderfarbe */
+.vx-ok.is-auto { width: auto; height: 16px; padding: 0 6px; border-radius: 999px; background: var(--seg-track); color: var(--muted); font-size: 9px; font-weight: 600; line-height: 16px; }
+.sh-chip .vx-ok, .sh-ic .vx-ok { top: -8px; inset-inline-end: -7px; width: 14px; height: 14px; }
+.sh-chip .vx-ok svg, .sh-ic .vx-ok svg { width: 10px; height: 10px; }
+.sh-chip .vx-ok.is-auto, .sh-ic .vx-ok.is-auto { width: auto; height: 14px; font-size: 8px; line-height: 14px; padding: 0 5px; }
+@keyframes vx-pop { from { transform: scale(0); } }
+.vx-src { font-size: 10px; font-weight: 500; color: var(--muted); }
+.sh-fbtn.is-ask, .sh-titlebox.is-ask .sh-title { border-color: var(--vx-rec); box-shadow: 0 0 0 3px color-mix(in srgb, var(--vx-rec) 14%, transparent); transition: none; } /* ohne Übergang: beim Sprechen wird das Feld oft neu gezeichnet, sonst flimmert der Rahmen */
+.sh-fbtn.is-ask b { color: var(--vx-rec); font-weight: 400; }
+.sh-titlebox.is-ask .sh-title::placeholder { color: var(--vx-rec); }
+.sh-tool.is-said { background: var(--vx-where-b); color: var(--vx-where-f); }
+.sh-tool.is-said::after { display: none; }

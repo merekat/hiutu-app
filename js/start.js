@@ -12,6 +12,7 @@ import "panels";
 import "agenda";
 import "settings";
 import "applinks";
+import "dictate";
 import { adoptFeed, isoDay, layerCount } from "core";
 import { dbStatus, initDb, ITEM_KEYS, onDb, onRemote } from "db";
 import { detailOpen } from "detail";

@@ -15,3 +15,6 @@ export function setService(id, on, list = SERVICES) {
   if (on) serviceRivals(id, list).forEach(s => setSetting("svc-" + s.id, false));
   setSetting("svc-" + id, on);
 }
+// So lange halten die Dienste Vergangenes vor (Workouts, Ranking, Belegung). Älteres wird erst geladen, wenn man den Termin öffnet, und nicht gespeichert
+export const KEEP_DAYS = 30;
+export const kept = (k, now = new Date()) => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - KEEP_DAYS); return k >= `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }; // k = "2026-12-25"

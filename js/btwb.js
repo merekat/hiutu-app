@@ -2,7 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Schicht: wie teamup direkt über store, keine Oberfläche (die steht in wod.js). Schlüssel und Track liegen in den Einstellungen (btwbKey, btwbTrack), nie im Code.
 import { getSetting } from "store";
-import { serviceOn } from "services";
+import { kept, serviceOn } from "services";
 import { LOCALE, T, tr } from "i18n";
 
 const API = "https://webwidgets.prod.btwb.com/webwidgets/wods";
@@ -240,12 +240,11 @@ export async function findBtwb(input, load = pageText) {
 // Zwischenspeicher je Tag: { "2026-12-22": { at, entries: [{ t, name, desc, r, u }] } }; r = Ergebnisse [Name, Text, Rx, Bestleistung], u = Ergebnis-Seite bei BTWB.
 // Abgerufen zwei Tage nach Ende des Tages (Nachzügler tragen später ein): endgültig; sonst frischt ein Abruf nach 15 Minuten auf.
 // „-5“: mit Adresse der Ergebnis-Seite. „-4“: Geschlecht steht nicht mehr hier, sondern in btwb-sex. „-3“: seit der Rangliste mit Ergebnissen. „-2“: die erste Fassung hat wegen falscher Zählrichtung (days zählt rückwärts) Tage leer gespeichert; der alte Speicher wird verworfen.
-const CACHE = "btwb-cache-5", KEEP_DAYS = 60, FRESH = 15 * 60e3;
+const CACHE = "btwb-cache-5", FRESH = 15 * 60e3;
 let cache = {};
-try { cache = JSON.parse(localStorage.getItem(CACHE) || "{}") || {}; ["btwb-cache", "btwb-cache-2", "btwb-cache-3", "btwb-cache-4"].forEach(k => localStorage.removeItem(k)); } catch { cache = {}; }
+try { cache = Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(CACHE) || "{}") || {}).filter(([k]) => kept(k))); ["btwb-cache", "btwb-cache-2", "btwb-cache-3", "btwb-cache-4"].forEach(k => localStorage.removeItem(k)); } catch { cache = {}; }
 const saveCache = () => {
-  const min = isoOf(new Date(Date.now() - KEEP_DAYS * 864e5));
-  try { localStorage.setItem(CACHE, JSON.stringify(Object.fromEntries(Object.entries(cache).filter(([k]) => k >= min)))); } catch {} // ältere Tage bleiben nur bis zum Neuladen im Speicher
+  try { localStorage.setItem(CACHE, JSON.stringify(Object.fromEntries(Object.entries(cache).filter(([k]) => kept(k))))); } catch {} // ältere Tage bleiben nur bis zum Neuladen im Speicher
 };
 export function resetBtwb() { cache = {}; failed.clear(); saveCache(); } // anderer Schlüssel oder Track: alles neu holen
 const busy = new Map(), failed = new Map(), listeners = [];
@@ -299,9 +298,9 @@ export function loadWod(day, force = false) {
   if (!force && !stale(k)) { lookup([k]); return Promise.resolve(); }
   return fetchDays([k], force);
 }
-// Im Hintergrund vorladen (Plan, Agenda): alle Tage, die noch fehlen oder veraltet sind, in einem Abruf (höchstens 31 Tage am Stück)
+// Im Hintergrund vorladen (Plan, Agenda): alle Tage der letzten 30, die noch fehlen oder veraltet sind (ältere erst beim Öffnen des Termins), in einem Abruf (höchstens 31 Tage am Stück)
 export function preloadWods(days) {
   if (!btwbReady()) return;
-  const keys = [...new Set(days.map(isoOf))].filter(k => !busy.has(k) && stale(k) && !failed.has(k)).sort();
+  const keys = [...new Set(days.map(isoOf))].filter(k => kept(k) && !busy.has(k) && stale(k) && !failed.has(k)).sort();
   for (let i = 0; i < keys.length;) { const start = keys[i], part = []; while (i < keys.length && (Date.parse(keys[i]) - Date.parse(start)) / 864e5 < 31) part.push(keys[i++]); fetchDays(part, false); }
 }

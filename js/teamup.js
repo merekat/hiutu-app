@@ -4,7 +4,7 @@
 // Die Adresse ist ein Geheimnis: sie liegt nur in den Einstellungen (settings-v1, "teamupUrl") dieses Browsers, nie im Code.
 import { T } from "i18n";
 import { bumpData, getSetting } from "store";
-import { serviceOn } from "services";
+import { kept, serviceOn } from "services";
 
 const pad = n => String(n).padStart(2, "0");
 const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -109,11 +109,11 @@ export function loadFeed(force = false) {
 
 // ---------- Kurse mit Belegung (öffentliche Schnittstelle, ohne Anmeldung; CORS erlaubt) ----------
 // Für die Details von Crossfit und Endurance: Belegung, Warteliste, ab wann die Anmeldung offen ist. Die Studio-ID steht in der Adresse des Stundenplans
-// (Einstellungen › teamupStudio, …/p/{ID}-name/…), nie im Code. Zwischenspeicher je Tag (lokal), Belegung nach 2 Minuten neu.
+// (Einstellungen › teamupStudio, …/p/{ID}-name/…), nie im Code. Zwischenspeicher je Tag (lokal, 30 Tage zurück, services.js), Belegung nach 2 Minuten neu, vergangene Tage nur einmal.
 const CLASSES = "teamup-classes", CL_FRESH = 2 * 60e3;
 export const studioId = () => serviceOn("teamup") && /\/p\/(\d+)/.exec(String(getSetting("teamupStudio", TEAMUP_STUDIO)))?.[1] || "";
 let classes = {};
-try { classes = JSON.parse(localStorage.getItem(CLASSES) || "{}") || {}; } catch { classes = {}; }
+try { classes = Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(CLASSES) || "{}") || {}).filter(([k]) => kept(k))); } catch { classes = {}; }
 const clBusy = new Map(), clListeners = [], clFailed = new Map(), CL_RETRY = 60e3; // nach einem Fehler (kein Netz) denselben Tag erst nach einer Minute wieder abrufen: sonst lädt jede Meldung (onClasses) gleich neu, eine Endlosschleife
 export const onClasses = fn => { clListeners.push(fn); };
 const ms = s => Date.parse(s) || 0;
@@ -143,10 +143,12 @@ export function teamupAppUrl(href) {
   const ev = m[2] || /[?&]e=(\d+)/.exec(String(href))?.[1]; // Feed-Links: …/c/schedule?e={Kurs}&date=…
   return `teamup:///business/${m[1]}/schedule${ev ? `/event/${ev}` : ""}`;
 }
+// Noch gültig? Nach Ende des Tages abgerufen: endgültig, sonst zwei Minuten
+const clFresh = k => !!classes[k] && (classes[k].at >= new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10) + 1).getTime() || Date.now() - classes[k].at < CL_FRESH);
 // Tage laden, falls nötig (ein Abruf für die ganze Spanne); meldet sich danach bei onClasses mit jedem Tag
 export function loadClasses(days) {
   const id = studioId();
-  const keys = [...new Set(days.map(isoOf))].filter(k => !clBusy.has(k) && !(classes[k] && Date.now() - classes[k].at < CL_FRESH) && !(Date.now() - (clFailed.get(k) || 0) < CL_RETRY)).sort();
+  const keys = [...new Set(days.map(isoOf))].filter(k => !clBusy.has(k) && !clFresh(k) && !(Date.now() - (clFailed.get(k) || 0) < CL_RETRY)).sort();
   if (!id || !keys.length) return Promise.resolve();
   const from = new Date(+keys[0].slice(0, 4), +keys[0].slice(5, 7) - 1, +keys[0].slice(8, 10)), last = keys.at(-1);
   const to = new Date(+last.slice(0, 4), +last.slice(5, 7) - 1, +last.slice(8, 10) + 1);
@@ -169,9 +171,7 @@ export function loadClasses(days) {
         if (classes[k]?.list.some(y => y.id === x.id)) continue;
         classes[k]?.list.push({ id: x.id, name: x.name || "", start: s, n: x.attending_count || 0, max: x.max_occupancy || 0, wait: x.waiting_count || 0, opens: ms(x.registrations_open_at), closes: ms(x.registrations_close_at) });
       }
-      const min = isoOf(new Date(Date.now() - 2 * 864e5)); // Vergangenes braucht keine Belegung mehr
-      for (const k of Object.keys(classes)) if (k < min) delete classes[k];
-      try { localStorage.setItem(CLASSES, JSON.stringify(classes)); } catch {}
+      try { localStorage.setItem(CLASSES, JSON.stringify(Object.fromEntries(Object.entries(classes).filter(([k]) => kept(k))))); } catch {} // ältere Tage bleiben nur bis zum Neustart im Speicher
       keys.forEach(k => clFailed.delete(k));
     } catch { keys.forEach(k => clFailed.set(k, Date.now())); } // ohne Verbindung bleibt der letzte Stand (oder nichts)
     finally { keys.forEach(k => clBusy.delete(k)); }

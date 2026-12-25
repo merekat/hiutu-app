@@ -60,9 +60,9 @@ import { buildSearchIndex, searchRefs } from "search";
 import { fixNames, guessVoice, mergeVoice, parseVoice, phonetic, voiceLang } from "voice";
 import { CORPUS } from "voice-corpus";
 import { dictateText, endDictation, startDictation } from "dictate";
-import { serviceOn, serviceRivals, setService } from "services";
+import { kept, serviceOn, serviceRivals, setService } from "services";
 import { classKind, FEED, feedUrl, loadClasses, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
-import { forSex, hasClass, noClass } from "wod";
+import { forSex, hasClass, noClass, tuSlot } from "wod";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
 import { enoughKnown, parseResultPage, findBtwb, heroNote, lbsKg, parseBtwbPage, parseResult, parseWod, rankList, wodHead, wodKind, wodLine } from "btwb";
@@ -504,6 +504,7 @@ function unitTests() {
     eq("Java-Meldung: Ende wird mitgeschickt", nativeItem({ ch: "termine", end: 123 }, hex).end, 123);
     eq("Java-Meldung: Task mit Farbe nach Wichtigkeit", [nativeItem({ task: "t1", imp: true }).color, nativeItem({ task: "t2" }).color], [NOTIF_HEX.rose, NOTIF_HEX.grey]);
   }
+  eq("Dienste halten 30 Tage vor", ["2026-11-24", "2026-11-25", "2026-12-25", "2027-01-05"].map(k => kept(k, new Date(2026, 11, 25))), [false, true, true, true]);
   eq("BTWB angemeldet: Männer und Frauen von der Ergebnis-Seite, leere Plätze fallen weg", parseResultPage(`<ul class="leaderboard"><li><span class="user_name">Nicht Dabei</span></li></ul><div id="list-results"><ul class="leaderboard x"><li><a class="user_name"> Ben A. </a></li><li><a class="user_name">Eva &amp; Co</a></li></ul><ul class="leaderboard"><li></li><li><a class="user_name">Ida B.</a></li></ul></div>`),
     [["Ben A.", "m"], ["Eva & Co", "w"], ["Ida B.", "w"]]);
   eq("Männer/Frauen getrennt erst, wenn höchstens jeder Zehnte unbekannt ist", [[0, 0], [10, 1], [10, 2], [5, 1], [16, 10]].map(([n, u]) => enoughKnown(Array.from({ length: n }, (_, i) => i), i => i < u ? "" : "m")), [true, true, false, false, false]);
@@ -518,6 +519,9 @@ function unitTests() {
       return [before, ...[ev("Crossfit", "15:00"), ev("Crossfit", "18:00"), ev("Endurance", "15:00"), ev("Yoga", "15:00"), ev("Yoga", "19:00"), ev("Crossfit", "15:00", null), ev("Zahnarzt", "15:00")].map(noClass), [ev("Crossfit", "18:00", "done"), ev("Crossfit", "15:00", "done"), ev("Zahnarzt", "18:00", null)].map(e => { const list = [{ title: "Essen", day: d, start: e.start.replace(":00", ":30"), end: "21:00" }]; return [hasClass(e), cutTime({ ...e, end: e.start.replace(":00", ":45") }, list)]; })];
     });
     eq("Nahtlos: nie bei einem Termin mit Kurs", r.pop(), [[true, ""], [false, "15:30"], [false, "18:30"]]);
+    const old = new Date(2020, 0, 15), slot = (day, k) => withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", () => { setClassesDay(k, [{ id: 1, name: "WOD", start: new Date(day).setHours(18), n: 14, max: 14, wait: 2 }]); const h = tuSlot({ title: "Crossfit", calendar: "Sport", day, start: "18:00" }); return [h.includes("14/14"), h.includes("<small>")]; });
+    eq("Belegung: auch bei vergangenen Kursen, Warteliste nur vor Beginn", [slot(d, "2030-01-15"), slot(old, "2020-01-15")], [[true, true], [true, false]]);
+    setClassesDay("2020-01-15", null);
     setClassesDay("2030-01-15", null);
     eq("Kein Kurs: ungeladen nichts, Crossfit 15 ja, 18 nein, Endurance 15 nein, Yoga 15 ja, 19 nein, bestätigt/anderes nein", r, [false, true, false, false, true, false, false, false]);
   }

@@ -22,8 +22,8 @@ const label = kind => kind === "endurance" ? "Endurance Workout" : "Workout of t
 // Überschrift verlinkt auf BTWB, nur den Startbildschirm (ein Tag oder Workout lässt sich nicht öffnen, siehe HANDOFF): in der Hülle die App über ihren Paketnamen, im Browser die Webseite
 const btwbHref = () => "https://beyondthewhiteboard.com/"; // in der Android-Hülle öffnet applinks.js stattdessen die BTWB-App
 
-// Teamup: Belegung als Link auf den Kurs, rechts in der Datumsbox: neben dem Datum „14/14“, neben der Uhrzeit „2 warten“, falls jemand wartet (detail.js); erst, wenn die Anmeldung offen ist
-const chipHTML = c => { if (!c || (c.opens && Date.now() < c.opens)) return ""; const wait = c.wait ? tr({ de: `${c.wait} ${c.wait === 1 ? "wartet" : "warten"}`, en: `${c.wait} waiting`, he: `המתנה: ${c.wait}` }) : "", say = `${T("Kurs in Teamup öffnen")}: ${c.n}/${c.max}${wait && `, ${wait}`}`;
+// Teamup: Belegung als Link auf den Kurs, rechts in der Datumsbox: neben dem Datum „14/14“, neben der Uhrzeit „2 warten“, falls jemand wartet und der Kurs noch nicht begonnen hat (detail.js); erst, wenn die Anmeldung offen ist
+const chipHTML = c => { if (!c || (c.opens && Date.now() < c.opens)) return ""; const wait = c.wait && c.start > Date.now() ? tr({ de: `${c.wait} ${c.wait === 1 ? "wartet" : "warten"}`, en: `${c.wait} waiting`, he: `המתנה: ${c.wait}` }) : "", say = `${T("Kurs in Teamup öffnen")}: ${c.n}/${c.max}${wait && `, ${wait}`}`;
   return `<a class="wod-tu" href="${classLink(c.id)}" target="_blank" rel="noopener" title="${say}" aria-label="${say}"><span>${PPL}<bdi>${c.n}/${c.max}</bdi></span>${wait && `<small>${wait}</small>`}</a>`; };
 // Termin mit Kurs in Teamup: feste Zeiten, also nie „Nahtlos“ (detail.js)
 export const hasClass = e => !!(tuKind(e) && studioId() && e.day && e.start && classFor(dayOf(e.day), e.start, tuKind(e)));
@@ -66,6 +66,7 @@ export function noClass(e) {
   const kind = tuKind(e);
   if (!kind || !studioId() || e?.status !== "planned" || e.cont || !e.day || !e.start) return false;
   const day = dayOf(e.day);
+  if (Date.now() - day > 3 * 864e5) return false; // länger vorbei: nicht mehr grau markieren
   return !!classesOn(day, kind) && !classFor(day, e.start, kind);
 }
 // Plan und Agenda: solche Termine grau, Symbol Kalender mit Kreuz; in der Agenda dazu „Kein Kurs um 15:00“ unter dem Titel (sketch.html, Variante 1)
@@ -202,7 +203,7 @@ export function wodSlot(e) {
 // Abruf fertig (oder gestartet): alle sichtbaren Plätze dieses Tages neu. Ändert sich die Höhe, gleitet sie weich auf die neue (die Detailansicht wächst mit);
 // kam das Workout gerade erst, blendet die Box dabei ein
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-// Plan: Crossfit/Endurance bekommt einen Punkt, sobald das Workout geladen ist (style.css)
+// Plan: Crossfit/Endurance bekommt einen Punkt, solange das Workout geladen ist (style.css); nach 30 Tagen fällt es weg (services.js) und der Punkt mit, bis man den Termin öffnet
 function markPlan(k) {
   document.querySelectorAll(".g-event[data-ev], .a-card[data-ev]").forEach(el => {
     const e = EVREFS[+el.dataset.ev], kind = wodKind(e);

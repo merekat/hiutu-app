@@ -125,6 +125,8 @@ export default {
   "Kraft": "Strength",
   "dann": "then",
   // Spracheingabe (dictate.js, sheet.js)
+  "Tippe hier, um weiterzusprechen.": "Tap here to keep talking.",
+  "Nichts verstanden. Tippe hier und sprich noch einmal.": "Didn't catch that. Tap here and try again.",
   "Tippe aufs Mikrofon, um weiterzusprechen.": "Tap the microphone to keep talking.",
   "wie zuletzt": "like last time",
   "auto": "auto",

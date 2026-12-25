@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="wg_name">Agenda</string>
+  <string name="wg_desc">Today: events and tasks you can check off</string>
+  <string name="wg_open">Open Hiutu once to see your day here</string>
+  <string name="wl_name">Tasks</string>
+  <string name="wl_desc">Your lists: check off, type or speak new tasks</string>
+  <string name="wb_plus_name">Type an entry</string>
+  <string name="wb_plus_desc">Opens the app with the entry window</string>
+  <string name="wb_mic_name">Voice input</string>
+  <string name="wb_mic_desc">Speak an event or a task</string>
+</resources>

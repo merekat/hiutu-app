@@ -33,14 +33,15 @@ import {
   glideEvent,
   hideCoveredHours,
   planTask,
+  goTo,
   planTemplate,
   shiftWeek,
   show
 } from "shell";
 import { nextDue } from "tasks";
 import { TEMPLATES } from "templates";
-import { RTL, T } from "i18n";
-import { offerUndo } from "undo";
+import { T } from "i18n";
+import { hideUndo, offerUndo, placeUndo } from "undo";
 import { pct, SPAN, T_END, T_START, weekOffset } from "views";
 // ---------- Verschieben per Drag & Drop (Termine und Erinnerungen) ----------
 // Touch: gedrückt halten, dann ziehen. Maus: einfach ziehen. Am Rand kurz verweilen = Woche wechseln.
@@ -65,14 +66,15 @@ export let dnd = null, suppressClickUntil = 0, lastDragEnd = 0;
 export const blockClicks = ms => { suppressClickUntil = Date.now() + ms; }; // kurz keine Klicks auswerten (nach einem Ziehen oder Wischen)
 export const markDragEnd = (clickGap = 400) => { lastDragEnd = Date.now(); suppressClickUntil = Date.now() + clickGap; }; // das Loslassen zählt weder als Seitenwechsel-Wisch noch als Klick
 
+// Tag, dessen Mitte am nächsten liegt: Zwischen den Tagen ist ein schmaler Spalt, auch dort zählt der Nachbar
+export const nearestCol = (rects, x) => { const d = rects.map(r => Math.abs(x - (r.left + r.right) / 2)); return d.indexOf(Math.min(...d)); };
 function dragTarget(x, y) {
   const body = $view.querySelector(".g-body");
   if (!body) return null;
   const b = body.getBoundingClientRect();
   if (x < b.left - 24 || x > b.right + 24) return null; // seitlich außerhalb = abbrechen. Oben und unten nie: dort geht die Zeit weiter (earlyBeyond, lateBeyond)
   const cols = [...body.querySelectorAll(".g-col")];
-  let i = cols.findIndex(c => { const r = c.getBoundingClientRect(); return x >= r.left && x < r.right + 2; });
-  if (i < 0) i = (x < b.left + b.width / 2) !== RTL ? 0 : cols.length - 1; // RTL: der erste Tag steht rechts
+  const i = nearestCol(cols.map(c => c.getBoundingClientRect()), x);
   // Minute unter dem Finger minus Griffabstand. Kurz vor dem Ende des Rasters schrumpft der Griffabstand, damit auch lange oder unten gegriffene Termine
   // bis zum Ende des Plans (Einstellung, T_END) abgelegt werden können, ohne dass der Finger das Raster verlässt. Im Raster bleibt der Beginn zwischen
   // Anfang und Ende des Plans; über den Anfang geschoben folgt die Zeit weiter dem Finger (earlyBeyond), unter das Ende ebenso (lateBeyond), bis 0:00 bzw. 23:45.
@@ -486,7 +488,7 @@ export function pickupTask(task, onCancel) { pickup({ task, onCancel }); }
 // from: Chip der Ablage (Vorlage oder Aufgabe), dessen Aussehen übernommen wird; sonst wird ein Aufgaben-Chip gebaut.
 function pickup({ task, tpl, from, onCancel }) {
   if (dnd) return;
-  show("week");
+  goTo("week");
   let chip;
   if (from) { chip = from.cloneNode(true); chip.classList.remove("is-dragging-src"); from.classList.add("is-dragging-src"); } // der Chip in der Ablage wird blass, solange er unterwegs ist
   else { chip = document.createElement("button"); chip.type = "button"; chip.className = "task-chip"; chip.innerHTML = `<i>${iconHTML(task.icon || CAL_ICONS.Tasks)}</i>${esc(task.title)}`; }
@@ -494,9 +496,10 @@ function pickup({ task, tpl, from, onCancel }) {
   document.body.appendChild(chip);
   const r = chip.getBoundingClientRect();
   const hint = document.createElement("div");
-  hint.className = "pick-hint";
+  hint.className = "undo pick-hint"; // gleiche Pille am gleichen Platz wie "Rückgängig"
   hint.innerHTML = `<span>${T("Wann?")}</span><button type="button">${T("Abbrechen")}</button>`; // kurz: der Titel steht schon auf dem Chip
-  document.body.appendChild(hint);
+  hideUndo(); // ein noch sichtbares "Rückgängig" läge genau darunter (Strg+Z geht weiter)
+  document.body.appendChild(hint); placeUndo(hint);
   if (!reduced()) hint.animate([{ opacity: 0, transform: "translate(-50%, 8px)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 220, easing: "ease-out" });
   dnd = { task, tpl, el: chip, origin: from, x0: 0, y0: 0, grabDx: r.width / 2, grabDy: 0, w: r.width, h: r.height, dur: tpl ? tpl.dur : 0, active: false, sticky: true, onCancel, hint };
   startDrag();

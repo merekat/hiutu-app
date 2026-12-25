@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Platz in einer Widget-Liste, während eine Zeile ausblendet oder die Lücke zugeht (ListWidget.move, AgendaWidget.Rows). Jede Zeile kann nur in ihrem eigenen Platz zeichnen:
+     Darum schiebt jeder Platz seinen alten Inhalt nach oben hinaus und den neuen von unten herein; zusammen sieht das aus, als rutsche die Liste -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wl_move" android:layout_width="match_parent" android:layout_height="wrap_content" android:clipChildren="false"/>

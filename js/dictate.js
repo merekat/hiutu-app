@@ -4,7 +4,7 @@
 import { calName, calNameIn, writableCals } from "cals";
 import { EXTRA, HOLD_MS, TASKS } from "core";
 import { LANG, LOCALE, T } from "i18n";
-import { openVoiceSheet, reduced, setVoiceCheck, setVoiceClosed, sheetOpen, voiceApply, voiceAudio, voiceCommand, voiceState } from "sheet";
+import { micRect, noMic, openVoiceSheet, reduced, setVoiceCheck, setVoiceClosed, sheetOpen, voiceApply, voiceAudio, voiceCommand, voiceState } from "sheet";
 import { listName, listNameIn, TASK_LISTS } from "tasks";
 import { fixNames, mergeVoice, parseVoice, patchVoiceLog, voiceLang, voiceOnDevice } from "voice";
 
@@ -32,16 +32,16 @@ const parse = text => {
   text = fixNames(text, names.list);
   return parseVoice(text, { lang, cals: both(writableCals(), calName, calNameIn), lists: both(TASK_LISTS, listName, listNameIn) });
 };
-const placeMic = () => { const r = $add.getBoundingClientRect(); Object.assign($mic.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" }); };
+const placeMic = () => { const r = micRect(); Object.assign($mic.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" }); };
 addEventListener("resize", () => { if (!$mic.hidden) placeMic(); });
 
 // Sprechen beginnen: Blase öffnen (falls zu), Aufnahme starten. engine: false = ohne Erkennung (Selbsttest füttert den Text über dictateText)
-export function startDictation({ engine = true } = {}) {
+export function startDictation({ engine = true, task = false } = {}) {
   if (!session) {
-    if (!openVoiceSheet()) return false;
+    if (!openVoiceSheet(task)) return false;
     session = { done: null, cur: null, rec: false, texts: [] }; // texts: Rohtext je Aufnahme (fürs Protokoll)
     placeMic();
-    $mic.hidden = false;
+    $mic.hidden = noMic;
     $mic.className = "vx-mic";
     $add.classList.add("is-hidden");
     requestAnimationFrame(() => $mic.classList.add("is-rec"));
@@ -133,6 +133,8 @@ $mic.addEventListener("click", () => {
   setTimeout(() => { if (session === s && s.rec) endDictation(); }, 1500);
 });
 
+if (noMic) document.addEventListener("click", e => { if (e.target.closest(".vx-live")) $mic.click(); });
+
 // ---------- Erkennung ----------
 // Wörter, die die Erkennung bevorzugt hören soll (Android 13+): Titel und Orte der letzten Einträge, damit seltene Namen („Frau Höste“) wiedererkannt werden
 const hints = () => { const out = new Set(LANG === "de" ? ["Icon", "Termin", "Task", "Notiz", "Ort"] : LANG === "en" ? ["icon", "event", "task", "note"] : []); [...EXTRA].reverse().forEach(e => { if (out.size < 120) { if (e.title) out.add(e.title); if (e.loc && e.loc.length < 60) out.add(e.loc.split(",")[0]); } }); [...(TASKS || [])].slice(0, 60).forEach(t => t.title && out.add(t.title)); return [...out].slice(0, 150); };
@@ -140,7 +142,7 @@ const hints = () => { const out = new Set(LANG === "de" ? ["Icon", "Termin", "Ta
 const ERR = code => {
   const c = String(code ?? "");
   if (/^(9|not-allowed|service-not-allowed|denied)$/.test(c)) return T("Kein Zugriff aufs Mikrofon.");
-  if (/^(6|7|no-speech|no-match)$/.test(c)) return T("Nichts verstanden. Tippe aufs Mikrofon und sprich noch einmal.");
+  if (/^(6|7|no-speech|no-match)$/.test(c)) return noMic ? T("Nichts verstanden. Tippe hier und sprich noch einmal.") : T("Nichts verstanden. Tippe aufs Mikrofon und sprich noch einmal.");
   if (/^(1|2|4|11|network)$/.test(c)) return T("Keine Verbindung zur Spracherkennung.");
   if (/^(12|13|language-not-supported)$/.test(c)) return T("Für diese Sprache fehlt die Spracherkennung auf dem Gerät.");
   return T("Spracherkennung nicht verfügbar (Fehler {0}).", c || "?");

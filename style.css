@@ -229,7 +229,7 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
 .g-event.is-more { justify-content: center; opacity: .85; }
 .g-event.is-reminder.is-more { padding: 0; } .g-event.is-reminder.is-more .ico { display: block; margin: 0; } /* Sammelpille: nur ein Plus, mittig */
 .g-event.is-reminder .txt { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
-.g-event.is-reminder .pin-ar { flex: none; margin-inline-end: 3px; font-size: 10px; font-weight: 700; line-height: 1; } /* vor 8 / nach 21 Uhr: Pfeil zum Rand, auch wenn nur das Icon steht */
+.g-event.is-reminder .pin-ar { flex: none; margin-inline-start: 4px; font-size: 10px; font-weight: 700; line-height: 1; } /* vor 8 / nach 21 Uhr: Pfeil zum Rand hinter dem Titel, auch wenn nur das Icon steht */
 .g-event.is-reminder .ico { font-size: 9px; }
 @container (max-width: 44px) { .g-event.is-reminder .ico { font-size: 9px; } }
 @media (min-width: 360px) { .g-event.is-reminder { height: 24px; } } /* ab 360px (alle aktuellen iPhones) steht der Titel dabei: Platz für das Icon mit weißem Rand */
@@ -273,7 +273,7 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
 .task-chip.is-dragging-src { opacity: .3; }
 .task-chip[data-tpl] { padding-inline-start: 10px; background: var(--c); color: #1a1a1a; } /* Templates in Kalenderfarbe wie die Termine im Plan */
 .task-chip small { font-size: 11px; color: var(--muted); margin-inline-start: 2px; }
-body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen Ablage */
+body:has(.tray:not([hidden])) .pick-hint { top: auto; bottom: 150px; } /* über der offenen Ablage */
 @media (min-width: 700px) { /* breit: Vorlagen-Leiste mittig; die automatischen Ränder halten sie beim Überlaufen trotzdem von links scrollbar */
   .tray-row > :first-child { margin-inline-start: auto; } .tray-row > :last-child { margin-inline-end: auto; }
   }
@@ -613,8 +613,8 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 .dt-gitem b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dt-gico { flex: none; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; background: var(--c); }
 .dt-row .dt-gico svg { width: 1.15em; height: 1.15em; fill: currentColor; stroke: none; }
-.dt-join { flex: none; height: 28px; padding-block: 0; padding-inline: 8px 10px; border-radius: 9px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; line-height: 1; text-decoration: none; color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); } /* Beitreten: gleiche Form wie in der Agenda (.a-linkchip.is-join); in den Details grau wie die Zeilen */
-.dt-row .dt-join svg, .a-linkchip.is-join svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; }
+.dt-join { flex: none; height: 28px; padding-block: 0; padding-inline: 8px 10px; border-radius: 9px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; line-height: 1; text-decoration: none; color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); } /* Beitreten: gleiche Form wie in der Agenda (.a-linkchip); in den Details grau wie die Zeilen */
+.dt-row .dt-join svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; }
 .dt-row .dt-chev { width: 16px; height: 16px; }
 .dt-link .dt-join, .dt-cut { margin-inline-start: auto; } /* Videocall-Link: Knopf "Beitreten" rechts in der Zeile (das Kopieren-Symbol steht direkt hinter dem Eintrag) */
 .dt-cut { position: relative; } .dt-cut::after { content: ""; position: absolute; inset: -8px; } /* „Nahtlos“ (überlappender Termin) in der Zeile mit der Uhrzeit: größere Tippfläche */
@@ -684,6 +684,7 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 .wod-hd:has(.wod-seg) { margin-top: -3px; } /* Umschalter mit seiner ganzen Höhe: darunter derselbe Abstand (8 px) wie zwischen den Karten */
 .wod-hd .wod-seg { margin-inline-start: auto; background: color-mix(in srgb, var(--sheet) 55%, transparent); } /* Männer/Frauen: gilt für Workout und Ranking */
 .wod-hd .wod-seg button { display: grid; place-items: center; width: 30px; padding: 0; }
+.wod-hd .wod-seg [aria-pressed="true"], .wod-hd .wod-pill { box-shadow: none; } /* auf der getönten Box: der Schatten färbte den schmalen Rand darunter genau in deren Ton */
 .wod-hd .wod-seg svg { width: 15px; height: 15px; stroke-width: 2.6; }
 .wod-top:has(> .rk-sw) { flex-wrap: nowrap; align-items: center; }
 .rk-sw { margin-inline-start: auto; margin-block: -3px; flex: none; display: inline-flex; align-items: center; gap: 6px; }
@@ -965,8 +966,9 @@ main.scroll::-webkit-scrollbar { display: none; }
 /* Neue Aufgabe direkt in der Liste */
 .imp-add { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 2px 7px; font-size: 14px; color: var(--muted); }
 .imp-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.imp-in { display: block; box-sizing: border-box; width: 100%; height: 36px; margin: 0; padding-block: 0; padding-inline: 24px 10px; border: var(--bw) solid var(--seg-active); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; outline: none; animation: imp-in-open .2s ease-out; }
+.imp-in { display: block; box-sizing: border-box; width: 100%; height: 36px; margin: 0; padding-block: 0; padding-inline: 24px 10px; border: calc(var(--bw) + .1px) solid var(--seg-active); /* Zugabe: sonst rundet der Browser auf dem Handy einen Bildschirmpunkt weg und der Rahmen ist dünner als im Widget */ border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; outline: none; animation: imp-in-open .2s ease-out; }
 @keyframes imp-in-open { from { border-color: transparent; background-color: transparent; } } /* aus „+ Neue Aufgabe“: nur Rahmen und Fläche blenden ein; der Text steht schon an der Stelle der Beschriftung (padding-left), nichts verschiebt sich */
+@media (max-resolution: 1.9dppx) { .imp-in { border-width: 2px; } } /* Desktop: --bw wäre hier nur ein Bildschirmpunkt */
 @media (prefers-reduced-motion: reduce) { .imp-in { animation: none; } }
 .imp-box.is-drop { box-shadow: inset 0 0 0 2px var(--seg-active), 0 6px 22px rgba(120, 70, 110, .12); }
 
@@ -1060,10 +1062,9 @@ main.scroll::-webkit-scrollbar { display: none; }
 /* Altlasten: Planen */
 .pn-plan { flex: none; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--seg-active); background: color-mix(in srgb, var(--seg-active) 10%, transparent); } /* dezent: Text-Pille rechts neben dem Titel */
 .pn-plan:active { transform: scale(.98); }
-/* Hinweis oben, solange ein Chip am Mauszeiger hängt */
-.pick-hint { position: fixed; bottom: calc(88px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px); padding-block: 8px; padding-inline: 14px 8px; border-radius: 999px; background: var(--fg); color: #fff; font-size: 13px; box-shadow: 0 8px 24px color-mix(in srgb, var(--fg) 35%, transparent); }
-.pick-hint span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pick-hint button { flex: none; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, .16); color: var(--undo-act, color-mix(in srgb, var(--seg-active) 30%, #fff)); font-weight: 600; font-size: 13px; }
+/* Rückfrage, solange ein Chip am Zeiger hängt: dieselbe Pille wie der Rückgängig-Hinweis (.undo), nur läuft hier keine Zeit ab */
+.pick-hint { z-index: 70; }
+.pick-hint button { animation: none; }
 /* Altlasten: "N× verschoben" links, Planen rechtsbündig in derselben Zeile */
 .pn-row { display: flex; flex-direction: column; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 70%, transparent); gap: 4px; }
 .pn-sub { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -1088,18 +1089,18 @@ main.scroll::-webkit-scrollbar { display: none; }
 /* Ganztägiges und Tasks ohne Uhrzeit: eine kompakte Zeile */
 .a-row { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 12px 0 4px; } /* Ganztägiges über die volle Breite, mehrere untereinander */
 .a-chip { flex: none; display: flex; align-items: center; gap: 8px; min-height: 34px; padding-block: 4px; padding-inline: 10px 14px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--c); font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--fg); white-space: nowrap; cursor: pointer; }
-.a-linkchip { flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 42%; padding-block: 2px; padding-inline: 6px 8px; border-radius: 99px; background: color-mix(in srgb, var(--seg-active) 10%, transparent); font-size: 11px; font-weight: 600; line-height: 1.3; color: var(--seg-active); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+.a-linkchip { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 42%; height: 28px; padding-block: 0; padding-inline: 8px 10px; border-radius: 9px; background: color-mix(in srgb, currentColor 9%, transparent); font-size: 12px; font-weight: 600; line-height: 1; color: inherit; white-space: nowrap; text-decoration: none; } /* Link und „Beitreten“: gleiche Form wie in den Details (.dt-join), in der Schriftfarbe der Karte, damit es in jedem Design lesbar ist */
+.a-linkchip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
 .a-linkchip.is-under { display: none; align-self: flex-start; margin-top: 6px; max-width: 100%; }
 @media (max-width: 359px) { .a-linkchip.is-side { display: none; } .a-linkchip.is-under { display: inline-flex; } .a-card:has(.is-under) { padding-top: 9px; padding-bottom: 10px; } }
-.a-linkchip svg { flex: none; width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.a-linkchip.is-join { max-width: none; height: 28px; padding-block: 0; padding-inline: 8px 10px; border-radius: 9px; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; line-height: 1; text-decoration: none; color: var(--cfg, var(--seg-active)); background: color-mix(in srgb, var(--c, var(--seg-track)) 40%, #fff); } /* Beitreten: gleiche Form wie in den Details (.dt-join), Farbe des Termins */
-.a-linkchip:hover { background: color-mix(in srgb, var(--seg-active) 20%, transparent); }
-.a-linkchip.is-join:hover { background: color-mix(in srgb, var(--c, var(--seg-track)) 70%, #fff); }
+.a-linkchip svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.a-linkchip.is-join { max-width: none; }
+.a-linkchip:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
 .a-undated { display: flex; flex-direction: column; gap: 6px; margin-top: 18px; padding-top: 16px; border-top: var(--bw) solid color-mix(in srgb, var(--line) 90%, transparent); } /* Trennlinie zum Zeitstrahl */
-.a-chip.is-task, .a-chip.is-task[data-cal] { min-height: 26px; padding-block: 0; padding-inline: 9px 8px; border-radius: 9px; font-size: 12px; font-weight: 500; background: var(--c); color: #fff; box-shadow: 0 0 0 1px var(--bg); } /* wie die Tasks mit Uhrzeit */
+.a-chip.is-task, .a-chip.is-task[data-cal] { min-height: 27px; padding-block: 0; padding-inline: 9px 8px; border-radius: 9px; font-size: 12px; font-weight: 500; background: var(--c); color: #fff; box-shadow: 0 0 0 1px var(--bg); } /* wie die Tasks mit Uhrzeit */
 .a-chip.is-task .a-ico { width: 16px; height: 16px; font-size: 11px; }
-.a-chip.is-task span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
-.a-chip.is-task .a-check { width: 16px; height: 16px; border-color: rgba(255, 255, 255, .85); }
+.a-chip.is-task span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 17px; }
+.a-chip.is-task .a-check { width: 17px; height: 17px; border-color: rgba(255, 255, 255, .85); }
 .a-chip.is-task.is-done > .a-check { background: rgba(255, 255, 255, .3); border-color: rgba(255, 255, 255, .85); }
 .a-chip .a-ico { width: 18px; height: 18px; font-size: 14px; }
  /* Icon und Text teilen sich dieselbe Zeilenhöhe, damit sie mittig fluchten */
@@ -1118,12 +1119,12 @@ main.scroll::-webkit-scrollbar { display: none; }
 .a-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .a-txt b { font-weight: 600; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* Zeilenhöhe mit Platz für Unterlängen (g, j, p, y) */
 .a-txt small { font-size: 11px; line-height: 1.3; opacity: .7; white-space: nowrap; }
-.a-card.is-task { min-height: 26px; padding: 0 10px; border-radius: 9px; font-size: 12px; font-weight: 500; background: var(--c); color: #fff; box-shadow: 0 0 0 1px var(--bg); } /* wie die Erinnerungen im Plan */
+.a-card.is-task { min-height: 27px; padding: 0 10px; border-radius: 9px; font-size: 12px; font-weight: 500; background: var(--c); color: #fff; box-shadow: 0 0 0 1px var(--bg); } /* wie die Erinnerungen im Plan; Karte, Zeile und Kreis ungerade (27/17/17): nur so steht die 9 px hohe Schrift genau mittig */
 .a-card.is-task .a-ico { font-size: 11px; }
 .a-card.is-task .a-txt { flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 6px; } /* flach wie die Erinnerungen im Plan: „in 4 Min“ rechts neben dem Titel statt darunter */
-.a-card.is-task .a-txt b { line-height: 1.4; flex: 0 1 auto; min-width: 0; }
+.a-card.is-task .a-txt b { line-height: 17px; flex: 0 1 auto; min-width: 0; }
 .a-card.is-task .a-txt small { flex: none; }
-.a-card.is-task .a-check { width: 16px; height: 16px; border-color: rgba(255, 255, 255, .85); }
+.a-card.is-task .a-check { width: 17px; height: 17px; border-color: rgba(255, 255, 255, .85); }
 .a-card.is-task.is-done > .a-check { background: rgba(255, 255, 255, .3); border-color: rgba(255, 255, 255, .85); }
 .a-card.is-planned { background: color-mix(in srgb, var(--surface) 45%, transparent); box-shadow: none; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .a-card.is-planned > * { opacity: .45; }
@@ -1265,7 +1266,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 .bar[data-view="week"] #bar-tpl { order: 1; }
 .bar[data-view="week"] #bar-plan { order: 2; }
 /* Vorschläge in der Zeitleiste (Tasks einfügen): wie ein Task, aber nur gestrichelt umrandet und blass; Haken übernimmt, Kreuz verwirft; ziehbar */
-.a-card.is-task.is-sugg .a-txt b { color: inherit; line-height: 1.4; }
+.a-card.is-task.is-sugg .a-txt b { color: inherit; }
 .a-card.is-sugg .a-ico { font-size: 11px; opacity: .9; }
 .a-item.is-sugg .a-time b { color: var(--muted); font-weight: 500; }
 .a-sadd { flex: none; margin-inline-start: auto; padding-block: 3px; padding-inline: 10px 2px; font-size: 11px; font-weight: 600; line-height: 1.3; white-space: nowrap; color: inherit; background: none; transition: opacity .15s; } /* Vorschlag noch nicht eingeplant: Tipp darauf plant ihn ein (agenda.js) */
@@ -1286,7 +1287,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 .bar-btn { flex: 0 1 56px; height: 38px; border-radius: 14px; display: grid; place-items: center; color: #8d8fa3; transition: background .2s, color .2s; position: relative; will-change: transform; }
 /* Vorschlag übernommen: die gestrichelte Karte wird zum vollen Task (Füllung, weiße Schrift), Knöpfe blenden aus */
 .a-card.is-sugg {
-  min-height: 24px;
+  min-height: 25px;
   padding-block: 0; padding-inline: 8px 6px;
   border-radius: 9px;
   background: color-mix(in srgb, var(--c) 9%, var(--sheet));
@@ -1585,17 +1586,20 @@ html[lang="he"][dir] body { font-family: "Heebo", var(--ds-font, system-ui), san
 /* Schwebender Knopf über Blase und Abdunklung: Plus dreht sich weg, Mikrofon dreht sich hinein; Aufnahme = Rosé pulsierend, danach fast weiß mit grauem Mikrofon */
 .vx-mic { position: fixed; z-index: 33; border-radius: 50%; display: grid; place-items: center; color: var(--ds-fab-fg, #fff); background: var(--ds-fab-bg, var(--seg-active)); box-shadow: var(--ds-fab-shadow, none); transition: background .3s, color .3s, box-shadow .3s; }
 .vx-mic[hidden] { display: none; }
+html.is-overlay, html.is-overlay[data-design] body { background: transparent !important; } html.is-overlay body::before, html.is-overlay body::after { display: none; } html.is-overlay body > :not(.sheet, .scrim, .vx-mic) { visibility: hidden !important; } /* nur das Sprachfenster über dem Startbildschirm (overlay.js) */
 .vx-mic svg { position: absolute; inset: 0; margin: auto; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: opacity .22s, transform .3s cubic-bezier(.3, .9, .3, 1.3); }
 .vx-mic .vx-m { opacity: 0; transform: scale(.3) rotate(-90deg); }
+html.is-overlay .vx-mic:not(.is-rec, .is-idle) { color: var(--seg-active); background: var(--sheet); } html.is-overlay .vx-mic svg { width: 48%; height: 48%; } html.is-overlay .vx-mic .vx-plus { display: none; } html.is-overlay .vx-mic .vx-m { opacity: 1; transform: none; } /* liegt genau auf dem weißen Mikrofon-Knopf des Widgets und färbt sich rot */
+.sheet.is-voice.is-tight .vx-live { height: 76px; } .sheet.is-voice.is-tight > .sh-save { position: sticky; bottom: 0; z-index: 3; box-shadow: 0 0 0 14px var(--sheet); } /* wenig Platz neben dem Widget (placeVoice) */
 .vx-mic.is-rec, .vx-mic.is-idle { color: #fff; }
-.vx-mic.is-rec { background: var(--vx-rec); box-shadow: 0 8px 20px var(--vx-rec-glow); animation: vx-pulse 1.4s ease-in-out .3s infinite, vx-buzz .25s linear; }
+.vx-mic.is-rec { background: var(--vx-rec); box-shadow: 0 8px 20px var(--vx-rec-glow); animation: vx-pulse 1.4s ease-in-out .3s infinite; }
 .vx-mic.is-idle { background: color-mix(in srgb, var(--vx-rec) 16%, var(--sheet)); color: var(--vx-rec); box-shadow: 0 6px 16px var(--vx-rec-glow); } /* nach der Aufnahme: zart rosé, Symbol rosé */
 .vx-mic.is-rec .vx-plus, .vx-mic.is-idle .vx-plus { opacity: 0; transform: scale(.3) rotate(90deg); }
 .vx-mic.is-rec .vx-m, .vx-mic.is-idle .vx-m { opacity: 1; transform: none; }
 @keyframes vx-pulse { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--vx-rec) 22%, transparent), 0 8px 20px var(--vx-rec-glow); } }
-@keyframes vx-buzz { 20% { translate: -2px 0; } 40% { translate: 2px 0; } 60% { translate: -2px 0; } 80% { translate: 1px 0; } }
 /* Sprechblase: das Plus-Menü über dem Knopf (Lage setzt sheet.js placeVoice), Spitze zeigt aufs Mikrofon */
 .sheet.is-voice { right: auto; top: auto; margin: 0; max-width: none; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); padding: 12px 14px 14px; border-radius: 26px; background: var(--sheet); box-shadow: 0 16px 44px rgba(40, 20, 70, .28); gap: 9px; }
+html.is-overlay .sheet.is-voice { transition: none; } /* über dem Startbildschirm gleich in der richtigen Höhe (placeVoice) */
 .sheet.is-voice .sh-grab { display: none; }
 .sheet.is-voice > :not(.sh-grab) { zoom: 1; --edge: 14px; }
 .sheet.is-voice .sh-save { position: static; box-shadow: none; }

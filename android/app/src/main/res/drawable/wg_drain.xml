@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fläche hinter „Rückgängig“ leert sich von rechts nach links wie in der App (undo-drain); Dauer = AgendaWidget.UNDO_MS -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+  <aapt:attr name="android:drawable">
+    <vector android:width="120dp" android:height="32dp" android:viewportWidth="120" android:viewportHeight="32">
+      <group android:name="fill" android:pivotX="0"><path android:fillColor="#FFFFFFFF" android:pathData="M0,0h120v32h-120z"/></group>
+    </vector>
+  </aapt:attr>
+  <target android:name="fill">
+    <aapt:attr name="android:animation"><objectAnimator android:propertyName="scaleX" android:valueFrom="1" android:valueTo="0" android:valueType="floatType" android:duration="5600" android:interpolator="@android:anim/linear_interpolator"/></aapt:attr>
+  </target>
+</animated-vector>

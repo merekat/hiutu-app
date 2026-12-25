@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Knopf unten rechts in beiden Widgets: Mikrofon oder Plus (AgendaWidget.button) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wg_btn" android:layout_width="44dp" android:layout_height="44dp" android:background="@drawable/wg_pill" android:elevation="3dp" android:visibility="gone">
+  <ImageView android:id="@+id/wg_btn_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/wg_pill" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+  <ImageView android:id="@+id/wg_btn_i" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:src="@drawable/wg_mic" android:importantForAccessibility="no"/>
+</FrameLayout>

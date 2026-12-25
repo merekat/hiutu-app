@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hülle für eine Zeile in Bewegung: Animation wg_up_out (ListWidget.box) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wl_box" android:layout_width="match_parent" android:layout_height="wrap_content" android:layoutAnimation="@anim/wg_up_out_box"/>

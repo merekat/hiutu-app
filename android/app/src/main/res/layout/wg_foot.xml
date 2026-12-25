@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Freier Platz unter der letzten Zeile einer Widget-Liste, Höhe über den unteren Rand (AgendaWidget.foot). Als Zeile statt als Rand der Liste: Deren Rand schluckt jeden Tipp -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wg_row" android:layout_width="match_parent" android:layout_height="wrap_content"/>

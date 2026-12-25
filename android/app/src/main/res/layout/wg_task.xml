@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Task (.a-card.is-task bzw. .a-chip.is-task ohne Uhrzeit): 27 dp hoch, Kreis rechts mit breiter Tippfläche über die ganze Zeile, seine Mitte genau über dem Knopf unten rechts (34 dp vom Rand) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wg_row" android:layout_width="match_parent" android:layout_height="33dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp">
+  <LinearLayout android:id="@+id/wg_time" android:layout_width="40sp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:gravity="end" android:orientation="vertical">
+    <TextView android:id="@+id/wg_t" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" android:textSize="13sp" android:textStyle="bold"/>
+  </LinearLayout>
+  <FrameLayout android:id="@+id/wg_indent" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+  <FrameLayout android:id="@+id/wg_hit" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/wg_fill" android:layout_width="match_parent" android:layout_height="27dp" android:layout_gravity="center_vertical" android:src="@drawable/wg_task" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+    <TextView android:id="@+id/wg_text" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="44dp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:textSize="12sp"/>
+    <FrameLayout android:id="@+id/wg_check" android:layout_width="56dp" android:layout_height="match_parent" android:layout_gravity="end">
+      <ImageView android:id="@+id/wg_ring" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center_vertical|end" android:layout_marginEnd="9.5dp" android:src="@drawable/wg_ring"/>
+    </FrameLayout>
+  </FrameLayout>
+  </FrameLayout>
+</LinearLayout>

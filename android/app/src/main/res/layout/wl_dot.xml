@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Eine Liste in der Fußzeile: Punkt bzw. Stern, die offene mit getöntem Kreis (.t-ls) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wl_dot" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1">
+  <ImageView android:id="@+id/wl_dot_bg" android:layout_width="30dp" android:layout_height="30dp" android:layout_gravity="center" android:src="@drawable/wg_pill" android:scaleType="fitXY" android:importantForAccessibility="no" android:visibility="invisible"/>
+  <ImageView android:id="@+id/wl_dot_i" android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:src="@drawable/wl_point" android:importantForAccessibility="no"/>
+</FrameLayout>

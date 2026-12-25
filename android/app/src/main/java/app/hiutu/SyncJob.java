@@ -42,7 +42,7 @@ public class SyncJob extends JobService {
 
     private static final String SHIM = "if (location.origin === 'https://localhost' && window === top) { const ok = v => Promise.resolve(v), no = () => ok({}); window.Capacitor = { isNativePlatform: () => true, Plugins: {"
         + " LocalNotifications: { checkPermissions: () => ok({ display: HiutuBg.granted() ? 'granted' : 'denied' }), requestPermissions: () => ok({ display: 'denied' }), getPending: () => ok({ notifications: [] }), cancel: no, schedule: no, createChannel: no, registerActionTypes: no, addListener: no },"
-        + " TaskAlarms: { schedule: x => { HiutuBg.schedule(JSON.stringify(x)); return ok({}); }, takeQueue: () => ok({ actions: JSON.parse(HiutuBg.takeQueue()) }) } } }; }";
+        + " TaskAlarms: { schedule: x => { HiutuBg.schedule(JSON.stringify(x)); return ok({}); }, widget: x => { HiutuBg.widget(JSON.stringify(x)); return ok({}); }, takeQueue: () => ok({ actions: JSON.parse(HiutuBg.takeQueue()) }) } } }; }";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private JobParameters params;
@@ -142,6 +142,10 @@ public class SyncJob extends JobService {
         @JavascriptInterface public void schedule(String json) {
             if (params == null) return; // schon beendet, die offene App plant selbst
             try { TaskAlarms.accept(SyncJob.this, new JSONObject(json), false); } catch (Exception e) { android.util.Log.w("HiutuSync", e); }
+        }
+        @JavascriptInterface public void widget(String json) {
+            if (params == null) return;
+            try { AgendaWidget.accept(SyncJob.this, new JSONObject(json)); } catch (Exception e) { android.util.Log.w("HiutuSync", e); }
         }
         @JavascriptInterface public void done(String json) { finish(json); }
     }

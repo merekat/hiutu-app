@@ -50,6 +50,7 @@ import { openTaskSheet, reduced, sheetOpen, SPRING_TOGGLE } from "sheet";
 import { taskDragging, taskGestureUntil } from "task-gestures";
 import {
   boxState,
+  openBox,
   bySuggest,
   completeRow,
   listOf,
@@ -291,6 +292,20 @@ function weekAnim() { // Wochenwechsel wie der Tagwechsel in der Agenda (FLOW): 
 }
 
 export const VIEW_HASH = { today: "agenda", week: "plan", future: "tasks" }; // Ansicht → Anker in der URL
+const shown = () => $view.firstElementChild && tabs.find(t => t.getAttribute("aria-selected") === "true")?.dataset.view; // beim Kaltstart ist noch nichts gezeichnet
+// Tipp auf ein Widget oder eine Meldung: Steht die Seite schon da (Agenda: heute), bleibt sie, wie sie ist, statt noch einmal hereinzugleiten
+// day: Plan in der Woche dieses Tages (Termin im Agenda-Widget)
+export function goTo(name, day) {
+  const off = day ? Math.round((mondayOf(day) - mondayOf(new Date())) / (7 * 864e5)) : weekOffset, moved = off !== weekOffset;
+  if (moved) setWeekOffset(off);
+  if (shown() !== name || moved || (name === "today" && agendaOffset !== 0)) show(name);
+}
+// Reiter Tasks mit genau dieser Liste aufgeklappt (Listenname im Tasks-Widget): Ist er schon zu sehen, klappt sie auf wie beim Tippen, sonst wird er gleich so gezeichnet
+export function showList(key) {
+  const box = shown() === "future" && [...$view.querySelectorAll(".imp-box")].find(b => b.dataset.box === key);
+  if (box) { if (!box.classList.contains("is-open")) box.querySelector(".imp-head").click(); return; }
+  openBox(key); show("future", 0, true);
+}
 export function show(name, slide = 0, keep = false) {
   if (name !== "today") leaveAgenda(); // Reiterwechsel beendet Vorschlagsmodus und Zeitraster der Agenda
   closeMonth(true);

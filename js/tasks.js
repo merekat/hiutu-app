@@ -53,6 +53,12 @@ export const starSVG = `<svg viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 
 // Fälligkeit: gelber Punkt = heute, roter Punkt = überfällig (hinter dem Titel); ↻ = wiederkehrend
 const boxRow = t => `<li class="task imp-row${t.done ? " is-done" : ""}${t.inCal === false ? " is-nocal" : ""}" data-id="${t.id}"${t.remIdx != null ? ` data-rem="${t.remIdx}"` : ""} data-list="${listOf(t)}"><button type="button" class="task-star${t.important && t.inCal !== false ? " is-on" : ""}${t.inCal === false ? " is-locked" : ""}"${t.inCal === false ? " disabled tabindex=\"-1\"" : ""} aria-label="${t.important ? T("Nicht mehr wichtig") : T("Wichtig")}" aria-pressed="${!!t.important && t.inCal !== false}">${starSVG}</button><span class="task-title">${esc(t.title)}${t.repeat ? `<i class="rep" aria-label="${T("wiederkehrend")}">↻</i>` : ""}</span><button type="button" class="task-check" aria-label="${t.done ? T("Wieder öffnen") : T("Erledigt")}">${checkSVG}</button></li>`;
 export const boxState = () => { try { return JSON.parse(localStorage.getItem("box-open")) || {}; } catch { return {}; } };
+// Genau eine Liste aufklappen (Tipp auf den Namen im Tasks-Widget); erst nach dem Wechsel zu Tasks, der klappt „Wichtig“ auf (show); danach neu zeichnen
+export function openBox(key) {
+  if (![META_LIST, ...TASK_LISTS].includes(key)) return;
+  const st = Object.fromEntries([META_LIST, ...TASK_LISTS].map(k => [k, k === key]));
+  try { localStorage.setItem("box-open", JSON.stringify({ ...boxState(), ...st, [key + ":hidden"]: false })); } catch {}
+}
 // Hinter einer Linie mit Augen-Symbol (klappen erst auf Tipp auf): im Kalender ausgeblendete Aufgaben („Versteckt“) und solche, die nur im Kalender erscheinen sollen („Nur Kalender“, noList)
 export const listHidden = t => t.inCal === false || !!t.noList;
 const eyeOffSVG = `<svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M4.5 4.5l15 15"/></svg>`;
@@ -109,7 +115,7 @@ const stepDay = (d, repeat) => {
   for (let k = 0; k < 4000 && !repeatHits(repeat, d, s); k++) s = addDays(s, 1);
   return s;
 };
-// Auftrag aus einer Benachrichtigung (TaskActionReceiver.java): { task, occ, act: "done" | "move" }. Gilt nur, wenn der Task an diesem Tag noch offen ist
+// Auftrag aus einer Benachrichtigung (TaskActionReceiver.java): { task, occ, act: "done" | "move" | "reopen" | "star" | "unstar" | "add" }; occ "" = Task ohne Datum (Tasks-Widget). Gilt nur, wenn der Task an diesem Tag noch offen ist
 // (sonst schon erledigt oder anders verschoben). Verschieben: auf den nächsten Tag, gleiche Uhrzeit (nur bei einmaligen Tasks). Liefert true bei einer Änderung.
 export function applyTaskAction(a) {
   if (a?.act === "tomorrow" && a.occ) { // Abendrückblick „Morgen erledigen“: offene einmalige Tasks dieses Tages rücken auf morgen (Uhrzeit bleibt); wiederkehrende bleiben in ihrem Rhythmus
@@ -118,16 +124,33 @@ export function applyTaskAction(a) {
     return list.length > 0;
   }
   const t = TASKS.find(x => x.id === a?.task);
-  if (!t || t.done || !a.occ) return false;
+  if (a?.act === "add") { // im Tasks-Widget angelegt (AddActivity.java); wie startAdd: „Wichtig“ ist nur eine Sicht
+    if (t || !a.task || !a.title?.trim()) return false;
+    TASKS.unshift({ id: a.task, title: a.title.trim(), done: false, planned: false, list: TASK_LISTS.includes(a.list) ? a.list : TASK_LISTS[0], important: a.list === META_LIST || undefined });
+    return true;
+  }
+  if (a?.act === "star" || a?.act === "unstar") {
+    const on = a.act === "star";
+    if (!t || t.done || t.inCal === false || !!t.important === on) return false;
+    t.important = on;
+    return true;
+  }
+  if (a?.act === "reopen" && t && a.occ != null) { // im Widget wieder geöffnet (zweiter Tipp auf den Kreis): macht genau das „Erledigt“ von eben rückgängig
+    if (t.repeat) { if (t.due !== nextDue(t, a.occ)) return false; t.due = a.occ || undefined; return true; }
+    if (!t.done) return false;
+    t.done = false;
+    return true;
+  }
+  if (!t || t.done || a.occ == null) return false;
   if (t.repeat) {
-    if (a.act !== "done" || t.due > a.occ) return false;
+    if (a.act !== "done" || (t.due || "") > a.occ) return false;
     t.due = nextDue(t, a.occ);
   } else {
     // Nach Mitternacht kann rolloverTasks den Task schon auf heute gezogen haben, bevor der Auftrag ankommt (Warteschlange, Firestore): „Erledigt“ gilt dann trotzdem
-    const rolled = a.act === "done" && a.occ < t.due && t.due === isoDay(new Date()) && t.carried > 0;
-    if (t.due !== a.occ && !rolled) return false;
+    const rolled = a.act === "done" && a.occ && a.occ < t.due && t.due === isoDay(new Date()) && t.carried > 0;
+    if ((t.due || "") !== a.occ && !rolled) return false;
     if (a.act === "done") t.done = true;
-    else if (a.act === "move") t.due = isoDay(addDays(parseDay(a.occ), 1));
+    else if (a.act === "move" && a.occ) t.due = isoDay(addDays(parseDay(a.occ), 1));
     else return false;
   }
   return true;

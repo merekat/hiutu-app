@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="wg_name">יומן</string>
+  <string name="wg_desc">היום: אירועים ומשימות שאפשר לסמן</string>
+  <string name="wg_open">יש לפתוח את Hiutu פעם אחת כדי לראות כאן את היום</string>
+  <string name="wl_name">משימות</string>
+  <string name="wl_desc">הרשימות שלך: לסמן, להקליד או להקליט משימות</string>
+  <string name="wb_plus_name">רשומה חדשה</string>
+  <string name="wb_plus_desc">פותח את האפליקציה עם חלון ההזנה</string>
+  <string name="wb_mic_name">רשומה קולית</string>
+  <string name="wb_mic_desc">הקלטת אירוע או משימה</string>
+</resources>

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zeilen erscheinen nacheinander, 45 ms versetzt, nach dem Namen -->
+<layoutAnimation xmlns:android="http://schemas.android.com/apk/res/android" android:delay="20%" android:animation="@anim/wg_in"/>

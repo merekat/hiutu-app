@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tasks-Widget (ListWidget.java, sketch.html): Name der Liste, ihre Tasks, unten die Listen als Punkte, Mikrofon.
+     Name, Punkt und Liste gibt es je zweimal (a/b): Beim Wechsel blendet die eine Seite aus und die andere ein (ViewFlipper) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:theme="@android:style/Theme.DeviceDefault.Light">
+  <ImageView android:id="@+id/wg_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/wg_bg" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:layout_marginTop="12dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="17dp" android:paddingEnd="18dp">
+      <ViewFlipper android:id="@+id/wl_marks" android:layout_width="18dp" android:layout_height="18dp" android:layout_marginEnd="12dp" android:inAnimation="@anim/wg_fade_in" android:outAnimation="@anim/wg_fade_out">
+        <ImageView android:id="@+id/wl_mark_a" android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:src="@drawable/wl_point" android:importantForAccessibility="no"/>
+        <ImageView android:id="@+id/wl_mark_b" android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center" android:src="@drawable/wl_point" android:importantForAccessibility="no"/>
+      </ViewFlipper>
+      <ViewFlipper android:id="@+id/wl_names" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:inAnimation="@anim/wg_in" android:outAnimation="@anim/wg_out">
+        <TextView android:id="@+id/wl_name_a" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:textSize="16sp" android:textStyle="bold"/>
+        <TextView android:id="@+id/wl_name_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:textSize="16sp" android:textStyle="bold"/>
+      </ViewFlipper>
+    </LinearLayout>
+    <!-- „+ Neue Aufgabe“ (.imp-add): AddActivity legt ihr Eingabefeld genau über diese Zeile -->
+    <FrameLayout android:id="@+id/wl_add" android:layout_width="match_parent" android:layout_height="38dp" android:layout_marginStart="9dp" android:layout_marginEnd="12dp">
+      <ImageView android:id="@+id/wl_add_i" android:layout_width="16dp" android:layout_height="16dp" android:layout_gravity="center_vertical|start" android:layout_marginStart="9dp" android:src="@drawable/wg_plus" android:importantForAccessibility="no"/>
+      <TextView android:id="@+id/wl_add_t" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:paddingStart="38dp" android:paddingEnd="10dp" android:includeFontPadding="false" android:maxLines="1" android:textSize="14sp"/>
+    </FrameLayout>
+    <ViewFlipper android:id="@+id/wl_pages" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:outAnimation="@anim/wg_out">
+      <FrameLayout android:id="@+id/wl_page_a" android:layout_width="match_parent" android:layout_height="match_parent">
+        <ListView android:id="@+id/wl_list_a" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="9dp" android:paddingEnd="12dp" android:divider="@null" android:dividerHeight="0dp" android:listSelector="@android:color/transparent" android:scrollbars="none" android:overScrollMode="never"/>
+      </FrameLayout>
+      <FrameLayout android:id="@+id/wl_page_b" android:layout_width="match_parent" android:layout_height="match_parent">
+        <ListView android:id="@+id/wl_list_b" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="9dp" android:paddingEnd="12dp" android:divider="@null" android:dividerHeight="0dp" android:listSelector="@android:color/transparent" android:scrollbars="none" android:overScrollMode="never"/>
+      </FrameLayout>
+    </ViewFlipper>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="12dp" android:paddingTop="6dp" android:paddingBottom="12dp" android:clipToPadding="false" android:clipChildren="false">
+      <LinearLayout android:id="@+id/wl_dots" android:clipChildren="false" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:orientation="horizontal"/>
+      <include layout="@layout/wg_btn" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="8dp"/>
+    </LinearLayout>
+  </LinearLayout>
+  <include layout="@layout/wg_undo" android:layout_width="wrap_content" android:layout_height="46dp" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="72dp"/>
+</FrameLayout>

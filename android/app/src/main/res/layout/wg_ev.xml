@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Termin (.a-item mit .a-card): 40 dp hoch, darunter 6 dp Abstand -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wg_row" android:layout_width="match_parent" android:layout_height="46dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingBottom="6dp">
+  <LinearLayout android:id="@+id/wg_time" android:layout_width="40sp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:gravity="end" android:orientation="vertical">
+    <TextView android:id="@+id/wg_t" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" android:textSize="13sp" android:textStyle="bold"/>
+    <TextView android:id="@+id/wg_dur" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" android:textSize="11sp"/>
+  </LinearLayout>
+  <FrameLayout android:id="@+id/wg_indent" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+  <FrameLayout android:id="@+id/wg_hit" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/wg_fill" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/wg_card" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+    <ImageView android:id="@+id/wg_edge" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/wg_dash" android:scaleType="fitXY" android:importantForAccessibility="no" android:visibility="gone"/>
+    <TextView android:id="@+id/wg_text" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="12dp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textSize="14sp" android:textStyle="bold"/>
+  </FrameLayout>
+  </FrameLayout>
+</LinearLayout>

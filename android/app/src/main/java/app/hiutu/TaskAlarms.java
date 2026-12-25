@@ -70,6 +70,17 @@ final class TaskAlarms {
         if (keep.length() != old.length()) prefs(c).edit().putString(KEY_ITEMS, keep.toString()).apply();
     }
 
+    // Task im Widget abgehakt: seine schon gezeigte Meldung verschwindet
+    static void dismiss(Context c, String task, String occ) {
+        JSONArray a = items(c);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null || !task.equals(o.optString("task")) || !occ.equals(o.optString("occ"))) continue;
+            NotificationManagerCompat.from(c).cancel(o.optInt("id"));
+            if (summaryActive(c)) summary(c, o.optInt("id"));
+        }
+    }
+
     // Neue Liste: alte Alarme weg, neue setzen. Schon gezeigte (bis 2 Tage alt) bleiben gespeichert, ohne Alarm:
     // die App plant nur Künftiges, ihre Benachrichtigung kann aber noch offen sein, und deren Knöpfe brauchen den Eintrag
     static void replace(Context c, JSONArray next) {
@@ -152,6 +163,7 @@ final class TaskAlarms {
         if (end > 0 && left <= 0) return;
         // Task (task gesetzt): Erledigt/Verschieben über TaskActionReceiver. Termin, Teamup-Anmeldung, „Hiutu kurz öffnen“: Knöpfe aus acts [{k, url}]
         boolean isTask = !o.optString("task").isEmpty();
+        if (isTask && AgendaWidget.isDone(c, o.optString("task"), o.optString("occ"))) return; // im Widget schon abgehakt, die App hat es nur noch nicht übernommen
         String chId = isTask ? CHANNEL : o.optString("ch", "termine");
         channel(c, chId);
         int id = o.optInt("id");

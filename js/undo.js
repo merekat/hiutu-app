@@ -22,7 +22,7 @@ import { animateRowChanges, restoreLock, snapshotRows } from "tasks";
 // Rückgängig: Zustand vor jedem Löschen/Verschieben/Abhaken merken. Der Hinweis mit dem Knopf bleibt 5 Sekunden, Strg+Z geht dahinter beliebig oft zurück (bis zu 40 Schritte)
 const UNDO_STACK = [], UNDO_MAX = 40;
 let undoBefore = null, undoTimer, $undo = null;
-function hideUndo() {
+export function hideUndo() {
   clearTimeout(undoTimer); undoBefore = null;
   const t = $undo; $undo = null;
   if (t) t.style.pointerEvents = "none"; // blockiert beim Ausblenden keine Chips darunter
@@ -30,7 +30,7 @@ function hideUndo() {
   if (t) t.animate([{ opacity: 1, transform: "translate(-50%, 0)" }, { opacity: 0, transform: "translate(-50%, 8px)" }], { duration: 180, fill: "forwards" }).onfinish = () => t.remove();
 }
 // Platz des Hinweises: mittig über der Leiste, oberhalb des Plus-Knopfs (ragt 23 px heraus), in Reichweite des Daumens. Ohne sichtbare Leiste: oben (CSS)
-function place(t) {
+export function placeUndo(t) {
   const bar = document.querySelector(".bar")?.getBoundingClientRect();
   if (bar && bar.height && bar.top > 100) t.style.setProperty("--undo-top", `${bar.top - 23 - 12 - t.offsetHeight}px`);
 }
@@ -40,7 +40,7 @@ const ENTER = [{ opacity: 0, transform: "translate(-50%, 10px)" }, { opacity: 1,
 export function showNote(msg) {
   document.querySelectorAll(".undo.is-note").forEach(n => n.remove());
   const t = Object.assign(document.createElement("div"), { className: "undo is-note", innerHTML: `<span>${msg}</span>` });
-  document.body.appendChild(t); place(t);
+  document.body.appendChild(t); placeUndo(t);
   if (!reduced()) t.animate(ENTER, { duration: 220, easing: "ease-out" });
   setTimeout(() => t.remove(), 3500);
 }
@@ -52,7 +52,7 @@ export function offerUndo(msg, before) {
   t.className = "undo";
   t.innerHTML = `<span>${msg}</span><button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>${T("Rückgängig")}</button>`;
   t.querySelector("button").addEventListener("click", doUndo);
-  document.body.appendChild(t); place(t);
+  document.body.appendChild(t); placeUndo(t);
   t.animate(ENTER, { duration: 220, easing: "ease-out" });
   // Berühren oder Maus darüber hält den Ablauf an (auch die Fläche des Knopfs, CSS .is-held); danach läuft der Rest weiter
   let left = 5000, since = Date.now();

@@ -20,19 +20,27 @@ public class TaskActionReceiver extends BroadcastReceiver {
         int id = i.getIntExtra(TaskAlarms.EXTRA_ID, -1);
         String act = i.getStringExtra(TaskAlarms.EXTRA_ACT);
         if ("gone".equals(act)) { if (TaskAlarms.summaryActive(c)) TaskAlarms.summary(c, id); return; } // weggewischt: nur die Sammelmeldung anpassen
+        if (i.hasExtra(EXTRA_TASK)) { send(c, i.getStringExtra(EXTRA_TASK), i.getStringExtra(EXTRA_OCC), act, i.getStringExtra(EXTRA_TITLE), i.getStringExtra(EXTRA_LIST)); return; } // Widgets (WidgetActivity, AddActivity)
         int row = i.getIntExtra(TaskAlarms.EXTRA_ROW, -1);
         JSONObject o;
         if (row >= 0) o = TaskAlarms.markRow(c, id, row); // Kreis im Überblick/Rückblick: die Meldung bleibt, der Task ist darin abgehakt ({ id: Task, occ })
         else { NotificationManagerCompat.from(c).cancel(id); if (TaskAlarms.summaryActive(c)) TaskAlarms.summary(c, id); o = TaskAlarms.find(c, id); }
         if (o == null || act == null) return;
         String task = row >= 0 ? o.optString("id") : o.optString("task");
+        if (act.equals("done")) AgendaWidget.hide(c, task, o.optString("occ")); // im Widget gleich mit weg
+        send(c, task, o.optString("occ"), act, null, null);
+    }
+
+    static final String EXTRA_TASK = "task", EXTRA_OCC = "occ", EXTRA_TITLE = "title", EXTRA_LIST = "list"; // title/list nur bei act „add“
+    private void send(Context c, String task, String occ, String act, String title, String list) {
         String uid = UUID.randomUUID().toString();
         long t = System.currentTimeMillis();
-        try { TaskAlarms.queue(c, new JSONObject().put("uid", uid).put("task", task).put("occ", o.optString("occ")).put("act", act).put("t", t)); } catch (Exception ignored) {}
+        try { TaskAlarms.queue(c, new JSONObject().put("uid", uid).put("task", task).put("occ", occ).put("act", act).put("t", t).putOpt("title", title).putOpt("list", list)); } catch (Exception ignored) {}
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) return; // ohne Anmeldung: nur die Warteschlange auf dem Gerät
         Map<String, Object> doc = new HashMap<>();
-        doc.put("task", task); doc.put("occ", o.optString("occ")); doc.put("act", act); doc.put("t", t); doc.put("c", 2); // wie PROTO in db.js: die Firestore-Regel lehnt Schreiben ohne c >= 2 ab
+        doc.put("task", task); doc.put("occ", occ); doc.put("act", act); doc.put("t", t); doc.put("c", 2); // wie PROTO in db.js: die Firestore-Regel lehnt Schreiben ohne c >= 2 ab
+        if (title != null) { doc.put("title", title); doc.put("list", list); }
         // goAsync: höchstens ~8 s (Android meldet nach 10 s „App reagiert nicht“). Offline bestätigt Firestore nie;
         // der Auftrag liegt dann schon in der Warteschlange und Firestore sendet ihn später selbst
         PendingResult pr = goAsync();

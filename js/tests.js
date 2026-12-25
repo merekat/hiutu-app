@@ -39,23 +39,25 @@ import {
   listWindows,
   taskDurs,
   suggestsList,
-  TASKS
+  TASKS,
+  closeLayers
 } from "core";
-import { cutTime, detailOpen, leadText, openDetail, sameEntries } from "detail";
+import { cutTime, detailOpen, leadText, openDetail, sameEntries, taskEvent } from "detail";
 import { wheelHTML } from "wheel";
 import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, signedUp, takeActions } from "notify";
-import { moveEvent, moveTask, nightMove } from "dnd";
-import { agSuggestions, nestParents } from "agenda";
+import { dnd, nearestCol, moveEvent, moveTask, nightMove } from "dnd";
+import { agendaDay, agSuggestions, nestParents } from "agenda";
 import { freeSlots } from "panels";
 import { icalEntries, parseIcal } from "ical";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
 import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings } from "settings";
-import { bdayNotify, fmtLead, openSheet, shortAddr, takeShownTime } from "sheet";
-import { clockTick, planTemplate, show, trayTasks } from "shell";
+import { blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, shortAddr, takeShownTime, voiceCommand } from "sheet";
+import { clockTick, goTo, planTemplate, show, showList, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, planHours, setWeekOffset, T_START, twoLines, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
 import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS } from "tasks";
+import { widgetData, widgetRows, widgetTasks } from "widget";
 import { buildSearchIndex, searchRefs } from "search";
 import { fixNames, guessVoice, mergeVoice, parseVoice, phonetic, voiceLang } from "voice";
 import { CORPUS } from "voice-corpus";
@@ -66,7 +68,7 @@ import { forSex, hasClass, noClass, tuSlot } from "wod";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
 import { enoughKnown, parseResultPage, findBtwb, heroNote, lbsKg, parseBtwbPage, parseResult, parseWod, rankList, wodHead, wodKind, wodLine } from "btwb";
-import { EN, HE } from "i18n";
+import { dirX, EN, HE } from "i18n";
 import { holidaysOn } from "holidays";
 
 const results = [];
@@ -538,6 +540,34 @@ function unitTests() {
     eq("Benachrichtigung: Knöpfe je nach Ort und Link", [{ loc: "+49 211 123456" }, { loc: "https://zoom.us/j/1" }, { loc: "Hauptstr. 5, Berlin", link: "https://meet.google.com/x" }, { loc: "https://example.org" }].map(e => Object.keys(noticeActs(e))), [["call"], ["join"], ["join", "route"], []]);
     EXTRA.splice(n0);
   }
+  { // Widget: „Rückgängig“ nach dem Abhaken macht genau dieses „Erledigt“ rückgängig, einmalig und als Serie; sonst nichts
+    const n0 = TASKS.length, d = isoDay(new Date());
+    TASKS.push({ id: "tw1", title: "Einmal", due: d, list: "Alltag" }, { id: "tw2", title: "Täglich", due: d, repeat: "daily", list: "Alltag" });
+    const T = id => TASKS.find(t => t.id === id), a = (task, act) => applyTaskAction({ task, occ: d, act });
+    const r = [a("tw1", "reopen"), a("tw1", "done"), !!T("tw1").done, a("tw1", "reopen"), !!T("tw1").done, a("tw2", "reopen"), a("tw2", "done"), T("tw2").due > d, a("tw2", "reopen"), T("tw2").due === d];
+    TASKS.splice(n0);
+    eq("Aufträge: im Widget abgehakt und rückgängig", r, [false, true, true, true, false, false, true, true, true, true]);
+  }
+  eq("Ziehen: auch im Spalt zwischen zwei Tagen der Nachbar", [-9, 10, 51, 54, 160, 170].map(x => nearestCol([0, 55, 110].map(l => ({ left: l, right: l + 50 })), x)), [0, 0, 0, 1, 2, 2]);
+  { // Tasks-Widget: anlegen, Stern, abhaken ohne Datum; Listen und Reihenfolge
+    const n0 = TASKS.length, T = id => TASKS.find(t => t.id === id), a = (task, act, x = {}) => applyTaskAction({ task, occ: "", act, ...x });
+    const r = [a("tl1", "add", { title: " Neu ", list: "Shopping" }), a("tl1", "add", { title: "Neu", list: "Shopping" }), a("tl2", "add", { title: "Eilig", list: "Wichtig" }), a("tl3", "add", { title: " " }), T("tl1").title, T("tl1").list, !!T("tl2").important, a("tl1", "star"), a("tl1", "star")];
+    const ids = widgetTasks().filter(t => /^tl/.test(t.id)).map(t => [t.id, t.l, t.imp, t.occ, t.url]);
+    r.push(a("tl1", "unstar"), !!T("tl1").important, a("tl1", "done"), !!T("tl1").done, widgetTasks().some(t => t.id === "tl1"), a("tl1", "reopen"), !!T("tl1").done);
+    [..."12"].forEach(k => TASKS.splice(TASKS.indexOf(T("tl" + k)), 1));
+    eq("Tasks-Widget: Aufträge", [r, TASKS.length - n0], [[true, false, true, false, "Neu", "Shopping", true, true, false, true, false, true, true, false, true, false], 0]);
+    eq("Tasks-Widget: Reihenfolge und Adresse", ids, [["tl2", TASK_LISTS[0], true, "", "hiutu://task?tab=plan&id=tl2&occ="], ["tl1", "Shopping", true, "", "hiutu://task?tab=plan&id=tl1&occ="]]);
+    eq("Tasks-Widget: Listen", widgetData(new Date(), 1).lists.map(l => [l.n, /^#[0-9a-f]{8}$/.test(l.c)]), ["Wichtig", ...TASK_LISTS].slice(0, 10).map(n => [n, true]));
+    const extra = [..."abcdefghij"].map(k => "zz" + k); TASK_LISTS.push(...extra); const many = widgetData(new Date(), 1).lists.length; TASK_LISTS.splice(-extra.length); eq("Tasks-Widget: höchstens 10 Listen", many, 10);
+  }
+  { // Widget: Zeilen eines Tages (Tasks mit Uhrzeit einsortiert, ohne Uhrzeit am Ende, Abgehaktes fehlt), Adressen für die Details, Farben als #aarrggbb
+    const n0 = TASKS.length, day = addDays(new Date(), 3), d = isoDay(day);
+    TASKS.push({ id: "tw3", title: "Lose", due: d, list: "Alltag", important: true }, { id: "tw4", title: "Zeit", due: d, time: "00:01", list: "Alltag" }, { id: "tw5", title: "Weg", due: d, list: "Alltag", done: true });
+    const rows = widgetRows(day), mine = rows.filter(r => /^tw/.test(r.id || "")), data = widgetData(new Date(), 2);
+    TASKS.splice(n0);
+    eq("Widget: Zeilen", mine.map(r => [r.k, r.title, r.time || "", !!r.imp, r.url]), [["task", "Zeit", "00:01", false, `hiutu://task?id=tw4&occ=${d}`], ["loose", "Lose", "", true, `hiutu://task?id=tw3&occ=${d}`]]);
+    eq("Widget: Tage und Farben", [data.days.length, data.days[0].d, Object.entries(data.colors).filter(([k, v]) => k !== "cals" && !/^#[0-9a-f]{8}$/.test(v)).length], [2, isoDay(new Date()), 0]);
+  }
   { // Aufträge aus Benachrichtigungs-Knöpfen: Erledigt, Verschieben (nur einmalige), nur wenn der Task an dem Tag noch offen ist; jeder Auftrag einmal
     const n0 = TASKS.length, d = isoDay(addDays(new Date(), 2)), d1 = isoDay(addDays(new Date(), 3));
     TASKS.push({ id: "ta1", title: "Einmal", due: d, time: "09:00", list: "Alltag" }, { id: "ta2", title: "Täglich", due: d, time: "09:00", repeat: "daily", list: "Alltag" }, { id: "ta3", title: "Weg", due: d, time: "09:00", list: "Alltag" });
@@ -746,7 +776,7 @@ async function uiTests() {
   });
   await step("Suche schließen", () => click(".search-x"));
   await step("Einstellungen", () => openSettings());
-  for (const p of ["general", "colors", "cals", "templates", "auto", "keys", "sync"]) {
+  for (const p of ["general", "colors", "cals", "templates", "auto", "widgets", "keys", "sync"]) {
     await step("Einstellungen › " + p, () => click(`.settings .st-row[data-go="${p}"]`));
     if (p === "cals") { // Symbol-Auswahl öffnet direkt unter der Kalenderzeile
       await step("Einstellungen › cals › Symbol", () => { click('.settings [data-act="calIcon"]'); if (!document.querySelector(".settings .st-calrow.is-editing + .st-iconedit .st-picks")) throw new Error("Symbol-Auswahl fehlt unter der Zeile"); });
@@ -882,6 +912,57 @@ async function uiTests() {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: String(n), ctrlKey: true, bubbles: true, cancelable: true }));
       if (sel() !== n - 1) throw new Error("Strg+" + n + " wechselte nicht (Reiter " + (sel() + 1) + ")");
     }
+  });
+  await step("Agenda: Wischen in der Wochenleiste wählt den ersten Tag der neuen Woche", async () => {
+    show("today"); await sleep(100);
+    const first = n => isoDay(addDays(mondayOf(new Date()), 7 * n)), r = [];
+    for (const d of [-1, 1]) {
+      const clip = document.querySelector(".a-strip-clip"), b = clip.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + 10, w = b.width * .4 * d * dirX;
+      const ev = (t, dx) => clip.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, clientX: x + dx, clientY: y, pointerId: 1 }));
+      ev("pointerdown", 0); ev("pointermove", w / 2); ev("pointermove", w); ev("pointerup", w); await sleep(400);
+      r.push(isoDay(agendaDay()), document.querySelectorAll(".a-strip")[1].querySelector(".a-day.is-sel") === document.querySelectorAll(".a-strip")[1].firstElementChild);
+    }
+    show("today");
+    if (r.join() !== [first(1), true, first(0), true].join()) throw new Error(r.join());
+  });
+  await step("Widget: Tipp auf die leere Fläche zeichnet eine schon offene Seite nicht neu", () => {
+    for (const [name, other] of [["today", "future"], ["future", "today"]]) {
+      show(other); goTo(name); const el = document.querySelector("#view").firstElementChild;
+      if (document.querySelector('[role="tab"][aria-selected="true"]').dataset.view !== name) throw new Error(name + " nicht geöffnet");
+      goTo(name); if (!el.isConnected) throw new Error(name + " neu gezeichnet");
+    }
+    goTo("week", addDays(new Date(), 7)); const next = weekOffset; goTo("week", new Date()); // Termin im Widget: Plan in seiner Woche
+    if (next !== 1 || weekOffset !== 0) throw new Error("Woche " + next + " / " + weekOffset);
+  });
+  await step("Widget: offenes Fenster wird ohne Ausblenden ersetzt, Task ohne Datum lässt sich planen", async () => {
+    const box = document.querySelector(".detail"), a = taskEvent({ id: "tx1", title: "Alt", list: "Alltag" }), b = taskEvent({ id: "tx2", title: "Neu", list: "Alltag", due: isoDay(new Date()) });
+    openDetail({ ...a, day: new Date(), start: "10:00", end: "10:00" }); if (box.querySelector(".dt-plan") || !box.querySelector(".dt-remove")) throw new Error("mit Uhrzeit: Entplanen fehlt"); closeLayers(); // Planen nur ohne festen Zeitpunkt
+    openDetail(a); if (!box.querySelector(".dt-plan")) throw new Error("Planen fehlt");
+    box.querySelector(".dt-plan").click(); if (detailOpen || !dnd?.sticky || !document.querySelector(".pick-hint")) throw new Error("Task nicht aufgenommen");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(500); if (dnd) throw new Error("Abbrechen geht nicht");
+    openDetail(a);
+    closeLayers(); if (detailOpen || !box.hidden) throw new Error("altes Fenster noch da");
+    openSheet(null, null, null, true); const sh = document.querySelector(".sheet:not(.detail)"); if (dirty() || sh.getAnimations().length) throw new Error("Eingabefenster bewegt sich"); if (!blankFor(null) || blankFor("Wichtig")) throw new Error("leeres Fenster nicht erkannt");
+    sh.querySelector(".sh-title").value = "Halb"; if (!dirty()) throw new Error("Eingabe nicht erkannt"); sh.querySelector(".sh-title").value = ""; closeLayers(); if (!sh.hidden) throw new Error("Eingabefenster noch da");
+    openDetail(b, true); if (!box.textContent.includes("Neu") || box.getAnimations().length) throw new Error("neues Fenster bewegt sich");
+    closeLayers();
+  });
+  await step("Tasks-Widget: Tipp auf den Listennamen klappt genau diese Liste auf", () => {
+    const had = localStorage.getItem("box-open"), k = TASK_LISTS[1];
+    const opened = () => [...document.querySelectorAll(".imp-box.is-open")].map(b => b.dataset.box).join();
+    show("today"); showList(k); const fresh = opened(); // aus einem anderen Reiter
+    show("future"); const row = document.querySelector(".imp-box"); showList(k); if (!row.isConnected) throw new Error("neu gezeichnet statt aufgeklappt");
+    const open = opened();
+    if (had == null) localStorage.removeItem("box-open"); else localStorage.setItem("box-open", had);
+    if (open !== k || fresh !== k) throw new Error("offen: " + fresh + " / " + open);
+  });
+  await step("Spracheingabe aus dem Tasks-Widget: beginnt als Task, wechselt nur auf ausdrücklichen Wunsch", async () => {
+    startDictation({ engine: false, task: true }); await sleep(500);
+    const task = () => draft.type === "reminder", r = [task()];
+    for (const t of ["Morgen um 15 Uhr Zahnarzt", "Termin morgen um 15 Uhr Zahnarzt"]) { dictateText(t); r.push(task()); }
+    endDictation(); voiceCommand("drop"); await sleep(400);
+    startDictation({ engine: false }); await sleep(500); r.push(task()); endDictation(); voiceCommand("drop"); await sleep(400);
+    if (r.join() !== "true,true,false,false") throw new Error(r.join());
   });
   await step("Spracheingabe: Blase füllt sich, Nachsprechen ergänzt, Speichern legt den Termin an", async () => {
     show("today", 0, true);

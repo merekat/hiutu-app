@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- spielt wg_up_out ab, sobald der Inhalt eingehängt ist -->
+<layoutAnimation xmlns:android="http://schemas.android.com/apk/res/android" android:delay="0" android:animation="@anim/wg_up_out"/>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Alte Liste und alter Name: ausblenden, leicht nach oben -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+  <alpha android:fromAlpha="1" android:toAlpha="0" android:duration="140" android:startOffset="0" android:interpolator="@android:anim/accelerate_interpolator"/>
+  <translate android:fromYDelta="0dp" android:toYDelta="-6dp" android:duration="140" android:startOffset="0" android:interpolator="@android:anim/accelerate_interpolator"/>
+</set>

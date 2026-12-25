@@ -72,6 +72,14 @@ export function layerOpen(id, close) {
   layers.push({ id, close });
 }
 export const layerCount = () => layers.length;
+// Alle offenen Menüs schließen, das oberste zuerst (Tipp auf Widget oder Meldung, während in der App noch eins offen ist): ohne Ausblenden, sonst sähe man das alte Fenster noch zugehen
+let closeNow = false;
+export function closeLayers() {
+  closeNow = true;
+  try {
+    while (layers.length) { const top = layers[layers.length - 1]; top.close(); const i = layers.indexOf(top); if (i >= 0) layers.splice(i, 1); }
+  } finally { closeNow = false; }
+}
 // Termin über Mitternacht: Ende vor dem Beginn heißt „am nächsten Tag“ (00:00 als Ende bleibt „bis Mitternacht“)
 export const isNight = x => !!x && !x.allDay && !x.reminder && x.calendar !== ALLDAY_CAL && !!x.start && !!x.end && x.end > "00:00" && x.end < x.start;
 export function layerClosed(id) {
@@ -90,6 +98,7 @@ addEventListener("popstate", () => {
   const i = layers.indexOf(top); if (i >= 0) layers.splice(i, 1);
 });
 // Touch: so lange (ms) muss man auf einem Eintrag, einer Aufgabe oder einer leeren Stelle halten, bevor Ziehen beginnt (davor bewegt sich nichts)
+export const OVERLAY = document.documentElement.classList.contains("is-overlay"); // nur das Eingabefenster über dem Startbildschirm (overlay.js)
 export const HOLD_MS = 400;
 // Gemeinsame Bewegung beim Wechsel von Tag (Agenda) und Woche (Plan): Inhalt blendet von unten ein
 export const FLOW = { ms: 420, ease: "cubic-bezier(.2, .8, .2, 1)", dy: 14, pillMs: 480 };
@@ -98,6 +107,7 @@ export const sheetIn = el => el.animate(matchMedia("(min-width: 700px)").matches
 export const sheetOut = el => el.animate(matchMedia("(min-width: 700px)").matches ? [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.96)" }] : [{ transform: "none" }, { transform: "translateY(" + (el.classList.contains("sheet-top") ? "-100%" : "100%") + ")" }], { duration: 240, easing: "ease-in" });
 // Menü samt abgedunkeltem Hintergrund ausblenden. Beide halten ihren Endzustand, bis beide fertig sind: sonst ist der Hintergrund nach 200 ms schon aus, das Menü braucht aber 240 ms, und er blitzt kurz wieder auf.
 export function closeLayer(scrim, el, done) {
+  if (closeNow) return done();
   const a = scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: "forwards" }), b = sheetOut(el);
   b.effect.updateTiming({ fill: "forwards" });
   b.onfinish = () => { done(); a.cancel(); b.cancel(); };

@@ -260,12 +260,12 @@ const actionFns = [];
 export const onActions = fn => { actionFns.push(fn); };
 function listenActions() {
   unsubs.push(fb.F.onSnapshot(col("actions"), s => {
-    s.docChanges().forEach(c => {
-      if (c.type !== "added" || c.doc.metadata.hasPendingWrites) return;
-      const a = { uid: c.doc.id, ...c.doc.data() };
-      actionFns.forEach(f => f(a));
-      fb.F.deleteDoc(c.doc.ref).catch(() => {});
-    });
+    s.docChanges().filter(c => c.type === "added" && !c.doc.metadata.hasPendingWrites)
+      .map(c => ({ ref: c.doc.ref, a: { uid: c.doc.id, ...c.doc.data() } })).sort((x, y) => (x.a.t || 0) - (y.a.t || 0)) // in der Reihenfolge des Antippens (abgehakt, wieder geöffnet), nicht der zufälligen IDs
+      .forEach(({ ref, a }) => {
+        actionFns.forEach(f => f(a));
+        fb.F.deleteDoc(ref).catch(() => {});
+      });
   }, fail));
 }
 function listen() {

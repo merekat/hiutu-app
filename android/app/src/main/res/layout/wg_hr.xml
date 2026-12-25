@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strich vor den Tasks ohne Uhrzeit (.a-undated) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wg_row" android:layout_width="match_parent" android:layout_height="30dp" android:paddingStart="16dp" android:paddingEnd="16dp">
+  <ImageView android:id="@+id/wg_line" android:layout_width="match_parent" android:layout_height="1dp" android:layout_gravity="center_vertical" android:src="@drawable/wg_px" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+</FrameLayout>

@@ -6,8 +6,9 @@ import { localizeStatic } from "help";
 import "task-gestures";
 import "month";
 import "dnd";
-import "notify";
+import { launched } from "notify";
 import "background";
+import "overlay";
 import "search";
 import "panels";
 import "agenda";
@@ -40,7 +41,7 @@ const initial = Object.keys(VIEW_HASH).find(v => VIEW_HASH[v] === location.hash.
 const DEFAULT_VIEW = getSetting("startView", "today"); // Startseite (Einstellungen): today | week | future
 rolloverTasks(); // Aufgaben vom Vortag (oder länger) nachziehen, bevor etwas gezeichnet wird
 localizeStatic(); // feste Texte aus index.html in die gewählte Sprache
-show(VIEWS[initial] ? initial : DEFAULT_VIEW);
+if (!launched || !await launched) show(VIEWS[initial] ? initial : DEFAULT_VIEW);
 
 // Tageswechsel, während die App offen ist: einmal pro Minute prüfen und beim Zurückkehren in die App
 let lastDay = isoDay(new Date());

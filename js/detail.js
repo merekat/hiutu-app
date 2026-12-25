@@ -1,5 +1,6 @@
 // Detailansicht (Tipp auf einen Termin)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import { pickupTask } from "dnd";
 import { calName, CAL_COLORS, CAL_ICONS } from "cals";
 import {
   addDays,
@@ -86,7 +87,7 @@ const cutHTML = at => at && `<button type="button" class="dt-join dt-cut" data-c
 function detailHTML(e) {
   e = withLink(e);
   const cut = e.day ? cutHTML(cutTime(e)) : "", dayText = weekday => (e.night ? parseDay(e.occ) : e.day).toLocaleDateString(LOCALE, { weekday, day: "numeric", month: "long" }).replace(".,", ",");
-  const date = cut && dayText("long").length > 21 ? dayText("short") : dayText("long"); // neben „Nahtlos“ langes Datum mit kurzem Wochentag: keine dritte Zeile; über Mitternacht: der Tag des Beginns, auch im Teil ab 00:00
+  const date = !e.day ? "" : cut && dayText("long").length > 21 ? dayText("short") : dayText("long"); // neben „Nahtlos“ langes Datum mit kurzem Wochentag: keine dritte Zeile; über Mitternacht: der Tag des Beginns, auch im Teil ab 00:00
   const when = e.allDay ? T("Ganztägig") : e.reminder ? (e.start ? tr({ de: e.start + " Uhr", en: e.start, he: e.start }) : "") : e.night ? tr({ de: `${e.extra.start} – ${e.extra.end} Uhr (nächster Tag)`, en: `${e.extra.start} – ${e.extra.end} (next day)`, he: `${e.extra.start} – ${e.extra.end} (למחרת)` }) : tr({ de: `${e.start} – ${e.end} Uhr`, en: `${e.start} – ${e.end}`, he: `${e.start} – ${e.end}` });
   const lead = e.notify == null ? "" : leadText(e.notify);
   const rp = e.repeat || e.task?.repeat, rpText = rp ? repeatText(rp) || T("Wiederkehrend") : "";
@@ -127,7 +128,7 @@ function detailHTML(e) {
       <button type="button" data-del="all">${T("Alle Termine")}</button>` : `<button type="button" data-del="group">${T("Alle Termine dieser Serie")}<small>${T("„{0}“ · {1} Einträge", esc(shortTitle(e)), sameEntries(e.extra).length)}</small></button>`}
     </div>
     <button type="button" class="dt-cancel">${T("Abbrechen")}</button>` : `<div class="dt-rows">${rows}</div>
-    ${e.holiday ? "" : e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove">${e.task ? T("Entplanen") : T("Entfernen")}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">${T("Bearbeiten")}</button>` : ""}</div>`
+    ${e.holiday ? "" : e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove${e.task && !e.start ? " dt-plan" : ""}">${!e.task ? T("Entfernen") : e.start ? T("Entplanen") : T("Planen")}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">${T("Bearbeiten")}</button>` : ""}</div>`
       : e.extra ? `<div class="dt-actions"><button type="button" class="dt-del">${T("Löschen")}</button><button type="button" class="dt-edit">${T("Bearbeiten")}</button></div>`
       : e.feed ? `<div class="dt-actions"><button type="button" class="dt-del dt-fdel">${T("Löschen")}</button><button type="button" class="dt-edit dt-fedit">${T("Bearbeiten")}</button></div>` // aus dem Teamup-Feed: Löschen erklärt nur, Bearbeiten legt einen eigenen Termin darüber
       : !e.task ? `<div class="dt-actions"><button type="button" class="dt-del dt-pdel">${T("Löschen")}</button><button type="button" class="dt-edit dt-pedit">${T("Bearbeiten")}</button></div>` : ""}`}`;
@@ -195,7 +196,9 @@ export function askScope(e, pick, cancel) {
 }
 document.addEventListener("contextmenu", e => { if (detailOpen && detailMode === "scope") { e.preventDefault(); closeDetail(); } }); // Rechtsklick in der Rückfrage = Abbrechen
 let detailReturn = null; // Termin im Plan, der per Tastatur geöffnet wurde: bekommt beim Schließen den Fokus zurück
-export function openDetail(e) {
+// Task ohne Uhrzeit oder ganz ohne Datum: steht nicht unter den Terminen der Woche, bekommt aber dieselben Details (Tasks-Widget)
+export const taskEvent = t => ({ title: t.title, calendar: "Tasks", reminder: true, icon: t.icon, notify: 0, task: t, repeat: t.repeat, occ: t.due || isoDay(new Date()), day: t.due ? parseDay(t.due) : null, allDay: false, start: null, end: null });
+export function openDetail(e, instant = false) { // instant: ersetzt ein eben noch offenes Fenster ohne Bewegung
   if (!e || detailOpen) return;
   detailReturn = document.activeElement?.matches?.(".g-event, .g-chip, .a-card, .a-wide") ? document.activeElement : null;
   detailEv = e;
@@ -207,7 +210,7 @@ export function openDetail(e) {
   $dscrim.hidden = $detail.hidden = false;
   detailOpen = true;
   layerOpen("detail", () => closeDetail());
-  if (!reduced()) {
+  if (!instant && !reduced()) {
     $dscrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
     sheetIn($detail);
   }
@@ -311,6 +314,7 @@ $detail.addEventListener("click", e => {
     const ev = detailEv;
     return void setTimeout(() => { if (detailEv === ev) completeReminder(ev); }, reduced() ? 0 : 520);
   }
+  if (detailEv?.task && t.closest(".dt-plan")) { const tk = detailEv.task; closeDetail(true); return pickupTask(tk); } // Task ohne Uhrzeit: Chip aufnehmen und im Plan ablegen (dnd.js)
   if (detailEv && t.closest(".dt-remove")) return completeReminder(detailEv, true);
   if (detailEv?.task && t.closest(".dt-edit")) { const tk = detailEv.task; closeDetail(true); return openTaskSheet(tk); }
   if (detailEv?.feed && t.closest(".dt-fdel")) { // Anmeldung aus Teamup: hier nicht löschbar

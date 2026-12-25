@@ -3,6 +3,9 @@
   "appName": "Hiutu",
   "webDir": "www",
   "plugins": {
+    "SystemBars": {
+      "initialViewportFitValueHint": "cover"
+    },
     "LocalNotifications": {
       "smallIcon": "ic_stat_hiutu",
       "iconColor": "#e2506a"

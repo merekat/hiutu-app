@@ -7,108 +7,142 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Heebo:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="design.css">
 <style>
-/* Skizze: Agenda als Android-Widget, drei Vorschläge auf einem nachgestellten Startbildschirm (412 x 892 dp, 4 Spalten). Farben aus design.css, Symbole aus js/fa-all.js, Termine erfunden.
-   Nur, was ein Android-Widget auch kann: Flächen, Text, Symbole, scrollbare Liste, Knöpfe, Häkchen; keine Wischgesten. */
-* { box-sizing: border-box; margin: 0; }
-html:not([data-design="sonnenaufgang"]) body { font-size: 14px; line-height: 1.35; background: #e9ebf1; padding: 24px 12px 60px; }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: start; }
-button:focus-visible { outline: 2px solid var(--seg-active); outline-offset: 2px; }
+/* Skizze: zwei Android-Widgets untereinander auf einem nachgestellten Startbildschirm: Agenda (nur heute) und Tasks (alle Listen). Die Einträge sind die echten Bausteine der App (.a-item, .a-card, .a-gap, .a-undated aus style.css), Termine erfunden.
+   Android-Widget: scrollbare Liste, Knöpfe und Häkchen gehen, Wischen zur Seite nicht. Vergangenes fehlt, weil ein Widget nicht von selbst zur aktuellen Uhrzeit scrollen kann; keine Minutenangaben („in 40 Min“), weil es nicht jede Minute neu zeichnet. */
+html { height: auto; overflow: auto; }
+html:not([data-design="sonnenaufgang"]) body { display: block; height: auto; max-width: none; overflow: visible; font-size: 14px; line-height: 1.35; background: #e9ebf1; padding: 24px 12px 60px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .pg-h { font-size: 18px; text-align: center; }
-.pg-sw { display: flex; width: max-content; margin: 14px auto 26px; padding: 3px; border-radius: 12px; background: #dcdfe8; }
-.pg-sw button { height: 38px; padding: 0 16px; border-radius: 9px; font-size: 13px; font-weight: 500; color: #474d63; }
+.pg-sw { display: flex; width: max-content; max-width: 100%; margin: 14px auto; padding: 3px; border-radius: 12px; background: #dcdfe8; }
+.pg-sw button { height: 40px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 500; color: #474d63; }
 .pg-sw [aria-pressed="true"] { background: #fff; color: #1d2540; font-weight: 600; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 412px)); justify-content: center; gap: 34px 24px; }
-h2 { font-size: 15px; } .why { font-size: 13px; color: #55597a; margin: 2px 0 10px; min-height: 54px; max-width: 390px; }
-/* Startbildschirm */
-.ph { position: relative; height: 800px; border-radius: 38px; overflow: hidden; padding: 14px 20px; display: flex; flex-direction: column; background: linear-gradient(168deg, #35506e 0%, #6d8ba2 38%, #c9b9a6 70%, #8a7a70 100%); }
+.pg-grid { display: grid; grid-template-columns: minmax(0, 412px); justify-content: center; gap: 34px 24px; }
+.ph { height: 892px; border-radius: 38px; overflow: hidden; padding: 14px 20px; display: flex; flex-direction: column; background: linear-gradient(168deg, #35506e 0%, #6d8ba2 38%, #c9b9a6 70%, #8a7a70 100%); }
 .ph-st { display: flex; justify-content: space-between; padding: 0 8px 18px; font-size: 13px; font-weight: 600; color: #fff; }
-.apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 0; margin-top: 22px; justify-items: center; }
-.apps i { width: 56px; height: 56px; border-radius: 50%; background: rgba(255, 255, 255, .2); }
-.dock { margin-top: auto; padding-bottom: 8px; }
-@media (max-width: 480px) { .ph { margin-inline: -12px; border-radius: 0; padding-inline: 16px; } .why { min-height: 0; } }
-/* Widget: gemeinsam */
-.w { background: var(--bg); color: var(--fg); border-radius: 28px; overflow: hidden; }
-.ic { flex: none; width: 1.15em; height: 1.15em; fill: currentColor; display: block; }
-.w-hd { display: flex; align-items: center; gap: 8px; }
-.w-day { flex: 1; font-size: 17px; font-weight: 700; } .w-day span { font-weight: 500; color: var(--muted); }
-.w-add { width: 48px; height: 48px; margin: -4px -6px -4px 0; display: grid; place-items: center; }
-.w-add i { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--ds-fab-bg); color: #fff; }
-.w-add svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
-.ck { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--ds-task-check); display: grid; place-items: center; }
-.ck svg { width: 12px; height: 12px; fill: none; stroke: var(--sheet); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
-.done .ck { background: var(--ds-task-check); } .done .ck svg { opacity: 1; } .done b { text-decoration: line-through; opacity: .55; }
-.ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 1 Liste */
-.w1 { padding: 16px 16px 0; height: 420px; display: flex; flex-direction: column; }
-.w1-ls { flex: 1; overflow-y: auto; scrollbar-width: none; margin-top: 10px; padding-bottom: 16px; display: flex; flex-direction: column; gap: 6px; } .w1-ls::-webkit-scrollbar { display: none; }
-.r { display: flex; align-items: center; gap: 10px; width: 100%; }
-.r-t { flex: none; width: 40px; text-align: end; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; } .r-t small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
-.r-c { flex: 1; min-width: 0; min-height: 48px; padding: 6px 12px; border-radius: 14px; display: flex; align-items: center; gap: 10px; background: var(--c); color: var(--cfg); }
-.r-c > div { min-width: 0; } .r-c b { display: block; font-size: 14px; font-weight: 600; } .r-c small { display: block; font-size: 12px; opacity: .8; }
-.r-c.tk { background: var(--ds-task-bg); color: var(--ds-task-fg); } .r-c.imp { background: var(--ds-task-imp-bg); color: var(--ds-task-imp-fg); --ds-task-check: var(--ds-task-imp-check); --sheet: var(--ds-task-imp-bg); }
-.w1-sec { padding: 10px 0 2px 50px; font-size: 13px; font-weight: 600; color: var(--muted); }
-/* 2 Als Nächstes */
-.w2 { height: 196px; display: grid; grid-template-columns: 1fr 1.12fr; }
-.w2-n { padding: 16px; background: var(--c); color: var(--cfg); display: flex; flex-direction: column; min-width: 0; }
-.w2-n .ic { width: 22px; height: 22px; } .w2-in { margin-top: auto; font-size: 13px; font-weight: 500; }
-.w2-n b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 20px; line-height: 1.2; font-weight: 700; } .w2-n small { font-size: 13px; opacity: .85; }
-.w2-l { padding: 10px 12px 10px 14px; display: flex; flex-direction: column; min-width: 0; }
-.w2-l button { display: flex; align-items: center; gap: 7px; min-height: 40px; min-width: 0; }
-.w2-l time { flex: none; width: 38px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; } .w2-l .ell { font-size: 13.5px; }
-.w2-l .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cdot); }
-.w2-f { margin-top: auto; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
-/* 3 Zeitstrahl */
-.w3 { padding: 16px; height: 420px; display: flex; flex-direction: column; }
-.w3-b { flex: 1; min-height: 0; margin-top: 12px; display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
-.tl { position: relative; } .tl .h { position: absolute; inset-inline: 0; font-size: 11px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; } .tl .h::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.tl .e { position: absolute; inset-inline: 28px 0; border-radius: 10px; padding: 0 10px; display: flex; align-items: center; gap: 8px; background: var(--c); color: var(--cfg); font-size: 13px; font-weight: 600; border: solid var(--bg); border-width: 1px 0; }
-.tl .f { position: absolute; inset-inline: 28px 0; display: grid; place-items: center; font-size: 12px; color: var(--muted); }
-.tl .f span { background: var(--bg); padding: 2px 8px; }
-.tl .n { position: absolute; inset-inline: 24px 0; height: 2px; margin-top: -1px; border-radius: 2px; background: #f5a623; } .tl .n::before { content: ""; position: absolute; inset-inline-start: -4px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #f5a623; }
-.w3-t { min-width: 0; display: flex; flex-direction: column; } .w3-t h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
-.w3-t button { display: flex; align-items: center; gap: 9px; min-height: 48px; font-size: 13px; line-height: 1.25; } .w3-t b { font-weight: 500; } .w3-t .imp { --ds-task-check: var(--ds-task-imp-bg); }
-.w3-m { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); } .w3-m b { display: block; color: var(--fg); font-weight: 600; }
-.free { flex: 1; display: grid; place-content: center; justify-items: center; gap: 2px; text-align: center; color: var(--muted); font-size: 13px; } .free .ic { width: 30px; height: 30px; color: var(--seg-active); margin-bottom: 8px; } .free b { font-size: 16px; color: var(--fg); }
+.ph-apps { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 22px; justify-items: center; }
+.ph-apps i { width: 56px; height: 56px; border-radius: 50%; background: rgba(255, 255, 255, .2); }
+.ph-apps.is-dock { margin-top: auto; padding-bottom: 8px; }
+@media (max-width: 480px) { .ph { margin-inline: -12px; border-radius: 0; padding-inline: 16px; } }
+/* Widget */
+.w { position: relative; height: 396px; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); border-radius: 28px; overflow: hidden; }
+.w-top { flex: none; display: flex; align-items: center; gap: 10px; padding: 18px 18px 8px; font-size: 15px; font-weight: 700; line-height: 1.3; } .w-top::after { content: ""; flex: 1; height: 1px; background: var(--line); } /* Linie neben dem Datum */
+.w-sc { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 16px; } .w-sc::-webkit-scrollbar { display: none; }
+.w .a-list { padding: 6px 0 76px; }
+.w .a-card:not(.is-task) { min-height: 40px; font-size: 14px; } .w .a-card, .w .a-chip { cursor: pointer; } /* Handymaße auch auf breiten Fenstern */
+.w .a-check { position: relative; } .w .a-check::after { content: ""; position: absolute; inset: -6px -12px -6px -22px; } /* Tippfläche des Kreises: volle Kartenhöhe, gut 50 px breit */
+/* Tasks: Liste wie eine offene Box im Reiter Tasks (.imp-row), unten die sieben Listen als Punkte in ihrer Farbe, rechts das Mikrofon */
+.w.is-tasks { height: 306px; margin-top: 16px; }
+.t-pg { min-height: 100%; padding-top: 14px; } .t-pg .imp-head { min-height: 26px; font-size: 16px; } .w .imp-empty { padding: 8px 2px; } .w .imp-add { gap: 13px; height: 36px; padding: 0 2px; } .w .imp-in { padding-inline-start: 29.5px; }
+.t-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--lc); } .t-star { flex: none; width: 17px; height: 17px; fill: var(--star); }
+.w .tasks { padding: 0 2px 10px; } .w .tasks .task { min-height: 38px; } .w .tasks .task-star { width: 34px; height: 38px; } .w .task-check { position: relative; } .w .task-check::after { content: ""; position: absolute; inset: -10px -10px -10px -20px; }
+.t-none { height: 100%; display: grid; place-items: center; font-size: 13px; color: var(--muted); }
+.t-ft { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 12px 10px; }
+.t-ls { flex: 1; height: 48px; display: grid; place-items: center; } .t-ls i { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; } .t-ls[aria-pressed="true"] i { background: color-mix(in srgb, var(--lc) 22%, transparent); }
+.t-mic svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .t-mic { flex: none; width: 44px; height: 44px; margin-inline-start: 8px; border-radius: 50%; display: grid; place-items: center; color: var(--seg-active); background: var(--sheet); box-shadow: 0 2px 10px rgba(30, 45, 80, .16); } .t-mic.is-plus { position: absolute; right: 12px; bottom: 13px; color: var(--ds-fab-fg, #fff); background: var(--ds-fab-bg, var(--seg-active)); } .t-ls i { width: 30px; height: 30px; }
+.w .undo { position: absolute; top: auto; bottom: 12px; z-index: 2; white-space: nowrap; } .w.is-tasks .undo { bottom: 72px; }
+.t-app { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; border: 0; border-radius: inherit; color-scheme: normal; }
+.ph { position: relative; }
+.w-free { height: 100%; min-height: 190px; display: grid; place-content: center; justify-items: center; gap: 2px; text-align: center; color: var(--muted); font-size: 13px; } .w-free svg { width: 30px; height: 30px; fill: var(--seg-active); margin-bottom: 8px; } .w-free b { font-size: 16px; color: var(--fg); }
 </style>
 </head>
 <body>
-<h1 class="pg-h">Agenda als Widget</h1>
+<h1 class="pg-h">Widgets</h1>
 <div class="pg-sw" role="group" aria-label="Beispieltag"><button data-d="voll" aria-pressed="true">Tag mit Terminen</button><button data-d="frei" aria-pressed="false">Freier Tag</button></div>
-<div class="grid" id="g"></div>
+<div class="pg-grid" id="g"></div>
 <script type="module">
 import { FA_ALL } from "./js/fa-all.js";
-const ic = n => { const [w, h, p] = FA_ALL[n]; return `<svg class="ic" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${p}"/></svg>`; };
-const ck = `<span class="ck"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2 8.8-9.4"/></svg></span>`, plus = `<button class="w-add" aria-label="Neuer Eintrag"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i></button>`;
-const NOW = 14 + 20 / 60, hm = h => `${Math.floor(h)}:${String(Math.round(h % 1 * 60)).padStart(2, "0")}`;
-const EV = [{ s: 15, e: 16, t: "Zahnarzt", c: "Privat", i: "tooth", o: "Kastanienallee 12" }, { s: 18, e: 19, t: "Crossfit", c: "Sport", i: "dumbbell", o: "14/14 angemeldet" }, { s: 20, e: 21.5, t: "Kino mit Jana", c: "Privat", i: "film", o: "Saal 3" }];
-const TK = [{ s: 17, t: "Paket abholen" }, { t: "Rechnung bezahlen", imp: 1 }, { t: "Milch und Brot kaufen" }], TM = { s: 10, e: 11, t: "Sprint-Planung", c: "Arbeit", i: "briefcase", o: "Raum 2" };
-const done = new Set();
-const task = (x, cls = "") => `data-t="${x.t}" aria-pressed="${done.has(x.t)}" class="${cls}${x.imp ? " imp" : ""}${done.has(x.t) ? " done" : ""}"`;
-const hd = `<div class="w-hd"><div class="w-day">Donnerstag <span>14. Januar</span></div>${plus}</div>`;
-const free = `<div class="free">${ic("mug-hot")}<b>Der Tag ist frei</b><span>Keine Termine und keine Tasks.</span></div>`;
-const row = x => `<button class="r"><span class="r-t">${hm(x.s)}<small>${hm(x.e)}</small></span><span class="r-c" data-cal="${x.c}">${ic(x.i)}<div><b class="ell">${x.t}</b><small class="ell">${x.o}</small></div></span></button>`;
-const trow = x => `<div class="r"><span class="r-t">${x.s ? hm(x.s) : ""}</span><button ${task(x, "r-c tk")}>${ck}<b class="ell">${x.t}</b></button></div>`;
-const W = {
-  liste: on => `<div class="w w1">${hd}<div class="w1-ls">${on ? row(EV[0]) + trow(TK[0]) + row(EV[1]) + row(EV[2]) + trow(TK[1]) + trow(TK[2]) : `<div class="free" style="min-height:190px">${free.slice(18)}`}<div class="w1-sec">Morgen</div>${row(TM)}</div></div>`,
-  next: on => { const n = on ? EV[0] : TM, rest = on ? [TK[0], EV[1], EV[2]] : [];
-    return `<div class="w w2"><button class="w2-n" data-cal="${n.c}">${ic(n.i)}<span class="w2-in">${on ? "In 40 Minuten" : "Morgen um 10:00"}</span><b>${n.t}</b><small class="ell" style="max-width:100%">${on ? hm(n.s) + " · " : ""}${n.o}</small></button>
-    <div class="w2-l">${on ? rest.map(x => `<button><time>${hm(x.s)}</time><span class="dot" ${x.c ? `data-cal="${x.c}"` : `style="background:var(--ds-task-check)"`}></span><span class="ell" style="color:var(--fg)">${x.t}</span></button>`).join("") + `<button class="w2-f">${2 - ["Rechnung bezahlen", "Milch und Brot kaufen"].filter(t => done.has(t)).length} weitere Tasks</button>` : `<div class="free">${ic("mug-hot")}<b>Heute frei</b></div>`}</div></div>`; },
-  strahl: on => { const a = 14, b = 22, y = h => (h - a) / (b - a) * 100, box = (s, e) => `top:${y(s)}%;height:${y(e) - y(s)}%`;
-    return `<div class="w w3">${hd}<div class="w3-b"><div class="tl">${[14, 16, 18, 20, 22].map(h => `<div class="h" style="top:${y(h)}%">${h}</div>`).join("")}${on ? `<div class="f" style="${box(16, 18)}"><span>2 Stunden frei</span></div>` + EV.map(x => `<button class="e" data-cal="${x.c}" style="${box(x.s, x.e)}">${ic(x.i)}<span class="ell">${x.t}</span></button>`).join("") : `<div class="f" style="${box(16, 18)}"><span>Rest des Tages frei</span></div>`}<div class="n" style="top:${y(NOW)}%"></div></div>
-    <div class="w3-t"><h3>Tasks</h3>${on ? TK.map(x => `<button ${task(x)}>${ck}<b>${x.t}</b></button>`).join("") : `<span style="font-size:13px;color:var(--muted)">Nichts offen</span>`}<button class="w3-m" style="display:block"><span>Morgen ${hm(TM.s)}</span><b class="ell">${TM.t}</b></button></div></div></div>`; }
-};
-const V = [["liste", "1 · Liste", "Wie die Agenda in der App: scrollen, Tasks abhaken, unten geht es mit morgen weiter. 4 × 4 Felder."], ["next", "2 · Als Nächstes", "Der nächste Termin groß, daneben der Rest des Tages. Kleinstes Widget, 4 × 2 Felder."], ["strahl", "3 · Zeitstrahl", "Der Tag im Maßstab: Man sieht, wie lang etwas dauert und wann Luft ist. Tasks daneben zum Abhaken. 4 × 4 Felder."]];
-let on = true;
+const mug = (([w, h, p]) => `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${p}"/></svg>`)(FA_ALL["mug-hot"]);
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+// s/e = Beginn/Ende in Stunden, ohne e = Task mit Uhrzeit; tk = Tasks ohne Uhrzeit
+const EV = [{ s: 14, e: 14.75, t: "Zahnarzt", c: "Privat", live: 1 }, { s: 15.25, t: "Paket abholen" }, { s: 16.5, e: 17.5, t: "Training", c: "Sport" }, { s: 18, t: "Ofen vorheizen" }, { s: 20, e: 22, t: "Kino mit Jana", c: "Privat" }], TK = [{ t: "Rechnung bezahlen", imp: 1 }, { t: "Milch und Brot kaufen" }];
+const done = new Set(); let full = true;
+const hm = h => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.round(h % 1 * 60)).padStart(2, "0")}`, dur = h => { const m = Math.round(h * 60); return m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h` : `${m / 60} h`; };
+const free = h => { const m = Math.round(h * 60), a = Math.floor(m / 60), b = m % 60; return [a && a + " h", b && b + " min"].filter(Boolean).join(" ") + " frei"; };
+const chk = t => `<button class="a-check" data-t="${t}" aria-pressed="${done.has(t)}" aria-label="Erledigt">${svg("M5.5 12.5l4.2 4.2 8.8-9.4")}</button>`, st = x => `${x.imp ? " is-imp" : ""}${done.has(x.t) ? " is-done" : ""}`;
+const items = () => { let last = null; return EV.filter(x => !done.has(x.t)).map(x => {
+  const gap = x.e && last != null && x.s - last >= .5 ? `<div class="a-gap"><span>${free(x.s - last)}</span></div>` : ""; if (x.e) last = x.e;
+  return gap + `<div class="a-item"><div class="a-time"${x.live ? ' style="color:var(--today)"' : ""}><b>${hm(x.s)}</b>${x.e ? `<small>${dur(x.e - x.s)}</small>` : ""}</div><div class="a-card${x.e ? "" : " is-task" + st(x)}" data-cal="${x.c || "Tasks"}"><span class="a-txt"><b>${x.t}</b></span>${x.e ? "" : chk(x.t)}</div></div>`; }).join(""); };
+const undated = () => TK.every(x => done.has(x.t)) ? "" : `<div class="a-undated">${TK.filter(x => !done.has(x.t)).map(x => `<div class="a-chip is-task${st(x)}" data-cal="Tasks"><span>${x.t}</span>${chk(x.t)}</div>`).join("")}</div>`;
+const freeDay = `<div class="w-free">${mug}<b>Der Tag ist frei</b><span>Keine Termine und keine Tasks.</span></div>`;
+// Tasks-Widget: Listen und Farben wie im Reiter Tasks
+const LISTS = [["Wichtig", "--star"], ["Alltag", "#4fb3bb"], ["Arbeit", "#8d93a3"], ["Sport", "#4471c4"], ["Finanzen", "#e5b30e"], ["Shopping", "#1fb0b4"], ["Geschenke", "#f0803c"]];
+const T2 = [["Steuer vorbereiten", "Finanzen", 1], ["Fahrrad putzen", "Alltag"], ["Pflanzen umtopfen", "Alltag"], ["Keller aufräumen", "Alltag", 1], ["Altglas wegbringen", "Alltag"], ["Präsentation bauen", "Arbeit"], ["Hafermilch", "Shopping"], ["Olivenöl", "Shopping"], ["Batterien", "Shopping"], ["Buch für Jana", "Geschenke"]].map(([t, l, imp]) => ({ t, l, imp: !!imp }));
+let li = 1, undo = null, undoT;
+const pill = where => undo?.where === where ? `<div class="undo"><span>Erledigt</span><button data-undo>${svg("M9 7L4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-2")}Rückgängig</button></div>` : "";
+const starP = "M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z", mark = i => i ? `<span class="t-dot" style="--lc:${LISTS[i][1]}"></span>` : `<svg class="t-star" viewBox="2 2 20 20" aria-hidden="true"><path d="${starP}"/></svg>`;
+const inList = i => T2.filter(x => !done.has(x.t) && (i ? x.l === LISTS[i][0] : x.imp)).sort((a, b) => b.imp - a.imp);
+const head = i => `<div class="imp-head">${mark(i)}<span class="imp-label">${LISTS[i][0]}</span></div>`;
+const dots = () => LISTS.map(([n, c], i) => `<button type="button" class="t-ls" data-li="${i}" aria-pressed="${i === li}" aria-label="${n}" title="${n}" style="--lc:${i ? c : "var(--star)"}"><i>${mark(i)}</i></button>`).join("");
+// Es steht immer genau eine Liste da. Ein Tipp auf einen Punkt wechselt sie (turn). Beim Scrollen kann ein Widget nicht wechseln: Android meldet ihm nicht, dass gescrollt wird
+const page = i => `<section class="t-pg" data-pg="${i}">${head(i)}<button class="imp-add" data-inline>${svg("M12 5v14M5 12h14")}Neue Aufgabe</button>${inList(i).length ? `<div class="tasks"><ul class="task-list">${inList(i).map(x => `<li class="task imp-row"><button class="task-star${x.imp ? " is-on" : ""}" data-star="${x.t}" aria-label="Wichtig" aria-pressed="${x.imp}">${svg(starP)}</button><span class="task-title">${x.t}</span><button class="task-check" data-t="${x.t}" aria-label="Erledigt">${svg("M6.5 12.5l3.7 3.7 7.3-8")}</button></li>`).join("")}</ul></div>` : `<p class="imp-empty">Keine Aufgaben.</p>`}</section>`;
+const tasks = () => `<div class="w is-tasks"><div class="w-sc">${page(li)}</div>${pill("tasks")}
+  <div class="t-ft">${dots()}<button class="t-mic" data-mic aria-label="Aufgabe einsprechen">${svg("M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3")}</button></div></div>`;
+const esc = t => t.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 function draw() {
-  document.getElementById("g").innerHTML = V.map(([k, t, w]) => `<section><h2>${t}</h2><p class="why">${w}</p><div class="ph"><div class="ph-st"><span>14:20</span><span>82 %</span></div>${W[k](on)}<div class="apps">${"<i></i>".repeat(k === "next" ? 8 : 4)}</div><div class="apps dock">${"<i></i>".repeat(4)}</div></div></section>`).join("");
+  const y = [...document.querySelectorAll(".w-sc")].map(x => x.scrollTop);
+  document.getElementById("g").innerHTML = `<div class="ph"><div class="ph-st"><span>14:20</span><span>82 %</span></div>
+    <div class="w"><div class="w-top">Donnerstag, 14. Januar</div><div class="w-sc">${full && (EV.length || TK.some(x => !done.has(x.t))) ? `<div class="a-list">${items()}${undated()}</div>` : freeDay}</div>${pill("agenda")}<button class="t-mic is-plus" data-plus aria-label="Neuer Termin">${svg("M12 5v14M5 12h14")}</button></div>${tasks()}
+    <div class="ph-apps is-dock">${"<i></i>".repeat(4)}</div></div>`;
+  document.querySelectorAll(".w-sc").forEach((x, i) => { x.scrollTop = y.length ? y[i] || 0 : 0; });
+}
+// Listenwechsel: Name und Tasks blenden gemeinsam aus, dann erscheinen der neue Name und die neuen Tasks nacheinander in derselben Bewegung (nativ: ViewFlipper mit denselben Ein- und Ausblendungen)
+let turning = 0;
+function turn(n) {
+  if (n === li) return;
+  const me = ++turning, calm = matchMedia("(prefers-reduced-motion: reduce)").matches, body = () => [...document.querySelectorAll(".is-tasks .imp-head .imp-label, .is-tasks .imp-row, .is-tasks .imp-empty")], dot = () => document.querySelector(".is-tasks .t-pg .t-dot"), was = dot() && getComputedStyle(dot()).backgroundColor;
+  li = n;
+  document.querySelectorAll("[data-li]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.li === n));
+  if (!calm) body().forEach(x => x.animate([{ opacity: 0, transform: "translateY(-6px)" }], { duration: 140, easing: "ease-in", fill: "forwards" }));
+  setTimeout(() => {
+    if (me !== turning) return;
+    draw(); document.querySelector(".is-tasks .w-sc").scrollTop = 0;
+    if (calm) return;
+    if (dot() && was) dot().animate([{ backgroundColor: was }, {}], { duration: 320, easing: "ease-out" }); // der Punkt bleibt stehen und wechselt nur die Farbe
+    body().forEach((x, i) => x.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: i * 45, easing: "cubic-bezier(.2, .8, .2, 1)", fill: "backwards" }));
+  }, calm ? 0 : 150);
+}
+// Mikrofon: das echte Sprachfenster der App über dem Startbildschirm. Die App lädt durchsichtig, sichtbar ist nur ihr Fenster (nativ: durchsichtige Activity mit derselben Seite)
+// at: Lage des angetippten Knopfs; das Mikrofon des Fensters liegt genau darauf und wird rot (nativ: getSourceBounds)
+function overlay(btn, mode) {
+  const m = btn.getBoundingClientRect(), p = document.querySelector(".ph").getBoundingClientRect(), at = [m.left - p.left, m.top - p.top, m.right - p.left, m.bottom - p.top].map(Math.round).join();
+  const f = Object.assign(document.createElement("iframe"), { className: "t-app", title: "Eingabe", src: `index.html?overlay=${mode}&at=${at}#tasks`, allow: "microphone" });
+  document.querySelector(".ph").append(f);
+  addEventListener("message", e => { if (e.source === f.contentWindow && e.data === "overlay-closed") f.remove(); });
+}
+// „+ Neue Aufgabe“ wie in der App (startAdd): Enter oder Tipp daneben legt an, Esc verwirft (nativ: Eingabefeld von AddActivity genau über dieser Zeile)
+function inline(btn) {
+  const inp = Object.assign(document.createElement("input"), { className: "imp-in", placeholder: "Neue Aufgabe", autocomplete: "off" }); let end = false;
+  const fin = ok => { if (end) return; end = true; const v = esc(inp.value.trim()); if (ok && v) T2.unshift({ t: v, l: li ? LISTS[li][0] : "Alltag", imp: !li }); draw(); };
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") fin(true); if (e.key === "Escape") fin(false); });
+  inp.addEventListener("blur", () => setTimeout(() => fin(true), 120)); // erst den Tipp daneben wirken lassen
+  btn.replaceWith(inp); inp.focus();
+}
+// Abhaken wie in der App (agendaAway, completeRow): durchgestrichen, ausblenden, Lücke schließen, dann „Erledigt · Rückgängig“ für 5 Sekunden
+function tick(b) {
+  const inTasks = !!b.closest(".is-tasks"), row = b.closest(inTasks ? ".task" : ".a-item, .a-chip"), k = b.dataset.t, h = row.offsetHeight;
+  if (row.dataset.busy) return; row.dataset.busy = 1;
+  (inTasks ? row : b.closest(".a-card, .a-chip")).classList.add("is-done");
+  setTimeout(() => {
+    row.style.minHeight = "0"; row.style.overflow = "hidden";
+    row.animate([{ height: h + "px" }, { height: h + "px", opacity: 0, offset: .45 }, { height: "0px", marginBottom: inTasks ? "0px" : "-6px", opacity: 0 }], { duration: 440, easing: "ease-in-out", fill: "forwards" });
+    setTimeout(() => { done.add(k); undo = { t: k, where: inTasks ? "tasks" : "agenda" }; clearTimeout(undoT); undoT = setTimeout(() => { undo = null; document.querySelector(".w .undo")?.remove(); }, 5000); draw(); }, 440);
+  }, inTasks ? 520 : 160);
 }
 draw();
 document.addEventListener("click", e => {
   const d = e.target.closest("[data-d]"), t = e.target.closest("[data-t]");
-  if (d) { on = d.dataset.d === "voll"; document.querySelectorAll("[data-d]").forEach(b => b.setAttribute("aria-pressed", b === d)); draw(); }
-  if (t) { const y = [...document.querySelectorAll(".w1-ls")].map(x => x.scrollTop), k = t.dataset.t; done.has(k) ? done.delete(k) : done.add(k); draw(); document.querySelectorAll(".w1-ls").forEach((x, i) => { x.scrollTop = y[i]; }); }
+  if (d) { full = d.dataset.d === "voll"; document.querySelectorAll("[data-d]").forEach(b => b.setAttribute("aria-pressed", b === d)); }
+  if (t) return tick(t);
+  if (e.target.closest("[data-undo]")) { done.delete(undo.t); undo = null; return draw(); }
+  const l = e.target.closest("[data-li]"), s = e.target.closest("[data-star]");
+  const mic = e.target.closest("[data-mic]"), plus = e.target.closest("[data-plus]"); if (mic) return overlay(mic, "mic:task"); if (plus) return;
+  const add = e.target.closest("[data-inline]"); if (add) return inline(add);
+  if (l) return turn(+l.dataset.li);
+  if (s) { const x = T2.find(x => x.t === s.dataset.star); x.imp = !x.imp; }
+  if (d || s) draw();
 });
 </script>
 </body>

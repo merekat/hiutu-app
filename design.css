@@ -49,7 +49,6 @@
 html[data-design="sonnenaufgang"] {
   --bg: #fff4ec;
   --fg: #2b0b3a;
-  --undo-act: #ffb673; /* Knopf im dunklen Hinweis (style.css .pick-hint) */
   --muted: #a98e9a;
   --line: #f3dccf;
   --seg-track: #fbdfcf;

@@ -42,15 +42,16 @@ import {
 export let agendaOffset = 0; // gezeigter Tag in Tagen ab heute
 export const resetAgendaOffset = () => { agendaOffset = 0; }; // der Seitenwechsel springt in der Agenda immer auf heute
 export let agGrid = false; try { agGrid = localStorage.getItem("ag-grid") === "1"; } catch {} // Platz 2: Tag als Zeitraster statt Liste (wird gemerkt)
+const weekOff = n => { const t = startOfDay(new Date()); return Math.round((addDays(mondayOf(addDays(t, agendaOffset)), 7 * n) - t) / 864e5); }; // erster Tag der Woche n neben der gezeigten, in Tagen ab heute
 export const agendaDay = (now = new Date()) => addDays(startOfDay(now), agendaOffset);
 
 // Tasks ohne Uhrzeit, die an diesem Tag fällig sind (auch wiederkehrende)
 export const dueOnDay = (t, day) => !t.done && t.inCal !== false && t.due && !t.time && occurrenceStart({ repeat: t.repeat, skip: t.skip, until: t.until }, parseDay(t.due), 0, day);
 
 // Dauer als Text: "25 min", "1 h", "1 h 15 min"
-const agendaDur = m => m < 60 ? `${m} ${T("min")}` : `${Math.floor(m / 60)} ${T("h")}${m % 60 ? ` ${m % 60} ${T("min")}` : ""}`;
+export const agendaDur = m => m < 60 ? `${m} ${T("min")}` : `${Math.floor(m / 60)} ${T("h")}${m % 60 ? ` ${m % 60} ${T("min")}` : ""}`;
 // Dauer kurz: "30 min", "8 h", "1:15 h" (für die Zeitspalte)
-const agendaDurShort = m => m < 60 ? `${m} ${T("min")}` : m % 60 ? `${Math.floor(m / 60)}:${pad2(m % 60)} ${T("h")}` : `${m / 60} ${T("h")}`;
+export const agendaDurShort = m => m < 60 ? `${m} ${T("min")}` : m % 60 ? `${Math.floor(m / 60)}:${pad2(m % 60)} ${T("h")}` : `${m / 60} ${T("h")}`;
 // Eine Wochenleiste (7 Tage); sel = Tag (Offset ab heute), der als gewählt gilt
 function agendaStrip(mon, now, sel) {
   return `<div class="a-strip">${Array.from({ length: 7 }, (_, i) => {
@@ -62,7 +63,7 @@ function agendaStrip(mon, now, sel) {
 // Link-Chip: auf schmalen Displays unter dem Titel (is-under), sonst rechts in der Karte (is-side); CSS blendet je eine Fassung aus
 const linkChip = (u, cls) => `<a class="a-linkchip ${cls}${isVideoUrl(u) ? " is-join" : ""}" tabindex="-1" href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${isVideoUrl(u) // Videocall: "Beitreten" statt der Adresse
     ? `<svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>${T("Beitreten")}`
-    : `<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/></svg>${esc(u.host.replace(/^www\./, ""))}`}</a>`;
+    : `<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/></svg><span>${esc(u.host.replace(/^www\./, ""))}</span>`}</a>`;
 // ---------- Tasks aus den Listen in die Agenda holen (Platz 3 der Leiste) ----------
 // Kandidaten: offene Aufgaben ohne Datum und Uhrzeit (Reihenfolge: bySuggest in tasks.js, Alltag vorn, Shopping hinten). Vorschlagszeiten kommen aus den freien Lücken des Tages.
 export let agMode = false; // Vorschläge sichtbar
@@ -238,7 +239,7 @@ export function agendaHTML(now) {
 
   return `<div class="agenda" data-day="${isoDay(day)}">
     <div class="a-head">
-      <div class="a-strip-clip"><div class="a-strip-track">${agendaStrip(addDays(mon, -7), now, agendaOffset - 7)}${agendaStrip(mon, now, agendaOffset)}${agendaStrip(addDays(mon, 7), now, agendaOffset + 7)}</div></div>
+      <div class="a-strip-clip"><div class="a-strip-track">${agendaStrip(addDays(mon, -7), now, weekOff(-1))}${agendaStrip(mon, now, agendaOffset)}${agendaStrip(addDays(mon, 7), now, weekOff(1))}</div></div>
     </div>
     ${chips ? `<div class="a-row">${chips}</div>` : ""}
     ${agGrid ? `<div class="a-grid">${agendaPlanHTML(day, now, {}, 28 / Math.max(200, innerHeight - 280) * SPAN)}</div>${dayTasks ? `<div class="a-grid-tasks">${dayTasks}</div>` : ""}` : `<div class="a-scroll"><div class="a-list">${parts.join("")}${dayTasks ? `<div class="a-undated">${dayTasks}</div>` : ""}</div></div>`}
@@ -266,7 +267,7 @@ export function agendaGo(off) {
 }
 export const agendaShift = d => agendaGo(agendaOffset + d);
 
-// Wochenleiste wischen: die drei Wochen laufen mit dem Finger mit, beim Loslassen rastet die Leiste auf eine Woche ein (der gewählte Wochentag wandert mit)
+// Wochenleiste wischen: die drei Wochen laufen mit dem Finger mit, beim Loslassen rastet die Leiste auf eine Woche ein (gewählt ist dann ihr erster Tag)
 let sw = null;
 document.addEventListener("pointerdown", e => {
   const clip = e.target.closest(".a-strip-clip");
@@ -296,7 +297,7 @@ function endSwipe() {
   const dir = Math.abs(s.dx) > s.w * 0.3 || (v > 0.5 && Math.abs(s.dx) > 30) ? -Math.sign(s.dx) * dirX : 0; // RTL: die nächste Woche liegt links
   s.track.style.transition = reduced() ? "none" : "transform .28s cubic-bezier(.2, .8, .2, 1)";
   s.track.style.transform = `translateX(${-dir * s.w * dirX}px)`;
-  setTimeout(() => { if (dir) { agendaOffset += 7 * dir; show("today", 0, true); } }, reduced() ? 0 : 280);
+  setTimeout(() => { if (dir) { agendaOffset = weekOff(dir); show("today", 0, true); } }, reduced() ? 0 : 280);
 }
 document.addEventListener("pointerup", endSwipe);
 document.addEventListener("pointercancel", endSwipe);
@@ -352,8 +353,9 @@ function agendaAway(row, done) {
   const h = row.offsetHeight, gap = 6;
   const kids = row.classList.contains("a-item") ? [...row.children].filter(c => !c.classList.contains("a-link")) : [row];
   setTimeout(() => {
-    kids.forEach(k => k.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: "ease-out", fill: "forwards" }));
+    kids.forEach(k => k.animate([{ opacity: 0 }], { duration: 180, easing: "ease-out", fill: "forwards" })); // ab der jetzigen Deckkraft: .is-done ist schon halb durchsichtig, ab 1 blitzte die Karte auf
     setTimeout(() => {
+      row.style.minHeight = "0"; // Tasks ohne Uhrzeit (.a-chip): die Mindesthöhe hielte die Lücke offen, und agendaFlip zeigte den Task noch einmal
       const a = row.animate([
         { height: h + "px", marginBottom: "0px" },
         { height: "0px", marginBottom: -gap + "px" }
@@ -362,7 +364,8 @@ function agendaAway(row, done) {
       a.oncancel = done;
     }, 190);
   }, 160);
-}// Task abhaken: wiederkehrende springen auf den nächsten Termin, die anderen sind erledigt (Rückgängig bleibt 5 s)
+}
+// Task abhaken: wiederkehrende springen auf den nächsten Termin, die anderen sind erledigt (Rückgängig bleibt 5 s)
 function agendaDone(t, occ) {
   const before = snap();
   let msg = T("Erledigt");

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- „1 h 45 min frei“ (.a-gap) -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wg_text" android:layout_width="match_parent" android:layout_height="20dp" android:gravity="top" android:paddingStart="82dp" android:paddingEnd="16dp" android:maxLines="1" android:ellipsize="end" android:textSize="11sp"/>

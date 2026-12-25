@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Task im Tasks-Widget (.imp-row): Stern, Titel, Kreis (Mitte genau über dem Knopf unten rechts: 34 dp vom Rand); 38 dp -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wg_hit" android:layout_width="match_parent" android:layout_height="38dp" android:gravity="center_vertical" android:orientation="horizontal">
+  <FrameLayout android:id="@+id/wg_star" android:layout_width="38dp" android:layout_height="match_parent">
+    <ImageView android:id="@+id/wg_star_i" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center_vertical|start" android:layout_marginStart="7dp" android:src="@drawable/wg_star_off" android:importantForAccessibility="no"/>
+  </FrameLayout>
+  <TextView android:id="@+id/wg_text" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textSize="14sp"/>
+  <FrameLayout android:id="@+id/wg_check" android:layout_width="56dp" android:layout_height="match_parent">
+    <ImageView android:id="@+id/wg_ring" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center_vertical|end" android:layout_marginEnd="13.5dp" android:src="@drawable/wg_ring" android:importantForAccessibility="no"/>
+  </FrameLayout>
+</LinearLayout>

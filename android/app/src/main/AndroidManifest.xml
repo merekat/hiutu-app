@@ -54,6 +54,38 @@
         <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".TaskAlarmReceiver" android:exported="false" />
         <receiver android:name=".TaskActionReceiver" android:exported="false" />
+        <!-- Agenda-Widget (AgendaWidget.java); WidgetActivity nimmt die Tipps in der Liste an, ohne sichtbar zu werden -->
+        <receiver android:name=".AgendaWidget" android:exported="false" android:label="@string/wg_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_agenda_info" />
+        </receiver>
+        <!-- Tasks-Widget (ListWidget.java), dazu das Textfeld über „+ Neue Aufgabe“ (AddActivity) und Sprachfenster der App (VoiceActivity) über dem Startbildschirm -->
+        <receiver android:name=".ListWidget" android:exported="false" android:label="@string/wl_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wl_tasks_info" />
+        </receiver>
+        <!-- Nur ein Knopf, 1 × 1: Plus bzw. Mikrofon (ButtonWidget.java) -->
+        <receiver android:name=".ButtonWidget$Plus" android:exported="false" android:label="@string/wb_plus_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wb_plus_info" />
+        </receiver>
+        <receiver android:name=".ButtonWidget$Mic" android:exported="false" android:label="@string/wb_mic_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wb_mic_info" />
+        </receiver>
+        <activity android:name=".AddActivity" android:exported="false" android:theme="@style/AppTheme.Overlay" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" android:launchMode="singleInstance" android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+        <activity android:name=".VoiceActivity" android:exported="false" android:theme="@style/AppTheme.Overlay" android:taskAffinity="" android:excludeFromRecents="true" android:launchMode="singleInstance" android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density" />
+        <activity android:name=".WidgetActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

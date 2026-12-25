@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Die Auswahl von Android sortiert nach Namen (Agenda, Tasks, Plus, Mikrofon): neue Namen in jeder Sprache so wählen, dass die Reihenfolge bleibt -->
+  <!-- Agenda-Widget (AgendaWidget.java) -->
+  <dimen name="wg_radius">24dp</dimen>
+  <string name="wg_name">Agenda</string>
+  <string name="wg_desc">Der heutige Tag: Termine und Tasks, zum Abhaken</string>
+  <string name="wg_open">Hiutu einmal öffnen, dann erscheint hier dein Tag</string>
+  <string name="wl_name">Tasks</string>
+  <string name="wl_desc">Deine Listen: abhaken, Neues eintippen oder einsprechen</string>
+  <string name="wb_plus_name">Termin oder Task</string>
+  <string name="wb_plus_desc">Öffnet die App mit dem Eingabefenster</string>
+  <string name="wb_mic_name">Termin oder Task einsprechen</string>
+  <string name="wb_mic_desc">Spracheingabe über dem Startbildschirm</string>
+</resources>

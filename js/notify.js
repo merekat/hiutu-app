@@ -3,6 +3,8 @@
 import { ALLDAY_CAL, CAL_COLORS } from "cals";
 import {
   addDays,
+  closeLayers,
+  layerCount,
   eventLink,
   eventsForWeek,
   isoDay,
@@ -19,12 +21,14 @@ import {
   startOfDay,
   TASKS
 } from "core";
-import { openDetail } from "detail";
+import { openDetail, taskEvent } from "detail";
+import { blank, blankFor, dirty, focusTitle, newDaySheet, newTaskSheet, openTaskSheet } from "sheet";
+import { widgetData } from "widget";
 import { fmtLead, shortAddr } from "sheet";
 import { DATA_V } from "store";
 import { onActions } from "db";
 import { $view, tabs } from "dom";
-import { show } from "shell";
+import { goTo, show, showList } from "shell";
 import { applyTaskAction } from "tasks";
 import { dueOnDay } from "agenda";
 import { getSetting } from "store";
@@ -225,6 +229,7 @@ const HIDDEN = !!window.HiutuBg; // unsichtbar im Hintergrund geladen (SyncJob.j
 export async function planAlarms(synced = false) { // liefert die Anzahl der geplanten Meldungen
   if (!LN || planning || (HIDDEN && !synced)) return;
   planning = true;
+  if (TA) try { TA.widget(widgetData())?.catch?.(() => {}); } catch (err) { console.warn("Widget", err); } // Widgets (AgendaWidget.java, ListWidget.java): unabhängig von der Erlaubnis für Meldungen
   try {
     planV = DATA_V;
     const tu = tuOpen(new Date(), Date.now() + 30 * 864e5).map(e => e.day); // wie in alarmPlan
@@ -248,6 +253,7 @@ export async function planAlarms(synced = false) { // liefert die Anzahl der gep
   } catch (err) { console.warn("Alarme", err); }
   finally { planning = false; }
 }
+export let launched = null; // Kaltstart über eine Adresse (Widget, Meldung): true, wenn sie die erste Ansicht schon gezeichnet hat (start.js wartet darauf, sonst erschiene kurz die Startseite)
 if (LN) {
   // Eigene Kanäle mit hoher Wichtigkeit: Ton, Vibration und Aufpoppen (der Standard-Kanal des Plugins vibriert nicht). Android übernimmt Einstellungen eines Kanals nur beim ersten Anlegen;
   // danach gehören sie dem Nutzer (Systemeinstellungen > Apps > Hiutu > Benachrichtigungen). Für neue Vorgaben also eine neue Kanal-ID.
@@ -266,27 +272,45 @@ if (LN) {
   });
   setTimeout(planAlarms, 1500);
   // Antippen einer Task-Benachrichtigung (TaskAlarms.java): hiutu://task?id=…&occ=… öffnet die Details dieses Tasks an dem Tag
+  let placed = false, swap = false; // swap: In der App war noch ein Fenster offen, das neue tritt sofort an seine Stelle
+  const detail = e => { swap ? openDetail(e, true) : setTimeout(() => openDetail(e), 300); };
   const openTaskUrl = url => {
-    if (/^hiutu:\/\/agenda/.test(url || "")) { setTimeout(() => show("today"), 300); return; } // Tagesüberblick, Abendrückblick: Agenda
-    const lk = /^hiutu:\/\/link\?url=(.*)$/.exec(url || ""); // Teamup „Anmelden“: über applinks (sendet den Deep Link erneut)
-    if (lk) { setTimeout(() => openLink(decodeURIComponent(lk[1])), 300); return; }
-    const ev = /^hiutu:\/\/event\?day=(\d{4}-\d{2}-\d{2})&start=([^&]*)&title=(.*)$/.exec(url || ""); // Termin-Meldung antippen: Details
-    if (ev) {
-      const [, day, start, title] = ev.map(decodeURIComponent), e = eventsForWeek(mondayOf(parseDay(day))).find(e => isoDay(e.day) === day && e.start === start && e.title === title);
-      if (e) setTimeout(() => openDetail(e), 300);
+    const at = /^hiutu:\/\/(agenda|tasks)(?:\?list=(.*)|\?day=.*)?$/.exec(url || ""); // Tagesüberblick, Abendrückblick, leere Fläche im Agenda-Widget: Agenda; leere Fläche im Tasks-Widget: Tasks, Listenname dort: Tasks mit dieser Liste aufgeklappt
+    if (at) { placed = true; at[2] ? showList(decodeURIComponent(at[2])) : goTo(at[1] === "tasks" ? "future" : "today"); return; } // sofort, ohne die alte Ansicht erst zu zeigen
+    const nw = /^hiutu:\/\/new(?:\?list=(.*))?$/.exec(url || ""); // Plus im Widget: App mit Eingabefenster, im Tasks-Widget für die dort gezeigte Liste
+    if (nw) {
+      if (dirty()) return; // Eingabe noch nicht gespeichert: Fenster bleibt, wie es war
+      const l = nw[1] == null ? null : decodeURIComponent(nw[1]), keys = () => setTimeout(() => TA?.keyboard?.(), 450); // ohne Tipp in die Seite öffnet Android die Tastatur nicht von selbst
+      if (blankFor(l)) { focusTitle(); keys(); return; } // dasselbe leere Fenster steht schon da
+      closeLayers();
+      const open = () => { if (l == null) { goTo("today"); newDaySheet(new Date(), swap); } else { showList(l); newTaskSheet(l, swap); } keys(); };
+      if (swap) open(); else setTimeout(open, 300); // swap: im selben Schritt, sonst wäre dazwischen kurz kein Fenster da
       return;
     }
-    const m = /^hiutu:\/\/task\?id=([^&]*)&occ=(\d{4}-\d{2}-\d{2})/.exec(url || "");
+    const lk = /^hiutu:\/\/link\?url=(.*)$/.exec(url || ""); // Teamup „Anmelden“: über applinks (sendet den Deep Link erneut)
+    if (lk) { setTimeout(() => openLink(decodeURIComponent(lk[1])), 300); return; }
+    const ev = /^hiutu:\/\/event\?(tab=plan&)?day=(\d{4}-\d{2}-\d{2})&start=([^&]*)&title=(.*)$/.exec(url || ""); // Termin-Meldung antippen: Details; Termin im Agenda-Widget: Details über dem Plan
+    if (ev) {
+      const [day, start, title] = ev.slice(2).map(decodeURIComponent), e = eventsForWeek(mondayOf(parseDay(day))).find(e => isoDay(e.day) === day && (e.start || "") === start && e.title === title);
+      if (ev[1]) { placed = true; goTo("week", parseDay(day)); }
+      if (e) detail(e);
+      return;
+    }
+    const m = /^hiutu:\/\/task\?(tab=plan&)?id=([^&]*)&occ=(\d{4}-\d{2}-\d{2}|$)/.exec(url || ""); // tab=plan: aus dem Tasks-Widget, Details über dem Plan (occ leer: Task ohne Datum)
     if (!m) return;
-    const id = decodeURIComponent(m[1]), e = eventsForWeek(mondayOf(parseDay(m[2]))).find(e => e.task?.id === id && e.occ === m[2]);
-    if (e) setTimeout(() => openDetail(e), 300);
+    const id = decodeURIComponent(m[2]), e = m[3] && eventsForWeek(mondayOf(parseDay(m[3]))).find(e => e.task?.id === id && e.occ === m[3]);
+    const t = !e && TASKS.find(t => t.id === id && !t.done); // Task ohne Uhrzeit (Widget): wie ein Tipp in der Agenda
+    if (m[1]) { placed = true; goTo("week", m[3] ? parseDay(m[3]) : new Date()); }
+    if (e || t && m[1]) detail(e || taskEvent(t));
+    else if (t) setTimeout(() => openTaskSheet(t), 300);
   };
   const APP = window.Capacitor.Plugins?.App;
+  document.addEventListener("visibilitychange", () => { if (document.hidden) TA?.layer?.({ open: layerCount() > 0, keep: dirty() || blank() }); }); // MainActivity.onNewIntent
   // Beim Kaltstart kommt dieselbe Adresse über beide Wege, und getLaunchUrl liefert sie nach jedem Neuladen der Seite wieder: je Tipp nur einmal ausführen
   let lastUrl = "", lastAt = 0;
-  const openOnce = url => { if (!url || (url === lastUrl && Date.now() - lastAt < 3000)) return; lastUrl = url; lastAt = Date.now(); openTaskUrl(url); };
+  const openOnce = url => { if (!url || (url === lastUrl && Date.now() - lastAt < 3000)) return; lastUrl = url; lastAt = Date.now(); if (/^hiutu:\/\/(task|event|agenda|new)/.test(url)) { swap = layerCount() > 0; if (!/^hiutu:\/\/new/.test(url)) closeLayers(); } openTaskUrl(url); setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => TA?.layer?.({ open: false }))), 0); }; // sonst läge das neue Fenster über dem noch offenen
   APP?.addListener?.("appUrlOpen", ({ url }) => { sessionStorage.setItem("launch-url-done", "1"); openOnce(url); });
-  if (!sessionStorage.getItem("launch-url-done")) APP?.getLaunchUrl?.().then(r => { sessionStorage.setItem("launch-url-done", "1"); openOnce(r?.url); }).catch(() => {});
+  if (!sessionStorage.getItem("launch-url-done") && APP?.getLaunchUrl) launched = Promise.race([APP.getLaunchUrl().then(r => { sessionStorage.setItem("launch-url-done", "1"); openOnce(r?.url); }).catch(() => {}), new Promise(r => setTimeout(r, 500))]).then(() => placed);
   // Aufträge aus den Knöpfen: von Firestore (jedes Gerät mit offener App) und aus der Warteschlange des Handys (auch ohne Anmeldung oder Netz)
   if (TA) { const take = () => TA.takeQueue().then(r => takeActions(r.actions || [])).catch(() => {}); setTimeout(take, 1200); document.addEventListener("visibilitychange", () => { if (!document.hidden) take(); }); }
   let tuT = 0; onClasses(() => { clearTimeout(tuT); tuT = setTimeout(planAlarms, 500); }); // Kurse neu geladen: Anmeldezeiten können sich geändert haben

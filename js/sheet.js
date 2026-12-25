@@ -11,7 +11,7 @@ import {
   CAL_ICONS,
   FIXED_CAL_ICON
 } from "cals";
-import { addDays, buildRepeat, closeLayer, esc, EVREFS, EXTRA, fmtDay, isNight, isoDay, isWeekend, layerClosed, layerOpen, leads, locKind, mins, mondayOf, pad2, parseDay, parseRepeat, sameDay, saveExtra, saveTasks, setTasks, sheetIn, sheetOut, snap, splitLinks, TASKS } from "core";
+import { addDays, buildRepeat, closeLayer, esc, EVREFS, EXTRA, fmtDay, isNight, isoDay, isWeekend, layerClosed, layerOpen, leads, locKind, mins, mondayOf, OVERLAY, pad2, parseDay, parseRepeat, sameDay, saveExtra, saveTasks, setTasks, sheetIn, sheetOut, snap, splitLinks, TASKS } from "core";
 import { detailOpen } from "detail";
 import { fmtMin } from "dnd";
 import { tabs } from "dom";
@@ -287,7 +287,8 @@ function taskSheetHTML() {
     <button type="button" class="sh-save">${T("Speichern")}</button>
     ${d.isNew ? "" : `<button type="button" class="dt-del tk-del" data-tdel>${T("Aufgabe löschen")}</button>`}`;
 }
-export function openTaskSheet(t, isNew = false) {
+// instant: ersetzt ein eben noch offenes Fenster ohne Bewegung (Tipp im Widget)
+export function openTaskSheet(t, isNew = false, instant = false) {
   if (sheetOpen) return;
   closeMonth(true);
   closeTray();
@@ -298,7 +299,7 @@ export function openTaskSheet(t, isNew = false) {
   $scrim.hidden = $sheet.hidden = false;
   sheetOpen = true;
   layerOpen("sheet", backSheet); pristine = sig();
-  if (!reduced()) {
+  if (!instant && !reduced()) {
     $scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
     sheetIn($sheet);
   }
@@ -512,7 +513,7 @@ function syncDraft() { const t = $sheet.querySelector(".sh-title"); if (t) draft
 // x = vorhandener Eintrag zum Bearbeiten, sonst neuer Eintrag
 // pre = Vorbelegung für einen neuen Eintrag (z. B. angetippter Tag und Uhrzeit)
 // occ = angetippter Tag einer Serie (Bearbeiten betrifft dann dieses Vorkommen, die Rückfrage klärt den Umfang)
-export function openSheet(x = null, pre = null, occ = null) {
+export function openSheet(x = null, pre = null, occ = null, instant = false) {
   if (sheetOpen) return;
   closeMonth(true);
   closeTray(); // neuer Eintrag: Vorlagen-/Aufgabenleiste schließt
@@ -535,7 +536,7 @@ export function openSheet(x = null, pre = null, occ = null) {
   $sheet.querySelector(".sh-cals .is-on")?.scrollIntoView({ inline: "nearest", block: "nearest" }); // gewählten Kalender-Chip ins Bild holen
   sheetOpen = true;
   layerOpen("sheet", backSheet); pristine = sig();
-  if (!reduced()) {
+  if (!instant && !reduced()) {
     $scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
     sheetIn($sheet);
   }
@@ -569,30 +570,52 @@ const GROUP = { title: "title", date: "when", repeat: "when", start: "when", end
 const okSVG = `<svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>`;
 // Lage der Blase: unten über dem Plus-Knopf, die Spitze zeigt auf seine Mitte
 const bubble = () => !!draft?.voice && !draft.voice.manual && !draft.voice.wide; // Sprechblase (noch nicht von Hand weiterbearbeitet)
+// Lage des Mikrofons: der Plus-Knopf der App; im Fenster aus dem Widget der dort angetippte Knopf (VoiceActivity.anchor, in der Skizze ?at=)
+export function micRect() {
+  const native = window.HiutuOverlay, k = native ? devicePixelRatio : 1, at = OVERLAY && (native ? native.anchor() : new URLSearchParams(location.search).get("at"));
+  if (!at) return document.querySelector(".bar-add").getBoundingClientRect();
+  const [left, top, right, bottom] = at.split(",").map(x => x / k);
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+// Mikrofon-Widget (1 × 1): Das Fenster steht in voller Größe mitten auf dem Bildschirm, ohne Mikrofonknopf; stattdessen beendet und startet ein Tipp auf den Live-Text die Aufnahme
+export const noMic = OVERLAY && (window.HiutuOverlay ? window.HiutuOverlay.mode() : new URLSearchParams(location.search).get("overlay")) === "mic:full";
 function placeVoice() {
   if (!sheetOpen || !bubble()) return; // geschlossen: keine Lage mehr setzen (sonst erbt das nächste Plus-Menü Breite und Versatz)
-  const r = document.querySelector(".bar-add").getBoundingClientRect(), vw = document.documentElement.clientWidth;
+  const vw = document.documentElement.clientWidth;
+  const r = micRect();
   const w = Math.min(440, vw - 24), cx = r.left + r.width / 2, left = Math.max(12, Math.min(vw - 12 - w, cx + 40 - w)), bottom = innerHeight - r.top + 16;
+  if (OVERLAY) { // über dem Knopf im Widget; liegt er weit oben, darunter. Ist beides knapp, scrollt der Inhalt
+    const [barTop, barBottom] = (window.HiutuOverlay?.bars() || "0,0").split(",").map(x => x / devicePixelRatio); // Status- und Navigationsleiste; env(safe-area-inset-…) stimmt erst ein Bild später, das Fenster spränge
+    if (noMic) {
+      const room = innerHeight - barTop - barBottom - 24;
+      $sheet.classList.toggle("is-tight", room < 590);
+      return Object.assign($sheet.style, { left: (vw - w) / 2 + "px", width: w + "px", top: barTop + 12 + "px", bottom: barBottom + 12 + "px", height: "fit-content", margin: "auto 0", maxHeight: room + "px" });
+    }
+    const up = r.top - 14 - 12 - barTop, down = innerHeight - r.bottom - 14 - 16 - barBottom, above = up >= 590 || up >= down, room = above ? up : down;
+    $sheet.classList.toggle("is-tight", room < 590);
+    return Object.assign($sheet.style, { left: left + "px", width: w + "px", top: above ? "auto" : r.bottom + 14 + "px", bottom: above ? innerHeight - r.top + 14 + "px" : "auto", maxHeight: room + "px", transformOrigin: `${cx - left}px ${above ? "calc(100% + 36px)" : "-36px"}` });
+  }
   Object.assign($sheet.style, { left: left + "px", width: w + "px", bottom: bottom + "px", transformOrigin: `${cx - left}px calc(100% + ${r.height / 2 + 16}px)` });
   Object.assign($vtail.style, { left: cx - 14 + "px", bottom: bottom - 11 + "px" });
 }
 addEventListener("resize", () => placeVoice());
 window.visualViewport?.addEventListener("resize", () => placeVoice());
-export function openVoiceSheet() {
+export function openVoiceSheet(task = false) { // task: startet als Task und bleibt es, bis ausdrücklich „Termin“ gesagt wird (Tasks-Widget)
   if (sheetOpen) return false;
   closeMonth(true);
   closeTray();
   draft = { type: "event", title: "", calendar: writableCals()[0] || "Privat", date: isoDay(new Date()), allDay: false, start: "09:00", end: "10:00", icon: null, panel: null, calView: null, query: "", dateEnd: null, repeat: "", notify: 0, inCal: true, note: "", list: TASK_LISTS[0], loc: "", link: "", showLoc: false, showLink: false, editing: null, important: false, noList: false };
+  if (task) draft.type = "reminder";
   draft.noDate = draft.noTime = true; // Task ohne Datum, bis eins gesagt wird; beim Termin gilt dann heute
   const base = {}; Object.values(VOICE_KEYS).flat().forEach(k => { base[k] = draft[k]; });
   const wide = matchMedia("(min-width: 700px)").matches; // breit (Browser, Tablet): Menü in der Mitte wie beim Tippen, ohne Sprechblase
-  draft.voice = { base, said: {}, auto: {}, touched: new Set(), res: null, state: "rec", wide };
+  draft.voice = { base, said: {}, auto: {}, touched: new Set(), res: null, state: "rec", wide, task };
   $sheet.classList.add("is-vx");
   if (!wide) { $sheet.classList.remove("sheet-top"); $sheet.classList.add("is-voice"); }
   renderSheet();
   $sheet.removeAttribute("style"); // Reste der Sprechblase (Lage, Breite) weg
   $scrim.hidden = $sheet.hidden = false;
-  $vtail.hidden = wide;
+  $vtail.hidden = wide || OVERLAY;
   $vtail.getAnimations().forEach(a => a.cancel()); // Ausblenden vom letzten Schließen (fill: forwards) würde die Spitze sonst nach dem Einblenden wieder verstecken
   sheetOpen = true;
   placeVoice();
@@ -600,7 +623,8 @@ export function openVoiceSheet() {
   if (wide) { if (!reduced()) { $scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 }); sheetIn($sheet); } return true; }
   if (!reduced()) {
     $scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
-    $sheet.animate([{ transform: "scale(.06)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 450, easing: "cubic-bezier(.2, .9, .25, 1.12)" });
+    $sheet.animate(OVERLAY ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: "scale(.06)", opacity: 0 }, { transform: "none", opacity: 1 }], OVERLAY ? { duration: 200, easing: "ease-out" } : { // über dem Startbildschirm erscheint es an seinem Platz, in der App wächst es aus dem Plus-Knopf
+      duration: 450, easing: "cubic-bezier(.2, .9, .25, 1.12)" });
     $vtail.animate([{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1 }], { duration: 450 });
   }
   return true;
@@ -628,7 +652,7 @@ export function voiceState(state) {
 const voiceLiveHTML = () => {
   const v = draft.voice, segs = v.res?.segs || [];
   const txt = segs.map(x => x.g ? `<span class="vx-${x.g}">${esc(x.t)}</span>` : esc(x.t)).join("");
-  const msg = v.state !== "rec" && v.state !== "idle" ? `<span class="vx-msg">${esc(v.state)}</span>` : !segs.length ? `<span class="vx-hint">${v.state === "rec" ? T("Ich höre zu …") : T("Tippe aufs Mikrofon, um weiterzusprechen.")}</span>` : "";
+  const msg = v.state !== "rec" && v.state !== "idle" ? `<span class="vx-msg">${esc(v.state)}</span>` : !segs.length ? `<span class="vx-hint">${v.state === "rec" ? T("Ich höre zu …") : noMic ? T("Tippe hier, um weiterzusprechen.") : T("Tippe aufs Mikrofon, um weiterzusprechen.")}</span>` : "";
   return `<div class="vx-live${v.state === "rec" ? " is-rec" : ""}"><span class="vx-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span><p class="vx-txt">${txt}${msg}</p></div>`;
 };
 // Ergebnis der Satzerkennung übernehmen: alles, was nicht von Hand geändert wurde, wird aus den Ausgangswerten neu gesetzt (so verschwindet Ergänztes wieder, wenn der Titel sich ändert)
@@ -643,7 +667,7 @@ export function voiceApply(res, texts) {
   Object.entries(VOICE_KEYS).forEach(([k, keys]) => { if (free(k)) keys.forEach(x => { d[x] = v.base[x]; }); });
   v.res = res; v.said = {}; v.auto = {};
   const said = (k, cond, fn) => { if (cond && free(k)) { fn(); v.said[k] = 1; } };
-  if (res.kind && (free("type") || res.f.type)) d.type = res.kind === "task" ? "reminder" : "event";
+  if (res.kind && (res.f.type || free("type") && !v.task)) d.type = res.kind === "task" ? "reminder" : "event";
   const rem = d.type === "reminder";
   said("title", f.title, () => { d.title = f.title; });
   said("date", f.date, () => { d.date = f.date; d.noDate = false; d.dateEnd = null; });
@@ -730,7 +754,12 @@ let pristine = "";
 const sig = () => JSON.stringify(draft, (k, v) => ["panel", "query", "calView", "voice", "showErr", "rpView", "editing", "task", "ask", "scope", "occ", "autoNotify"].includes(k) ? undefined : v);
 const typed = () => { const t = $sheet.querySelector(".sh-title")?.value.trim() || ""; return t && t !== (draft.editing?.title || draft.task?.title || ""); };
 // neu: nur echte Eingaben zählen (Titel, Notiz, Ort, Link, Gesprochenes), nicht Termin/Task-Wechsel oder vorbelegte Werte; beim Bearbeiten jede Änderung
-const dirty = () => sheetOpen && !!draft && (draft.editing || draft.task ? sig() !== pristine || !!typed() : !!(typed() || draft.title?.trim() || draft.note?.trim() || draft.loc?.trim() || draft.link?.trim() || draft.voice?.res?.segs?.length));
+export const dirty = () => sheetOpen && !!draft && (draft.editing || draft.task ? sig() !== pristine || !!typed() : !!(typed() || draft.title?.trim() || draft.note?.trim() || draft.loc?.trim() || draft.link?.trim() || draft.voice?.res?.segs?.length));
+// Leeres Fenster für einen neuen Eintrag offen (Plus im Widget lässt es stehen, notify.js)
+export const blank = () => sheetOpen && !!draft && !draft.editing && (!draft.task || !!draft.isNew) && !dirty();
+// … und zwar dasselbe, das dieses Plus öffnen würde: list = Liste im Tasks-Widget, null = Termin (ein Fenster von gestern zählt nicht)
+export const blankFor = list => blank() && (list == null ? !draft.task && draft.date >= isoDay(new Date()) : !!draft.task && (list === META_LIST ? !!draft.important : !draft.important && draft.list === list));
+export const focusTitle = () => $sheet.querySelector(".sh-title")?.focus({ preventScroll: true });
 function dismissSheet() {
   if (!sheetOpen) return;
   if (!dirty()) return closeSheet(true); // Sprechblase: daneben getippt = gleitet nach oben hinaus wie beim Verwerfen
@@ -1095,14 +1124,17 @@ document.addEventListener("keydown", e => {
   document.querySelector(".bar-add").click();
 });
 // Neue Aufgabe im vollen Menü; box = Name der offenen Liste (bei „Wichtig“: erste Liste, mit Stern)
-export const newTaskSheet = box => openTaskSheet({ id: "t" + Date.now(), title: "", done: false, planned: false, list: TASK_LISTS.includes(box) ? box : TASK_LISTS[0], important: box === META_LIST || undefined }, true);
+export const newTaskSheet = (box, instant) => openTaskSheet({ id: "t" + Date.now(), title: "", done: false, planned: false, list: TASK_LISTS.includes(box) ? box : TASK_LISTS[0], important: box === META_LIST || undefined }, true, instant);
+// Neuer Eintrag an einem Tag, Uhrzeit in der ersten freien Lücke (heute: in der nächsten freien ab jetzt)
+export function newDaySheet(day, instant) {
+  const pre = { date: isoDay(day) }, free = agTimes(day, 1)[0];
+  if (free != null) { pre.start = fmtMin(free); pre.end = fmtMin(Math.min(free + 60, 1439)); }
+  openSheet(null, pre, null, instant);
+}
 document.querySelector(".bar-add").addEventListener("click", () => {
   if (tabs.findIndex(x => x.getAttribute("aria-selected") === "true") === 2) { const st = boxState(); newTaskSheet([META_LIST, ...TASK_LISTS].find(k => k in st ? !!st[k] : k === META_LIST)); } // auf Tasks: neue Aufgabe in der offenen Box („Wichtig“: mit Stern; offen wie in tasks.js taskBox)
-  else if (tabs[0].getAttribute("aria-selected") === "true") { // Agenda: neuer Eintrag am gezeigten Tag, Uhrzeit in der ersten freien Lücke (heute: in der nächsten freien ab jetzt)
-    const day = agendaDay(), pre = { date: isoDay(day) }, free = agTimes(day, 1)[0];
-    if (free != null) { pre.start = fmtMin(free); pre.end = fmtMin(Math.min(free + 60, 1439)); }
-    openSheet(null, pre);
-  } else openSheet(null, null);
+  else if (tabs[0].getAttribute("aria-selected") === "true") newDaySheet(agendaDay());
+  else openSheet(null, null);
 });
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;

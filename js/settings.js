@@ -2,6 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { LANG, LANGS, LOCALE, RTL, T, tr, WEEK_START_DEFAULT } from "i18n";
 import { loadHours, planHours } from "views";
+import { WIDGET_BTN } from "widget";
 import {
   addCalendar,
   calHidden,
@@ -119,7 +120,7 @@ const iconPickerHTML = (field, value) => `<div class="st-icon" data-picker="${fi
 const refreshViews = () => show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
 
 const dbSub = () => { const s = dbStatus(); return s.state === "in" ? s.email : s.state === "error" ? T("Fehler beim Abgleich") : s.linked ? T("Abgemeldet") : T("Nicht verbunden"); };
-const TITLES = { main: T("Einstellungen"), general: T("Allgemein"), cals: T("Kalender und Listen"), colors: T("Design"), templates: T("Vorlagen und Symbole"), tplEdit: T("Vorlage"), auto: T("Automatismen"), ...Object.fromEntries(SERVICES.map(s => ["svc-" + s.id, s.name])), notify: T("Benachrichtigungen"), keys: T("Tastenkürzel"), sync: T("Konto") };
+const TITLES = { main: T("Einstellungen"), general: T("Allgemein"), cals: T("Kalender und Listen"), colors: T("Design"), templates: T("Vorlagen und Symbole"), tplEdit: T("Vorlage"), auto: T("Automatismen"), widgets: T("Widgets"), ...Object.fromEntries(SERVICES.map(s => ["svc-" + s.id, s.name])), notify: T("Benachrichtigungen"), keys: T("Tastenkürzel"), sync: T("Konto") };
 let lastPage = "main";
 const parentOf = p => p === "tplEdit" ? "templates" : p.startsWith("svc-") ? "auto" : "main"; // wohin „Zurück“ führt
 function render() {
@@ -230,6 +231,7 @@ const PAGES = {
       ${row("cals", `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3"/></svg>`, T("Kalender und Listen"), T("Anlegen, sortieren, ein- und ausblenden"))}
       ${row("templates", `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3M12 13v4M10 15h4"/></svg>`, T("Vorlagen und Symbole"), T("{0} Vorlagen · {1} Symbol-Zuordnungen", loadTemplates().length, own))}
       ${row("auto", `<svg viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>`, T("Automatismen"), T("Was die App von selbst erledigt"))}
+      ${row("widgets", `<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="9" rx="2.5"/><rect x="4" y="16" width="7" height="4" rx="1.5"/><rect x="14" y="16" width="6" height="4" rx="1.5"/></svg>`, T("Widgets"), T("Agenda und Tasks auf dem Startbildschirm"))}
       ${row("notify", `<svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>`, T("Benachrichtigungen"), T("Termine, Tagesüberblick und Abendrückblick"))}
       ${row("keys", `<svg viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="10" rx="2.5"/><path d="M7 10.5h.01M10 10.5h.01M13 10.5h.01M16 10.5h.01M8 14h8"/></svg>`, T("Tastenkürzel"), T("Alle Tastenkombinationen für die Bedienung am Rechner"))}
       ${row("sync", `<svg viewBox="0 0 24 24"><path d="M7.5 19.5a4.5 4.5 0 0 1-.9-8.9 6 6 0 0 1 11.6-1 5 5 0 0 1-.7 9.9z"/><path d="M12 10.5v4.6M9.9 13l2.1 2.1 2.1-2.1"/></svg>`, T("Konto"), `${dbSub()} · ${T("Sicherung, Import")}`)}
@@ -264,6 +266,12 @@ const PAGES = {
       ${LANG === "he" ? switchRow("hebDate", T("Jüdisches Datum"), T("Klein unter dem Tag in Agenda, Plan und Monatsansicht.")) : ""}
       ${setBox(T("Startseite"), T("Welche Seite beim Öffnen der App erscheint."), seg("startView", [[T("Agenda"), "today"], [T("Plan"), "week"], [T("Tasks"), "future"]], "today"))}
       ${setBox(T("Tag im Plan"), T("Welche Stunden der Plan zeigt. Frühere und spätere Termine bleiben erreichbar."), `<div class="st-pair">${timeIn("planStart", `data-sk="planStart"`, planHours()[0], 25)}<span>${T("bis")}</span>${timeIn("planEnd", `data-sk="planEnd"`, planHours()[1], 25)}</div>`)}`;
+  },
+  widgets() { // Knopf unten rechts je Widget (widget.js gibt ihn weiter, AgendaWidget.button zeichnet ihn)
+    const opts = [[T("Mikrofon"), "mic"], [T("Plus"), "plus"], [T("Nichts"), "none"]];
+    return `<p class="pn-hint">${T("Knopf unten rechts im Widget: Mikrofon öffnet die Spracheingabe, Plus öffnet die App mit dem Fenster zum Eintippen.")}</p>
+      <div class="st-list">${setBox(T("Agenda-Widget"), "", seg("wgAgenda", opts, WIDGET_BTN.wgAgenda))}
+      ${setBox(T("Tasks-Widget"), "", seg("wgTasks", opts, WIDGET_BTN.wgTasks))}</div>`;
   },
   cals() {
     const order = calOrder(), hid = calHidden();

@@ -6,20 +6,51 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        registerPlugin(OverlayPlugin.class); // eigenes Plugin (Links in Apps, applinks.js)
-        registerPlugin(CopyPlugin.class); // eigenes Plugin (Zwischenablage, detail.js)
-        registerPlugin(SpeechPlugin.class); // eigenes Plugin (Spracheingabe: Androids Spracherkennung, dictate.js)
-        registerPlugin(TaskAlarmsPlugin.class); // eigenes Plugin (Tasks mit Uhrzeit: Alarme und Knöpfe, notify.js)
-        registerPlugin(BtwbPlugin.class); // eigenes Plugin (Anmeldung bei Beyond the Whiteboard, btwb.js)
-        super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
-        SyncJob.ensure(this); // Abgleich im Hintergrund
+    // Eigene Plugins, auch für das Sprachfenster über dem Startbildschirm (VoiceActivity)
+    static void plugins(BridgeActivity a) {
+        a.registerPlugin(OverlayPlugin.class); // eigenes Plugin (Links in Apps, applinks.js)
+        a.registerPlugin(CopyPlugin.class); // eigenes Plugin (Zwischenablage, detail.js)
+        a.registerPlugin(SpeechPlugin.class); // eigenes Plugin (Spracheingabe: Androids Spracherkennung, dictate.js)
+        a.registerPlugin(TaskAlarmsPlugin.class); // eigenes Plugin (Tasks mit Uhrzeit: Alarme und Knöpfe, notify.js)
+        a.registerPlugin(BtwbPlugin.class); // eigenes Plugin (Anmeldung bei Beyond the Whiteboard, btwb.js)
     }
 
     @Override
-    public void onStart() { super.onStart(); SyncJob.appOpened(); if (TaskAlarms.summaryActive(this)) TaskAlarms.summary(this, 0); } // eine angetippte Meldung ist weg: Sammelmeldung anpassen
+    protected void onCreate(Bundle savedInstanceState) {
+        plugins(this);
+        // Von Android wiederhergestellt oder über „Letzte Apps“ geöffnet: der alte Auftrag (Meldung, Widget) ist erledigt, sonst ginge dasselbe Fenster noch einmal auf
+        if (savedInstanceState != null || (getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) setIntent(new android.content.Intent(this, MainActivity.class));
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+        alive = true; pending = null;
+        SyncJob.ensure(this); // Abgleich im Hintergrund
+    }
+
+    // Offenes Fenster (Infofenster, Menü) beim Verlassen der App: Kommt sie über ein Widget oder eine Meldung zurück, bleibt die Seite unsichtbar, bis das neue Fenster steht. Sonst blitzte das alte noch auf
+    static volatile String pending; // Adresse vom Plus im Widget, die beim Zurückkommen ausgeführt wird (WidgetActivity)
+    private static boolean alive;
+    static boolean keeps() { return alive && layerOpen && layerKeep; }
+    static volatile boolean layerOpen, layerKeep; // layerKeep: Fenster für einen neuen Eintrag oder ungespeicherte Eingabe offen, beim Plus bleibt es sichtbar
+    @Override
+    protected void onNewIntent(android.content.Intent i) {
+        if (layerOpen && bridge != null && i.getData() != null && "hiutu".equals(i.getData().getScheme()) && !(layerKeep && "new".equals(i.getData().getHost()))) {
+            bridge.getWebView().setAlpha(0f);
+            bridge.getWebView().postDelayed(this::reveal, 700); // falls sich die Seite nicht meldet
+        }
+        super.onNewIntent(i);
+    }
+    @Override
+    public void onRestart() {
+        super.onRestart();
+        String url = pending; pending = null;
+        if (url != null) onNewIntent(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+    }
+    @Override
+    public void onDestroy() { alive = false; layerOpen = false; super.onDestroy(); }
+    void reveal() { layerOpen = false; android.webkit.WebView w = bridge.getWebView(); if (w.getAlpha() == 0f) w.animate().alpha(1f).setDuration(120).start(); }
+
+    @Override
+    public void onStart() { super.onStart(); AgendaWidget.update(this); ListWidget.update(this); SyncJob.appOpened(); if (TaskAlarms.summaryActive(this)) TaskAlarms.summary(this, 0); } // eine angetippte Meldung ist weg: Sammelmeldung anpassen. Widget neu zeichnen: nach „Beenden erzwingen“ sind seine Tipp-Ziele weg
 
     @Override
     public void onStop() { super.onStop(); SyncJob.appVisible = false; }

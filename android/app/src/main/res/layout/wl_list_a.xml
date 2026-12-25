@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Liste einer Seite: Beim Listenwechsel neu eingehängt, nur dann läuft die Einblendung der Zeilen (layoutAnimation). Zwei Fassungen, damit jede Seite ihre eigene Kennung hat (ListWidget) -->
+<ListView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wl_list_a" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="9dp" android:paddingEnd="12dp" android:divider="@null" android:dividerHeight="0dp" android:listSelector="@android:color/transparent" android:scrollbars="none" android:overScrollMode="never" android:layoutAnimation="@anim/wg_rows"/>

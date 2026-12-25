@@ -29,6 +29,8 @@ export default {
   "Wieder öffnen": "Reopen",
   "Versteckte Aufgaben": "Hidden tasks",
   "Neue Aufgabe": "New task",
+  "Neue Aufgabe oder neuer Termin": "New task or event",
+  "Aufgabe einsprechen": "Speak a task",
   "Keine Aufgaben.": "No tasks.",
   "Gelöscht": "Deleted",
   "Altlasten": "Stale tasks",

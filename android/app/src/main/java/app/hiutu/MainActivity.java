@@ -14,5 +14,12 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(TaskAlarmsPlugin.class); // eigenes Plugin (Tasks mit Uhrzeit: Alarme und Knöpfe, notify.js)
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        SyncJob.ensure(this); // Abgleich im Hintergrund
     }
+
+    @Override
+    public void onStart() { super.onStart(); SyncJob.appOpened(); if (TaskAlarms.summaryActive(this)) TaskAlarms.summary(this, 0); } // eine angetippte Meldung ist weg: Sammelmeldung anpassen
+
+    @Override
+    public void onStop() { super.onStop(); SyncJob.appVisible = false; }
 }

@@ -43,6 +43,8 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
         <!-- Tasks mit Uhrzeit: Alarm, Knöpfe „Erledigt“/„Verschieben“, nach dem Neustart neu setzen (TaskAlarms.java) -->
+        <!-- Abgleich im Hintergrund (SyncJob.java) -->
+        <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".TaskAlarmReceiver" android:exported="false" />
         <receiver android:name=".TaskActionReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kreis vor einem Task im Tagesüberblick/Abendrückblick (rund wie die Haken in der App) -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-  <size android:width="16dp" android:height="16dp"/>
-  <stroke android:width="1.5dp" android:color="#FF8A93A6"/>
-</shape>
+<!-- Kreis vor einem Task im Tagesüberblick/Abendrückblick (rund wie die Haken in der App). Als Vektor: eine <shape> ohne Füllung malt Android beim Einfärben (setColorFilter) ganz aus -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="16" android:viewportHeight="16">
+  <path android:strokeColor="#FF8A93A6" android:strokeWidth="1.5" android:pathData="M8,0.75a7.25,7.25 0 1,0 0.001,0z"/>
+</vector>

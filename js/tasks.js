@@ -112,7 +112,7 @@ const stepDay = (d, repeat) => {
 // Auftrag aus einer Benachrichtigung (TaskActionReceiver.java): { task, occ, act: "done" | "move" }. Gilt nur, wenn der Task an diesem Tag noch offen ist
 // (sonst schon erledigt oder anders verschoben). Verschieben: auf den nächsten Tag, gleiche Uhrzeit (nur bei einmaligen Tasks). Liefert true bei einer Änderung.
 export function applyTaskAction(a) {
-  if (a?.act === "tomorrow" && a.occ) { // Abendrückblick „Alle auf morgen“: offene einmalige Tasks dieses Tages rücken auf morgen (Uhrzeit bleibt); wiederkehrende bleiben in ihrem Rhythmus
+  if (a?.act === "tomorrow" && a.occ) { // Abendrückblick „Morgen erledigen“: offene einmalige Tasks dieses Tages rücken auf morgen (Uhrzeit bleibt); wiederkehrende bleiben in ihrem Rhythmus
     const next = isoDay(addDays(parseDay(a.occ), 1)), list = TASKS.filter(t => !t.done && !t.repeat && t.due === a.occ);
     list.forEach(t => { t.due = next; });
     return list.length > 0;

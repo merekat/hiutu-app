@@ -4,7 +4,7 @@
   "description": "Android-Hülle (Capacitor) um die Web-App. Die Web-App selbst braucht kein npm.",
   "scripts": {
     "www": "node tools/build-www.js",
-    "sync": "node tools/build-www.js && npx cap sync android",
+    "sync": "node tools/build-www.js && node tools/build-notif-icons.js && npx cap sync android",
     "open": "npx cap open android"
   },
   "dependencies": {

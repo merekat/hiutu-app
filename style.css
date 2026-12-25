@@ -242,7 +242,6 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
 @media (max-width: 699px) { .g-event.is-reminder:not(.is-more) { justify-content: center; } .g-event.is-reminder .txt { display: none; } .g-event.is-reminder:not(.is-more) .ico { margin-inline-end: 0; } } /* Handy: Tasks im Plan nur als Icon, Titel erst auf größeren Bildschirmen */
 @container (min-width: 45px) { .g-event.is-reminder .ico { display: block; margin-inline-end: 4px; font-size: 11px; } }
 .g-event.is-reminder { color: #fff; }
-.g-event.is-reminder.is-over:not(.is-past) { color: var(--fg); } /* auf einem Termin weiß hinterlegt (is-over): dunkle Schrift */
 /* Weißer Rand um die Emojis im Kalender, nur dort, wo auch der Titel steht (Termine, Erinnerungen und Geburtstage: ab 45 px Inhaltsbreite) */
 @container (min-width: 45px) { .g-event .ico { filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff); } }
 @container (min-width: 45px) { .g-chip .chip-ico { filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff); } }
@@ -615,7 +614,9 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 .dt-join { flex: none; height: 28px; padding-block: 0; padding-inline: 8px 10px; border-radius: 9px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; line-height: 1; text-decoration: none; color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); } /* Beitreten: gleiche Form wie in der Agenda (.a-linkchip.is-join); in den Details grau wie die Zeilen */
 .dt-row .dt-join svg, .a-linkchip.is-join svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; }
 .dt-row .dt-chev { width: 16px; height: 16px; }
-.dt-link .dt-join { margin-inline-start: auto; } /* Videocall-Link: Knopf "Beitreten" rechts in der Zeile (das Kopieren-Symbol steht direkt hinter dem Eintrag) */
+.dt-link .dt-join, .dt-cut { margin-inline-start: auto; } /* Videocall-Link: Knopf "Beitreten" rechts in der Zeile (das Kopieren-Symbol steht direkt hinter dem Eintrag) */
+.dt-cut { position: relative; } .dt-cut::after { content: ""; position: absolute; inset: -8px; } /* „Nahtlos“ (überlappender Termin) in der Zeile mit der Uhrzeit: größere Tippfläche */
+.dt-row .dt-cut svg { width: 17px; height: 17px; } .dt-row:has(.dt-cut) small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* lange Wiederholung neben dem Knopf: keine dritte Zeile */
 .dt-copy { display: none; } /* Kopieren-Symbol nur am Desktop; am Handy kopiert langes Drücken */
 @media (hover: hover) and (pointer: fine) {
   .dt-copy { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-block: -4px; margin-inline: -6px 0; border-radius: 8px; color: var(--muted); }
@@ -1591,6 +1592,7 @@ html[lang="he"][dir] body { font-family: "Heebo", var(--ds-font, system-ui), san
 .vx-ok[data-g="show"] { background: var(--caldot-arbeit, var(--muted)); }
 .vx-ok[data-g="note"] { background: var(--vx-note-d); }
 .sh-chip.is-cal .vx-ok:not(.is-auto) { background: color-mix(in oklab, var(--c) 35%, var(--cfg, var(--fg))); } /* Kalender: Haken in einer dunklen Fassung der Kalenderfarbe */
+.sh-chip[data-tlist] .vx-ok:not(.is-auto) { background: color-mix(in srgb, var(--lc) 65%, var(--fg)); color: var(--sheet); } /* Liste: wie die Schrift des gewählten Chips */
 .vx-ok.is-auto { width: auto; height: 16px; padding: 0 6px; border-radius: 999px; background: var(--seg-track); color: var(--muted); font-size: 9px; font-weight: 600; line-height: 16px; }
 .sh-chip .vx-ok, .sh-ic .vx-ok { top: -8px; inset-inline-end: -7px; width: 14px; height: 14px; }
 .sh-chip .vx-ok svg, .sh-ic .vx-ok svg { width: 10px; height: 10px; }

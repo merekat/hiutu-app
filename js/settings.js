@@ -326,7 +326,7 @@ const PAGES = {
       ${app ? "" : `<p class="pn-hint">${T("Diese Meldungen kommen nur in der Android-App.")}</p>`}
       <div class="st-list">
         ${digestRow("digestDay", "digestDayAt", 480, T("Tagesüberblick"), T("Termine und Tasks des Tages. Antippen öffnet die Agenda."))}
-        ${digestRow("digestEve", "digestEveAt", 1260, T("Abendrückblick"), T("Nur wenn Tasks des Tages offen sind. „Alle auf morgen“ verschiebt sie, ohne die App zu öffnen."))}
+        ${digestRow("digestEve", "digestEveAt", 1260, T("Abendrückblick"), T("Nur wenn Tasks des Tages offen sind. „Morgen erledigen“ verschiebt sie, ohne die App zu öffnen."))}
       </div>
       <p class="st-sec">${T("Termine")}</p>
       <div class="st-list">
@@ -601,8 +601,8 @@ $set.addEventListener("click", e => {
   const kp = t.closest("[data-keep]"); if (kp) { fieldVal("keepT").value = kp.dataset.keep; return addKeep(); }
   if (act === "keepDel") {
     const xs = getSetting("evKeepX", []), i = Number(t.closest("[data-i]").dataset.i), name = xs[i], row = t.closest(".st-rule");
-    const typing = document.activeElement?.matches('[data-f="keepT"]');
-    const drop = () => { setSetting("evKeepX", xs.filter((_, k) => k !== i)); keepScroll(); if (typing) { keepQuiet = true; fieldVal("keepT")?.focus({ preventScroll: true }); } }; // Tastatur bleibt offen: das Fenster springt nicht
+    fieldVal("keepT")?.blur(); // nie zurück ins Eingabefeld: Es steht oben, das Fenster spränge dorthin
+    const drop = () => { setSetting("evKeepX", xs.filter((_, k) => k !== i)); keepScroll(); };
     if (reduced() || !row) drop(); else { row.style.pointerEvents = "none"; row.animate([{ marginTop: "0px" }, { marginTop: i ? "-6px" : "0px", marginBottom: i ? "0px" : "-6px" }], { duration: 240, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "forwards" }); shrinkOut(row, drop); } // Zeile klappt zu (samt Abstand), die übrigen rücken weich nach
     return offerUndo(T("„{0}“ entfernt", name), () => { setSetting("evKeepX", xs); if (settingsOpen && page === "notify") keepScroll(); });
   }

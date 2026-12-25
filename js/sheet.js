@@ -674,7 +674,13 @@ export function voiceApply(res, texts) {
     const dur = f.dur || g.dur || 60;
     if (v.said.start && !v.said.end && free("end")) { d.end = fmtMin((mins(d.start) + dur) % 1440); if (f.dur) v.said.end = 1; else v.auto.end = fmtLead(dur); }
     if (d.calendar === ALLDAY_CAL && !d.dateEnd) { d.dateEnd = d.date; d.autoAllDay = true; if (!v.said.notify) bdayNotify(d, true); }
-  } else auto("list", g.list, () => { d.list = g.list; });
+  } else {
+    auto("list", g.list, () => { d.list = g.list; });
+    auto("date", v.base.noDate && !d.noDate, () => { // nur Uhrzeit oder Wiederholung gesagt: der Tag wird ergänzt; ist die Uhrzeit heute vorbei, gilt morgen
+      const now = new Date();
+      if (v.said.start && d.date === isoDay(now) && mins(d.start) <= now.getHours() * 60 + now.getMinutes()) d.date = isoDay(addDays(now, 1));
+    });
+  }
   auto("icon", g.icon && !ic, () => { d.icon = g.icon; });
   // Vorgaben (erster Kalender, „Nie“) bekommen keine Plakette: „auto“ heißt, die App hat etwas abgeleitet
   if (d.noTime && !rem) d.noTime = false; // Termine haben immer eine Zeit
@@ -710,8 +716,8 @@ function decorateVoice() {
   };
   Object.keys(v.said).forEach(k => add(k === "list" ? "cal" : k));
   Object.entries(v.auto).forEach(([k, h]) => add(k === "list" ? "cal" : k, h));
-  // nächstes offenes Pflichtfeld fragt
-  const ask = !draft.title.trim() ? "title" : !v.said.date && !v.touched.has("date") && !v.said.repeat ? "date" : !rem && !v.said.start && !v.touched.has("start") ? "start" : null;
+  // nächstes offenes Pflichtfeld fragt (Tasks brauchen nur einen Titel, das Datum ist dort freiwillig)
+  const ask = !draft.title.trim() ? "title" : !rem && !v.said.date && !v.touched.has("date") && !v.said.repeat ? "date" : !rem && !v.said.start && !v.touched.has("start") ? "start" : null;
   if (ask === "title") { const t = $sheet.querySelector(".sh-title"); t.placeholder = T("Was?"); el.title?.classList.add("is-ask"); }
   else if (ask && el[ask]) { el[ask].classList.add("is-ask"); el[ask].querySelector("b").textContent = ask === "date" ? T("Welcher Tag?") : T("Um wie viel Uhr?"); }
   $sheet.querySelectorAll(".sh-cals .is-on").forEach(c => { const row = c.parentElement, x = c.offsetLeft - row.offsetLeft; if (x < row.scrollLeft || x + c.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = x - 16; }); // gewählter Kalender bzw. Liste ins Bild

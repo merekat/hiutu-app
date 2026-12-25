@@ -37,11 +37,11 @@ public class OverlayPlugin extends Plugin {
         call.resolve();
     }
 
-    // url öffnen, nach resend ms noch einmal (0: nur einmal)
+    // url öffnen, nach resend ms noch einmal (0: nur einmal), nach again ms ein drittes Mal (0: nicht). Das unsichtbare Fenster bleibt bis nach der letzten Sendung
     @PluginMethod
     public void open(PluginCall call) {
         String url = call.getString("url");
-        int resend = call.getInt("resend", 0);
+        int resend = call.getInt("resend", 0), again = call.getInt("again", 0);
         if (url == null) { call.reject("url fehlt"); return; }
         Context ctx = getContext();
         try { ctx.startActivity(view(url)); } catch (Exception e) { call.reject(e.getMessage()); return; }
@@ -57,7 +57,9 @@ public class OverlayPlugin extends Plugin {
             final View shown = v;
             main.postDelayed(() -> {
                 try { ctx.startActivity(view(url)); } catch (Exception ignored) {}
-                if (shown != null) main.postDelayed(() -> { try { wm.removeView(shown); } catch (Exception ignored) {} }, 500);
+                int rest = Math.max(0, again - resend);
+                if (rest > 0 && shown != null) main.postDelayed(() -> { try { ctx.startActivity(view(url)); } catch (Exception ignored) {} }, rest); // ohne Fenster würde Android sie ohnehin blockieren
+                if (shown != null) main.postDelayed(() -> { try { wm.removeView(shown); } catch (Exception ignored) {} }, rest + 500);
             }, shown != null ? 80 : 0); // dem Fenster einen Moment geben, bis es als sichtbar gilt
         }, resend);
         call.resolve();

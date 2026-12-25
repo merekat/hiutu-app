@@ -13,8 +13,11 @@ export default {
   "in {0} Minuten": "in {0} minutes",
   "Beitreten": "Join",
   "Anrufen": "Call",
-  "Freie Plätze: {0}": "Places available: {0}",
-  "{0}/{1} belegt": "{0}/{1} booked",
+  "{0} | {1} Plätze frei": "{0} | {1} spots left",
+  "{0} | 1 Platz frei": "{0} | 1 spot left",
+  "{0} | ausgebucht": "{0} | fully booked",
+  "{0} | Anmeldung offen": "{0} | sign-up open",
+  "{0} Uhr": "{0}",
   "Hiutu kurz öffnen": "Open Hiutu briefly",
   "Erinnerungen sind bis {0} geplant. Einmal öffnen, dann plant Hiutu weiter.": "Reminders are scheduled until {0}. Open the app once and Hiutu will plan ahead again.",
   // Tagesüberblick und Abendrückblick

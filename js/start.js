@@ -7,6 +7,7 @@ import "task-gestures";
 import "month";
 import "dnd";
 import "notify";
+import "background";
 import "search";
 import "panels";
 import "agenda";

@@ -363,4 +363,5 @@ export async function signIn() {
     set(user ? "in" : "off", e.code === "auth/popup-closed-by-user" ? "" : e.message); }
 }
 export async function signOutDb() { if (fb) await fb.A.signOut(fb.auth); await NATIVE_AUTH?.signOut().catch(() => {}); set("off"); } // db-linked bleibt: dasselbe Konto später wieder anmelden gleicht normal ab statt den Server zu bevorzugen
+export const dbWritten = () => fb ? fb.F.waitForPendingWrites(fb.db) : Promise.resolve(); // alles Geschriebene vom Server bestätigt (background.js)
 export function syncAgain() { if (user && fb) { set("loading"); syncNow(); } }

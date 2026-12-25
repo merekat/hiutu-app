@@ -1,80 +1,56 @@
 <!DOCTYPE html>
-<html lang="de" data-design="pastell">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sketch</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="design.css">
 <style>
-/* Skizze: Zeichen links im mitlaufenden Text nach der Aufnahme (die rote Welle beim Zuhören bleibt). Nur Entwurf. Farben aus design.css. */
+/* Skizze: überlappende Termine, Knopf „der erste endet, wenn der nächste beginnt“. Jede Variante ist ein Rahmen mit den echten Stilen der App (style.css, design.css). Beispieldaten. */
 * { box-sizing: border-box; margin: 0; }
-body { font-family: var(--ds-font); color: var(--fg); background: var(--bg); padding: 24px 16px 60px; }
-button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-h1 { font-size: 18px; text-align: center; } .lede { text-align: center; font-size: 13px; color: var(--muted); margin: 4px 0 20px; }
-.grid { display: grid; gap: 16px; max-width: 760px; margin: 0 auto; }
-.v { background: var(--sheet); border-radius: 22px; padding: 14px 16px 16px; box-shadow: 0 8px 24px rgba(60, 40, 90, .08); }
-.v h2 { font-size: 14px; margin-bottom: 10px; } .v h2 small { font-weight: 400; color: var(--muted); }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
-.cap { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
-.live { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 16px; background: var(--surface); font-size: 15px; line-height: 1.55; min-height: 48px; }
-.live p { flex: 1; } .live p span { padding: 1px 6px; border-radius: 8px; }
-.t { background: #69738a; color: #fff; } .w { background: var(--cal-sport); color: var(--calfg-sport); }
-.ico { flex: none; width: 28px; height: 24px; display: grid; place-items: center; }
-
-/* 0: heute */
-.v0 .ico { display: inline-flex; gap: 3px; align-items: center; } .v0 .ico i { width: 3px; height: 4px; border-radius: 2px; background: var(--muted); }
-.v0 .rec .ico i { background: var(--vx-rec); animation: wv .9s ease-in-out infinite; } .v0 .rec .ico i:nth-child(2) { animation-delay: .15s; } .v0 .rec .ico i:nth-child(3) { animation-delay: .3s; } .v0 .rec .ico i:nth-child(4) { animation-delay: .45s; }
-@keyframes wv { 0%, 100% { height: 4px; } 50% { height: 18px; } }
-
-/* 1: Welle bleibt stehen – nach der Aufnahme eine ruhige graue Welle (unterschiedlich hohe Balken), kein Punkte-Muster */
-.v1 .ico { display: inline-flex; gap: 3px; align-items: center; } .v1 .ico i { width: 3px; border-radius: 2px; background: var(--muted); opacity: .7; }
-.v1 .ico i:nth-child(1) { height: 6px; } .v1 .ico i:nth-child(2) { height: 13px; } .v1 .ico i:nth-child(3) { height: 18px; } .v1 .ico i:nth-child(4) { height: 9px; }
-.v1 .rec .ico i { background: var(--vx-rec); opacity: 1; animation: wv1 1s ease-in-out infinite; } .v1 .rec .ico i:nth-child(2n) { animation-delay: .2s; } .v1 .rec .ico i:nth-child(3) { animation-delay: .35s; }
-@keyframes wv1 { 0%, 100% { transform: scaleY(.45); } 50% { transform: scaleY(1.15); } }
-
-/* 2: Punkt – roter, atmender Aufnahme-Punkt; danach ein grauer Haken (fertig gehört) */
-.v2 .ico b { width: 10px; height: 10px; border-radius: 50%; background: var(--vx-rec); box-shadow: 0 0 0 0 var(--vx-rec-glow); animation: dot 1.3s ease-out infinite; }
-@keyframes dot { 0% { box-shadow: 0 0 0 0 var(--vx-rec-glow); } 100% { box-shadow: 0 0 0 9px transparent; } }
-.v2 .ico svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-
-/* 3: Mikrofon – klein in Rosé mit Schallbögen, danach graues Mikrofon ohne Bögen */
-.v3 .ico svg { width: 22px; height: 22px; fill: none; stroke-width: 2; stroke-linecap: round; }
-.v3 .rec .ico svg { stroke: var(--vx-rec); } .v3 .idle .ico svg { stroke: var(--muted); }
-.v3 .arc { animation: arc 1.2s ease-in-out infinite; } .v3 .arc + .arc { animation-delay: .25s; }
-@keyframes arc { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
-
-.wv { display: inline-flex; gap: 3px; align-items: center; } .wv i { width: 3px; height: 4px; border-radius: 2px; background: var(--vx-rec); animation: wv .9s ease-in-out infinite; } .wv i:nth-child(2) { animation-delay: .15s; } .wv i:nth-child(3) { animation-delay: .3s; } .wv i:nth-child(4) { animation-delay: .45s; }
-.a1 { display: inline-flex; gap: 4px; align-items: center; } .a1 i { width: 4px; height: 14px; border-radius: 2px; background: var(--muted); }
-.a2 { display: inline-flex; gap: 0; align-items: center; } .a2 i { width: 5px; height: 2px; border-radius: 1px; background: var(--muted); animation: flat 1.6s ease-out infinite; }
-@keyframes flat { 0% { height: 16px; } 35%, 100% { height: 2px; } }
-.a3 svg { width: 20px; height: 20px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
-.stage { height: 96px; border-radius: 16px; background: linear-gradient(180deg, var(--g1), var(--g3)); display: grid; place-items: center; }
-.fab { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; }
-.fab svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.f0 { background: var(--vx-idle-bg); color: var(--vx-idle-fg); box-shadow: 0 6px 16px rgba(60, 70, 100, .18), 0 1px 3px rgba(60, 70, 100, .12); }
-.f1 { background: var(--sheet); color: var(--vx-rec); box-shadow: inset 0 0 0 2px var(--vx-rec), 0 6px 16px rgba(60, 70, 100, .16); }
-.f2 { background: color-mix(in srgb, var(--vx-rec) 16%, var(--sheet)); color: var(--vx-rec); box-shadow: 0 6px 16px var(--vx-rec-glow); }
-.f3 { background: linear-gradient(145deg, var(--warm1), var(--warm2)); color: #fff; box-shadow: 0 8px 18px var(--warm-glow); }
+body { font: 14px/1.4 Inter, "Segoe UI", system-ui, sans-serif; color: #1d2540; background: #e9ebf1; padding: 24px 12px 60px; }
+h1 { font-size: 18px; text-align: center; } .lede { text-align: center; font-size: 13px; color: #55597a; margin: 4px auto 24px; max-width: 560px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 28px 20px; max-width: 420px; margin: 0 auto; }
+h2 { font-size: 15px; } .why { font-size: 13px; color: #55597a; margin: 2px 0 10px; min-height: 56px; }
+iframe { display: block; width: 100%; height: 470px; border: 0; border-radius: 26px; background: #f8fafd; }
+.again { margin-top: 10px; padding: 8px 14px; border: 0; border-radius: 99px; background: #fff; color: #33508f; font: inherit; font-size: 13px; cursor: pointer; }
+@media (max-width: 480px) { iframe { width: calc(100% + 24px); margin-inline: -12px; border-radius: 0; } } /* Handy: so breit wie die App */
 </style>
 </head>
 <body>
-<h1>A · Zeichen nach der Aufnahme</h1>
-<p class="lede">Neue Vorschläge (die rote Welle beim Zuhören bleibt).</p>
-<div class="grid">
-  <section class="v"><h2>hört zu <small>bleibt so</small></h2><div class="live rec"><span class="ico wv"><i></i><i></i><i></i><i></i></span><p><span class="t">Zahnarzt</span> <span class="w">morgen um 10 Uhr</span></p></div></section>
-  <section class="v"><h2>A1 · Pause <small>zwei graue Striche: angehalten, es geht weiter</small></h2><div class="live idle"><span class="ico a1"><i></i><i></i></span><p><span class="t">Zahnarzt</span> <span class="w">morgen um 10 Uhr</span></p></div></section>
-  <section class="v"><h2>A2 · Welle wird zur Linie <small>die Balken sinken zu einer flachen grauen Linie (Ton aus)</small></h2><div class="live idle"><span class="ico a2"><i></i><i></i><i></i><i></i></span><p><span class="t">Zahnarzt</span> <span class="w">morgen um 10 Uhr</span></p></div></section>
-  <section class="v"><h2>A3 · Sprechblase <small>grauer Umriss: hier steht, was gesagt wurde</small></h2><div class="live idle"><span class="ico a3"><svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg></span><p><span class="t">Zahnarzt</span> <span class="w">morgen um 10 Uhr</span></p></div></section>
-</div>
-<h1 style="margin-top:34px">B · Mikrofon-Knopf nach der Aufnahme</h1>
-<p class="lede">Heute: weiß mit grauem Symbol. Während der Aufnahme bleibt er rosé und pulsiert.</p>
-<div class="grid fabs">
-  <section class="v"><h2>heute</h2><div class="stage"><span class="fab f0"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div></section>
-  <section class="v"><h2>B1 · Rosé-Rand <small>weiß, Symbol und dünner Ring in Rosé</small></h2><div class="stage"><span class="fab f1"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div></section>
-  <section class="v"><h2>B2 · Rosé, hell <small>zart rosé Fläche, Symbol rosé, ohne Pulsieren</small></h2><div class="stage"><span class="fab f2"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div></section>
-  <section class="v"><h2>B3 · wie der Plus-Knopf <small>Farbe des Plus-Knopfs, weißes Mikrofon</small></h2><div class="stage"><span class="fab f3"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div></section>
-</div>
+<h1>Überlappung auflösen: entschieden (25.12.2026)</h1>
+<p class="lede">Details von Test (14:30 – 15:30), Tatjana beginnt um 15:15. Gleich aus Agenda und Plan. Ein Tipp auf den Knopf lässt Test um 15:15 enden. Der Knopf funktioniert hier.</p>
+<div class="grid" id="g"></div>
+<script>
+const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const V = [["Eingebaut", "Neben der Uhrzeit, in der Form von „Beitreten“. Zwei Pfeile treffen sich an der Linie.", "Nahtlos", svg('<path d="M3.5 12h17M12 1v6.5M8.5 4L12 7.5 15.5 4M12 23v-6.5M8.5 20l3.5-3.5 3.5 3.5"/>')]];
+const CAL = '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg>';
+const FLASK = '<svg class="ic-svg" viewBox="0 0 448 512"><path d="M288 0L128 0C110.3 0 96 14.3 96 32s14.3 32 32 32L128 215.5 7.5 426.3C2.6 435 0 444.7 0 454.7 0 486.4 25.6 512 57.3 512l333.4 0c31.6 0 57.3-25.6 57.3-57.3 0-10-2.6-19.8-7.5-28.4L320 215.5 320 64c17.7 0 32-14.3 32-32S337.7 0 320 0L288 0zM192 215.5l0-151.5 64 0 0 151.5c0 11.1 2.9 22.1 8.4 31.8l41.6 72.7-164 0 41.6-72.7c5.5-9.7 8.4-20.6 8.4-31.8z"/></svg>';
+const item = (time, dur, cal, title, { cls = "", after = "" } = {}) => `<div class="a-item ${cls}"><div class="a-time"><b>${time}</b><small>${dur}</small></div><div class="a-card" data-cal="${cal}" style="--c:var(--cal-${cal.toLowerCase()});--cfg:var(--calfg-${cal.toLowerCase()});color:var(--cfg)"><span class="a-txt"><b>${title}</b></span></div>${after}</div>`;
+const link = c => `<i class="a-link ${c}" data-cal="Arbeit" style="--c:var(--caldot-arbeit, var(--cal-arbeit));--lx:0"></i>`;
+const agenda = done => `<div class="agenda"><div class="a-scroll"><div class="a-list">` + (done
+  ? item("14:30", "45 min", "Arbeit", "Test") + item("15:15", "1:15 h", "Privat", "Tatjana")
+  : item("14:30", "1 h", "Arbeit", "Test", { cls: "is-parent", after: link("is-start") })
+    + item("15:15", "1:15 h", "Privat", "Tatjana", { cls: "is-nested", after: link("is-end") }))
+  + `<div class="a-gap"><span>1 h 30 min frei</span></div>` + item("18:00", "1 h", "Seminare", "Lesen") + `</div></div></div>`;
+const DATE = (done, btn = "") => `<div class="dt-row">${CAL}<div>Sonntag, 27. Dezember<small>14:30 – ${done ? "15:15" : "15:30"} Uhr</small></div>${btn}</div>`;
+const BTN = (label, icon) => `<button type="button" class="dt-join dt-cut" data-cut>${icon}${label}</button>`;
+const detail = (done, label, icon) => `<div class="scrim" style="opacity:1"></div><section class="sheet detail"><div class="sh-grab"></div><div class="dt-head"><span class="dt-ico" data-cal="Arbeit" style="--c:var(--cal-arbeit)">${FLASK}</span><div class="dt-title"><b>Test</b><span><i style="--c:var(--caldot-arbeit, var(--cal-arbeit))"></i>Arbeit</span></div></div>
+  <div class="dt-rows">${done ? DATE(true) : DATE(false, BTN(label, icon))}</div>
+  <div class="dt-actions"><button type="button" class="dt-del">Löschen</button><button type="button" class="dt-edit">Bearbeiten</button></div></section>`;
+const undo = '<div class="undo"><span>Endet jetzt um 15:15</span><button type="button" data-undo><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Rückgängig</button></div>';
+const css = `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="design.css"><style>main { flex: 1; min-height: 0; padding: 0 10px; } .undo { top: 16px; white-space: nowrap; } [data-cut] { position: relative; cursor: pointer; } [data-cut]::after { content: ""; position: absolute; inset: -8px; }
+</style>`;
+const g = document.getElementById("g");
+V.forEach(([t, w, label, icon]) => {
+  const s = document.createElement("section");
+  s.innerHTML = `<h2>${t}</h2><p class="why">${w}</p><iframe title="${t}"></iframe><button class="again">Zurücksetzen</button>`;
+  g.append(s);
+  const f = s.querySelector("iframe");
+  const draw = done => { f.contentDocument.body.innerHTML = `<main>${agenda(done)}</main>` + detail(done, label, icon) + (done ? undo : ""); };
+  f.onload = () => { draw(false); f.contentDocument.addEventListener("click", e => { if (e.target.closest("[data-cut]")) draw(true); else if (e.target.closest("[data-undo]")) draw(false); }); };
+  f.srcdoc = `<!DOCTYPE html><html lang="de" data-design="pastell" style="--bw:1px"><head><meta name="viewport" content="width=device-width, initial-scale=1">${css}</head><body></body></html>`;
+  s.querySelector(".again").onclick = () => draw(false);
+});
+</script>
 </body>
 </html>

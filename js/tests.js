@@ -41,9 +41,9 @@ import {
   suggestsList,
   TASKS
 } from "core";
-import { detailOpen, leadText, openDetail, sameEntries } from "detail";
+import { cutTime, detailOpen, leadText, openDetail, sameEntries } from "detail";
 import { wheelHTML } from "wheel";
-import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, takeActions } from "notify";
+import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, signedUp, takeActions } from "notify";
 import { moveEvent, moveTask, nightMove } from "dnd";
 import { agSuggestions, nestParents } from "agenda";
 import { freeSlots } from "panels";
@@ -171,6 +171,22 @@ function unitTests() {
       const bad = CORPUS.filter(([t, want, o = {}]) => { const r = P(t, o.lang || "de", { cals, lists }), got = { ...r.f, kind: r.kind }; return Object.keys(want).some(k => JSON.stringify(got[k]) !== JSON.stringify(want[k])); });
       const rate = 1 - bad.length / CORPUS.length;
       check(`Sprache: Prüfliste ${Math.round(rate * 100)} % von ${CORPUS.length} Sätzen`, rate >= .9, bad.slice(0, 5).map(x => x[0]).join(" | "));
+    }
+    { // Protokoll vom Handy, ausgewertet am 25.12.2026
+      const o = { cals: [["Arbeit", "Arbeit"], ["Sport", "Sport"]], lists: [["Coding", "Coding"], ["Sport", "Sport"]] }, V = (t, lang = "de") => P(fixNames(t, ["Kochen", "Arbeit", "Oded"]), lang, o);
+      const I = [["Erstelle eine Erinnerung mit dem Titel morgen einkaufen gehen und trage das in Coding ein"], ["Schuhe putzen pack das in Sport"], ["Zahnarzt morgen um 10 Uhr in Arbeit eintragen"], ["Knöpfe anpassen das kommt in Coding"], ["Vortrag über Coding vorbereiten"], ["Tasche packen für Sport"], ["create a reminder with the title go shopping and put it in Coding", "en"], ["לקנות חלב תכניס את זה לCoding", "he"]].map(([t, l]) => P(t, l, o));
+      eq("Sprache: Kalender bzw. Liste ohne das Wort „Kalender“", I.map(x => [x.kind, x.f.title, x.f.list || "", x.f.cal || ""].join("|")), ["task|Einkaufen gehen|Coding|", "task|Schuhe putzen|Sport|Sport", "event|Zahnarzt||Arbeit", "task|Knöpfe anpassen|Coding|", "task|Vortrag über Coding vorbereiten||", "task|Tasche packen für Sport||", "task|Go shopping|Coding|", "task|לקנות חלב|Coding|"]);
+      const L = ["Task im Kalender coding checken ob Farbe anpassbar im Kalender coding", "erstelle einen Task mit dem Titel Auswahl ohne Wort im Kalender coding", "Erinnerung der Titel ist Event kürzen die Liste coding", "Task Schuhe putzen im Kalender Sport", "Training um 18 Uhr im Kalender Sport"].map(t => V(t));
+      eq("Sprache: „im Kalender Coding“ meint die Liste", L.map(x => [x.kind, x.f.title, x.f.list || "", x.f.cal || ""].join("|")), ["task|Checken ob Farbe anpassbar|Coding|", "task|Auswahl ohne Wort|Coding|", "task|Event kürzen|Coding|", "task|Schuhe putzen|Sport|Sport", "event|Training||Sport"]);
+      eq("Sprache: wiederholte Uhrzeit ist keine Minute", [V("Tim treffen morgen 17 Uhr 17 Uhr").f.start, V("Kochen 17 Uhr 30").f.start, V("cooking tomorrow at six o'clock 6 p.m. correction the time is 6 p.m.", "en").f.start, V("meeting from 2 pm to 4 pm", "en").f.end], ["17:00", "17:30", "18:00", "16:00"]);
+      eq("Sprache: gleicher Klang, anderes Wort bleibt", ["10 Uhr Beate", "checken", "Odet"].map(t => fixNames(t, ["Kochen", "Arbeit", "Oded"])), ["10 Uhr Beate", "checken", "Oded"]);
+      const w = V("am Sonntag in zwei Wochen Post abholen wöchentlich wiederholen"), z = V("in zwei Wochen am Montag Zahnarzt");
+      eq("Sprache: „Sonntag in zwei Wochen“, „wöchentlich wiederholen“", [w.f.date, w.f.rep, w.f.title, z.f.date], ["2027-01-10", "weekly", "Post abholen", "2027-01-04"]);
+      eq("Sprache: „als Erinnerung“, „Reminder“ mitten im Satz, „der Link ist“", [V("Einkaufen morgen um 10 Uhr als Erinnerung").f.title, V("erstelle mir einen Reminder morgen dass ich einkaufen gehen soll").f.title, V("Zahnarzt morgen um 12 Uhr der Link ist google.com").f.link], ["Einkaufen", "Einkaufen gehen", "https://google.com"]);
+      eq("Sprache: Auftrag mit Reminder/Task nie im Titel", ["du sollst einen Reminder einrichten morgen um 10 Uhr Wäsche waschen", "soll einen Reminder einrichten Wäsche waschen", "richte mir einen Reminder ein morgen Wäsche waschen", "stell mir eine Erinnerung für 18 Uhr Wäsche waschen", "ich brauche einen Reminder Wäsche waschen", "Reminder erstellen Wäsche waschen", "füge einen Task hinzu Wäsche waschen", "leg eine Erinnerung an morgen Wäsche waschen"].map(t => { const x = V(t); return x.kind + "|" + x.f.title; }), Array(8).fill("task|Wäsche waschen"));
+      const q = V("Zahnarzt morgen um 10 Uhr mit Reminder 30 Minuten vorher");
+      eq("Sprache: Reminder eines Termins, „einrichten“ als echter Titel, Termin einrichten", [q.kind, q.f.title, q.f.notify, V("Drucker einrichten morgen").f.title, V("einen Termin einrichten morgen um 10 Uhr Zahnarzt").f.title, V("set me a reminder for the dentist tomorrow at 8", "en").f.title, V("dentist tomorrow at 10 with a reminder 30 minutes before", "en").f.notify], ["event", "Zahnarzt", 30, "Drucker einrichten", "Zahnarzt", "Dentist", 30]);
+      const d = V("the title is TV but I don't want you to save it", "en"); eq("Sprache: „I don't want you to save it“ verwirft", [d.cmd, d.f.title], ["drop", "TV"]);
     }
     eq("Sprache: Straße klein geschrieben ist ein Ort", [P("Zahnarzt in der burgsdorfstraße 2 morgen um 9").f.loc, P("Bahnhof abholen morgen um 9").f.loc], ["burgsdorfstraße 2", undefined]);
     eq("Geburtstage: Vorgabe 9 Uhr + Vortag, zurück wieder Startzeit; eigene Wahl bleibt", (() => { const a = { notify: 0 }, b = { notify: 15 }; bdayNotify(a, true); const x = a.notify; bdayNotify(a, false); bdayNotify(b, true); return [x, a.notify, b.notify]; })(), [[0, 1440], 0, 15]);
@@ -305,6 +321,9 @@ function unitTests() {
     box.innerHTML = ganttColHTML([ev("Büro", "08:00", "16:00"), ev("Redaktionskonferenz", "15:00", "17:45"), ev("Test", "16:00", "17:15")], d, new Date(2026, 11, 20), 0, false);
     const el = [...box.querySelectorAll(".g-event")], z = n => +el.find(x => x.textContent.includes(n)).style.zIndex;
     check("Plan: später begonnener Termin liegt oben und grenzt sich ab", z("Test") > z("Redaktions") && el.find(x => x.textContent.includes("Test")).classList.contains("is-ringed"));
+    const task = important => ({ title: "Anruf", calendar: "Tasks", reminder: true, day: d, start: "10:00", end: "10:00", task: { id: "x", important } });
+    const cl = [false, true].map(imp => { box.innerHTML = ganttColHTML([ev("Büro", "08:00", "16:00"), task(imp)], d, new Date(2026, 11, 20), 0, false); const c = box.querySelector(".is-reminder").classList; return [c.contains("is-over"), c.contains("is-ringed")]; });
+    eq("Plan: Task auf einem Termin bleibt farbig mit Rand, auch als wichtiger", cl, [[false, true], [false, true]]);
   }
   { // Task nach 21 Uhr: Pfeil nach unten als eigenes Element (am Handy ist der Titel ausgeblendet)
     const d = new Date(2026, 11, 23), box = document.createElement("div");
@@ -376,6 +395,7 @@ function unitTests() {
     setFeed(parseIcs("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:z1\r\nDTSTART:20300108T100000\r\nDTEND:20300108T110000\r\nSUMMARY:WOD\r\nEND:VEVENT\r\nEND:VCALENDAR"));
     const w30 = withSetting("teamupUrl", "https://example.invalid/feed.ics", () => eventsForWeek(m30)), st = d => w30.find(e => e.title === "Crossfit" && isoDay(e.day) === d)?.status;
     eq("Import + Feed: mit Anmeldung bestätigt, ohne offen, auch selbst angelegte (z. B. verschoben) offen", [st("2030-01-08"), st("2030-01-09"), st("2030-01-10")], [undefined, "planned", "planned"]);
+    eq("Alarme: nur bestätigte Anmeldungen entfernen ihre Meldung", withSetting("teamupUrl", "https://example.invalid/feed.ics", () => withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", () => signedUp(new Date(2030, 0, 7, 8)))), ["2030-01-08|10:00"]);
     { // Anmeldung ohne eigenen Termin: die App legt ihn an (WOD → Crossfit), danach bestätigt; ein zweiter Abruf legt nichts doppelt an
       const n0 = EXTRA.length, adopted = getSetting("feedAdopted");
       const f2 = parseIcs("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:z9\r\nDTSTART:20300112T063000\r\nDTEND:20300112T073000\r\nSUMMARY:WOD\r\nEND:VEVENT\r\nEND:VCALENDAR");
@@ -547,9 +567,14 @@ function unitTests() {
     setClassesDay("2030-01-26", [{ id: 8, name: "WOD", start: at(26, 11), n: 0, max: 14, opens: at(16, 11) }]);
     setClassesDay("2030-01-16", [{ id: 9, name: "WOD", start: at(16, 11), n: 0, max: 14, opens: at(6, 11) }]);
     const now = new Date(2030, 0, 14, 8, 0), tu = () => alarmPlan(now).filter(a => a.ch === "teamup").map(a => [a.title, a.body, a.act, a.url, new Date(a.at).getDate()]);
-    const r = withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", tu), off = withSetting("teamupStudio", "", tu);
+    const r = withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", tu), titles = [[13, 14], [14, 14], [3, 0]].map(([n, max]) => {
+      setClassesDay("2030-01-25", [{ id: 7, name: "WOD", start: at(25, 11), n, max, opens: at(15, 11) }]);
+      return withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", tu)[0][0];
+    });
+    eq("Alarme: Teamup-Titel bei einem, keinem und unbekannt vielen Plätzen", titles, ["Crossfit | 1 Platz frei", "Crossfit | ausgebucht", "Crossfit | Anmeldung offen"]);
+    const off = withSetting("teamupStudio", "", tu);
     ["2030-01-25", "2030-01-26", "2030-01-16"].forEach(k => setClassesDay(k, null)); EXTRA.splice(n0);
-    eq("Alarme: Teamup-Anmeldung öffnet", [r, off], [[["Freie Plätze: Crossfit", "Fr 25.01. · 11:00 · 1/14 belegt", "signup", "https://goteamup.com/p/42/e/7/", 15]], []]);
+    eq("Alarme: Teamup-Anmeldung öffnet", [r, off], [[["Crossfit | 13 Plätze frei", "Fr 25.01. · 11:00 Uhr", "signup", "https://goteamup.com/p/42/e/7/", 15]], []]);
   }
 
   eq("Ort: Telefon, Videolink, Link, Adresse", [locPhone("+49 211 12 34-56"), locPhone("Tel. 0211/123456"), locPhone("Hauptstr. 5"), locPhone("1234"), locKind("0211 123456"), locKind("https://zoom.us/j/123"), locKind("https://example.org/x"), locKind("https://maps.app.goo.gl/abc"), locKind("Hauptstr. 5, Berlin"), locKind(" ")],
@@ -770,7 +795,7 @@ async function uiTests() {
     const x = mk(tk, l1), y = mk(tk, l2), got = agSuggestions(d, 12), at = t => got.find(g => g.task === t)?.start;
     if (at(x) == null || at(y) == null || gap(at(y)) !== 0) throw new Error(`x ${at(x)}, y ${at(y)}, eingeplant ${p}`);
   }));
-  await step("Tagesüberblick und Abendrückblick: nur eingeschaltet, abends nur mit offenen Tasks; „Alle auf morgen“ verschiebt einmalige", () => {
+  await step("Tagesüberblick und Abendrückblick: nur eingeschaltet, abends nur mit offenen Tasks; „Morgen erledigen“ verschiebt einmalige", () => {
     const keys = ["digestDay", "digestEve", "digestDayAt", "digestEveAt"], was = keys.map(k => getSetting(k, undefined));
     const d = new Date(); d.setDate(d.getDate() + 3); const iso = isoDay(d), next = isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
     const tk = [{ id: "td1", title: "Abend A", done: false, list: "Alltag", due: iso }, { id: "td2", title: "Abend B", done: false, list: "Alltag", due: iso, time: "18:00" }, { id: "td3", title: "Serie", done: false, list: "Alltag", due: iso, repeat: "weekly" }];
@@ -782,7 +807,7 @@ async function uiTests() {
       const p = digestPlan().filter(x => x.occ === iso), eve = p.find(x => x.kind === "eve"), day = p.find(x => x.kind === "day");
       if (!day || new Date(day.at).getHours() !== 7) throw new Error("Tagesüberblick fehlt oder falsche Zeit");
       if (!eve || new Date(eve.at).getHours() !== 20 || !eve.rows.some(r => r.k === "task" && r.title === "Abend B" && !r.time) || !eve.rows.some(r => r.title === "Abend A")) throw new Error("Abendrückblick: " + JSON.stringify(eve?.lines));
-      if (!applyTaskAction({ act: "tomorrow", occ: iso }) || tk[0].due !== next || tk[1].due !== next || tk[1].time !== "18:00" || tk[2].due !== iso) throw new Error("Alle auf morgen: " + tk.map(t => t.due).join(","));
+      if (!applyTaskAction({ act: "tomorrow", occ: iso }) || tk[0].due !== next || tk[1].due !== next || tk[1].time !== "18:00" || tk[2].due !== iso) throw new Error("Morgen erledigen: " + tk.map(t => t.due).join(","));
     } finally { tk.forEach(x => { const i = TASKS.indexOf(x); if (i >= 0) TASKS.splice(i, 1); }); keys.forEach((k, i) => setSetting(k, was[i])); }
   });
   await step("Ablage im Plan: ohne Geschenke und ohne ausgeblendete Tasks", () => {
@@ -803,6 +828,20 @@ async function uiTests() {
     const n0 = EXTRA.length;
     if (!startDictation({ engine: false })) throw new Error("Blase öffnete nicht");
     await sleep(500);
+    dictateText("Erinnere mich an Fenster putzen");
+    if (document.querySelector('.sheet [data-panel="date"].is-ask')) throw new Error("Task fragt nach dem Datum, obwohl es freiwillig ist");
+    if (document.querySelector('.sheet [data-panel="date"] .vx-ok')) throw new Error("Task ohne Datum trägt eine Plakette am Datum");
+    dictateText("Erstelle einen Reminder mit dem Titel Test um 12 Uhr");
+    if (!document.querySelector('.sheet [data-panel="date"] .vx-ok.is-auto')) throw new Error("ergänztes Datum ohne Auto-Plakette");
+    for (const [t, n] of [["0 Uhr", 1], ["23:59 Uhr", 0]]) { // Uhrzeit heute schon vorbei: morgen
+      dictateText("Erstelle einen Reminder mit dem Titel Test um " + t);
+      const w = addDays(new Date(), n).getDate(), b = document.querySelector('.sheet [data-panel="date"] b').textContent;
+      if (!new RegExp("(^|\\D)" + w + "(\\D|$)").test(b)) throw new Error(t + ": Datum " + b + " statt Tag " + w);
+    }
+    dictateText("Erstelle einen Reminder mit dem Titel Test morgen um 12 Uhr");
+    if (!document.querySelector('.sheet [data-panel="date"] .vx-ok:not(.is-auto)')) throw new Error("gesagtes Datum ohne Haken");
+    dictateText("Termin Fenster putzen");
+    if (!document.querySelector('.sheet [data-panel="date"].is-ask')) throw new Error("Termin fragt nicht nach dem Datum");
     dictateText("Morgen um 15 Uhr Sprachtest bei Praxis Weber eine Stunde vorher erinnern");
     endDictation();
     const sh = document.querySelector(".sheet.is-vx");
@@ -845,6 +884,25 @@ async function uiTests() {
       if (!EXTRA.some(e => e.title === "Serientest" && !e.repeat && e.date === "2026-01-12")) throw new Error("Einzeltermin fehlt");
     });
     for (let i = EXTRA.length - 1; i >= 0; i--) if (EXTRA[i].title === "Serientest") EXTRA.splice(i, 1);
+  }
+  { // Nahtlos: endet, wenn der nächste Termin beginnt; bei Serien nur dieser Tag
+    const n0 = EXTRA.length, day = parseDay("2026-01-12"), mk = (title, start, end, more) => EXTRA.push({ title, calendar: "Privat", date: "2026-01-12", start, end, ...more });
+    const get = t => eventsForWeek(day).find(e => e.title === t && isoDay(e.day) === "2026-01-12"), tab = document.querySelector('[role="tab"][aria-selected="true"]').dataset.view;
+    mk("Nahttest A", "03:10", "04:10", { date: "2026-01-05", repeat: "weekly" }); mk("Nahttest B", "03:55", "05:00"); mk("Nahttest C", "04:15", "04:30");
+    await step("Nahtlos: Knopf nur bei überstehendem Ende", () => {
+      const r = ["A", "B", "C"].map(k => cutTime(get("Nahttest " + k)));
+      if (r.join() !== "03:55,,") throw new Error(r.join());
+      if (cutTime({ ...get("Nahttest A"), feed: true }) || cutTime({ ...get("Nahttest A"), status: "planned" })) throw new Error("Kurs bekam den Knopf");
+    });
+    await step("Nahtlos: nur dieser Tag, Rückgängig stellt her", async () => {
+      openDetail(get("Nahttest A")); click(".detail .dt-cut"); await sleep(400);
+      if (get("Nahttest A").end !== "03:55") throw new Error("Ende: " + get("Nahttest A").end);
+      if (EXTRA[n0].end !== "04:10" || !EXTRA[n0].skip?.includes("2026-01-12")) throw new Error("Serie wurde verändert");
+      if (cutTime(get("Nahttest A"))) throw new Error("überlappt noch");
+      click(".undo button"); await sleep(400);
+      if (get("Nahttest A").end !== "04:10") throw new Error("Rückgängig: " + get("Nahttest A").end);
+    });
+    EXTRA.splice(n0); show(tab, 0, true);
   }
   { // Serie verschieben: Rückfrage, "Alle Termine" verschiebt den Start um dieselben Tage
     const x = { title: "Serientest2", calendar: "Privat", date: "2026-01-05", start: "09:00", end: "10:00", repeat: "weekly" };

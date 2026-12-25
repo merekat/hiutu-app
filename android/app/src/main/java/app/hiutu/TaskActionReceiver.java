@@ -19,6 +19,7 @@ public class TaskActionReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent i) {
         int id = i.getIntExtra(TaskAlarms.EXTRA_ID, -1);
         String act = i.getStringExtra(TaskAlarms.EXTRA_ACT);
+        if ("gone".equals(act)) { if (TaskAlarms.summaryActive(c)) TaskAlarms.summary(c, id); return; } // weggewischt: nur die Sammelmeldung anpassen
         int row = i.getIntExtra(TaskAlarms.EXTRA_ROW, -1);
         JSONObject o;
         if (row >= 0) o = TaskAlarms.markRow(c, id, row); // Kreis im Überblick/Rückblick: die Meldung bleibt, der Task ist darin abgehakt ({ id: Task, occ })

@@ -22,6 +22,7 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    sourceSets { main { res.srcDirs += "src/main/res-icons" } } // Symbole der Meldungen, gebaut mit npm run sync (tools/build-notif-icons.js)
     buildTypes {
         release {
             minifyEnabled true
@@ -36,6 +37,7 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion" // unsichtbare WebView für den Abgleich im Hintergrund (SyncJob)
     implementation 'com.google.firebase:firebase-auth:25.0.0' // gleiche Version wie @capacitor-firebase/authentication: angemeldeter Nutzer für die Aufträge
     implementation 'com.google.firebase:firebase-firestore:27.3.0' // Aufträge aus Benachrichtigungen (TaskActionReceiver)
     testImplementation "junit:junit:$junitVersion"

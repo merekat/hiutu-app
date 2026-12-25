@@ -84,6 +84,13 @@ export function noticeActs(e) {
   else if (e.loc && locKind(e.loc) === "place") out.route = mapsUrl(e);
   return out;
 }
+// Bestätigte Anmeldungen der nächsten Wochen als "Tag|Beginn": Ihre Meldung „Plätze frei“ entfernt TaskAlarms.java, falls sie noch steht
+export function signedUp(now = new Date()) {
+  const out = [];
+  if (studioId()) for (let i = 0, w = mondayOf(now); i < 5; i++, w = addDays(w, 7))
+    eventsForWeek(w).forEach(e => { if (e.booked && !e.cont && e.day && e.start && tuKind(e) && e.day.getTime() + 864e5 > now.getTime()) out.push(`${isoDay(e.day)}|${e.start}`); });
+  return out;
+}
 // Eigene offene Teamup-Termine (Crossfit, Endurance, Yoga), deren Anmeldung bis t1 öffnen kann: Beginn ab now, höchstens 11 Tage nach t1 (das Studio öffnet 10 Tage vorher)
 function tuOpen(now, t1) {
   if (!studioId()) return [];
@@ -127,9 +134,10 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
   for (const e of tuOpen(now, Math.min(t1, t0 + 30 * 864e5))) { // Kurse lädt die App nur für die nächsten Wochen
     const c = classFor(e.day, e.start, tuKind(e));
     if (!(c?.opens > t0 && c.opens <= t1)) continue;
+    const free = Math.max(0, c.max - c.n); // Stand beim letzten Laden der Kurse; max 0 = keine Obergrenze bekannt
     const wd = e.day.toLocaleDateString(LOCALE, { weekday: "short" }).replace(".", ""), dm = tr({ de: `${String(e.day.getDate()).padStart(2, "0")}.${String(e.day.getMonth() + 1).padStart(2, "0")}.`, en: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }), he: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) }); // „Do 31.12.“ wie in Teamup, englisch „Thu 31 Dec“
-    out.push({ id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at: c.opens, cal: e.calendar, ch: "teamup", title: T("Freie Plätze: {0}", e.title), ic: iconPath(iconFor(e)),
-      body: `${wd} ${dm} · ${e.start} · ${T("{0}/{1} belegt", c.n, c.max)}`, act: "signup", url: classLink(c.id), day: isoDay(e.day), start: e.start, name: e.title });
+    out.push({ id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at: c.opens, cal: e.calendar, ch: "teamup", title: c.max ? free > 1 ? T("{0} | {1} Plätze frei", e.title, free) : free ? T("{0} | 1 Platz frei", e.title) : T("{0} | ausgebucht", e.title) : T("{0} | Anmeldung offen", e.title), ic: iconPath(iconFor(e)),
+      body: `${wd} ${dm} · ${T("{0} Uhr", e.start)}`, act: "signup", url: classLink(c.id), day: isoDay(e.day), start: e.start, name: e.title });
   }
   const list = out.sort((a, b) => a.at - b.at).slice(0, max - 1);
   const until = list.length === max - 1 ? list.at(-1).at : t1; // so weit reicht der Plan
@@ -139,7 +147,7 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
   return list;
 }
 // ---------- Tagesüberblick morgens und Abendrückblick (Einstellungen › Benachrichtigungen, beide standardmäßig an) ----------
-// Inhalt wird beim Planen festgehalten (die App plant nach jeder Änderung neu). Morgens: Termine und Tasks des Tages. Abends: nur, wenn Tasks des Tages offen sind, mit „Alle auf morgen“.
+// Inhalt wird beim Planen festgehalten (die App plant nach jeder Änderung neu). Morgens: Termine und Tasks des Tages. Abends: nur, wenn Tasks des Tages offen sind, mit „Morgen erledigen“.
 // Gezeigt werden sie von TaskAlarms.java (Kanal „ueberblick“, leise); kind: "day" | "eve"
 export const DIGEST_DAYS = 30;
 const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
@@ -158,7 +166,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const nEv = n => tr({ de: count(n, "Termin", "Termine"), en: count(n, "event", "events"), he: count(n, "אירוע", "אירועים") }), nTask = n => tr({ de: count(n, "Task", "Tasks"), en: count(n, "task", "tasks"), he: count(n, "משימה", "משימות") });
 // Texte für TaskAlarms.java (Knöpfe, Zählzeilen, Sammelmeldung, Kanäle): mit jeder Planung übergeben wie die Farben; {0} = Zahl
 const nativeTexts = () => ({
-  done: tr({ de: "Erledigt", en: "Done", he: "בוצע" }), move: tr({ de: "Verschieben", en: "Postpone", he: "דחייה" }), tomorrow: tr({ de: "Alle auf morgen", en: "All to tomorrow", he: "הכול למחר" }),
+  done: tr({ de: "Erledigt", en: "Done", he: "בוצע" }), move: tr({ de: "Verschieben", en: "Postpone", he: "דחייה" }), tomorrow: tr({ de: "Morgen erledigen", en: "Do tomorrow", he: "לעשות מחר" }),
   route: ACTS.route, call: ACTS.call, join: ACTS.join, signup: SIGNUP,
   more: T("+ {0} weitere"), sum: T("{0} Meldungen"), ev1: nEv(1), evN: nEv(2).replace("2", "{0}"), task1: nTask(1), taskN: nTask(2).replace("2", "{0}"),
   chEvents: CH.termine, chTasks: CH.aufgaben, chTeamup: CH.teamup, chDigest: CH.ueberblick
@@ -201,9 +209,9 @@ export function takeActions(list) {
 onActions(a => takeActions([a]));
 const calHex = cal => { const v = getComputedStyle(document.documentElement).getPropertyValue(`--caldot-${cal.toLowerCase()}`).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : CAL_COLORS[cal]; };
 // Kreis der Task-Meldungen wie die Tasks in der App: wichtige Rosé-Rot, übrige grau (dunkler als --ds-task-imp-bg/--ds-task-bg, sonst dunkelt Android sie selbst ab)
-// Farben der Meldungen, nur hier: Rosé (wichtige Tasks, Tagesüberblick, Sammelmeldung), Ring wichtiger Tasks im Überblick, Nachtblau (Abendrückblick), Grau (Tasks).
+// Farben der Meldungen, nur hier: Rosé (wichtige Tasks, Tagesüberblick), Schwarz (Sammelmeldung), Ring wichtiger Tasks im Überblick, Nachtblau (Abendrückblick), Grau (Tasks).
 // TaskAlarms.java bekommt sie mit jeder Planung (schedule, colors). Dunkel genug halten: Android dunkelt Kreisfarben mit weniger als 4,5:1 Kontrast zu Weiß ab
-export const NOTIF_HEX = { rose: "#c2405a", roseRing: "#e96f86", night: "#2c3e78", grey: "#6b7487" };
+export const NOTIF_HEX = { rose: "#c2405a", roseRing: "#e96f86", night: "#2c3e78", group: "#1f232b", grey: "#6b7487" };
 export const TASK_HEX = { imp: NOTIF_HEX.rose, norm: NOTIF_HEX.grey };
 // Eintrag für TaskAlarms.java (alle Meldungen der Hülle laufen dort, mit eigenen Knöpfen): Task bzw. Termin, Teamup, „Hiutu kurz öffnen“
 export function nativeItem(a, hex = calHex) {
@@ -213,28 +221,30 @@ export function nativeItem(a, hex = calHex) {
 }
 const TA = LN ? window.Capacitor.Plugins?.TaskAlarms : null; // eigenes Plugin: Tasks mit Uhrzeit, „Erledigt“/„Verschieben“ ohne die App zu öffnen
 let planned = "", planV = -1, planning = false;
-async function planAlarms() {
-  if (!LN || planning) return;
+const HIDDEN = !!window.HiutuBg; // unsichtbar im Hintergrund geladen (SyncJob.java): dort plant nur background.js, nach dem Abgleich
+export async function planAlarms(synced = false) { // liefert die Anzahl der geplanten Meldungen
+  if (!LN || planning || (HIDDEN && !synced)) return;
   planning = true;
   try {
     planV = DATA_V;
     const tu = tuOpen(new Date(), Date.now() + 30 * 864e5).map(e => e.day); // wie in alarmPlan
-    if (tu.length) loadClasses(tu); // Kurse dieser Tage (Anmeldezeit, Belegung); sind sie neu, plant onClasses noch einmal
-    const list = alarmPlan(), dg = TA ? digestPlan() : [], sig = JSON.stringify([...list, ...dg].map(a => [a.id, a.at, a.title, a.body, a.act, a.rows, a.imp, a.ic?.[2]]));
-    if (sig === planned) return;
+    const cl = tu.length ? loadClasses(tu) : null; if (synced) await cl; // Kurse dieser Tage (Anmeldezeit, Belegung); sind sie neu, plant onClasses noch einmal
+    const list = alarmPlan(), dg = TA ? digestPlan() : [], signed = signedUp(), sig = JSON.stringify([signed, ...list, ...dg].map(a => typeof a !== "object" || Array.isArray(a) ? a : [a.id, a.at, a.title, a.body, a.act, a.rows, a.imp, a.ic?.[2]]));
+    if (sig === planned) return list.length + dg.length;
     let p = (await LN.checkPermissions()).display;
     if (p.startsWith("prompt")) p = (await LN.requestPermissions()).display;
     if (p !== "granted") return;
     const rest = TA ? [] : list; // mit TaskAlarms läuft alles dort (eigene Knöpfe); das Plugin nur, falls es fehlt
     const old = (await LN.getPending()).notifications; // früher vom Plugin geplante Termine zuerst weg: sonst käme jede Meldung doppelt, und zusammen mit den neuen läge die App über Androids Grenze von 500 Alarmen
     if (old.length) await LN.cancel({ notifications: old.map(o => ({ id: o.id })) });
-    if (TA) await TA.schedule({ colors: NOTIF_HEX, texts: nativeTexts(), items: [...list.map(a => nativeItem(a)),
+    if (TA) await TA.schedule({ signed, colors: NOTIF_HEX, texts: nativeTexts(), items: [...list.map(a => nativeItem(a)),
       ...dg.map(a => ({ ...a, color: a.kind === "day" ? NOTIF_HEX.rose : NOTIF_HEX.night }))] }); // Kreis des kleinen Symbols: morgens Rot wie wichtige Tasks in der Meldung (TaskAlarms), abends Nachtblau; zu helle Töne dunkelt Android ab, abends Nachtblau (sketch.html › Icons)
     if (rest.length) await LN.schedule({ notifications: rest.map(a => ({
       id: a.id, title: a.title, body: a.body, channelId: a.ch, schedule: { at: new Date(a.at), allowWhileIdle: true },
       iconColor: calHex(a.cal), actionTypeId: a.act || undefined, extra: { day: a.day, start: a.start, title: a.name, url: a.url, urls: a.urls || {} }
     })) });
     planned = sig;
+    return list.length + dg.length;
   } catch (err) { console.warn("Alarme", err); }
   finally { planning = false; }
 }
@@ -272,8 +282,11 @@ if (LN) {
     if (e) setTimeout(() => openDetail(e), 300);
   };
   const APP = window.Capacitor.Plugins?.App;
-  APP?.addListener?.("appUrlOpen", ({ url }) => openTaskUrl(url));
-  APP?.getLaunchUrl?.().then(r => openTaskUrl(r?.url)).catch(() => {});
+  // Beim Kaltstart kommt dieselbe Adresse über beide Wege, und getLaunchUrl liefert sie nach jedem Neuladen der Seite wieder: je Tipp nur einmal ausführen
+  let lastUrl = "", lastAt = 0;
+  const openOnce = url => { if (!url || (url === lastUrl && Date.now() - lastAt < 3000)) return; lastUrl = url; lastAt = Date.now(); openTaskUrl(url); };
+  APP?.addListener?.("appUrlOpen", ({ url }) => { sessionStorage.setItem("launch-url-done", "1"); openOnce(url); });
+  if (!sessionStorage.getItem("launch-url-done")) APP?.getLaunchUrl?.().then(r => { sessionStorage.setItem("launch-url-done", "1"); openOnce(r?.url); }).catch(() => {});
   // Aufträge aus den Knöpfen: von Firestore (jedes Gerät mit offener App) und aus der Warteschlange des Handys (auch ohne Anmeldung oder Netz)
   if (TA) { const take = () => TA.takeQueue().then(r => takeActions(r.actions || [])).catch(() => {}); setTimeout(take, 1200); document.addEventListener("visibilitychange", () => { if (!document.hidden) take(); }); }
   let tuT = 0; onClasses(() => { clearTimeout(tuT); tuT = setTimeout(planAlarms, 500); }); // Kurse neu geladen: Anmeldezeiten können sich geändert haben

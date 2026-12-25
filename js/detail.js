@@ -7,6 +7,7 @@ import {
   closeLayer,
   esc,
   EVREFS,
+  eventsForWeek,
   EXTRA,
   HIDE,
   isoDay,
@@ -16,6 +17,7 @@ import {
   leads,
   locIsLink,
   locPhone,
+  mondayOf,
   parseDay,
   safeUrl,
   saveExtra,
@@ -28,7 +30,7 @@ import {
   splitLinks,
   TASKS
 } from "core";
-import { fmtMin, gridDay, moveEvent, SNAP, suppressClickUntil } from "dnd";
+import { fmtMin, gridDay, moveEvent, SNAP, suppressClickUntil, trimEvent } from "dnd";
 import { $view, tabs } from "dom";
 import { LOCALE, RTL, T, tr } from "i18n";
 import { iconFor, iconHTML } from "icons";
@@ -73,9 +75,18 @@ export const leadText = notify => {
   if (!before.length) return l.includes(0) ? T("Bei Beginn") : "";
   return andJoin(before) + T(" vorher") + (l.includes(0) ? T(", bei Beginn") : "");
 };
+// Überlappt der nächste Termin das Ende von e, liefert das dessen Beginn (dort endet e nach „Nahtlos“), sonst "". Liegt der andere ganz in e, gibt es nichts zu kürzen;
+// Tasks haben kein Ende, Kurse (Teamup) feste Zeiten
+export function cutTime(e, list = eventsForWeek(mondayOf(e.day))) {
+  const fixed = e.reminder || e.allDay || e.holiday || e.night || e.feed || e.booked || e.status === "planned" || e.extra?.dateEnd;
+  if (fixed || !e.start) return "";
+  return list.filter(x => !x.reminder && !x.allDay && !x.hideInWeek && isoDay(x.day) === isoDay(e.day) && x.start > e.start && x.start < e.end && x.end >= e.end).map(x => x.start).sort()[0] || "";
+}
+const cutHTML = at => at && `<button type="button" class="dt-join dt-cut" data-cut="${at}" aria-label="${T("Nahtlos: endet dann um {0}", at)}" title="${T("Nahtlos: endet dann um {0}", at)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h17M12 1v6.5M8.5 4L12 7.5 15.5 4M12 23v-6.5M8.5 20l3.5-3.5 3.5 3.5"/></svg>${T("Nahtlos")}</button>`;
 function detailHTML(e) {
   e = withLink(e);
-  const date = (e.night ? parseDay(e.occ) : e.day).toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" }); // über Mitternacht: der Tag des Beginns, auch im Teil ab 00:00
+  const cut = e.day ? cutHTML(cutTime(e)) : "", dayText = weekday => (e.night ? parseDay(e.occ) : e.day).toLocaleDateString(LOCALE, { weekday, day: "numeric", month: "long" }).replace(".,", ",");
+  const date = cut && dayText("long").length > 21 ? dayText("short") : dayText("long"); // neben „Nahtlos“ langes Datum mit kurzem Wochentag: keine dritte Zeile; über Mitternacht: der Tag des Beginns, auch im Teil ab 00:00
   const when = e.allDay ? T("Ganztägig") : e.reminder ? (e.start ? tr({ de: e.start + " Uhr", en: e.start, he: e.start }) : "") : e.night ? tr({ de: `${e.extra.start} – ${e.extra.end} Uhr (nächster Tag)`, en: `${e.extra.start} – ${e.extra.end} (next day)`, he: `${e.extra.start} – ${e.extra.end} (למחרת)` }) : tr({ de: `${e.start} – ${e.end} Uhr`, en: `${e.start} – ${e.end}`, he: `${e.start} – ${e.end}` });
   const lead = e.notify == null ? "" : leadText(e.notify);
   const rp = e.repeat || e.task?.repeat, rpText = rp ? repeatText(rp) || T("Wiederkehrend") : "";
@@ -84,11 +95,11 @@ function detailHTML(e) {
   const note = e.task?.note || e.extra?.note || ""; // Notiz der Aufgabe bzw. Erinnerung
   const locInfo = locUrl(e.loc);
   const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
-  const row = (icon, inner) => `<div class="dt-row">${svg(icon)}<div>${inner}</div></div>`;
+  const row = (icon, inner, btn = "") => `<div class="dt-row">${svg(icon)}<div>${inner}</div>${btn}</div>`;
   const rows = [
     e.reminder ? "" : wodSlot(e), // Workout of the Day (bzw. Yoga-Kurs) ganz oben, vor dem Datum (wod.js)
     note ? row(`<path d="M5 7h14M5 12h14M5 17h9"/>`, `<span class="dt-notetxt">${linkify(note)}</span>`) : "", // Notiz steht über dem Done-Feld
-    e.reminder && !e.day ? "" : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}${whenLine ? `<small>${whenLine}</small>` : ""}`), // Datum, darunter Uhrzeit und Wiederholung (auch bei Tasks)
+    e.reminder && !e.day ? "" : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}${whenLine ? `<small>${whenLine}</small>` : ""}`, cut), // Datum, darunter Uhrzeit und Wiederholung (auch bei Tasks)
     e.reminder ? "" : joinSlot(e), // Crossfit/Endurance/Yoga unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
     !e.reminder && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, esc(lead)) : "", // ohne Benachrichtigung keine Zeile
     e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer" data-copy="${esc(e.link.trim())}">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}</div>${COPY_BTN}${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
@@ -277,6 +288,13 @@ $detail.addEventListener("click", e => {
     const moved = EVREFS.find(x => x.title === ev.title && x.day && isoDay(x.day) === isoDay(ev.day) && x.start === at);
     if (moved) { detailEv = moved; swapDetail(detailHTML(moved)); } else closeDetail();
     return;
+  }
+  const cut = t.closest(".dt-cut"); // endet, wenn der nächste Termin beginnt
+  if (cut && detailEv) {
+    const ev = detailEv, before = snap();
+    closeDetail();
+    trimEvent(ev, cut.dataset.cut);
+    return offerUndo(T("Endet jetzt um {0}", cut.dataset.cut), before);
   }
   if (groupItems && t.closest(".dt-back")) { detailEv = null; detailMode = "view"; swapDetail(groupHTML(groupItems)); return; }
   const gi = t.closest("[data-gi]");

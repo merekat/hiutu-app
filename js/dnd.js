@@ -299,6 +299,9 @@ function applyMove(ev, day, startMin, endMin, scope, quiet) {
   if (!quiet) offerUndo(endMin != null ? T("Dauer geändert") : T("Verschoben"), before);
 }
 
+// Knopf „Nahtlos“ in den Details: nur dieses Vorkommen endet früher, ohne Rückfrage bei Serien
+export const trimEvent = (ev, end) => applyMove(ev, ev.day, mins(ev.start), mins(end), "one", true);
+
 // Maus: waagerechte Chip-Leisten im Termin-Sheet (Kalender, Benachrichtigung, …) per Ziehen scrollen, wie per Wisch am Handy
 let rowDrag = null;
 document.addEventListener("pointerdown", e => {

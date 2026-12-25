@@ -25,3 +25,4 @@ Thumbs.db
 
 # Android-Hülle: www/ wird aus der Web-App gebaut (npm run sync)
 www/
+android/app/src/main/res-icons/

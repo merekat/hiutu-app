@@ -176,7 +176,7 @@ export default {
   "Tagesüberblick": "Daily overview",
   "Termine und Tasks des Tages. Antippen öffnet die Agenda.": "Today’s events and tasks. Tapping opens Agenda.",
   "Abendrückblick": "Evening review",
-  "Nur wenn Tasks des Tages offen sind. „Alle auf morgen“ verschiebt sie, ohne die App zu öffnen.": "Only if tasks for today are still open. “All to tomorrow” moves them without opening the app.",
+  "Nur wenn Tasks des Tages offen sind. „Morgen erledigen“ verschiebt sie, ohne die App zu öffnen.": "Only if tasks for today are still open. “Do tomorrow” moves them without opening the app.",
   "Termine": "Events",
   "Zum Ende des Termins entfernen": "Remove when the event ends",
   "An: Die Meldung verschwindet, sobald der Termin endet.": "On: the notification disappears as soon as the event ends.",

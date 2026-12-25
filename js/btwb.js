@@ -141,7 +141,7 @@ export function rankList(rows, rx = null, sex = "", sexFn = sexOf) {
 }
 // Lohnt eine Rangliste? Bei „For Quality“ und Ähnlichem steht fast überall nur „Completed“
 const ranked = rows => { const n = rankList(rows).length; return n > 1 && n >= rows.length / 3; };
-// Geschlecht je Name ("m" | "w"): aus den Bestenlisten des Widgets (nur gut ein Drittel der Mitglieder), sammelt sich mit jedem Abruf.
+// Geschlecht je Name ("m" | "w"): nur mit Anmeldung bei BTWB (unten), aus den Ergebnis-Seiten und nebenbei den Bestenlisten des Widgets (nur gut ein Drittel der Mitglieder).
 // Angaben über andere Personen: eigener Schlüssel, nur auf diesem Gerät, nicht in SYNC_KEYS und nicht in den Einstellungen
 const SEX = "btwb-sex", nameKey = n => String(n).trim().replace(/\s+/g, " ").toLowerCase();
 let sexMap = {};
@@ -150,12 +150,63 @@ export function learnSex(pairs) { // [[Name, "m"|"w"]]
   let n = 0;
   for (const [name, s] of pairs) { const k = nameKey(name); if (k && sexMap[k] !== s) { sexMap[k] = s; n++; } }
   if (n) try { localStorage.setItem(SEX, JSON.stringify(sexMap)); } catch {}
+  return n;
 }
 export const btwbSex = () => getSetting("btwbSex", ""); // eigene Angabe (Einstellungen)
 export const sexOf = name => (isMe(name) && btwbSex()) || sexMap[nameKey(name)] || "";
 export const btwbMe = () => String(getSetting("btwbMe", "")).trim().replace(/\s+/g, " ");
 export const isMe = name => !!btwbMe() && name.trim().replace(/\s+/g, " ").toLowerCase() === btwbMe().toLowerCase();
 export const btwbNames = () => [...new Set(Object.values(cache).flatMap(c => c.entries).flatMap(e => e.r || []).map(r => r[0]))].sort((a, b) => a.localeCompare(b)); // Vorschläge für „Dein Name in BTWB“
+
+// ---------- Freiwillige Anmeldung bei BTWB (nur Android-Hülle, BtwbPlugin.java) ----------
+// Nur angemeldet zeigt BTWB, wer bei den Männern und wer bei den Frauen steht. Das Passwort sieht Hiutu nie; auf dem Gerät bleibt nur das Cookie der Anmeldung.
+// Ohne Anmeldung stehen alle in einer Liste. Stand { at, lost }: angemeldet seit, abgelaufen am; nur auf diesem Gerät (nicht in SYNC_KEYS)
+const LOGIN = "btwb-login", PAGES = "btwb-pages", AGAIN = 6 * 36e5;
+const local = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } }, keep = (k, v) => { try { if (v) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch {} };
+let login = local(LOGIN), pages = local(PAGES) || {}; // pages: Ergebnis-Seite → zuletzt geladen
+const shellBtwb = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.Btwb;
+export const canLogin = () => !!shellBtwb();
+export const btwbLogin = () => login;
+export async function btwbSignIn(texts) {
+  const url = Object.keys(cache).sort().reverse().flatMap(k => cache[k].entries).find(e => e.u)?.u; // gilt eine frühere Anmeldung noch, braucht es das Fenster nicht (BTWB zeigt seine Anmeldeseite auch Angemeldeten)
+  if (!(url && (await shellBtwb().page({ url })).state === "ok") && !(await shellBtwb().login(texts)).ok) return false;
+  login = { at: Date.now() }; pages = {}; keep(LOGIN, login); keep(PAGES, null);
+  lookup(Object.keys(cache)); redrawAll();
+  return true;
+}
+export async function btwbSignOut() { await shellBtwb().logout(); login = null; sexMap = {}; pages = {}; [LOGIN, PAGES, SEX].forEach(k => keep(k, null)); redrawAll(); }
+// Reicht die Zuordnung für getrennte Listen? Höchstens jeder Zehnte darf fehlen, sonst stehen lieber alle in einer Liste
+export const enoughKnown = (names, sexFn = sexOf) => names.filter(n => !sexFn(n)).length <= names.length / 10;
+export const sexReady = parts => !!login && enoughKnown([...new Set(parts.flatMap(p => p.rows ? rankList(p.rows).map(r => r.name) : []))]);
+// Ergebnis-Seite (angemeldet) → [[Name, "m"|"w"]]: je Platz eine Liste, zuerst der Mann, dann die Frau; ein leerer Platz ist ein leeres li
+export const parseResultPage = html => [...new DOMParser().parseFromString(String(html || ""), "text/html").querySelectorAll("#list-results ul.leaderboard")]
+  .flatMap(ul => [...ul.children].filter(x => x.tagName === "LI").slice(0, 2).map((li, i) => [li.querySelector(".user_name")?.textContent.trim() || "", i ? "w" : "m"])).filter(x => x[0]);
+// Nachsehen nur, wenn in einer Rangliste ein unbekannter Name steht; eine Seite nach der anderen, dieselbe frühestens nach sechs Stunden wieder
+const queue = new Set();
+let looking = false;
+const redrawAll = () => Object.keys(cache).forEach(k => listeners.forEach(fn => fn(k)));
+async function lookup(keys) {
+  if (!login || login.lost || !shellBtwb()) return;
+  keys.forEach(k => queue.add(k));
+  if (looking) return;
+  looking = true;
+  let n = 0;
+  try {
+    while (queue.size && login && !login.lost) {
+      const k = [...queue].sort().at(-1); queue.delete(k); // die neuesten Tage zuerst
+      for (const e of cache[k]?.entries || []) {
+        if (!e.u || !e.r || !ranked(e.r) || Date.now() - (pages[e.u] || 0) < AGAIN || !rankList(e.r).some(r => !sexOf(r.name))) continue;
+        const r = await shellBtwb().page({ url: e.u + (e.u.includes("?") ? "&" : "?") + "p=" });
+        if (!login) return;
+        if (r.state === "login") { login = { ...login, lost: Date.now() }; keep(LOGIN, login); redrawAll(); return; }
+        if (r.state !== "ok") return; // keine Verbindung: beim nächsten Öffnen
+        n += learnSex(parseResultPage(r.html));
+        pages[e.u] = Date.now(); keep(PAGES, Object.fromEntries(Object.entries(pages).slice(-150)));
+        await new Promise(x => setTimeout(x, 300));
+      }
+    }
+  } catch {} finally { looking = false; queue.clear(); if (n && login) redrawAll(); }
+}
 
 // ---------- Schlüssel und Track aus der WOD-Seite der Box lesen (Ausfüllhilfe in den Einstellungen) ----------
 // Seitenquelltext → { key, track } (leer, was fehlt). Boxen binden das Widget mit data-api_key und data-track_ids ein, mit oder ohne Anführungszeichen
@@ -186,12 +237,12 @@ export async function findBtwb(input, load = pageText) {
 }
 
 // ---------- Abruf und Zwischenspeicher (lokal, nicht abgeglichen) ----------
-// Zwischenspeicher je Tag: { "2026-12-22": { at, entries: [{ t, name, desc, n, r }] } }; r = Ergebnisse [Name, Text, Rx, Bestleistung].
+// Zwischenspeicher je Tag: { "2026-12-22": { at, entries: [{ t, name, desc, r, u }] } }; r = Ergebnisse [Name, Text, Rx, Bestleistung], u = Ergebnis-Seite bei BTWB.
 // Abgerufen zwei Tage nach Ende des Tages (Nachzügler tragen später ein): endgültig; sonst frischt ein Abruf nach 15 Minuten auf.
-// „-4“: Geschlecht steht nicht mehr hier, sondern in btwb-sex. „-3“: seit der Rangliste mit Ergebnissen. „-2“: die erste Fassung hat wegen falscher Zählrichtung (days zählt rückwärts) Tage leer gespeichert; der alte Speicher wird verworfen.
-const CACHE = "btwb-cache-4", KEEP_DAYS = 60, FRESH = 15 * 60e3;
+// „-5“: mit Adresse der Ergebnis-Seite. „-4“: Geschlecht steht nicht mehr hier, sondern in btwb-sex. „-3“: seit der Rangliste mit Ergebnissen. „-2“: die erste Fassung hat wegen falscher Zählrichtung (days zählt rückwärts) Tage leer gespeichert; der alte Speicher wird verworfen.
+const CACHE = "btwb-cache-5", KEEP_DAYS = 60, FRESH = 15 * 60e3;
 let cache = {};
-try { cache = JSON.parse(localStorage.getItem(CACHE) || "{}") || {}; ["btwb-cache", "btwb-cache-2", "btwb-cache-3"].forEach(k => localStorage.removeItem(k)); } catch { cache = {}; }
+try { cache = JSON.parse(localStorage.getItem(CACHE) || "{}") || {}; ["btwb-cache", "btwb-cache-2", "btwb-cache-3", "btwb-cache-4"].forEach(k => localStorage.removeItem(k)); } catch { cache = {}; }
 const saveCache = () => {
   const min = isoOf(new Date(Date.now() - KEEP_DAYS * 864e5));
   try { localStorage.setItem(CACHE, JSON.stringify(Object.fromEntries(Object.entries(cache).filter(([k]) => k >= min)))); } catch {} // ältere Tage bleiben nur bis zum Neuladen im Speicher
@@ -212,7 +263,7 @@ export function wodState(day, kind) {
 const dayEnd = k => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10) + 1).getTime();
 const stale = k => !cache[k] || (cache[k].at < dayEnd(k) + 2 * 864e5 && Date.now() - cache[k].at >= FRESH); // erst zwei Tage nach Ende des Tages abgerufen gilt als endgültig
 const resultsOf = w => {
-  learnSex([...(w?.wod_leaderboard?.male_results || []).map(r => [r.member_name, "m"]), ...(w?.wod_leaderboard?.female_results || []).map(r => [r.member_name, "w"])]);
+  if (login) learnSex([...(w?.wod_leaderboard?.male_results || []).map(r => [r.member_name, "m"]), ...(w?.wod_leaderboard?.female_results || []).map(r => [r.member_name, "w"])]);
   return (w?.wod_recent_results || []).map(r => [r.member_name || "", String(r.result || "").slice(0, 200), r.is_prescribed ? 1 : 0, r.is_personal_record ? 1 : 0]).filter(r => r[0]);
 };
 function fetchDays(keys, force) {
@@ -226,7 +277,7 @@ function fetchDays(keys, force) {
       if (!r.ok) throw new Error("Antwort " + r.status);
       const sets = (await r.json()).wodsets || [], at = Date.now();
       for (const k of keys) {
-        const entries = sets.filter(s => s.date === k).flatMap(s => s.entries || []).map(e => ({ t: e.wod_title || "", name: e.workout?.workout_name || "", desc: e.workout?.workout_description || "", r: resultsOf(e.workout) }));
+        const entries = sets.filter(s => s.date === k).flatMap(s => s.entries || []).map(e => ({ t: e.wod_title || "", name: e.workout?.workout_name || "", desc: e.workout?.workout_description || "", r: resultsOf(e.workout), u: /^https:\/\/www\.beyondthewhiteboard\.com\//.test(e.workout?.wod_results_url || "") ? e.workout.wod_results_url : "" }));
         cache[k] = { at, entries }; failed.delete(k);
       }
       saveCache();
@@ -234,6 +285,7 @@ function fetchDays(keys, force) {
       for (const k of keys) if (!cache[k]) failed.set(k, force ? (failed.get(k) || 0) + 1 : Math.max(1, failed.get(k) || 0)); // mit gespeicherter Kopie bleibt die Kopie stehen
     } finally { keys.forEach(k => busy.delete(k)); }
     keys.forEach(k => listeners.forEach(fn => fn(k)));
+    lookup(keys);
   })();
   keys.forEach(k => busy.set(k, p));
   keys.forEach(k => listeners.forEach(fn => fn(k))); // „Wird geladen …“ zeigen
@@ -244,7 +296,7 @@ export function loadWod(day, force = false) {
   const k = isoOf(day);
   if (!btwbReady()) return Promise.resolve();
   if (busy.has(k)) return busy.get(k);
-  if (!force && !stale(k)) return Promise.resolve();
+  if (!force && !stale(k)) { lookup([k]); return Promise.resolve(); }
   return fetchDays([k], force);
 }
 // Im Hintergrund vorladen (Plan, Agenda): alle Tage, die noch fehlen oder veraltet sind, in einem Abruf (höchstens 31 Tage am Stück)

@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CopyPlugin.class); // eigenes Plugin (Zwischenablage, detail.js)
         registerPlugin(SpeechPlugin.class); // eigenes Plugin (Spracheingabe: Androids Spracherkennung, dictate.js)
         registerPlugin(TaskAlarmsPlugin.class); // eigenes Plugin (Tasks mit Uhrzeit: Alarme und Knöpfe, notify.js)
+        registerPlugin(BtwbPlugin.class); // eigenes Plugin (Anmeldung bei Beyond the Whiteboard, btwb.js)
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         SyncJob.ensure(this); // Abgleich im Hintergrund

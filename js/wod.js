@@ -1,7 +1,7 @@
 // Workout of the Day in der Detailansicht von Crossfit- und Endurance-Terminen (Daten: btwb.js, Gestaltung nach sketch.html#wod)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Die Detailansicht setzt wodSlot(e) ein; Nachladen, „Tippen zum Laden“ und das Aufklappen langer Hinweise erledigt dieses Modul selbst.
-import { btwbMe, btwbReady, btwbSex, isMe, loadWod, onWod, preloadWods, rankList, sexOf, wodKind, wodState } from "btwb";
+import { btwbLogin, btwbMe, btwbReady, btwbSex, isMe, loadWod, onWod, preloadWods, rankList, sexReady, wodKind, wodState } from "btwb";
 import { addDays, esc, eventsForWeek, EVREFS, isoDay, parseDay } from "core";
 import { dirX, LANG, LOCALE, T, tr } from "i18n";
 import { iconHTML } from "icons";
@@ -102,7 +102,8 @@ const partHTML = (p, i, sex) => `<div class="wod-part${p.key ? "" : " is-solo"}"
 // ---------- Ranking: je Teil eine Rangliste, Rx und Scaled getrennt; Männer oder Frauen ----------
 // Auswahl je Platz (Tag und Art), gilt nur, solange die Details offen sind: tab "w"/"r", rx je Teil, sex "m"/"w"
 const VIEW = new Map(), viewOf = key => VIEW.get(key) || VIEW.set(key, { tab: "w", rx: {} }).get(key);
-const sexSel = v => v.sex ?? btwbSex(); // eigene Angabe aus den Einstellungen, bis man umschaltet; ohne Angabe stehen alle in einer Liste
+// Männer/Frauen getrennt nur mit Anmeldung bei BTWB und wenn die Zuordnung für diesen Tag reicht (v.can, btwb.js sexReady); sonst alle in einer Liste, und im Workout gilt die eigene Angabe aus den Einstellungen
+const sexSel = v => v.can ? v.sex ?? btwbSex() : "", workSex = v => v.can ? sexSel(v) : btwbSex();
 const segHTML = (attr, cur, opts, name) => `<span class="wod-seg" role="group" aria-label="${name}">${opts.map(([v, t, l]) => `<button type="button" ${attr}="${v}" aria-pressed="${String(cur) === String(v)}"${l ? ` aria-label="${l}"` : ""}>${t}</button>`).join("")}</span>`;
 const MALE = svg(`<circle cx="9.5" cy="14.5" r="5.5"/><path d="M13.5 10.5L20 4M14.5 4H20v5.5"/>`), FEMALE = svg(`<circle cx="12" cy="8.5" r="5.5"/><path d="M12 14v8M8.3 18.3h7.4"/>`);
 const sexSeg = v => segHTML("data-sex", sexSel(v), [["m", MALE, T("Männer")], ["w", FEMALE, T("Frauen")]], T("Männer oder Frauen"));
@@ -163,17 +164,21 @@ function rankHTML(p, i, v) {
   <div class="wod-top"><span class="wod-type">${esc(p.type)}</span><span class="rk-sw">${groups.length > 1 ? segHTML(`data-part="${i}" data-rx`, rx, [[1, "Rx"], [0, "Scaled"]], T("Wertung")) : `<span class="rk-one">${rx ? "Rx" : "Scaled"}</span>`}</span></div>
   <div class="rk-body">${list.length ? `<ol class="rk${spin ? " rk-wheel" : ""}"${spin ? ` data-at="${me < 0 ? 2 : me}" tabindex="0" aria-label="${T("Ranking")}"` : ""}>${list.map(rankRow).join("")}</ol>` : `<p class="rk-note">${T("Keine Ergebnisse in dieser Auswahl")}</p>`}</div></div>`;
 }
-const rankPage = (parts, v) => `${parts.map((p, i) => p.rows ? rankHTML(p, i, v) : "").join("")}${btwbMe() ? "" : `<p class="rk-note">${T("Trag deinen BTWB-Namen in den Einstellungen ein, dann siehst du deinen Platz.")}</p>`}`;
+const rankPage = (parts, v) => `${btwbLogin()?.lost && !v.can ? `<p class="rk-note">${T("Deine Anmeldung bei BTWB ist abgelaufen. Melde dich in den Einstellungen neu an, dann siehst du Männer und Frauen wieder getrennt.")}</p>` : ""}${parts.map((p, i) => p.rows ? rankHTML(p, i, v) : "").join("")}${btwbMe() ? "" : `<p class="rk-note">${T("Trag deinen BTWB-Namen in den Einstellungen ein, dann siehst du deinen Platz.")}</p>`}`;
 // Umschalter nur, wenn es Workout und Ranking gibt; sonst steht da, was es gibt. Beide Seiten liegen übereinander, die verdeckte hat keine Höhe
 function bodyHTML(parts, key) {
   const v = viewOf(key), work = parts.some(p => p.lines.length || p.note || p.dur), rank = parts.some(p => p.rows);
-  if (!rank) return parts.map((p, i) => partHTML(p, i, sexSel(v))).join("");
+  if (!rank) return parts.map((p, i) => partHTML(p, i, workSex(v))).join("");
   if (!work) return rankPage(parts, v);
   const r = v.tab === "r", tab = (k, t) => `<button type="button" role="tab" aria-selected="${v.tab === k}" data-wtab="${k}">${t}</button>`;
   return `<div class="wod-tabs" role="tablist">${tab("w", T("Workout"))}${tab("r", T("Ranking"))}</div>
-  <div class="wod-view"><div class="wod-page" role="tabpanel"${r ? " inert" : ""}>${parts.map((p, i) => partHTML(p, i, sexSel(v))).join("")}</div><div class="wod-page" role="tabpanel"${r ? "" : " inert"}>${rankPage(parts, v)}</div></div>`;
+  <div class="wod-view"><div class="wod-page" role="tabpanel"${r ? " inert" : ""}>${parts.map((p, i) => partHTML(p, i, workSex(v))).join("")}</div><div class="wod-page" role="tabpanel"${r ? "" : " inert"}>${rankPage(parts, v)}</div></div>`;
 }
-const boxHTML = (kind, parts, fresh, key) => `<div class="dt-wod${fresh ? " is-new" : ""}" style="--p:${+(viewOf(key).tab === "r")}"><div class="wod-hd">${BOARD}<a class="wod-ttl" href="${btwbHref()}" target="_blank" rel="noopener" title="${T("Beyond the Whiteboard öffnen")}">${label(kind)}</a>${parts.some(p => p.rows || p.lines.some(l => [l.rep, l.name, l.ld].some(x => forSex(x, "m") !== forSex(x, "")))) ? sexSeg(viewOf(key)) : ""}</div>${bodyHTML(parts, key)}</div>`;
+const boxHTML = (kind, parts, fresh, key) => {
+  const v = viewOf(key); v.can = sexReady(parts);
+  const on = v.can && parts.some(p => p.rows || p.lines.some(l => [l.rep, l.name, l.ld].some(x => forSex(x, "m") !== forSex(x, "")))); // Umschalter nur, wenn er etwas ändert
+  return `<div class="dt-wod${fresh ? " is-new" : ""}" style="--p:${+(viewOf(key).tab === "r")}"><div class="wod-hd">${BOARD}<a class="wod-ttl" href="${btwbHref()}" target="_blank" rel="noopener" title="${T("Beyond the Whiteboard öffnen")}">${label(kind)}</a>${on ? sexSeg(v) : ""}</div>${bodyHTML(parts, key)}</div>`;
+};
 // Ohne WOD: keine blaue Box, sondern eine Zeile wie Datum und Ort, damit „liegt vor“ und „liegt nicht vor“ auf einen Blick zu unterscheiden sind
 const rowHTML = (kind, text, icon = BOARD, cls = "", attrs = "") => `<div class="dt-row wod-row${cls}"${attrs}>${icon}<div>${label(kind)}<small>${text}</small></div></div>`;
 const TAP = ' role="button" tabindex="0"';

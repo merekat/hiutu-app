@@ -60,7 +60,7 @@ import { renderTray, show, tintPast, trayOpen } from "shell";
 import { getSetting, readStore, saveLocal, setSetting } from "store";
 import { dbStatus, exportBackup, listBackups, onDb, signIn, signOutDb, syncAgain } from "db";
 import { serviceOn, serviceRivals, SERVICES, setService } from "services";
-import { btwbMe, btwbNames, btwbReady, findBtwb, isMe, resetBtwb } from "btwb";
+import { btwbLogin, btwbMe, btwbNames, btwbReady, btwbSignIn, btwbSignOut, canLogin, findBtwb, isMe, resetBtwb } from "btwb";
 import { feedStatus, feedUrl, loadFeed, onFeed, TEAMUP_STUDIO } from "teamup";
 import { overlayState, requestOverlay } from "applinks";
 import { buildTemplates, defaultTemplates, loadTemplates, saveTemplates } from "templates";
@@ -404,11 +404,29 @@ const PAGES = {
       <p class="st-sec">${T("Ranking")}</p>
       <div class="st-list">
         ${setBox(T("Dein Name in BTWB"), T("Genau wie in der Rangliste deiner Box. Hiutu hebt damit deinen Platz hervor."), `${comboIn("btwbMe", `data-sk="btwbMe" data-kind="text" value="${esc(me)}" spellcheck="false" aria-label="${T("Dein Name in BTWB")}"`)}${me && names.length ? `<p class="pn-hint">${names.some(isMe) ? T("In den Ranglisten gefunden.") : T("In den geladenen Ranglisten noch nicht gefunden.")}</p>` : ""}`)}
-        ${setBox(T("Dein Geschlecht"), T("Danach öffnet sich das Ranking mit den Männern oder den Frauen."), seg("btwbSex", [[T("Männlich"), "m"], [T("Weiblich"), "w"]], ""))}
+        ${setBox(T("Dein Geschlecht"), T("Danach richten sich die Gewichte im Workout, z. B. 60 statt 60/42,5 kg. Sind Männer und Frauen getrennt, öffnet sich das Ranking mit deiner Gruppe."), seg("btwbSex", [[T("Männlich"), "m"], [T("Weiblich"), "w"]], ""))}
+      </div>
+      <p class="st-sec">${T("Männer und Frauen getrennt")}</p>
+      <div class="st-list">
+        ${setBox(T("Mit deinem BTWB-Konto anmelden"), T("Freiwillig. Beyond the Whiteboard zeigt nur angemeldeten Mitgliedern, wer bei den Männern und wer bei den Frauen steht. Ohne Anmeldung stehen im Ranking alle in einer Liste."), loginHTML())}
       </div>`);
   }
 };
 
+// Anmeldung bei BTWB: wofür das Passwort gebraucht wird, was gespeichert wird, Stand und Knopf
+function loginHTML() {
+  const l = btwbLogin(), day = t => new Date(t).toLocaleDateString(LOCALE, { day: "numeric", month: "long" });
+  const why = [[T("Wofür dein Passwort?"), T("Nur für die Anmeldung bei Beyond the Whiteboard. Du gibst es auf deren Seite ein. Hiutu liest es nicht und speichert es nicht.")],
+    [T("Was macht Hiutu damit?"), T("Taucht im Ranking ein neuer Name auf, sieht Hiutu in den Ergebnissen deiner Box nach, ob er bei den Männern oder den Frauen steht. Eingetragen oder geändert wird dort nichts.")],
+    [T("Was bleibt gespeichert?"), T("Dass du angemeldet bist und wer zu welcher Gruppe gehört. Beides bleibt nur auf diesem Gerät. Beim Abmelden löscht Hiutu es.")]];
+  return `<dl class="st-why">${why.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
+    ${!canLogin() ? `<p class="pn-hint">${T("Die Anmeldung geht nur in der Android-App.")}</p>` : `${l ? `<p class="pn-hint" role="status">${l.lost ? T("Die Anmeldung vom {0} ist am {1} abgelaufen.", day(l.at), day(l.lost)) : T("Angemeldet seit {0}.", day(l.at))}</p>` : ""}
+    <div class="st-actions">${l && !l.lost ? "" : `<button type="button" class="st-save" data-act="btwbLogin">${l ? T("Neu anmelden") : T("Bei BTWB anmelden")}</button>`}${l ? `<button type="button" class="st-link" data-act="btwbLogout">${T("Abmelden")}</button>` : ""}</div>`}`;
+}
+async function btwbAccount(out) {
+  try { if (out) await btwbSignOut(); else if (!await btwbSignIn({ info: T("Melde dich bei Beyond the Whiteboard an. Hiutu liest und speichert dein Passwort nicht."), cancel: T("Abbrechen"), rtl: RTL })) return; } catch { return; }
+  if (settingsOpen && page === "svc-btwb") keepScroll();
+}
 // Schlüssel und Track aus der Webseite der Box lesen; was fehlt, sagt der Hinweis unter dem Feld
 async function fillBtwb() {
   const inp = $set.querySelector('[data-f="btwbUrl"]'), hint = $set.querySelector("[data-bf]"), btn = $set.querySelector('[data-act="btwbFind"]');
@@ -652,6 +670,7 @@ $set.addEventListener("click", e => {
   }
   if (page === "cals" && listsClick(t, keepScroll)) return;
   if (act === "btwbFind") { fillBtwb(); return; }
+  if (act === "btwbLogin" || act === "btwbLogout") { btwbAccount(act === "btwbLogout"); return; }
   if (act === "teamupFetch") { loadFeed(true); return; }
   if (act === "overlay") { requestOverlay(); return; }
   if (act === "dbIn") { signIn(); return; }

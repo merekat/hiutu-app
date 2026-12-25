@@ -25,6 +25,9 @@ const V = [
   { t: "Ranking", w: "Alle Plätze zum Scrollen, ich in der Mitte.", n: 14, wait: 2, status: "done", tab: "r" },
   { t: "Ranking, ich bin Erster", w: "Die Liste beginnt mit Platz 1.", n: 14, wait: 2, status: "done", tab: "r", me: "Jonas Keller" },
   { t: "Ranking, ich bin Letzter", w: "Die Liste endet mit dem letzten Platz.", n: 14, wait: 2, status: "done", tab: "r", me: "Tim Lorenz" },
+  { t: "Ohne Anmeldung bei BTWB", w: "Alle in einer Liste, kein Umschalter.", n: 14, wait: 2, status: "done", tab: "r", solo: true, part: true },
+  { t: "Ohne Anmeldung, Workout", w: "Gewichte nach „Dein Geschlecht“.", n: 14, status: "done", solo: true, part: true },
+  { t: "Anmeldung abgelaufen", w: "Hinweis, solange viele Namen unbekannt sind.", n: 14, status: "done", tab: "r", lost: true, part: true },
   { t: "Belegung: Plätze frei", w: "Anmeldung offen: Belegung rechts neben dem Datum, Tipp öffnet den Kurs.", n: 9 },
   { t: "Belegung: Voll, Warteliste", w: "Neben dem Datum 14/14, neben der Uhrzeit „2 warten“.", n: 14, wait: 2 },
   { t: "Belegung: Anmeldung noch zu", w: "Keine Belegung, nur ab wann es losgeht.", n: 0, opens: 5.5 },
@@ -36,6 +39,7 @@ const MEN = ["Jonas Keller", "Tobias Renner", "Felix Brandt", "Max Beispiel", "B
 function boot(v, MEN, WOMEN) {
   const mem = new Map(Object.entries({ "settings-v1": JSON.stringify({ "svc-btwb": true, btwbKey: "sketch-key", btwbTrack: "1", btwbMe: v.me || "Paul Hartmann", btwbSex: v.sex ?? "m", "svc-teamup": true, teamupStudio: "https://goteamup.com/p/1-sketch/c/schedule" }), "hide-dummy": "1" }));
   const now = new Date(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), two = n => String(n).padStart(2, "0"), iso = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`; // morgen: sonst wäre der Kurs abends schon vorbei
+  if (!v.solo) { mem.set("btwb-login", JSON.stringify({ at: Date.now(), ...(v.lost ? { lost: Date.now() } : {}) })); if (!v.lost) mem.set("btwb-sex", JSON.stringify(Object.fromEntries([...MEN.map(n => [n.toLowerCase(), "m"]), ...WOMEN.map(n => [n.toLowerCase(), "w"])]))); }
   mem.set("teamup-classes", JSON.stringify({ [iso]: { at: Date.now(), list: [{ id: 1, name: v.title || "WOD", start: new Date(day).setHours(18), n: v.n, max: 14, wait: v.wait || 0, opens: v.opens ? Date.now() + v.opens * 36e5 : 0, closes: 0 }] } }));
   const store = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, x) => void mem.set(k, String(x)), removeItem: k => void mem.delete(k), clear: () => mem.clear(), key: i => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
   Object.defineProperty(window, "localStorage", { value: store, configurable: true });

@@ -33,6 +33,13 @@
 
         </activity>
 
+        <!-- Freiwillige Anmeldung bei Beyond the Whiteboard (BtwbPlugin.java) -->
+        <activity
+            android:name=".BtwbLoginActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -1361,6 +1361,9 @@ main.scroll::-webkit-scrollbar { display: none; }
 .st-sw i:nth-child(1) { inset-inline-start: 8px; width: 46%; background: linear-gradient(135deg, var(--a1), var(--a2)); }
 .st-sw i:nth-child(2) { inset-inline-end: 8px; width: 28%; background: linear-gradient(145deg, var(--w1), var(--w2)); }
 .st-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.st-why { margin: 4px 0 10px; font-size: 13px; line-height: 1.4; }
+.st-why dt { font-weight: 600; color: var(--fg); }
+.st-why dd { margin: 0 0 8px; color: var(--muted); }
 .pn-hint + .st-actions { margin-top: 14px; } /* Abstand zwischen Hinweis- oder Fehlertext und Knopf */
 .st-link { font-size: 13px; color: var(--muted); text-decoration: underline; padding: 8px 2px; }
 .st-form { display: flex; flex-direction: column; gap: 10px; }

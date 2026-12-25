@@ -59,6 +59,8 @@ import { initWheels, pickRow, wheelHTML, wheelInput } from "wheel";
 import { renderTray, show, tintPast, trayOpen } from "shell";
 import { getSetting, readStore, saveLocal, setSetting } from "store";
 import { dbStatus, exportBackup, listBackups, onDb, signIn, signOutDb, syncAgain } from "db";
+import { serviceOn, serviceRivals, SERVICES, setService } from "services";
+import { btwbMe, btwbNames, btwbReady, findBtwb, isMe, resetBtwb } from "btwb";
 import { feedStatus, feedUrl, loadFeed, onFeed, TEAMUP_STUDIO } from "teamup";
 import { overlayState, requestOverlay } from "applinks";
 import { buildTemplates, defaultTemplates, loadTemplates, saveTemplates } from "templates";
@@ -117,12 +119,12 @@ const iconPickerHTML = (field, value) => `<div class="st-icon" data-picker="${fi
 const refreshViews = () => show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
 
 const dbSub = () => { const s = dbStatus(); return s.state === "in" ? s.email : s.state === "error" ? T("Fehler beim Abgleich") : s.linked ? T("Abgemeldet") : T("Nicht verbunden"); };
-const TITLES = { main: T("Einstellungen"), general: T("Allgemein"), cals: T("Kalender und Listen"), colors: T("Design"), templates: T("Vorlagen und Symbole"), tplEdit: T("Vorlage"), auto: T("Automatismen"), notify: T("Benachrichtigungen"), keys: T("Tastenkürzel"), sync: T("Konto") };
+const TITLES = { main: T("Einstellungen"), general: T("Allgemein"), cals: T("Kalender und Listen"), colors: T("Design"), templates: T("Vorlagen und Symbole"), tplEdit: T("Vorlage"), auto: T("Automatismen"), ...Object.fromEntries(SERVICES.map(s => ["svc-" + s.id, s.name])), notify: T("Benachrichtigungen"), keys: T("Tastenkürzel"), sync: T("Konto") };
 let lastPage = "main";
-const pageRank = p => p === "main" ? 0 : p === "tplEdit" ? 2 : 1;
+const parentOf = p => p === "tplEdit" ? "templates" : p.startsWith("svc-") ? "auto" : "main"; // wohin „Zurück“ führt
 function render() {
   const h0 = $set.hidden ? 0 : $set.offsetHeight; // Höhe vor dem Seitenwechsel: das Fenster wächst bzw. schrumpft weich auf die neue Höhe
-  const back = page !== "main" ? `<button type="button" class="st-back" data-go="${page === "tplEdit" ? "templates" : "main"}" aria-label="${T("Zurück")}"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>` : "";
+  const back = page !== "main" ? `<button type="button" class="st-back" data-go="${parentOf(page)}" aria-label="${T("Zurück")}"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>` : "";
   queueMicrotask(showOverlay);
   $set.innerHTML = `<div class="st-top"><div class="sh-grab"></div><div class="pn-head">${back}<b>${TITLES[page]}</b><button type="button" class="sh-x" data-close aria-label="${T("Schließen")}">${xSVG}</button></div></div><div class="st-body">${PAGES[page]()}</div>`;
   if (page !== lastPage) { // Seitenwechsel: Inhalt gleitet von oben nach unten herein
@@ -177,6 +179,8 @@ async function showOverlay() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) showOverlay(); });
 // Einstellungs-Bausteine: Auswahl-Reihe (seg), Zahl/Zeit/Text-Feld, Schalter
 const seg = (key, opts, def) => { const cur = JSON.stringify(getSetting(key, def)); return `<div class="st-seg" data-sseg="${key}">${opts.map(([l, v]) => `<button type="button" class="${JSON.stringify(v) === cur ? "is-on" : ""}" data-v="${esc(JSON.stringify(v))}">${l}</button>`).join("")}</div>`; };
+// Der eine Baustein für Eingabefelder mit Vorschlagsliste: Verhalten je Feld in COMBOS, nie <datalist> oder <select> (die zeichnet das System, nicht das Design)
+const comboIn = (id, attrs) => `<div class="st-combo"><input class="st-in" data-combo="${id}" ${attrs} autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="sugg-${id}"><div class="st-sugg" id="sugg-${id}" role="listbox" hidden></div></div>`;
 const setBox = (title, sub, ctrl) => `<div class="st-set"><span class="st-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${ctrl}</div>`;
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const numIn = (key, val, min, max, unit = "") => `<span class="st-unit"><input class="st-in st-num" type="number" data-sk="${key}" data-kind="num" min="${min}" max="${max}" value="${val}">${unit}</span>`;
@@ -189,7 +193,7 @@ const timeIn = (id, attrs, val, hours = 0) => { const on = twOpen === page + "|"
 const nestIn = (key, path, kind, val) => kind === "min" ? timeIn(key + "." + path, `data-sk="${key}" data-sp="${path}"`, val) : `<input class="st-in st-num" type="number" data-sk="${key}" data-sp="${path}" data-kind="num" min="5" step="5" value="${val}">`;
 const switchRow = (key, title, sub, def = true) => `<div class="st-sw-row"><span class="st-txt"><b>${title}</b><small>${sub}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${getSetting(key, def)}" data-set="${key}" data-def="${def}"><i></i></button></div>`;
 const askHTML = (name, sub, attr) => `<div class="st-rule st-ask" ${attr}><span class="st-txt"><b>${T("„{0}“ löschen?", esc(name))}</b>${sub ? `<small>${sub}</small>` : ""}</span><button type="button" class="st-link" data-act="delNo">${T("Abbrechen")}</button><button type="button" class="st-del" data-act="delOk">${T("Löschen")}</button></div>`; // Rückfrage in der Zeile
-const row = (go, icon, title, sub) => `<button type="button" class="st-row" data-go="${go}"><i class="st-ico">${icon}</i><span class="st-txt"><b>${title}</b><small>${sub}</small></span>${chev}</button>`;
+const row = (go, icon, title, sub, state = "") => `<button type="button" class="st-row" data-go="${go}"><i class="st-ico">${icon}</i><span class="st-txt"><b>${title}</b><small>${sub}</small></span>${state ? `<span class="st-state">${state}</span>` : ""}${chev}</button>`;
 
 // Benachrichtigung der Vorlage: Chips wie im Plus-Menü (mehrere wählbar), dazu eigene Zeiten mit Einheit; leer = Standard
 const TN_UNITS = [[T("Min."), 1], [T("Stunden"), 60], [T("Tage"), 1440]];
@@ -206,6 +210,16 @@ function tnRedraw(sel, adding) { // nur den Baustein neu zeichnen, die übrigen 
   box.innerHTML = `<span>${T("Benachrichtigung")}</span>${tnHTML(sel, adding)}`;
   if (adding) box.querySelector("[data-tn-n]").focus();
 }
+// Integrationen (services.js): Zeile auf der Seite „Automatismen“, Optionen auf einer eigenen Seite und erst sichtbar, wenn der Dienst eingeschaltet ist
+const SVC = {
+  teamup: { sub: T("Kurse und Anmeldungen"), icon: `<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.4.1 4.3 1.7 4.9 4.8"/></svg>` },
+  btwb: { sub: T("Workout of the Day deiner Box"), icon: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M7 9h6M7 12.5h9M9 21l3-4 3 4"/></svg>` }
+};
+const svcPage = (id, text, options) => {
+  const s = SERVICES.find(x => x.id === id), on = serviceOn(id), rivals = serviceRivals(id).map(x => x.name).join(", ");
+  return `<p class="pn-hint">${text}</p>
+    <div class="st-list"><div class="st-sw-row"><span class="st-txt"><b>${T("{0} verwenden", s.name)}</b><small>${on ? T("Beim Ausschalten bleiben deine Angaben gespeichert.") : rivals ? T("Schaltet {0} aus: Beides zusammen geht nicht.", rivals) : T("Danach erscheinen hier die Einstellungen.")}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${on}" aria-label="${T("{0} verwenden", s.name)}" data-svc="${id}"><i></i></button></div></div>${on ? options() : ""}`;
+};
 const PAGES = {
   main() {
     const th = curDesign().name;
@@ -331,31 +345,17 @@ const PAGES = {
       <p class="st-sec">${T("Termine")}</p>
       <div class="st-list">
         ${switchRow("evHide", T("Zum Ende des Termins entfernen"), hide ? T("An: Die Meldung verschwindet, sobald der Termin endet.") : T("Aus: Die Meldung bleibt, bis du sie wegwischst."))}
-        ${setBox(T("Ausnahmen"), hide ? T("Meldungen dieser Termine bleiben auch nach dem Ende stehen.") : T("Meldungen dieser Termine verschwinden, sobald sie enden."), `<div class="st-addrow"><div class="st-combo"><input class="st-in" data-f="keepT" placeholder="${T("Titel des Termins")}" autocomplete="off" aria-label="${T("Titel des Termins")}" aria-autocomplete="list" aria-controls="keep-sugg"><div class="st-sugg" id="keep-sugg" role="listbox" hidden></div></div><button type="button" class="st-save st-flat" data-act="keepAdd">${T("Hinzufügen")}</button></div>${xs.length ? `<div class="st-keeps">${xs.map((x, i) => `<div class="st-rule"><span class="st-txt"><b>${esc(x)}</b></span><button type="button" class="pn-ico is-del" data-act="keepDel" data-i="${i}" aria-label="${T("Ausnahme entfernen")}">${xSVG}</button></div>`).join("")}</div>` : ""}`)}
+        ${setBox(T("Ausnahmen"), hide ? T("Meldungen dieser Termine bleiben auch nach dem Ende stehen.") : T("Meldungen dieser Termine verschwinden, sobald sie enden."), `<div class="st-addrow">${comboIn("keep", `data-f="keepT" placeholder="${T("Titel des Termins")}" aria-label="${T("Titel des Termins")}"`)}<button type="button" class="st-save st-flat" data-act="keepAdd">${T("Hinzufügen")}</button></div>${xs.length ? `<div class="st-keeps">${xs.map((x, i) => `<div class="st-rule"><span class="st-txt"><b>${esc(x)}</b></span><button type="button" class="pn-ico is-del" data-act="keepDel" data-i="${i}" aria-label="${T("Ausnahme entfernen")}">${xSVG}</button></div>`).join("")}</div>` : ""}`)}
       </div>`;
   },
   auto() {
-    const feedLine = () => {
-      const s = feedStatus();
-      if (!feedUrl()) return T("Keine Adresse eingetragen.");
-      if (!s) return T("Noch nicht abgerufen.");
-      const t = new Date(s.at).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
-      return s.ok ? tr({ de: `Zuletzt abgerufen um ${t} Uhr: ${s.n} Einträge.`, en: `Last fetched at ${t}: ${s.n} entries.`, he: `השליפה האחרונה ב-${t}: ${s.n} רשומות.` }) : tr({ de: `Abruf um ${t} Uhr fehlgeschlagen: ${s.err}.`, en: `Fetch at ${t} failed: ${s.err}.`, he: `השליפה ב-${t} נכשלה: ${s.err}.` });
-    };
-    const sw = (key, title, sub) => `<div class="st-sw-row"><span class="st-txt"><b>${title}</b><small>${sub}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${getSetting(key, true)}" data-set="${key}"><i></i></button></div>`;
-    return `<p class="st-sec st-sec-first">${T("Automatisch")}</p>
+    return `<p class="st-sec st-sec-first">${T("Integrationen")}</p>
+      <p class="pn-hint">${T("Dienste, die Hiutu mit deinen Terminen verbindet. Du entscheidest, welche du verwendest.")}</p>
+      <div class="st-list">${SERVICES.map(s => row("svc-" + s.id, SVC[s.id].icon, s.name, SVC[s.id].sub, serviceOn(s.id) ? T("An") : "")).join("")}</div>
+      <p class="st-sec">${T("Automatisch")}</p>
       <div class="st-list">
-        ${sw("teamup", T("Teamup bestätigt eigene Termine"), T("Ein Teamup-Eintrag mit einem der Stichwörter zur selben Zeit macht einen offenen eigenen Termin zum bestätigten (ein Eintrag statt zwei). Auch doppelte Einträge mit gleichem Titel und Beginn werden zusammengeführt."))}
-        ${setBox(T("Teamup-Kalenderadresse"), T("Teamup › Registrierungen › Kalenderexport: die private Adresse hier einfügen. Die App holt daraus deine Anmeldungen (WOD, Yoga …). Die Adresse bleibt nur in diesem Browser. Ohne Adresse zeigt die App Platzhalter."), `<input class="st-in" data-sk="teamupUrl" data-kind="text" placeholder="https://goteamup.com/users/ical/…" value="${esc(getSetting("teamupUrl", ""))}" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="pn-hint">${esc(feedLine())}</p>${feedUrl() ? `<div class="st-actions"><button type="button" class="st-link" data-act="teamupFetch">${T("Jetzt abrufen")}</button></div>` : ""}`)}
-        ${setBox(T("Stichwörter für bestätigte Termine"), T("Ein Teamup-Eintrag mit einem dieser Wörter im Titel bestätigt den eigenen Termin zur selben Zeit. Mehrere mit Komma."), `<input class="st-in" data-sk="teamupWords" data-kind="text" value="${esc(getSetting("teamupWords", "WOD"))}" autocomplete="off">`)}
-        ${setBox(T("Eigene Titel, die bis zur Anmeldung offen sind"), T("Importierte Termine mit diesen Titeln (z. B. aus Google) zeigt die App transparent, bis Teamup eine passende Anmeldung liefert. Mehrere mit Komma."), `<input class="st-in" data-sk="teamupOwn" data-kind="text" value="${esc(getSetting("teamupOwn", "Crossfit, Endurance, Yoga"))}" autocomplete="off">`)}
-        ${setBox(T("Kalender für Teamup-Termine"), T("Name des Kalenders, in dem die Anmeldungen stehen und den die eigenen Termine oben haben müssen."), `<input class="st-in" data-sk="teamupCal" data-kind="text" value="${esc(getSetting("teamupCal", "Sport"))}" autocomplete="off">`)}
-        ${setBox(T("Teamup-Studio für Links"), T("Adresse des Stundenplans deines Studios. Daraus baut die App den Link zu jedem Teamup-Termin."), `<input class="st-in" data-sk="teamupStudio" data-kind="text" value="${esc(getSetting("teamupStudio", TEAMUP_STUDIO))}" autocomplete="off" autocapitalize="off" spellcheck="false">`)}
-        ${window.Capacitor?.isNativePlatform?.() ? setBox(T("Teamup-Kurs aus Benachrichtigungen öffnen"), T("„Anmelden“ in einer Benachrichtigung öffnet den Kurs in der Teamup-App. Ohne die Android-Erlaubnis „Über anderen Apps einblenden“ zeigt Teamup oft nur den Stundenplan von heute."), `<p class="pn-hint" data-ov>…</p><div class="st-actions" data-ov-act hidden><button type="button" class="st-link" data-act="overlay">${T("Erlauben")}</button></div>`) : ""}
-        ${setBox(T("Workout of the Day: BTWB-Schlüssel"), T("Zeigt das Workout deiner Box (Beyond the Whiteboard) in den Details von Crossfit und Endurance. Schlüssel und Track stehen im Quelltext der WOD-Seite deiner Box (btwb_config: data-api_key und data-track_ids)."), `<input class="st-in" data-sk="btwbKey" data-kind="text" value="${esc(getSetting("btwbKey", ""))}" autocomplete="off" autocapitalize="off" spellcheck="false">`)}
-        ${setBox(T("Workout of the Day: BTWB-Track"), T("Nummer des Tracks, z. B. 123456; mehrere mit Komma."), `<input class="st-in" data-sk="btwbTrack" data-kind="text" inputmode="numeric" value="${esc(getSetting("btwbTrack", ""))}" autocomplete="off">`)}
-        ${sw("rollover", T("Aufgaben ziehen um Mitternacht nach"), T("Nicht erledigte Aufgaben mit vergangenem Datum rücken auf heute (Wiederkehrende auf den nächsten Termin, im Kalender ausgeblendete werden abgehakt). Wie oft eine Aufgabe nachrückt, zählt für die Altlasten."))}
-        ${sw("tplApply", T("Termine übernehmen ihre Vorlage"), T("Ein Termin, dessen Titel einer Vorlage entspricht, bekommt deren Ort, Link, Symbol und Benachrichtigung."))}
+        ${switchRow("rollover", T("Aufgaben ziehen um Mitternacht nach"), T("Nicht erledigte Aufgaben mit vergangenem Datum rücken auf heute (Wiederkehrende auf den nächsten Termin, im Kalender ausgeblendete werden abgehakt). Wie oft eine Aufgabe nachrückt, zählt für die Altlasten."))}
+        ${switchRow("tplApply", T("Termine übernehmen ihre Vorlage"), T("Ein Termin, dessen Titel einer Vorlage entspricht, bekommt deren Ort, Link, Symbol und Benachrichtigung."))}
       </div>
       <p class="st-sec">${T("Altlasten und Vorschläge")}</p>
       <div class="st-list">
@@ -364,8 +364,68 @@ const PAGES = {
         ${setBox(T("Listen für Vorschläge"), T("Aus ausgeschalteten Listen schlägt die Agenda nichts vor."), "") + TASK_LISTS.map(l => switchRow("suggest-" + l, esc(listName(l)), T("Aufgaben dieser Liste vorschlagen."), !SUGGEST_OFF_DEFAULT.includes(l))).join("")}
         ${(() => { const D = taskDurs(); return setBox(T("Geschätzte Dauer (Minuten)"), T("Kurz: Anrufe, Nachrichten. Normal: alles andere. Lang: Steuer, Reparatur, Planen."), `<div class="st-pair">${["short", "normal", "long"].map(k => `<span class="st-unit">${{ short: T("kurz"), normal: T("normal"), long: T("lang") }[k]}${nestIn("durs", k, "num", D[k])}</span>`).join("")}</div>`); })()}
       </div>`;
+  },
+  "svc-teamup"() {
+    const feedLine = () => {
+      const s = feedStatus();
+      if (!feedUrl()) return T("Keine Adresse eingetragen.");
+      if (!s) return T("Noch nicht abgerufen.");
+      const t = new Date(s.at).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+      return s.ok ? tr({ de: `Zuletzt abgerufen um ${t} Uhr: ${s.n} Einträge.`, en: `Last fetched at ${t}: ${s.n} entries.`, he: `השליפה האחרונה ב-${t}: ${s.n} רשומות.` }) : tr({ de: `Abruf um ${t} Uhr fehlgeschlagen: ${s.err}.`, en: `Fetch at ${t} failed: ${s.err}.`, he: `השליפה ב-${t} נכשלה: ${s.err}.` });
+    };
+    return svcPage("teamup", T("Hiutu holt deine Anmeldungen aus Teamup, zeigt freie Plätze und meldet, wenn du dich für einen Kurs anmelden kannst."), () => `
+      <p class="st-sec">${T("Verbindung")}</p>
+      <div class="st-list">
+        ${setBox(T("Teamup-Kalenderadresse"), T("Teamup › Registrierungen › Kalenderexport: die private Adresse hier einfügen. Die App holt daraus deine Anmeldungen (WOD, Yoga …). Die Adresse bleibt nur in diesem Browser. Ohne Adresse zeigt die App Platzhalter."), `<input class="st-in" data-sk="teamupUrl" data-kind="text" placeholder="https://goteamup.com/users/ical/…" value="${esc(getSetting("teamupUrl", ""))}" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="pn-hint">${esc(feedLine())}</p>${feedUrl() ? `<div class="st-actions"><button type="button" class="st-link" data-act="teamupFetch">${T("Jetzt abrufen")}</button></div>` : ""}`)}
+        ${setBox(T("Teamup-Studio für Links"), T("Adresse des Stundenplans deines Studios. Daraus baut die App den Link zu jedem Teamup-Termin."), `<input class="st-in" data-sk="teamupStudio" data-kind="text" value="${esc(getSetting("teamupStudio", TEAMUP_STUDIO))}" autocomplete="off" autocapitalize="off" spellcheck="false">`)}
+        ${setBox(T("Kalender für Teamup-Termine"), T("Name des Kalenders, in dem die Anmeldungen stehen und den die eigenen Termine oben haben müssen."), `<input class="st-in" data-sk="teamupCal" data-kind="text" value="${esc(getSetting("teamupCal", "Sport"))}" autocomplete="off">`)}
+      </div>
+      <p class="st-sec">${T("Termine bestätigen")}</p>
+      <div class="st-list">
+        ${switchRow("teamup", T("Teamup bestätigt eigene Termine"), T("Ein Teamup-Eintrag mit einem der Stichwörter zur selben Zeit macht einen offenen eigenen Termin zum bestätigten (ein Eintrag statt zwei). Auch doppelte Einträge mit gleichem Titel und Beginn werden zusammengeführt."))}
+        ${setBox(T("Stichwörter für bestätigte Termine"), T("Ein Teamup-Eintrag mit einem dieser Wörter im Titel bestätigt den eigenen Termin zur selben Zeit. Mehrere mit Komma."), `<input class="st-in" data-sk="teamupWords" data-kind="text" value="${esc(getSetting("teamupWords", "WOD"))}" autocomplete="off">`)}
+        ${setBox(T("Eigene Titel, die bis zur Anmeldung offen sind"), T("Importierte Termine mit diesen Titeln (z. B. aus Google) zeigt die App transparent, bis Teamup eine passende Anmeldung liefert. Mehrere mit Komma."), `<input class="st-in" data-sk="teamupOwn" data-kind="text" value="${esc(getSetting("teamupOwn", "Crossfit, Endurance, Yoga"))}" autocomplete="off">`)}
+      </div>
+      <p class="st-sec">${T("Meldungen")}</p>
+      <div class="st-list">
+        ${switchRow("teamupNotify", T("Meldung zum Anmeldestart"), T("Sobald du dich für einen deiner offenen Kurse anmelden kannst, kommt eine Meldung mit „Anmelden“. Nur in der Android-App."))}
+        ${window.Capacitor?.isNativePlatform?.() ? setBox(T("Teamup-Kurs aus Benachrichtigungen öffnen"), T("„Anmelden“ in einer Benachrichtigung öffnet den Kurs in der Teamup-App. Ohne die Android-Erlaubnis „Über anderen Apps einblenden“ zeigt Teamup oft nur den Stundenplan von heute."), `<p class="pn-hint" data-ov>…</p><div class="st-actions" data-ov-act hidden><button type="button" class="st-link" data-act="overlay">${T("Erlauben")}</button></div>`) : ""}
+      </div>`);
+  },
+  "svc-btwb"() {
+    const names = btwbNames(), me = btwbMe();
+    return svcPage("btwb", T("Zeigt das Workout of the Day deiner Box in den Details von Crossfit und Endurance."), () => `
+      <p class="st-sec">${T("Verbindung")}</p>
+      <div class="st-list">
+        ${btwbReady() ? "" : setBox(T("Automatisch ausfüllen"), T("Füge den Link zur Webseite deiner Box ein, am besten zur Seite mit dem Workout of the Day. Hiutu sucht dort Schlüssel und Track."), `<input class="st-in" data-f="btwbUrl" placeholder="https://…" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${T("Link zur Webseite deiner Box")}"><p class="pn-hint" data-bf role="status" hidden></p><div class="st-actions"><button type="button" class="st-save" data-act="btwbFind">${T("Suchen")}</button></div>`)}
+        ${setBox(T("Workout of the Day: BTWB-Schlüssel"), T("Zeigt das Workout deiner Box (Beyond the Whiteboard) in den Details von Crossfit und Endurance. Schlüssel und Track stehen im Quelltext der WOD-Seite deiner Box (btwb_config: data-api_key und data-track_ids)."), `<input class="st-in" data-sk="btwbKey" data-kind="text" value="${esc(getSetting("btwbKey", ""))}" autocomplete="off" autocapitalize="off" spellcheck="false">`)}
+        ${setBox(T("Workout of the Day: BTWB-Track"), T("Nummer des Tracks, z. B. 123456; mehrere mit Komma."), `<input class="st-in" data-sk="btwbTrack" data-kind="text" inputmode="numeric" value="${esc(getSetting("btwbTrack", ""))}" autocomplete="off">`)}
+      </div>
+      <p class="st-sec">${T("Ranking")}</p>
+      <div class="st-list">
+        ${setBox(T("Dein Name in BTWB"), T("Genau wie in der Rangliste deiner Box. Hiutu hebt damit deinen Platz hervor."), `${comboIn("btwbMe", `data-sk="btwbMe" data-kind="text" value="${esc(me)}" spellcheck="false" aria-label="${T("Dein Name in BTWB")}"`)}${me && names.length ? `<p class="pn-hint">${names.some(isMe) ? T("In den Ranglisten gefunden.") : T("In den geladenen Ranglisten noch nicht gefunden.")}</p>` : ""}`)}
+        ${setBox(T("Dein Geschlecht"), T("Danach öffnet sich das Ranking mit den Männern oder den Frauen."), seg("btwbSex", [[T("Männlich"), "m"], [T("Weiblich"), "w"]], ""))}
+      </div>`);
   }
 };
+
+// Schlüssel und Track aus der Webseite der Box lesen; was fehlt, sagt der Hinweis unter dem Feld
+async function fillBtwb() {
+  const inp = $set.querySelector('[data-f="btwbUrl"]'), hint = $set.querySelector("[data-bf]"), btn = $set.querySelector('[data-act="btwbFind"]');
+  if (!inp || btn.disabled) return;
+  const say = t => { hint.textContent = t; hint.hidden = false; $set.style.height = ""; };
+  if (!inp.value.trim()) return inp.focus();
+  btn.disabled = true; inp.classList.remove("is-bad"); say(T("Sucht auf der Webseite …"));
+  try {
+    const { key, track } = await findBtwb(inp.value);
+    setSetting("btwbKey", key); setSetting("btwbTrack", track); resetBtwb(); refreshViews();
+    if (settingsOpen && page === "svc-btwb") { $set.style.height = ""; render(); }
+  } catch (err) {
+    btn.disabled = false; inp.classList.add("is-bad");
+    say({ url: T("Das ist kein gültiger Link."), browser: T("Im Browser darf Hiutu diese Seite nicht lesen. Nimm die Android-App oder füge hier den Quelltext der Seite ein (Strg+U)."), none: T("Auf der Seite steht kein BTWB-Workout. Öffne die Seite mit dem Workout of the Day und füge deren Link ein.") }[err.message] || T("Die Seite ließ sich nicht laden. Prüfe Link und Verbindung."));
+  }
+}
+$set.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches('[data-f="btwbUrl"]')) { e.preventDefault(); fillBtwb(); } });
 
 // Sicherungen in der Datenbank (db.js): je Stand, wie viele Termine und Tasks heute fehlen; „Zurückholen“ ergänzt nur diese
 const bkMissing = b => { let d = {}; try { d = JSON.parse(b.v); } catch {} const L = k => { try { return JSON.parse(d[k] || "[]"); } catch { return []; } };
@@ -397,26 +457,43 @@ function keepCands() {
   const n = new Map(), have = new Set(getSetting("evKeepX", []).map(x => x.toLowerCase()));
   for (let i = 0, w = addDays(mondayOf(new Date()), -56); i < 17; i++, w = addDays(w, 7))
     eventsForWeek(w).forEach(e => { const k = e.title?.trim().toLowerCase(); if (e.reminder || e.cont || !k || have.has(k)) return; const c = n.get(k); if (c) c.n++; else n.set(k, { title: e.title.trim(), n: 1 }); });
-  return [...n.values()].sort((a, b) => b.n - a.n || a.title.localeCompare(b.title, LANG));
+  return [...n.values()].sort((a, b) => b.n - a.n || a.title.localeCompare(b.title, LANG)).map(x => x.title);
 }
-let keepList = null; // Vorschläge, solange das Eingabefeld offen ist
-function keepSugg() {
-  const f = fieldVal("keepT"), box = $set.querySelector("#keep-sugg");
-  if (!f || !box) return;
-  keepList ||= keepCands();
-  const q = f.value.trim().toLowerCase(), hits = keepList.filter(c => c.title.toLowerCase().includes(q)).slice(0, 8);
-  box.innerHTML = hits.map(c => `<button type="button" class="st-sugg-row" role="option" data-keep="${esc(c.title)}"><b>${esc(c.title)}</b></button>`).join("");
-  box.hidden = !hits.length || document.activeElement !== f;
-  box.scrollTop = 0; markSugg(box);
+// Felder mit Vorschlagsliste (comboIn): cands = alle Vorschläge, max = so viele zeigen, pick = Vorschlag angetippt
+const COMBOS = {
+  keep: { cands: keepCands, max: 8, pick: (f, v) => { f.value = v; addKeep(); } },
+  btwbMe: { cands: btwbNames, max: 200, pick: (f, v) => { f.value = v; f.blur(); f.dispatchEvent(new Event("change", { bubbles: true })); } }
+};
+let comboList = null; // Vorschläge, solange das Eingabefeld offen ist
+const suggOf = f => $set.querySelector("#sugg-" + f.dataset.combo);
+function closeSugg(f) { const box = suggOf(f); if (box) box.hidden = true; f.setAttribute("aria-expanded", "false"); }
+function openSugg(f) {
+  const box = suggOf(f), c = COMBOS[f.dataset.combo];
+  comboList ||= c.cands();
+  const q = f.value.trim().toLowerCase(), hits = comboList.filter(x => x.toLowerCase().includes(q)).slice(0, c.max);
+  if (document.activeElement !== f || !hits.length || (hits.length === 1 && hits[0].toLowerCase() === q)) return closeSugg(f); // nichts (mehr) auszuwählen
+  box.innerHTML = hits.map(x => `<button type="button" class="st-sugg-row" role="option" data-sugg="${esc(x)}"><b><bdi>${esc(x)}</bdi></b></button>`).join("");
+  box.hidden = false; f.setAttribute("aria-expanded", "true");
+  box.scrollTop = 0; markSugg(box); showSugg(box);
 }
-const markSugg = box => box.classList.toggle("more-down", box.scrollTop + box.clientHeight < box.scrollHeight - 2);
+// Liste unter dem Rand oder hinter der Tastatur: so weit hochschieben, dass man sie sieht, das Feld bleibt im Bild
+function showSugg(box) {
+  const b = box.getBoundingClientRect(), f = box.previousElementSibling.getBoundingClientRect(), vv = visualViewport, end = Math.min($set.getBoundingClientRect().bottom, (vv?.offsetTop || 0) + (vv?.height ?? innerHeight)) - 12;
+  const by = Math.min(b.bottom - end, f.top - $set.getBoundingClientRect().top - 90);
+  if (by > 0) $set.scrollBy({ top: by, behavior: reduced() ? "auto" : "smooth" });
+}
+visualViewport?.addEventListener("resize", () => { const box = settingsOpen && $set.querySelector(".st-sugg:not([hidden])"); if (box) showSugg(box); });
+const markSugg = box => {
+  box.classList.remove("more-down"); // erst ohne den Verlauf messen: er zählt selbst zur Höhe und bliebe sonst bei kurzen Listen stehen
+  box.classList.toggle("more-down", box.scrollTop + box.clientHeight < box.scrollHeight - 2);
+};
 // Ausnahme für Terminmeldungen hinzufügen (Titel, doppelte ohne Groß/klein ignoriert)
 function addKeep() {
   const f = fieldVal("keepT"), v = f.value.trim(), xs = getSetting("evKeepX", []), typing = document.activeElement === f;
   if (!v) return f.focus();
   const isNew = !xs.some(x => x.toLowerCase() === v.toLowerCase());
   setSetting("evKeepX", [isNew ? v : xs.find(x => x.toLowerCase() === v.toLowerCase()), ...xs.filter(x => x.toLowerCase() !== v.toLowerCase())]); // neu (oder schon vorhanden) oben: direkt unter dem Feld sichtbar, die übrigen rücken nach unten
-  keepList = null; keepScroll(); // Höhe des Fensters bleibt (keepScroll), der Inhalt darunter wächst
+  comboList = null; keepScroll(); // Höhe des Fensters bleibt (keepScroll), der Inhalt darunter wächst
   if (typing) { keepQuiet = true; fieldVal("keepT").focus({ preventScroll: true }); } // Tastatur bleibt offen (sie zu schließen ließ das Fenster springen), Vorschläge bleiben zu
   // Rückmeldung: Zeile aufklappen und aufleuchten lassen
   const row = $set.querySelector(".st-keeps .st-rule"); if (!row) return;
@@ -545,6 +622,15 @@ $set.addEventListener("click", e => {
   const cr = t.closest("[data-cal-reset]"); if (cr) { setCalColor(cr.dataset.calReset, null); return keepScroll(); }
   const dg = t.closest(".st-theme[data-design]"); // nicht [data-design]: das trägt auch <html>
   if (dg) { applyDesign(dg.dataset.design); render(); requestAnimationFrame(tintPast); return; }
+  const sv = t.closest("[data-svc]");
+  if (sv) { // Dienst ein- oder ausschalten: seine Einstellungen klappen auf bzw. weg
+    const id = sv.dataset.svc, on = !serviceOn(id), h0 = $set.offsetHeight;
+    setService(id, on); if (on && id === "teamup") loadFeed(true);
+    refreshViews(); $set.style.height = ""; render();
+    const h1 = $set.offsetHeight;
+    if (h1 !== h0 && !reduced()) $set.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    return $set.querySelector("[data-svc]").focus({ preventScroll: true });
+  }
   const sw = t.closest("[data-set]");
   if (sw) { const k = sw.dataset.set, v = !getSetting(k, sw.dataset.def !== "false"); setSetting(k, v); sw.setAttribute("aria-checked", String(v)); refreshViews(); if (k === "evHide" || k === "digestDay" || k === "digestEve") keepScroll(); return; } // evHide: Texte des Schalters und der Ausnahmen wechseln
   const pk = t.closest("[data-pick]"); if (pk) { const box = pk.closest(".st-icon"); setPicked(box, box.querySelector("input[type=hidden]").value === pk.dataset.pick ? "" : pk.dataset.pick); if (box.dataset.picker === "calicon") saveCalIcon(box); return; }
@@ -565,6 +651,7 @@ $set.addEventListener("click", e => {
     return keepScroll();
   }
   if (page === "cals" && listsClick(t, keepScroll)) return;
+  if (act === "btwbFind") { fillBtwb(); return; }
   if (act === "teamupFetch") { loadFeed(true); return; }
   if (act === "overlay") { requestOverlay(); return; }
   if (act === "dbIn") { signIn(); return; }
@@ -598,7 +685,7 @@ $set.addEventListener("click", e => {
   if (act === "delTpl") { const list = loadTemplates().filter((_, i) => i !== editIdx); saveTemplates(list); buildTemplates(); if (trayOpen) renderTray(); page = "templates"; editIdx = null; return render(); }
   if (act === "resetTpl") { saveTemplates(defaultTemplates()); buildTemplates(); if (trayOpen) renderTray(); return render(); }
   if (act === "keepAdd") return addKeep();
-  const kp = t.closest("[data-keep]"); if (kp) { fieldVal("keepT").value = kp.dataset.keep; return addKeep(); }
+  const kp = t.closest("[data-sugg]"); if (kp) { const f = kp.closest(".st-combo").querySelector(".st-in"); return COMBOS[f.dataset.combo].pick(f, kp.dataset.sugg); }
   if (act === "keepDel") {
     const xs = getSetting("evKeepX", []), i = Number(t.closest("[data-i]").dataset.i), name = xs[i], row = t.closest(".st-rule");
     fieldVal("keepT")?.blur(); // nie zurück ins Eingabefeld: Es steht oben, das Fenster spränge dorthin
@@ -618,13 +705,13 @@ $set.addEventListener("click", e => {
     ruleEdit = null; saveIconRules(list); refreshViews(); render();
   }
 });
-$set.addEventListener("scroll", e => { if (e.target.id === "keep-sugg") markSugg(e.target); }, true);
+$set.addEventListener("scroll", e => { if (e.target.matches?.(".st-sugg")) markSugg(e.target); }, true);
 let keepQuiet = false; // nach dem Hinzufügen: Feld bleibt fokussiert, Vorschläge erst wieder beim Tippen (sonst decken sie die neue Zeile zu)
-$set.addEventListener("focusin", e => { if (e.target.matches('[data-f="keepT"]') && !keepQuiet) keepSugg(); });
-$set.addEventListener("focusout", e => { if (e.target.matches('[data-f="keepT"]')) { const b = $set.querySelector("#keep-sugg"); if (b) b.hidden = true; } });
+$set.addEventListener("focusin", e => { if (e.target.matches("[data-combo]") && !keepQuiet) openSugg(e.target); });
+$set.addEventListener("focusout", e => { if (e.target.matches("[data-combo]")) { closeSugg(e.target); comboList = null; } });
 $set.addEventListener("pointerdown", e => { if (e.target.closest(".st-sugg") || e.target.closest('[data-act="keepAdd"], [data-act="keepDel"]') && document.activeElement?.matches('[data-f="keepT"]')) e.preventDefault(); }); // Vorschlag oder Hinzufügen antippen lässt das Feld fokussiert: die Tastatur bleibt offen, das Fenster springt nicht
 $set.addEventListener("input", e => {
-  if (e.target.matches('[data-f="keepT"]')) { keepQuiet = false; keepSugg(); }
+  if (e.target.matches("[data-combo]")) { keepQuiet = false; openSugg(e.target); }
   else if (e.target.matches('[data-f="probe"]')) probe();
   else if (e.target.matches("[data-picksearch]")) { const box = e.target.closest(".st-icon"); fillPicks(box.querySelector(".st-picks"), e.target.value, box.querySelector("input[type=hidden]").value); }
   else if (e.target.matches('[data-f="words"]')) { const box = $set.querySelector(".st-icon"), q = e.target.value.split(",")[0].trim(); if (box && !box.querySelector("[data-picksearch]").value) fillPicks(box.querySelector(".st-picks"), q, box.querySelector("input[type=hidden]").value); } // Wörter vorschlagen
@@ -658,6 +745,8 @@ $set.addEventListener("change", e => {
   if (Number.isNaN(v)) return keepScroll(); // Uhrzeit-Feld geleert: nichts speichern, das Feld zeigt wieder den alten Wert
   if (el.dataset.sp) { const base = k === "windows" ? listWindows() : k === "durs" ? taskDurs() : getSetting(k, {}), o = JSON.parse(JSON.stringify(base)), ps = el.dataset.sp.split("."); let tg = o; ps.slice(0, -1).forEach(p => { tg = tg[p] ??= {}; }); tg[ps.at(-1)] = v; setSetting(k, o); }
   else setSetting(k, v);
+  if (k === "btwbKey" || k === "btwbTrack") resetBtwb();
+  if (/^btwb/.test(k)) setTimeout(() => { if (settingsOpen && page === "svc-btwb" && !$set.querySelector(".st-in:focus")) keepScroll(); }, 0); // Ausfüllhilfe und Hinweis zum Namen
   if (k === "teamupUrl") loadFeed(true); // neue Adresse: sofort abrufen
   if (k === "planStart" || k === "planEnd") { // Tag im Plan: Raster neu, beide Knöpfe zeigen die gültigen Werte (ohne neu zu zeichnen, sonst springt das offene Rad)
     loadHours();
@@ -665,7 +754,7 @@ $set.addEventListener("change", e => {
   }
   refreshViews();
 });
-onFeed(() => { if (settingsOpen && page === "auto") keepScroll(); }); // Stand des Abrufs aktualisieren
+onFeed(() => { if (settingsOpen && page === "svc-teamup") keepScroll(); }); // Stand des Abrufs aktualisieren
 onDb(() => { if (settingsOpen && (page === "sync" || page === "main")) keepScroll(); }); // Anmelde- und Abgleichstand aktualisieren
 $sscrim.addEventListener("click", closeSettings);
 
@@ -679,7 +768,7 @@ export function openSettings(quiet = false, start = "main") { // quiet: Übergab
   if (!reduced()) { if (quiet !== true) $sscrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 }); sheetIn($set); }
 }
 // Zurück (Android-Geste, Esc): erst eine Unterseite hoch, dann schließen. Auf einer Unterseite belegt die Ebene danach wieder einen Verlaufseintrag.
-function settingsUp() { page = page === "tplEdit" ? "templates" : "main"; delAsk = null; backups = null; editIdx = null; ruleEdit = null; mixCal = null; calIconEdit = null; calNew = false; render(); }
+function settingsUp() { page = parentOf(page); delAsk = null; backups = null; editIdx = null; ruleEdit = null; mixCal = null; calIconEdit = null; calNew = false; render(); }
 function settingsBack() {
   if (!settingsOpen) return;
   if (page === "main") return closeSettings();

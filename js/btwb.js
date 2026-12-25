@@ -2,6 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Schicht: wie teamup direkt über store, keine Oberfläche (die steht in wod.js). Schlüssel und Track liegen in den Einstellungen (btwbKey, btwbTrack), nie im Code.
 import { getSetting } from "store";
+import { serviceOn } from "services";
 import { LOCALE, T, tr } from "i18n";
 
 const API = "https://webwidgets.prod.btwb.com/webwidgets/wods";
@@ -9,7 +10,7 @@ const pad = n => String(n).padStart(2, "0");
 const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const btwbKey = () => String(getSetting("btwbKey", "")).trim();
 export const btwbTrack = () => String(getSetting("btwbTrack", "")).trim().replace(/\s+/g, "");
-export const btwbReady = () => !!btwbKey() && /^\d+(,\d+)*$/.test(btwbTrack());
+export const btwbReady = () => serviceOn("btwb") && !!btwbKey() && /^\d+(,\d+)*$/.test(btwbTrack());
 
 // Welcher Termin zeigt welches Workout: Endurance den Endurance-Teil, Crossfit (oder ein Teamup-Eintrag „WOD“) die übrigen Teile des Tages
 export const wodKind = e => !e || e.allDay || e.reminder ? "" : /endurance/i.test(e.title || "") ? "endurance" : /crossfit|\bwod\b/i.test(e.title || "") ? "crossfit" : "";
@@ -110,23 +111,98 @@ export function parseWod(entries) {
   });
 }
 
+// ---------- Ergebnisse und Rangliste ----------
+// Ergebnistext von BTWB → vergleichbarer Wert: { k: Art, v: Wert (größer = besser), txt } oder null (nur „Completed“, 0 Sekunden, leer)
+export function parseResult(s) {
+  const [a, b = ""] = String(s || "").replace(/^\*/, "").split("|").map(x => x.trim()), dec = n => String(Math.round(n * 10) / 10).replace(".", DEC);
+  let m;
+  if (a && (m = a.match(/^(?:(\d+) hours?)?\s*(?:(\d+) mins?)?\s*(?:(\d+) secs?)?$/))) {
+    const sec = (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0), h = Math.floor(sec / 3600);
+    return sec ? { k: "time", v: -sec, txt: `${h ? h + ":" + pad(Math.floor(sec / 60) % 60) : Math.floor(sec / 60)}:${pad(sec % 60)}` } : null;
+  }
+  const reps = n => ({ txt: `${dec(n)} ${tr({ de: "Reps", en: "reps", he: "חזרות" })}` });
+  if ((m = a.match(/^([\d.]+) rounds?(.*)$/))) { // angefangene Runde: Wiederholungen hinter den „+“
+    const extra = [...m[2].matchAll(/\+\s*([\d.]+)/g)].reduce((x, y) => x + +y[1], 0), total = b.match(/^([\d.]+) reps/), v = +m[1] * 1e4 + extra;
+    return v ? { k: "rounds", v, ...(total ? reps(+total[1]) : { txt: `${dec(+m[1])} ${tr({ de: "Rd.", en: "rds", he: "סיבובים" })}${extra ? " + " + dec(extra) : ""}` }) } : null;
+  }
+  const loads = [...`${b || a}`.matchAll(/([\d.]+)\s*(kg|lbs?)/g)].map(x => x[2] === "kg" ? +x[1] : Math.round(x[1] * .45359237 * 2) / 2), max = Math.max(0, ...loads); // Kraft: der schwerste Satz zählt
+  if (max) return { k: "load", v: max, txt: `${String(max).replace(".", DEC)} kg` };
+  if ((m = a.match(/^([\d.]+) reps/)) && +m[1]) return { k: "reps", v: +m[1], ...reps(+m[1]) };
+  return null;
+}
+// Ergebnisse eines Teils ([Name, Text, Rx, Bestleistung]) → Rangliste einer Wertung, beste zuerst; gleicher Wert = gleicher Platz.
+// For Time: wer fertig wurde (Zeit), steht vor denen mit Wiederholungen am Zeitlimit
+const KIND = { time: 0, load: 0, rounds: 1, reps: 2 };
+export function rankList(rows, rx = null, sex = "", sexFn = sexOf) {
+  const seen = new Set(), list = rows.filter(r => (rx == null || !!r[2] === !!rx) && (!sex || sexFn(r[0]) === sex)).map(r => ({ name: r[0], rx: !!r[2], pr: !!r[3], ...(parseResult(r[1]) || { k: "" }) })).filter(r => r.k)
+    .sort((a, b) => KIND[a.k] - KIND[b.k] || b.v - a.v || a.name.localeCompare(b.name)).filter(r => !seen.has(r.name) && seen.add(r.name));
+  list.forEach((r, i) => { const p = list[i - 1]; r.rank = p && p.k === r.k && p.v === r.v ? p.rank : i + 1; });
+  return list;
+}
+// Lohnt eine Rangliste? Bei „For Quality“ und Ähnlichem steht fast überall nur „Completed“
+const ranked = rows => { const n = rankList(rows).length; return n > 1 && n >= rows.length / 3; };
+// Geschlecht je Name ("m" | "w"): aus den Bestenlisten des Widgets (nur gut ein Drittel der Mitglieder), sammelt sich mit jedem Abruf.
+// Angaben über andere Personen: eigener Schlüssel, nur auf diesem Gerät, nicht in SYNC_KEYS und nicht in den Einstellungen
+const SEX = "btwb-sex", nameKey = n => String(n).trim().replace(/\s+/g, " ").toLowerCase();
+let sexMap = {};
+try { sexMap = JSON.parse(localStorage.getItem(SEX) || "{}") || {}; } catch {}
+export function learnSex(pairs) { // [[Name, "m"|"w"]]
+  let n = 0;
+  for (const [name, s] of pairs) { const k = nameKey(name); if (k && sexMap[k] !== s) { sexMap[k] = s; n++; } }
+  if (n) try { localStorage.setItem(SEX, JSON.stringify(sexMap)); } catch {}
+}
+export const btwbSex = () => getSetting("btwbSex", ""); // eigene Angabe (Einstellungen)
+export const sexOf = name => (isMe(name) && btwbSex()) || sexMap[nameKey(name)] || "";
+export const btwbMe = () => String(getSetting("btwbMe", "")).trim().replace(/\s+/g, " ");
+export const isMe = name => !!btwbMe() && name.trim().replace(/\s+/g, " ").toLowerCase() === btwbMe().toLowerCase();
+export const btwbNames = () => [...new Set(Object.values(cache).flatMap(c => c.entries).flatMap(e => e.r || []).map(r => r[0]))].sort((a, b) => a.localeCompare(b)); // Vorschläge für „Dein Name in BTWB“
+
+// ---------- Schlüssel und Track aus der WOD-Seite der Box lesen (Ausfüllhilfe in den Einstellungen) ----------
+// Seitenquelltext → { key, track } (leer, was fehlt). Boxen binden das Widget mit data-api_key und data-track_ids ein, mit oder ohne Anführungszeichen
+export function parseBtwbPage(html) {
+  const s = String(html || "").replace(/&quot;/g, '"');
+  const key = /data-api_key\s*=\s*["']?([\w-]{8,})/i.exec(s)?.[1] || "", track = [...s.matchAll(/data-track_ids\s*=\s*(?:"([\d,\s]+)"|'([\d,\s]+)'|([\d,]+))/gi)].flatMap(m => (m[1] || m[2] || m[3]).split(",")).map(x => x.trim()).filter(Boolean);
+  return { key, track: [...new Set(track)].join(",") };
+}
+// Fremde Seiten darf nur die Android-Hülle lesen (natives HTTP); im Browser sperrt CORS die meisten
+async function pageText(url) {
+  const H = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.CapacitorHttp;
+  if (H) { const r = await H.get({ url, responseType: "text", connectTimeout: 12000, readTimeout: 12000 }); if (r.status >= 400) throw new Error("status"); return String(r.data || ""); }
+  let r; try { r = await fetch(url, { signal: AbortSignal.timeout(12000) }); } catch { throw new Error("browser"); }
+  if (!r.ok) throw new Error("status");
+  return r.text();
+}
+// Adresse (oder eingefügter Quelltext) → { key, track }; steht auf der Seite nichts, bis zu vier Unterseiten derselben Webseite, die nach WOD klingen. Fehler: "url" | "browser" | "status" | "none"
+export async function findBtwb(input, load = pageText) {
+  const s = String(input || "").trim(), ok = x => x.key && x.track;
+  if (s.includes("<")) { const x = parseBtwbPage(s); if (ok(x)) return x; throw new Error("none"); }
+  let url; try { url = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s); if (!url.hostname.includes(".")) throw 0; } catch { throw new Error("url"); }
+  const html = await load(url.href), first = parseBtwbPage(html);
+  if (ok(first)) return first;
+  const links = [...html.matchAll(/href\s*=\s*["']?([^"'\s>]+)/gi)].map(m => { try { return new URL(m[1].replace(/&amp;/g, "&"), url); } catch { return null; } })
+    .filter(u => u && u.host === url.host && /^https?:$/.test(u.protocol) && /wod|workout/i.test(u.pathname) && !/\.\w{2,4}$/.test(u.pathname)).map(u => u.origin + u.pathname);
+  for (const l of [...new Set(links)].filter(l => l !== url.origin + url.pathname).slice(0, 4)) { const x = await load(l).then(parseBtwbPage, () => ({})); if (ok(x)) return x; }
+  throw new Error("none");
+}
+
 // ---------- Abruf und Zwischenspeicher (lokal, nicht abgeglichen) ----------
-// Zwischenspeicher je Tag: { "2026-12-22": { at, entries: [{ t, name, desc }] } }. Abgerufen nach Ende des Tages: endgültig; sonst frischt ein Abruf nach 15 Minuten auf.
-// „-2“: die erste Fassung hat wegen falscher Zählrichtung (days zählt rückwärts) Tage leer gespeichert; der alte Speicher wird verworfen.
-const CACHE = "btwb-cache-2", KEEP_DAYS = 60, FRESH = 15 * 60e3;
+// Zwischenspeicher je Tag: { "2026-12-22": { at, entries: [{ t, name, desc, n, r }] } }; r = Ergebnisse [Name, Text, Rx, Bestleistung].
+// Abgerufen zwei Tage nach Ende des Tages (Nachzügler tragen später ein): endgültig; sonst frischt ein Abruf nach 15 Minuten auf.
+// „-4“: Geschlecht steht nicht mehr hier, sondern in btwb-sex. „-3“: seit der Rangliste mit Ergebnissen. „-2“: die erste Fassung hat wegen falscher Zählrichtung (days zählt rückwärts) Tage leer gespeichert; der alte Speicher wird verworfen.
+const CACHE = "btwb-cache-4", KEEP_DAYS = 60, FRESH = 15 * 60e3;
 let cache = {};
-try { cache = JSON.parse(localStorage.getItem(CACHE) || "{}") || {}; localStorage.removeItem("btwb-cache"); } catch { cache = {}; }
+try { cache = JSON.parse(localStorage.getItem(CACHE) || "{}") || {}; ["btwb-cache", "btwb-cache-2", "btwb-cache-3"].forEach(k => localStorage.removeItem(k)); } catch { cache = {}; }
 const saveCache = () => {
   const min = isoOf(new Date(Date.now() - KEEP_DAYS * 864e5));
-  for (const k of Object.keys(cache)) if (k < min) delete cache[k];
-  try { localStorage.setItem(CACHE, JSON.stringify(cache)); } catch {}
+  try { localStorage.setItem(CACHE, JSON.stringify(Object.fromEntries(Object.entries(cache).filter(([k]) => k >= min)))); } catch {} // ältere Tage bleiben nur bis zum Neuladen im Speicher
 };
+export function resetBtwb() { cache = {}; failed.clear(); saveCache(); } // anderer Schlüssel oder Track: alles neu holen
 const busy = new Map(), failed = new Map(), listeners = [];
 export const onWod = fn => { listeners.push(fn); };
 // Stand eines Tages für einen Termin: ok (Teile), later (noch nichts veröffentlicht), none (vergangen, nichts da), loading, off (keine Verbindung, nichts gespeichert)
 export function wodState(day, kind) {
   const k = isoOf(day), c = cache[k];
-  if (c) { const parts = parseWod(ofKind(c.entries, kind)); return parts.length ? { state: "ok", parts } : { state: k < isoOf(new Date()) ? "none" : "later" }; }
+  if (c) { const es = ofKind(c.entries, kind), parts = parseWod(es).map((p, i) => es[i].r && ranked(es[i].r) ? { ...p, rows: es[i].r } : p); return parts.length ? { state: "ok", parts } : { state: k < isoOf(new Date()) ? "none" : "later" }; }
   if (busy.has(k)) return { state: "loading" };
   if (failed.has(k)) return { state: "off", again: failed.get(k) > 1 };
   return { state: "loading" };
@@ -134,19 +210,23 @@ export function wodState(day, kind) {
 // Ein Abruf für mehrere Tage am Stück (date + days); jeder Tag bekommt seinen Eintrag im Zwischenspeicher, auch ohne Workout.
 // force: auf Wunsch („Tippen zum Laden“) – zählt als neuer Versuch („Weiterhin keine Verbindung“); Abrufe im Hintergrund zählen nicht mit.
 const dayEnd = k => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10) + 1).getTime();
-const stale = k => !cache[k] || (cache[k].at < dayEnd(k) && Date.now() - cache[k].at >= FRESH); // erst nach Ende des Tages abgerufen gilt als endgültig
+const stale = k => !cache[k] || (cache[k].at < dayEnd(k) + 2 * 864e5 && Date.now() - cache[k].at >= FRESH); // erst zwei Tage nach Ende des Tages abgerufen gilt als endgültig
+const resultsOf = w => {
+  learnSex([...(w?.wod_leaderboard?.male_results || []).map(r => [r.member_name, "m"]), ...(w?.wod_leaderboard?.female_results || []).map(r => [r.member_name, "w"])]);
+  return (w?.wod_recent_results || []).map(r => [r.member_name || "", String(r.result || "").slice(0, 200), r.is_prescribed ? 1 : 0, r.is_personal_record ? 1 : 0]).filter(r => r[0]);
+};
 function fetchDays(keys, force) {
   keys = [...new Set(keys)].sort();
   const first = keys[0];
   const span = Math.round((Date.UTC(+keys.at(-1).slice(0, 4), +keys.at(-1).slice(5, 7) - 1, +keys.at(-1).slice(8, 10)) - Date.UTC(+first.slice(0, 4), +first.slice(5, 7) - 1, +first.slice(8, 10))) / 864e5) + 1;
   const p = (async () => {
     try {
-      const q = new URLSearchParams({ sections: "all", track_ids: btwbTrack(), date: keys.at(-1).split("-").map(Number).join("-"), days: String(span), activity_length: "0", leaderboard_length: "0" }); // days zählt von date aus rückwärts: date ist der letzte Tag
+      const q = new URLSearchParams({ sections: "all", track_ids: btwbTrack(), date: keys.at(-1).split("-").map(Number).join("-"), days: String(span), ...(first <= isoOf(new Date()) ? { activity_length: "100", leaderboard_length: "100" } : { activity_length: "0", leaderboard_length: "0" }) }); // Ergebnisse gibt es erst ab heute; days zählt von date aus rückwärts: date ist der letzte Tag
       const r = await fetch(`${API}?${q}`, { cache: "no-store", headers: { Authorization: `Bearer ${btwbKey()}`, Accept: "application/vnd.btwb.v1.webwidgets+json" } });
       if (!r.ok) throw new Error("Antwort " + r.status);
       const sets = (await r.json()).wodsets || [], at = Date.now();
       for (const k of keys) {
-        const entries = sets.filter(s => s.date === k).flatMap(s => s.entries || []).map(e => ({ t: e.wod_title || "", name: e.workout?.workout_name || "", desc: e.workout?.workout_description || "" }));
+        const entries = sets.filter(s => s.date === k).flatMap(s => s.entries || []).map(e => ({ t: e.wod_title || "", name: e.workout?.workout_name || "", desc: e.workout?.workout_description || "", r: resultsOf(e.workout) }));
         cache[k] = { at, entries }; failed.delete(k);
       }
       saveCache();

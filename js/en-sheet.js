@@ -114,7 +114,6 @@ export default {
   "Anmeldung {0} möglich": "Registration opens {0}",
   "Auf die Warteliste setzen": "Join the waiting list",
   "Anmelden": "Register",
-  "Yoga-Kurs": "Yoga class",
   "Noch nicht veröffentlicht": "Not published yet",
   "Wird geladen …": "Loading …",
   "Weiterhin keine Verbindung": "Still no connection",

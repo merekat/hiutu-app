@@ -4,6 +4,7 @@
 // Die Adresse ist ein Geheimnis: sie liegt nur in den Einstellungen (settings-v1, "teamupUrl") dieses Browsers, nie im Code.
 import { T } from "i18n";
 import { bumpData, getSetting } from "store";
+import { serviceOn } from "services";
 
 const pad = n => String(n).padStart(2, "0");
 const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -72,7 +73,7 @@ export function setFeed(list) { FEED = list; index(); bumpData(); }
 try { const c = JSON.parse(localStorage.getItem("teamup-feed") || "[]"); if (Array.isArray(c)) { FEED = c; index(); } } catch {}
 
 // Adresse aus den Einstellungen; webcal:// ist dasselbe wie https://
-export const feedUrl = () => { const u = String(getSetting("teamupUrl", "")).trim().replace(/^webcal:\/\//i, "https://"); return /^https?:\/\/\S+$/i.test(u) ? u : ""; };
+export const feedUrl = () => { if (!serviceOn("teamup")) return ""; const u = String(getSetting("teamupUrl", "")).trim().replace(/^webcal:\/\//i, "https://"); return /^https?:\/\/\S+$/i.test(u) ? u : ""; };
 export const feedActive = () => !!feedUrl();
 // Einträge eines Tages (Format der Wochenmuster); ohne Adresse leer
 export const feedTuples = day => feedActive() ? (byDay.get(isoOf(day)) || []).map(t => [...t.slice(0, 7), teamupLink(t[7], isoOf(day)), t[7]]) : []; // zuletzt die UID (für automatisch angelegte eigene Termine) // der Link entsteht erst hier, damit die Studio-Adresse aus den Einstellungen gilt
@@ -110,7 +111,7 @@ export function loadFeed(force = false) {
 // Für die Details von Crossfit und Endurance: Belegung, Warteliste, ab wann die Anmeldung offen ist. Die Studio-ID steht in der Adresse des Stundenplans
 // (Einstellungen › teamupStudio, …/p/{ID}-name/…), nie im Code. Zwischenspeicher je Tag (lokal), Belegung nach 2 Minuten neu.
 const CLASSES = "teamup-classes", CL_FRESH = 2 * 60e3;
-export const studioId = () => /\/p\/(\d+)/.exec(String(getSetting("teamupStudio", TEAMUP_STUDIO)))?.[1] || "";
+export const studioId = () => serviceOn("teamup") && /\/p\/(\d+)/.exec(String(getSetting("teamupStudio", TEAMUP_STUDIO)))?.[1] || "";
 let classes = {};
 try { classes = JSON.parse(localStorage.getItem(CLASSES) || "{}") || {}; } catch { classes = {}; }
 const clBusy = new Map(), clListeners = [], clFailed = new Map(), CL_RETRY = 60e3; // nach einem Fehler (kein Netz) denselben Tag erst nach einer Minute wieder abrufen: sonst lädt jede Meldung (onClasses) gleich neu, eine Endlosschleife

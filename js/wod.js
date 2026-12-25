@@ -1,9 +1,9 @@
 // Workout of the Day in der Detailansicht von Crossfit- und Endurance-Terminen (Daten: btwb.js, Gestaltung nach sketch.html#wod)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Die Detailansicht setzt wodSlot(e) ein; Nachladen, „Tippen zum Laden“ und das Aufklappen langer Hinweise erledigt dieses Modul selbst.
-import { btwbReady, loadWod, onWod, preloadWods, wodKind, wodState } from "btwb";
+import { btwbMe, btwbReady, btwbSex, isMe, loadWod, onWod, preloadWods, rankList, sexOf, wodKind, wodState } from "btwb";
 import { addDays, esc, eventsForWeek, EVREFS, isoDay, parseDay } from "core";
-import { LANG, LOCALE, T, tr } from "i18n";
+import { dirX, LANG, LOCALE, T, tr } from "i18n";
 import { iconHTML } from "icons";
 import { fitTitleLines } from "shell";
 import { classesOn, classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
@@ -22,8 +22,18 @@ const label = kind => kind === "endurance" ? "Endurance Workout" : "Workout of t
 // Überschrift verlinkt auf BTWB, nur den Startbildschirm (ein Tag oder Workout lässt sich nicht öffnen, siehe HANDOFF): in der Hülle die App über ihren Paketnamen, im Browser die Webseite
 const btwbHref = () => "https://beyondthewhiteboard.com/"; // in der Android-Hülle öffnet applinks.js stattdessen die BTWB-App
 
-// Teamup: Belegung „14/14 [Personen] 1 wartet“, „2 warten“ als Link auf den Kurs (rechts im Kopf der Box bzw. in der Zeile ohne WOD)
-const chipHTML = c => c ? `<a class="wod-tu" href="${classLink(c.id)}" target="_blank" rel="noopener" title="${T("Kurs in Teamup öffnen")}">${c.n}/${c.max}${PPL}${c.wait ? tr({ de: `${c.wait} ${c.wait === 1 ? "wartet" : "warten"}`, en: `${c.wait} waiting`, he: `המתנה: ${c.wait}` }) : ""}</a>` : "";
+// Teamup: Belegung als Link auf den Kurs, rechts in der Datumsbox: neben dem Datum „14/14“, neben der Uhrzeit „2 warten“, falls jemand wartet (detail.js); erst, wenn die Anmeldung offen ist
+const chipHTML = c => { if (!c || (c.opens && Date.now() < c.opens)) return ""; const wait = c.wait ? tr({ de: `${c.wait} ${c.wait === 1 ? "wartet" : "warten"}`, en: `${c.wait} waiting`, he: `המתנה: ${c.wait}` }) : "", say = `${T("Kurs in Teamup öffnen")}: ${c.n}/${c.max}${wait && `, ${wait}`}`;
+  return `<a class="wod-tu" href="${classLink(c.id)}" target="_blank" rel="noopener" title="${say}" aria-label="${say}"><span>${PPL}<bdi>${c.n}/${c.max}</bdi></span>${wait && `<small>${wait}</small>`}</a>`; };
+// Termin mit Kurs in Teamup: feste Zeiten, also nie „Nahtlos“ (detail.js)
+export const hasClass = e => !!(tuKind(e) && studioId() && e.day && e.start && classFor(dayOf(e.day), e.start, tuKind(e)));
+export function tuSlot(e) {
+  const kind = tuKind(e);
+  if (!kind || !studioId() || !e.day || !e.start) return "";
+  const day = dayOf(e.day);
+  queueMicrotask(() => loadClasses([day]));
+  return `<span class="tu-occ" data-day="${isoDay(day)}" data-start="${esc(e.start)}" data-kind="${kind}">${chipHTML(classFor(day, e.start, kind))}</span>`;
+}
 // Wie lange noch bis zur Anmeldung, in der Sprache der App: „in 4 Tagen“, „in 5 Stunden“, „in 20 Minuten“
 const until = t => { const d = t - Date.now(), rtf = new Intl.RelativeTimeFormat(LANG, { numeric: "always" });
   return d >= 864e5 ? rtf.format(Math.floor(d / 864e5), "day") : d >= 36e5 ? rtf.format(Math.floor(d / 36e5), "hour") : rtf.format(Math.max(1, Math.ceil(d / 6e4)), "minute"); };
@@ -80,33 +90,109 @@ export function joinSlot(e) {
   return `<div class="tu-join" data-day="${isoDay(day)}" data-start="${esc(e.start)}" data-kind="${kind}">${joinHTML(classFor(day, e.start, kind), day, e.start, kind)}</div>`;
 }
 // Ein Teil: Buchstabe (nur bei mehreren), Art mit Dauer, Besonderes, Übungen (Wiederholungen, Name, Last), Hinweis
-const lineHTML = l => l.kind ? `<li class="wod-${l.kind}"><span></span><span class="wide">${esc(l.name)}</span></li>`
+// Zwei Angaben in einer Zeile („60/42,5 kg“, „15/12 Row Calories“, „250/200 m“): erst Männer, dann Frauen. Mit Auswahl bleibt nur die passende; ist die zweite größer, ist es kein solches Paar
+export const forSex = (s, sex) => sex && s ? String(s).replace(/(?<![\d/.,])(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)(?![\d/])/g, (all, m, w) => parseFloat(m.replace(",", ".")) > parseFloat(w.replace(",", ".")) ? (sex === "m" ? m : w) : all) : s;
+const lineHTML = (l, sex) => lineRow({ ...l, rep: forSex(l.rep, sex), name: forSex(l.name, sex), ld: forSex(l.ld, sex) });
+const lineRow = l => l.kind ? `<li class="wod-${l.kind}"><span></span><span class="wide">${esc(l.name)}</span></li>`
   : `<li><span class="rep">${esc(l.rep || "")}</span>${l.ld ? `<span>${esc(l.name)}</span><span class="ld">${esc(l.ld)}</span>` : `<span class="wide">${esc(l.name)}</span>`}</li>`;
-const partHTML = p => `<div class="wod-part${p.key ? "" : " is-solo"}">${p.key ? `<span class="wod-key">${p.key}</span>` : ""}
+const partHTML = (p, i, sex) => `<div class="wod-part${p.key ? "" : " is-solo"}" data-p="${i}">${p.key ? `<span class="wod-key">${p.key}</span>` : ""}
   <div class="wod-top"><span class="wod-type">${esc(p.type)}</span>${p.dur ? `<span class="wod-dur">${CLOCK}${esc(p.dur)}</span>` : ""}${p.sub ? `<span class="wod-sub">${esc(p.sub)}</span>` : ""}</div>
-  ${p.lines.length ? `<ul class="wod-mv">${p.lines.map(lineHTML).join("")}</ul>` : ""}
+  ${p.lines.length ? `<ul class="wod-mv">${p.lines.map(l => lineHTML(l, sex)).join("")}</ul>` : ""}
   ${p.note ? `<p class="wod-note${p.note.length > 140 ? " is-long" : ""}">${INFO}<span>${esc(p.note)}</span></p>` : ""}</div>`; // lange Hinweise (Hero-WODs) erst nach Antippen ganz
-const boxHTML = (kind, parts, fresh, c) => `<div class="dt-wod${fresh ? " is-new" : ""}"><div class="wod-hd">${BOARD}<a class="wod-ttl" href="${btwbHref()}" target="_blank" rel="noopener" title="${T("Beyond the Whiteboard öffnen")}">${label(kind)}</a>${chipHTML(c)}</div>${parts.map(partHTML).join("")}</div>`;
+// ---------- Ranking: je Teil eine Rangliste, Rx und Scaled getrennt; Männer oder Frauen ----------
+// Auswahl je Platz (Tag und Art), gilt nur, solange die Details offen sind: tab "w"/"r", rx je Teil, sex "m"/"w"
+const VIEW = new Map(), viewOf = key => VIEW.get(key) || VIEW.set(key, { tab: "w", rx: {} }).get(key);
+const sexSel = v => v.sex ?? btwbSex(); // eigene Angabe aus den Einstellungen, bis man umschaltet; ohne Angabe stehen alle in einer Liste
+const segHTML = (attr, cur, opts, name) => `<span class="wod-seg" role="group" aria-label="${name}">${opts.map(([v, t, l]) => `<button type="button" ${attr}="${v}" aria-pressed="${String(cur) === String(v)}"${l ? ` aria-label="${l}"` : ""}>${t}</button>`).join("")}</span>`;
+const MALE = svg(`<circle cx="9.5" cy="14.5" r="5.5"/><path d="M13.5 10.5L20 4M14.5 4H20v5.5"/>`), FEMALE = svg(`<circle cx="12" cy="8.5" r="5.5"/><path d="M12 14v8M8.3 18.3h7.4"/>`);
+const sexSeg = v => segHTML("data-sex", sexSel(v), [["m", MALE, T("Männer")], ["w", FEMALE, T("Frauen")]], T("Männer oder Frauen"));
+const rankRow = r => `<li${isMe(r.name) ? ' class="is-me"' : ""}><span class="rk-n">${r.rank}</span><span class="rk-w"><bdi>${esc(r.name)}</bdi></span>${r.pr ? `<em title="${T("Persönliche Bestleistung")}">PR</em>` : ""}<span class="rk-s"><bdi>${esc(r.txt)}</bdi></span></li>`;
+const RK_ROW = 28, RK_SHOW = 5; // Rangliste: Zeilenhöhe und sichtbare Zeilen (style.css, .rk-wheel)
+// Eigenen Platz in die Mitte (nach jedem Zeichnen); am Anfang und Ende hält die Liste an; all: auch die schon gedrehten
+function centerWheels(slot, all = false) {
+  slot?.querySelectorAll(".rk-wheel").forEach(el => { if (all || !el._set) { el.scrollTop = (el.dataset.at - (RK_SHOW >> 1)) * RK_ROW; el._set = true; } });
+}
+// Rangliste scrollen: Touch macht der Browser selbst (Einrasten im CSS). Mausrad, Touchpad und Ziehen mit der Maus laufen über eine Feder, die ihr Tempo behält,
+// wenn das Ziel weiterwandert; erst wenn die Eingabe ruht, rückt das Ziel auf die nächste ganze Zeile
+const G = new WeakMap(), glideOf = el => G.get(el) || G.set(el, { v: 0, to: 0, pos: 0, on: false }).get(el);
+function glide(el, to) {
+  const g = glideOf(el);
+  g.to = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, to));
+  if (reduced()) { el.scrollTop = Math.round(g.to / RK_ROW) * RK_ROW; return; }
+  if (g.on) return;
+  g.on = true; g.pos = el.scrollTop; g.t = performance.now(); el.style.scrollSnapType = "none";
+  const step = t => {
+    if (!g.on || !el.isConnected) return;
+    const dt = Math.min(.034, Math.max(0, (t - g.t) / 1000)), w = 15, x = g.pos - g.to, k = (g.v + w * x) * dt, e = Math.exp(-w * dt); // kritisch gedämpft: kein Überschwingen
+    g.t = t; g.v = (g.v - w * k) * e; g.pos = g.to + (x + k) * e; el.scrollTop = g.pos;
+    if (!g.wait && Math.abs(g.pos - g.to) < .25 && Math.abs(g.v) < 4) { el.scrollTop = g.to; stopGlide(el); return; }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function stopGlide(el) { const g = glideOf(el); g.on = false; g.v = 0; clearTimeout(g.wait); g.wait = 0; el.style.scrollSnapType = ""; }
+const toRow = y => Math.round(y / RK_ROW) * RK_ROW;
+document.addEventListener("wheel", e => {
+  const el = e.target.closest?.(".rk-wheel"); if (!el || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  const g = glideOf(el), px = (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 200 : e.deltaY) * .56; // eine Raste des Mausrads: zwei Zeilen
+  clearTimeout(g.wait); g.wait = setTimeout(() => { g.wait = 0; glide(el, toRow(g.to)); }, 90);
+  glide(el, (g.on ? g.to : el.scrollTop) + px);
+}, { passive: false });
+let rkDrag = null;
+document.addEventListener("pointerdown", e => {
+  const el = e.target.closest?.(".rk-wheel"); if (!el || e.button !== 0) return;
+  stopGlide(el); if (e.pointerType !== "mouse") return;
+  e.preventDefault(); el.style.scrollSnapType = "none";
+  rkDrag = { el, y: e.clientY, top: el.scrollTop, z: el.getBoundingClientRect().height / el.offsetHeight || 1, v: 0, ly: e.clientY, lt: performance.now() };
+});
+document.addEventListener("pointermove", e => {
+  const d = rkDrag; if (!d) return;
+  const now = performance.now(), dt = Math.max(1, now - d.lt);
+  d.v += ((d.ly - e.clientY) / d.z / dt * 1000 - d.v) * Math.min(1, dt / 40); d.ly = e.clientY; d.lt = now; // Tempo geglättet, px/s
+  d.el.scrollTop = d.top - (e.clientY - d.y) / d.z;
+});
+const rkEnd = () => { const d = rkDrag; rkDrag = null; if (!d) return; const v = performance.now() - d.lt < 80 ? d.v : 0; glideOf(d.el).v = v; glide(d.el, toRow(d.el.scrollTop + v * .15)); };
+document.addEventListener("pointerup", rkEnd); document.addEventListener("pointercancel", rkEnd);
+function rankHTML(p, i, v) {
+  const sex = sexSel(v), groups = [1, 0].filter(rx => rankList(p.rows, rx).length), mine = p.rows.find(r => isMe(r[0]));
+  const rx = groups.includes(v.rx[i]) ? v.rx[i] : mine && groups.includes(mine[2]) ? mine[2] : groups[0]; // Start: die eigene Wertung
+  const all = rankList(p.rows, rx), list = sex ? rankList(p.rows, rx, sex) : all, me = list.findIndex(r => isMe(r.name));
+  const spin = list.length > RK_SHOW; // mehr Plätze, als hineinpassen: scrollbar, man selbst möglichst in der Mitte
+  return `<div class="wod-part${p.key ? "" : " is-solo"}" data-p="${i}">${p.key ? `<span class="wod-key">${p.key}</span>` : ""}
+  <div class="wod-top"><span class="wod-type">${esc(p.type)}</span><span class="rk-sw">${groups.length > 1 ? segHTML(`data-part="${i}" data-rx`, rx, [[1, "Rx"], [0, "Scaled"]], T("Wertung")) : `<span class="rk-one">${rx ? "Rx" : "Scaled"}</span>`}</span></div>
+  <div class="rk-body">${list.length ? `<ol class="rk${spin ? " rk-wheel" : ""}"${spin ? ` data-at="${me < 0 ? 2 : me}" tabindex="0" aria-label="${T("Ranking")}"` : ""}>${list.map(rankRow).join("")}</ol>` : `<p class="rk-note">${T("Keine Ergebnisse in dieser Auswahl")}</p>`}</div></div>`;
+}
+const rankPage = (parts, v) => `${parts.map((p, i) => p.rows ? rankHTML(p, i, v) : "").join("")}${btwbMe() ? "" : `<p class="rk-note">${T("Trag deinen BTWB-Namen in den Einstellungen ein, dann siehst du deinen Platz.")}</p>`}`;
+// Umschalter nur, wenn es Workout und Ranking gibt; sonst steht da, was es gibt. Beide Seiten liegen übereinander, die verdeckte hat keine Höhe
+function bodyHTML(parts, key) {
+  const v = viewOf(key), work = parts.some(p => p.lines.length || p.note || p.dur), rank = parts.some(p => p.rows);
+  if (!rank) return parts.map((p, i) => partHTML(p, i, sexSel(v))).join("");
+  if (!work) return rankPage(parts, v);
+  const r = v.tab === "r", tab = (k, t) => `<button type="button" role="tab" aria-selected="${v.tab === k}" data-wtab="${k}">${t}</button>`;
+  return `<div class="wod-tabs" role="tablist">${tab("w", T("Workout"))}${tab("r", T("Ranking"))}</div>
+  <div class="wod-view"><div class="wod-page" role="tabpanel"${r ? " inert" : ""}>${parts.map((p, i) => partHTML(p, i, sexSel(v))).join("")}</div><div class="wod-page" role="tabpanel"${r ? "" : " inert"}>${rankPage(parts, v)}</div></div>`;
+}
+const boxHTML = (kind, parts, fresh, key) => `<div class="dt-wod${fresh ? " is-new" : ""}" style="--p:${+(viewOf(key).tab === "r")}"><div class="wod-hd">${BOARD}<a class="wod-ttl" href="${btwbHref()}" target="_blank" rel="noopener" title="${T("Beyond the Whiteboard öffnen")}">${label(kind)}</a>${parts.some(p => p.rows || p.lines.some(l => [l.rep, l.name, l.ld].some(x => forSex(x, "m") !== forSex(x, "")))) ? sexSeg(viewOf(key)) : ""}</div>${bodyHTML(parts, key)}</div>`;
 // Ohne WOD: keine blaue Box, sondern eine Zeile wie Datum und Ort, damit „liegt vor“ und „liegt nicht vor“ auf einen Blick zu unterscheiden sind
-const rowHTML = (kind, text, icon = BOARD, cls = "", attrs = "", c = null) => `<div class="dt-row wod-row${cls}"${attrs}>${icon}<div>${label(kind)}<small>${text}</small></div>${chipHTML(c)}</div>`;
+const rowHTML = (kind, text, icon = BOARD, cls = "", attrs = "") => `<div class="dt-row wod-row${cls}"${attrs}>${icon}<div>${label(kind)}<small>${text}</small></div></div>`;
 const TAP = ' role="button" tabindex="0"';
-function innerHTML(day, kind, fresh, start) {
-  const c = start ? classFor(day, start, kind) : null;
-  if (kind === "yoga") return c ? `<div class="dt-row wod-row">${PPL}<div>${T("Yoga-Kurs")}</div>${chipHTML(c)}</div>` : ""; // kein Workout: nur die Belegung, sobald der Kurs geladen ist
+function innerHTML(day, kind, fresh) {
   const s = wodState(day, kind);
-  if (s.state === "ok") return boxHTML(kind, s.parts, fresh, c);
-  if (s.state === "later") return rowHTML(kind, T("Noch nicht veröffentlicht"), BOARD, "", "", c);
-  if (s.state === "loading") return rowHTML(kind, T("Wird geladen …"), SPIN, "", ' aria-busy="true"', c);
-  if (s.state === "off") return rowHTML(kind, `${s.again ? T("Weiterhin keine Verbindung") : T("Keine Verbindung zu BTWB")}<b>${T("Tippen zum Laden")}</b>`, BOARD, ` wod-retry-row${s.again ? " is-again" : ""}`, TAP, c);
+  if (s.state === "ok") return boxHTML(kind, s.parts, fresh, isoDay(day) + kind);
+  if (s.state === "later") return rowHTML(kind, T("Noch nicht veröffentlicht"));
+  if (s.state === "loading") return rowHTML(kind, T("Wird geladen …"), SPIN, "", ' aria-busy="true"');
+  if (s.state === "off") return rowHTML(kind, `${s.again ? T("Weiterhin keine Verbindung") : T("Keine Verbindung zu BTWB")}<b>${T("Tippen zum Laden")}</b>`, BOARD, ` wod-retry-row${s.again ? " is-again" : ""}`, TAP);
   return ""; // vergangen und nichts eingetragen
 }
 // Platz für das Workout in den Details; ohne Schlüssel und Track (Einstellungen) oder bei anderen Terminen leer
 export function wodSlot(e) {
   const kind = tuKind(e);
-  if (!kind || !e.day || (kind === "yoga" ? !studioId() || !e.start : !btwbReady())) return "";
+  if (!kind || !e.day || kind === "yoga" || !btwbReady()) return "";
   const day = dayOf(e.day);
-  queueMicrotask(() => { if (kind !== "yoga") loadWod(day); if (e.start && studioId()) loadClasses([day]); }); // nur wenn nötig (nichts gespeichert oder veraltet); danach zeichnen onWod/onClasses den Platz neu
-  return `<div class="wod-slot" data-day="${isoDay(day)}" data-kind="${kind}"${e.start ? ` data-start="${esc(e.start)}"` : ""}>${innerHTML(day, kind, false, e.start)}</div>`;
+  VIEW.delete(isoDay(day) + kind); // Details öffnen immer mit dem Workout
+  queueMicrotask(() => { loadWod(day); document.querySelectorAll(".wod-slot").forEach(x => centerWheels(x)); }); // nur wenn nötig (nichts gespeichert oder veraltet); danach zeichnet onWod den Platz neu
+  return `<div class="wod-slot" data-day="${isoDay(day)}" data-kind="${kind}">${innerHTML(day, kind, false)}</div>`;
 }
 // Abruf fertig (oder gestartet): alle sichtbaren Plätze dieses Tages neu. Ändert sich die Höhe, gleitet sie weich auf die neue (die Detailansicht wächst mit);
 // kam das Workout gerade erst, blendet die Box dabei ein
@@ -125,20 +211,104 @@ function markPlan(k) {
   });
 }
 onWod(markPlan);
-const redraw = k => document.querySelectorAll(`.wod-slot[data-day="${k}"]`).forEach(el => {
+// Wechsel Workout/Ranking (Finger wie Animation, p von 0 bis 1): Die Karten bleiben stehen und wachsen oder schrumpfen auf ihre neue Größe,
+// der alte Inhalt blendet zuerst aus, der neue danach ein. Gezeichnet werden die Karten dabei von eigenen Flächen (.wod-ghost) hinter beiden Seiten
+const pagesOf = slot => { const view = slot.querySelector(".wod-view"); return view && { view, tabs: slot.querySelector(".wod-tabs"), box: slot.querySelector(".dt-wod"), pages: [...view.querySelectorAll(":scope > .wod-page")] }; };
+const clamp = x => Math.min(1, Math.max(0, x)), mix = (a, b, p) => a + (b - a) * p;
+function measure(s) { // einmal je Wechsel: Lage aller Karten auf beiden Seiten
+  s.view.classList.add("is-moving");
+  const cards = s.pages.map(pg => [...pg.querySelectorAll(":scope > .wod-part")].map(el => ({ el, id: el.dataset.p, y: el.offsetTop, h: el.offsetHeight }))); // offset*, nicht getBoundingClientRect: die Oberfläche ist skaliert (zoom)
+  const ids = [...new Set(cards.flat().map(c => c.id))].sort((a, b) => a - b);
+  s.view.geo = { h: s.pages.map(x => x.offsetHeight), rows: ids.map(id => {
+    const ghost = document.createElement("i"); ghost.className = "wod-ghost"; s.view.prepend(ghost);
+    return { ghost, c: cards.map(l => l.find(x => x.id === id)) };
+  }) };
+}
+function setP(s, p) {
+  p = clamp(p);
+  if (!s.view.geo) measure(s);
+  const { h, rows } = s.view.geo, fade = [clamp(1 - p / .45), clamp((p - .55) / .45)];
+  s.view.style.height = mix(h[0], h[1], p) + "px";
+  s.box.style.setProperty("--p", p);
+  s.pages.forEach((x, i) => { x.style.opacity = fade[i]; });
+  let shift = [0, 0]; // so weit sind die Karten einer Seite gerade verschoben: Eine Karte, die es nur auf einer Seite gibt, bleibt unter ihrer Vorgängerin
+  for (const { ghost, c: [a, b] } of rows) {
+    const only = a ? 0 : 1, one = a || b, y = a && b ? mix(a.y, b.y, p) : one.y + shift[only], ht = a && b ? mix(a.h, b.h, p) : one.h;
+    ghost.style.transform = `translateY(${y}px)`; ghost.style.height = ht + "px"; ghost.style.opacity = a && b ? 1 : fade[only];
+    [a, b].forEach((c, i) => {
+      if (!c) return;
+      shift[i] = y + ht - c.y - c.h;
+      c.el.style.transform = `translateY(${y - c.y}px)`; c.el.style.clipPath = `inset(0 0 ${Math.max(0, c.h - ht)}px 0)`; // Inhalt wandert mit seiner Karte und ragt nicht heraus
+    });
+  }
+}
+function endP(s, p) {
+  s.view.querySelectorAll(".wod-ghost").forEach(x => x.remove());
+  s.view.geo?.rows.forEach(r => r.c.forEach(c => { if (c) c.el.style.transform = c.el.style.clipPath = ""; }));
+  s.view.geo = null; s.view.classList.remove("is-moving"); s.view.style.height = "";
+  s.pages.forEach(x => { x.style.opacity = ""; }); s.box.style.setProperty("--p", p);
+}
+function goTab(slot, tab, from = null) {
+  const s = pagesOf(slot), v = viewOf(slot.dataset.day + slot.dataset.kind); if (!s) return;
+  const p0 = from ?? (v.tab === "r" ? 1 : 0), p1 = tab === "r" ? 1 : 0, run = s.view.run = {};
+  v.tab = tab;
+  s.tabs.querySelectorAll("[data-wtab]").forEach(b => b.setAttribute("aria-selected", b.dataset.wtab === tab));
+  s.pages.forEach((x, i) => { x.inert = i !== p1; });
+  const done = () => {
+    s.view.run = null;
+    endP(s, p1); if (!p1) centerWheels(slot, true); // beim nächsten Mal wieder bei einem selbst
+  };
+  if (reduced() || p0 === p1) return done();
+  const t0 = performance.now(), step = t => {
+    if (s.view.run !== run || !s.view.isConnected) return; // neuer Wechsel oder neu gezeichnet
+    const x = Math.min(1, Math.max(0, (t - t0) / 420));
+    if (x === 1) return done();
+    setP(s, mix(p0, p1, x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2)); requestAnimationFrame(step);
+  };
+  setP(s, p0); requestAnimationFrame(step);
+}
+// Wischen in der Box: Der Wechsel folgt dem Finger; ab einem Viertel der Breite oder mit Schwung wechselt sie. Senkrecht bleibt Scrollen und Herunterziehen (detail.js),
+// waagerecht gehört die Geste dieser Box: capture und stopPropagation, damit das Fenster nicht mitgezogen wird
+let sw = null;
+document.addEventListener("touchstart", e => {
+  const slot = e.target.closest?.(".wod-slot"), s = slot && pagesOf(slot);
+  sw = s && e.touches.length === 1 ? { slot, s, x: e.touches[0].clientX, y: e.touches[0].clientY, p0: viewOf(slot.dataset.day + slot.dataset.kind).tab === "r" ? 1 : 0, on: false } : null;
+}, { capture: true, passive: true });
+document.addEventListener("touchmove", e => {
+  if (!sw) return;
+  const { clientX: x, clientY: y } = e.touches[0], dx = x - sw.x;
+  if (!sw.on) {
+    if (Math.abs(y - sw.y) > 8 && Math.abs(y - sw.y) >= Math.abs(dx)) { sw = null; return; }
+    if (Math.abs(dx) < 8) return;
+    sw.on = true; sw.x = x; sw.t = e.timeStamp; sw.p = sw.p0; sw.s.view.run = {};
+  }
+  if (e.cancelable) e.preventDefault();
+  e.stopPropagation();
+  const p = clamp(sw.p0 - dirX * (x - sw.x) / sw.s.view.offsetWidth);
+  sw.v = (p - sw.p0) / Math.max(1, e.timeStamp - sw.t); sw.p = p; setP(sw.s, p);
+}, { capture: true, passive: false });
+const swEnd = e => {
+  const g = sw; sw = null; if (!g?.on) return;
+  const d = g.p - g.p0, go = e.type === "touchend" && (Math.abs(d) > .25 || (Math.abs(d) > .05 && Math.abs(g.v) > .0012));
+  if (g.slot.isConnected) goTab(g.slot, (go ? d > 0 : g.p0) ? "r" : "w", g.p);
+};
+document.addEventListener("touchend", swEnd, true);
+document.addEventListener("touchcancel", swEnd, true);
+const redraw = (k, soft) => document.querySelectorAll(`.wod-slot[data-day="${k}"]`).forEach(el => {
   const was = el.querySelector("[aria-busy]") != null, h0 = el.offsetHeight;
   el.getAnimations().forEach(a => a.cancel());
-  el.innerHTML = innerHTML(parseDay(k), el.dataset.kind, was, el.dataset.start);
+  el.innerHTML = innerHTML(parseDay(k), el.dataset.kind, was); centerWheels(el);
   const h1 = el.offsetHeight;
-  if (h0 === h1 || reduced() || !el.isConnected) return;
+  if (soft || h0 === h1 || reduced() || !el.isConnected) return;
   el.style.overflow = "hidden";
   const a = el.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 320, easing: "cubic-bezier(.2, .8, .2, 1)" });
   a.onfinish = a.oncancel = () => { el.style.overflow = ""; };
 });
-onWod(redraw);
-// Teamup: Belegung (in der Box bzw. Zeile) und Anmelde-Zeile neu, sobald die Kurse des Tages da sind
+onWod(k => redraw(k));
+// Teamup: Belegung (Zeile mit dem Datum) und Anmelde-Zeile neu, sobald die Kurse des Tages da sind
 onClasses(k => {
-  redraw(k); markNoClass(k);
+  markNoClass(k);
+  document.querySelectorAll(`.tu-occ[data-day="${k}"]`).forEach(el => { const c = classFor(parseDay(k), el.dataset.start, el.dataset.kind), html = chipHTML(c); if (c) el.parentElement.querySelector(".dt-cut")?.remove(); if (el.innerHTML !== html) el.innerHTML = html; });
   document.querySelectorAll(`.tu-join[data-day="${k}"]`).forEach(el => { const day = parseDay(k), html = joinHTML(classFor(day, el.dataset.start, el.dataset.kind), day, el.dataset.start, el.dataset.kind); if (el.innerHTML !== html) el.innerHTML = html; });
 });
 // Plan und Agenda: Workouts der sichtbaren Tage im Hintergrund vorladen, damit die Details sie gleich zeigen (Agenda: die ganze Woche des gewählten Tags)
@@ -153,9 +323,47 @@ export function preloadView(root) {
   markPlan();
   if (days.length) preloadWods(days);
 }
+// Rx/Scaled und Männer/Frauen: Jede Karte gleitet für sich auf ihre neue Höhe (die Karten darunter gehen mit), die alte Liste gleitet hinaus, die neue überlappend herein, beide in Richtung der Marke im Umschalter; im Workout ebenso nur die Werte, die sich ändern
+function softSwitch(slot, b) {
+  const page = () => slot.querySelector(".wod-page:not([inert])") || slot.querySelector(".dt-wod"), cards = () => [...page().querySelectorAll(":scope > .wod-part")];
+  const seg = b.closest(".wod-seg"), segs = () => [...slot.querySelectorAll(".wod-seg")], n = segs().indexOf(seg), on = seg.querySelector('[aria-pressed="true"]'), from = on && { left: on.offsetLeft + "px", width: on.offsetWidth + "px" };
+  const was = new Map(cards().map(el => { const body = el.querySelector(":scope > .rk-body"); return [el.dataset.p, { h: el.offsetHeight, body, top: el.querySelector(".rk-wheel")?.scrollTop, box: body && { left: body.offsetLeft, top: body.offsetTop, width: body.offsetWidth }, cells: [...el.querySelectorAll(".wod-mv span")].map(x => ({ x, text: x.textContent, left: x.offsetLeft, top: x.offsetTop, width: x.offsetWidth })) }]; }));
+  const btns = [...seg.children], way = 14 * dirX * Math.sign(btns.indexOf(b) - btns.indexOf(on)); // Weg in px, neue Auswahl rechts: von rechts herein
+  redraw(slot.dataset.day, true);
+  if (reduced()) return;
+  const out = (el, ghost, box) => { // alten Inhalt an seiner Stelle hinausgleiten lassen
+    ghost.inert = true; ghost.classList.add("is-leaving"); Object.assign(ghost.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px" }); el.append(ghost);
+    ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${-way}px)` }], { duration: 120, easing: "linear", fill: "forwards" }).onfinish = () => ghost.remove();
+  };
+  const into = el => el.animate([{ opacity: 0, transform: `translateX(${way}px)` }, { opacity: 1, transform: "none" }], { duration: 260, delay: 80, easing: "cubic-bezier(.2, .8, .2, 1)", fill: "backwards" });
+  const o = { duration: 340, easing: "cubic-bezier(.3, 0, .2, 1)" }, now = segs()[n], to = now?.querySelector('[aria-pressed="true"]');
+  if (from && to) {
+    const pill = document.createElement("i"); pill.className = "wod-pill"; now.prepend(pill); now.classList.add("is-sliding");
+    pill.animate([from, { left: to.offsetLeft + "px", width: to.offsetWidth + "px" }], { ...o, fill: "forwards" }).onfinish = () => { now.classList.remove("is-sliding"); pill.remove(); };
+  }
+  for (const el of cards()) {
+    const w = was.get(el.dataset.p), body = el.querySelector(":scope > .rk-body"), h = el.offsetHeight;
+    if (!w) continue;
+    [...el.querySelectorAll(".wod-mv span")].forEach((x, k) => { const c = w.cells[k]; if (c && x.textContent !== c.text) { out(el, c.x, c); into(x); } });
+    if (!body || !w.body) continue;
+    if (body.innerHTML === w.body.innerHTML) { if (w.top != null) body.querySelector(".rk-wheel").scrollTop = w.top; continue; } // unveränderte Karte: Rad bleibt, wo es stand
+    out(el, w.body, w.box); if (w.top != null) w.body.querySelector(".rk-wheel").scrollTop = w.top;
+    into(body); el.classList.add("is-sizing");
+    el.animate([{ height: w.h + "px" }, { height: h + "px" }], o).onfinish = () => el.classList.remove("is-sizing");
+  }
+}
+function rankClick(b) { // Reiter, Rx/Scaled, Männer/Frauen
+  const slot = b.closest(".wod-slot"), v = viewOf(slot.dataset.day + slot.dataset.kind), d = b.dataset;
+  if (d.wtab) return goTab(slot, d.wtab);
+  if (d.rx != null) v.rx[d.part] = +d.rx; else v.sex = d.sex;
+  const sel = d.rx != null ? `[data-part="${d.part}"][data-rx="${d.rx}"]` : d.sex != null ? `[data-sex="${d.sex}"]` : "";
+  softSwitch(slot, b);
+  if (sel) slot.querySelector(sel)?.focus({ preventScroll: true });
+}
 const retry = el => { const slot = el.closest(".wod-slot"); if (slot) loadWod(parseDay(slot.dataset.day), true); };
 document.addEventListener("click", e => {
   const r = e.target.closest(".wod-retry-row"); if (r) return retry(r);
+  const b = e.target.closest(".wod-slot :is([data-wtab], [data-rx], [data-sex])"); if (b) return rankClick(b);
   const n = e.target.closest(".wod-note.is-long"); if (n) n.classList.toggle("is-open");
 });
 document.addEventListener("keydown", e => { const r = e.target.closest?.(".wod-retry-row"); if (r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); retry(r); } });

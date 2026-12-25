@@ -60,11 +60,12 @@ import { buildSearchIndex, searchRefs } from "search";
 import { fixNames, guessVoice, mergeVoice, parseVoice, phonetic, voiceLang } from "voice";
 import { CORPUS } from "voice-corpus";
 import { dictateText, endDictation, startDictation } from "dictate";
-import { classKind, FEED, loadClasses, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
-import { noClass } from "wod";
+import { serviceOn, serviceRivals, setService } from "services";
+import { classKind, FEED, feedUrl, loadClasses, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
+import { forSex, hasClass, noClass } from "wod";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
-import { heroNote, lbsKg, parseWod, wodHead, wodKind, wodLine } from "btwb";
+import { findBtwb, heroNote, lbsKg, parseBtwbPage, parseResult, parseWod, rankList, wodHead, wodKind, wodLine } from "btwb";
 import { EN, HE } from "i18n";
 import { holidaysOn } from "holidays";
 
@@ -105,6 +106,7 @@ const DUMMY_TASKS = [
   ["Gutschein", "Geschenke", 6, 0, { time: "08:00" }], ["Mitbringsel", "Geschenke", 6, 0, { time: "14:30" }], ["Geschenk für Kim", "Geschenke", null, 1], ["Geburtstagskarte für Anna", "Geschenke", 4],
 ];
 function seedTestData() {
+  setSetting("svc-teamup", true); // Integration gewählt: der Abgleich wird unten geprüft
   setPattern(TEST_PATTERN);
   const mon = mondayOf(new Date());
   setTasks(DUMMY_TASKS.map(([title, list, day, important, extra], k) =>
@@ -309,6 +311,14 @@ function unitTests() {
   const sunWeek = withSetting("weekStart", 0, () => eventsForWeek(mondayOf(wed)));
   check("Wochenmuster folgt dem echten Wochentag", sunWeek.some(e => e.title === "Meal Prep" && isoDay(e.day) === "2026-11-15"), "Meal Prep (sonntags) fehlt am Sonntag 15.11.");
 
+  { // Integrationen: ab Werk keine gewählt, frühere Einrichtung gilt als gewählt, sich ausschließende Dienste
+    const L = [{ id: "tA", not: ["tB"] }, { id: "tB" }, { id: "tC" }], on = () => L.map(s => serviceOn(s.id, L)), r = [on()];
+    setService("tB", true, L); setService("tC", true, L); r.push(on(), serviceRivals("tA", L).map(s => s.id)); setService("tA", true, L); r.push(on()); setService("tB", true, L); r.push(on());
+    L.forEach(s => setSetting("svc-" + s.id, undefined));
+    eq("Integrationen: Auswahl und Ausschluss in beide Richtungen", r, [[false, false, false], [false, true, true], ["tB"], [true, false, true], [false, true, true]]);
+    const sv = (svc, url) => withSetting("svc-teamup", svc, () => withSetting("teamupStudio", "", () => withSetting("teamupUrl", url, () => [serviceOn("teamup"), !!feedUrl()])));
+    eq("Integrationen: Teamup ab Werk aus, eingerichtet an, ausgeschaltet kein Abruf", [sv(undefined, ""), sv(undefined, "https://example.invalid/f.ics"), sv(false, "https://example.invalid/f.ics")], [[false, false], [true, true], [false, false]]);
+  }
   // Teamup-Abgleich
   const wk = eventsForWeek(mon);
   // Büro 8–16, Redaktionskonferenz 15–17:45 (ragt hinaus), Crossfit 16:45–17:45, Termin am Abend
@@ -369,6 +379,15 @@ function unitTests() {
     eq("WOD: ein Teil ohne Buchstaben", parseWod([{ name: "FT: A", desc: "For time:\n1 Burpee" }])[0].key, ""); }
   eq("WOD: Lebensgeschichte bei Hero-WODs fällt weg", ["U.S. Army Staff Sgt. Sean M. Flannery, 29, of Wyomissing, Pennsylvania, assigned to …", "Rest 1:30 between each round U.S. Army First Sergeant Michael \"Hammer\" Bordelon, 37, of Morgan City", "Boston firefighter Michael Kennedy, 33, of Boston, Massachusetts, died fighting a fire.", "Rest 2:30 between sets.", "Time cap: 35 mins", "On Nov. 5 at 1:34 p.m., a terrorist named Major Nidal Hasan attacked fellow soldiers.", "Log your total reps completed for each movement. On July 7, 2016, a sniper coordinated an ambush.", "Each burpee terminates with a jump 1 ft above max standing reach. Maplewood, Missouri, firefighter, Ryan Hummert, 22, was killed.", "Oakland SWAT Sergeant Daniel Sakai, age 35, was killed.", "In honor of USAF SSgt Timothy P. Davis, 28, who was killed.", "Time cap: 16 mins ♀ 65, 75, 85 lb (29, 34, 38 kg)"].map(heroNote), ["", "Rest 1:30 between each round", "", "Rest 2:30 between sets.", "Time cap: 35 mins", "", "Log your total reps completed for each movement.", "Each burpee terminates with a jump 1 ft above max standing reach.", "", "", "Time cap: 16 mins ♀ 65, 75, 85 lb (29, 34, 38 kg)"]);
   eq("Teamup: Kursart (WOD und TeamWOD zu Crossfit, Endurance getrennt)", ["WOD", "TeamWOD", "Endurance WOD", "Yoga", "Open Gym"].map(name => [classKind(name, "crossfit"), classKind(name, "endurance"), classKind(name, "yoga")]), [[true, false, false], [true, false, false], [false, true, false], [false, false, true], [false, false, false]]);
+  const val = s => { const r = parseResult(s); return r && [r.k, r.v]; };
+  eq("Ranking: Ergebnisse lesen", ["36 mins 54 secs", "1 hour 2 mins", "4 rounds + 8 Burpees + 3 Rows | 222 reps", "10.8 rounds", "346 reps | 54 + 88", "277.5 kg | 90 kg, 95 kg, and 92.5 kg", "Completed | 50 kg, 55 kg, and 60 kg"].map(val), [["time", -2214], ["time", -3720], ["rounds", 40011], ["rounds", 108000], ["reps", 346], ["load", 95], ["load", 60]]);
+  eq("Ranking: ohne Wert zählt nicht", ["Completed", "0 secs", " reps | ", "", null].map(parseResult), [null, null, null, null, null]);
+  { const rows = [["A", "10 mins", 1, 0], ["B", "9 mins 5 secs", 1, 1], ["C", "436 reps", 1, 0], ["D", "10 mins", 1, 0], ["E", "8 mins", 0, 0]];
+    eq("Ranking: Rx für sich, Zeit vor Zeitlimit, gleicher Wert gleicher Platz", rankList(rows, 1).map(r => r.rank + r.name), ["1B", "2A", "2D", "4C"]);
+    eq("Ranking: Scaled für sich", rankList(rows, 0).map(r => r.rank + r.name), ["1E"]); }
+  { const pg = '<div class="btwb_webwidget" data-track_ids=123,456></div><script id="btwb_config" data-api_key=abcd1234efgh></script>';
+    eq("BTWB: Schlüssel und Track aus der Seite, mit und ohne Anführungszeichen", [parseBtwbPage(pg), parseBtwbPage("<i data-track_ids='7, 8' data-api_key=\"abcd-1234_x\">")], [{ key: "abcd1234efgh", track: "123,456" }, { key: "abcd-1234_x", track: "7,8" }]); }
+  eq("Ranking: nur Männer", rankList([["A", "10 mins", 1, 0], ["B", "9 mins", 1, 0]], 1, "m", n => n === "A" ? "m" : "w").map(r => r.rank + r.name), ["1A"]);
   eq("WOD: welcher Termin", ["Crossfit", "Endurance", "WOD", "Yoga"].map(title => wodKind({ title, day: new Date() })), ["crossfit", "endurance", "crossfit", ""]);
 
   // Teamup-Feed (iCal): lesen, Platzhalter ersetzen, bestätigen
@@ -485,14 +504,17 @@ function unitTests() {
     eq("Java-Meldung: Ende wird mitgeschickt", nativeItem({ ch: "termine", end: 123 }, hex).end, 123);
     eq("Java-Meldung: Task mit Farbe nach Wichtigkeit", [nativeItem({ task: "t1", imp: true }).color, nativeItem({ task: "t2" }).color], [NOTIF_HEX.rose, NOTIF_HEX.grey]);
   }
+  eq("WOD: zwei Angaben, erst Männer, dann Frauen", ["60/42,5 kg", "Row, 250/200 m", "15/12", "10/15 kg", "1/2/3", ""].map(x => [forSex(x, "m"), forSex(x, "w"), forSex(x, "")]),
+    [["60 kg", "42,5 kg", "60/42,5 kg"], ["Row, 250 m", "Row, 200 m", "Row, 250/200 m"], ["15", "12", "15/12"], ["10/15 kg", "10/15 kg", "10/15 kg"], ["1/2/3", "1/2/3", "1/2/3"], ["", "", ""]]);
   { // Kein Kurs zur Uhrzeit: nur offene Crossfit/Endurance/Yoga, nur wenn der Tag geladen ist und kein Kurs der Art zur Startzeit
     const d = new Date(2030, 0, 15), at = h => new Date(2030, 0, 15, h).getTime();
     const ev = (title, start, status = "planned") => ({ title, calendar: "Sport", day: d, start, status });
     const r = withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", () => {
       const before = noClass(ev("Crossfit", "15:00"));
       setClassesDay("2030-01-15", [{ id: 1, name: "WOD", start: at(18) }, { id: 2, name: "Endurance WOD", start: at(15) }, { id: 3, name: "Yoga", start: at(19) }]);
-      return [before, ...[ev("Crossfit", "15:00"), ev("Crossfit", "18:00"), ev("Endurance", "15:00"), ev("Yoga", "15:00"), ev("Yoga", "19:00"), ev("Crossfit", "15:00", null), ev("Zahnarzt", "15:00")].map(noClass)];
+      return [before, ...[ev("Crossfit", "15:00"), ev("Crossfit", "18:00"), ev("Endurance", "15:00"), ev("Yoga", "15:00"), ev("Yoga", "19:00"), ev("Crossfit", "15:00", null), ev("Zahnarzt", "15:00")].map(noClass), [ev("Crossfit", "18:00", "done"), ev("Crossfit", "15:00", "done"), ev("Zahnarzt", "18:00", null)].map(e => { const list = [{ title: "Essen", day: d, start: e.start.replace(":00", ":30"), end: "21:00" }]; return [hasClass(e), cutTime({ ...e, end: e.start.replace(":00", ":45") }, list)]; })];
     });
+    eq("Nahtlos: nie bei einem Termin mit Kurs", r.pop(), [[true, ""], [false, "15:30"], [false, "18:30"]]);
     setClassesDay("2030-01-15", null);
     eq("Kein Kurs: ungeladen nichts, Crossfit 15 ja, 18 nein, Endurance 15 nein, Yoga 15 ja, 19 nein, bestätigt/anderes nein", r, [false, true, false, false, true, false, false, false]);
   }
@@ -572,8 +594,9 @@ function unitTests() {
       return withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", tu)[0][0];
     });
     eq("Alarme: Teamup-Titel bei einem, keinem und unbekannt vielen Plätzen", titles, ["Crossfit | 1 Platz frei", "Crossfit | ausgebucht", "Crossfit | Anmeldung offen"]);
-    const off = withSetting("teamupStudio", "", tu);
+    const off = withSetting("teamupStudio", "", tu), mute = withSetting("teamupNotify", false, () => withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", tu));
     ["2030-01-25", "2030-01-26", "2030-01-16"].forEach(k => setClassesDay(k, null)); EXTRA.splice(n0);
+    eq("Alarme: Anmelde-Meldung in den Einstellungen abgeschaltet", mute, []);
     eq("Alarme: Teamup-Anmeldung öffnet", [r, off], [[["Crossfit | 13 Plätze frei", "Fr 25.01. · 11:00 Uhr", "signup", "https://goteamup.com/p/42/e/7/", 15]], []]);
   }
 
@@ -722,8 +745,38 @@ async function uiTests() {
       await step("Einstellungen › cals › Symbol", () => { click('.settings [data-act="calIcon"]'); if (!document.querySelector(".settings .st-calrow.is-editing + .st-iconedit .st-picks")) throw new Error("Symbol-Auswahl fehlt unter der Zeile"); });
       await step("Einstellungen › cals › Symbol zu", async () => { click('.settings [data-act="calIcon"]'); await sleep(600); /* Zuklappen ist animiert */ if (document.querySelector(".settings .st-iconedit")) throw new Error("Symbol-Auswahl blieb offen"); });
     }
+    if (p === "auto") for (const id of ["teamup", "btwb"]) await step("Einstellungen › auto › " + id + ": Optionen nur, wenn eingeschaltet", () => {
+      const had = getSetting("svc-" + id, undefined), fields = () => document.querySelectorAll(".settings [data-sk]").length, tgl = `.settings [data-svc="${id}"]`;
+      setSetting("svc-" + id, false); click(`.settings .st-row[data-go="svc-${id}"]`);
+      try {
+        const off = fields(); click(tgl); const on = fields(); click(tgl);
+        if (off || !on || fields()) throw new Error([off, on, fields()].join());
+        click(".settings .st-back"); if (!document.querySelector('.settings .st-row[data-go="svc-teamup"]')) throw new Error("Zurück führte nicht zu den Automatismen");
+      } finally { setSetting("svc-" + id, had); }
+    });
     await step("Einstellungen › " + p + " zurück", () => click(".settings .st-back"));
   }
+  await step("Einstellungen › Vorschlagsliste: Antippen übernimmt den Eintrag", async () => {
+    const had = getSetting("evKeepX", []); setSetting("evKeepX", []);
+    click('.settings .st-row[data-go="notify"]');
+    try {
+      const f = document.querySelector('.settings [data-combo="keep"]'); f.focus(); if (document.activeElement !== f) throw new Error("kein Fokus");
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+      const o = document.querySelector(".settings .st-sugg:not([hidden]) [data-sugg]"); if (!o) throw new Error("keine Vorschläge");
+      const v = o.dataset.sugg; o.click();
+      if (getSetting("evKeepX", [])[0] !== v) throw new Error("nicht übernommen");
+    } finally { setSetting("evKeepX", had); click(".settings .st-back"); }
+  });
+  await step("Quelltext: keine vom System gezeichneten Auswahllisten", async () => {
+    const bad = []; for (const m of ["settings", "sheet", "wod", "detail", "agenda", "search"]) if (/<(select|datalist)[\s>]/.test((await (await fetch(`js/${m}.js`)).text()).replace(/^\s*\/\/.*$/gm, ""))) bad.push(m);
+    if (bad.length) throw new Error(bad.join());
+  });
+  await step("BTWB: Schlüssel und Track über den Link finden, Fehler unterscheiden", async () => {
+    const pg = '<div data-track_ids=123,456></div><script id="btwb_config" data-api_key=abcd1234efgh></script>', web = { "https://box.example/": '<a href="/impressum">x</a><a href="/workout-of-the-day?a=1">WOD</a>', "https://box.example/workout-of-the-day": pg };
+    const get = async u => { if (!web[u]) throw new Error("status"); return web[u]; }, r = await findBtwb("box.example", get);
+    const errs = await Promise.all(["kein link", "https://weg.example/", "<p>nichts</p>"].map(x => findBtwb(x, get).then(() => "", e => e.message)));
+    if (r.key !== "abcd1234efgh" || r.track !== "123,456" || errs.join() !== "url,status,none") throw new Error(JSON.stringify([r, errs]));
+  });
   await step("Einstellungen schließen", () => closeSettings(true));
   await step("Design: gespeichertes oder Standard „pastell“ ist gesetzt, Designs eindeutig", () => {
     const st = localStorage.getItem("design") || "pastell", want = { original: "sonnenaufgang", klar: "koralle" }[st] || st, got = document.documentElement.dataset.design;

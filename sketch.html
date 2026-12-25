@@ -5,52 +5,72 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sketch</title>
 <style>
-/* Skizze: überlappende Termine, Knopf „der erste endet, wenn der nächste beginnt“. Jede Variante ist ein Rahmen mit den echten Stilen der App (style.css, design.css). Beispieldaten. */
+/* Skizze: Workout/Ranking in den Details eines Crossfit-Termins. Jeder Rahmen ist die echte App, alles läuft mit erfundenen Daten und eigenem Speicher im Arbeitsspeicher:
+   Änderungen an der App sind nach dem Neuladen hier zu sehen, die gespeicherten Daten der App bleiben unberührt. */
 * { box-sizing: border-box; margin: 0; }
 body { font: 14px/1.4 Inter, "Segoe UI", system-ui, sans-serif; color: #1d2540; background: #e9ebf1; padding: 24px 12px 60px; }
 h1 { font-size: 18px; text-align: center; } .lede { text-align: center; font-size: 13px; color: #55597a; margin: 4px auto 24px; max-width: 560px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 28px 20px; max-width: 420px; margin: 0 auto; }
-h2 { font-size: 15px; } .why { font-size: 13px; color: #55597a; margin: 2px 0 10px; min-height: 56px; }
-iframe { display: block; width: 100%; height: 470px; border: 0; border-radius: 26px; background: #f8fafd; }
-.again { margin-top: 10px; padding: 8px 14px; border: 0; border-radius: 99px; background: #fff; color: #33508f; font: inherit; font-size: 13px; cursor: pointer; }
-@media (max-width: 480px) { iframe { width: calc(100% + 24px); margin-inline: -12px; border-radius: 0; } } /* Handy: so breit wie die App */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 390px)); justify-content: center; gap: 32px 20px; max-width: 1240px; margin: 0 auto; }
+h2 { font-size: 15px; } .why { font-size: 13px; color: #55597a; margin: 2px 0 10px; min-height: 38px; }
+iframe { display: block; width: 100%; height: 844px; border: 0; border-radius: 26px; background: #f8fafd; }
+@media (max-width: 480px) { iframe { width: calc(100% + 24px); margin-inline: -12px; border-radius: 0; } .why { min-height: 0; } } /* Handy: so breit wie die App */
 </style>
 </head>
 <body>
-<h1>Überlappung auflösen: entschieden (25.12.2026)</h1>
-<p class="lede">Details von Test (14:30 – 15:30), Tatjana beginnt um 15:15. Gleich aus Agenda und Plan. Ein Tipp auf den Knopf lässt Test um 15:15 enden. Der Knopf funktioniert hier.</p>
+<h1>Ranking zum Scrollen und Belegung in der Datumsbox</h1>
+<p class="lede">Jeder Rahmen ist bedienbar: tippen, wischen (Touch), Männer/Frauen, Rx/Scaled, Ranking scrollen. Workout, Namen und Ergebnisse sind erfunden.</p>
 <div class="grid" id="g"></div>
 <script>
-const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
-const V = [["Eingebaut", "Neben der Uhrzeit, in der Form von „Beitreten“. Zwei Pfeile treffen sich an der Linie.", "Nahtlos", svg('<path d="M3.5 12h17M12 1v6.5M8.5 4L12 7.5 15.5 4M12 23v-6.5M8.5 20l3.5-3.5 3.5 3.5"/>')]];
-const CAL = '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg>';
-const FLASK = '<svg class="ic-svg" viewBox="0 0 448 512"><path d="M288 0L128 0C110.3 0 96 14.3 96 32s14.3 32 32 32L128 215.5 7.5 426.3C2.6 435 0 444.7 0 454.7 0 486.4 25.6 512 57.3 512l333.4 0c31.6 0 57.3-25.6 57.3-57.3 0-10-2.6-19.8-7.5-28.4L320 215.5 320 64c17.7 0 32-14.3 32-32S337.7 0 320 0L288 0zM192 215.5l0-151.5 64 0 0 151.5c0 11.1 2.9 22.1 8.4 31.8l41.6 72.7-164 0 41.6-72.7c5.5-9.7 8.4-20.6 8.4-31.8z"/></svg>';
-const item = (time, dur, cal, title, { cls = "", after = "" } = {}) => `<div class="a-item ${cls}"><div class="a-time"><b>${time}</b><small>${dur}</small></div><div class="a-card" data-cal="${cal}" style="--c:var(--cal-${cal.toLowerCase()});--cfg:var(--calfg-${cal.toLowerCase()});color:var(--cfg)"><span class="a-txt"><b>${title}</b></span></div>${after}</div>`;
-const link = c => `<i class="a-link ${c}" data-cal="Arbeit" style="--c:var(--caldot-arbeit, var(--cal-arbeit));--lx:0"></i>`;
-const agenda = done => `<div class="agenda"><div class="a-scroll"><div class="a-list">` + (done
-  ? item("14:30", "45 min", "Arbeit", "Test") + item("15:15", "1:15 h", "Privat", "Tatjana")
-  : item("14:30", "1 h", "Arbeit", "Test", { cls: "is-parent", after: link("is-start") })
-    + item("15:15", "1:15 h", "Privat", "Tatjana", { cls: "is-nested", after: link("is-end") }))
-  + `<div class="a-gap"><span>1 h 30 min frei</span></div>` + item("18:00", "1 h", "Seminare", "Lesen") + `</div></div></div>`;
-const DATE = (done, btn = "") => `<div class="dt-row">${CAL}<div>Sonntag, 27. Dezember<small>14:30 – ${done ? "15:15" : "15:30"} Uhr</small></div>${btn}</div>`;
-const BTN = (label, icon) => `<button type="button" class="dt-join dt-cut" data-cut>${icon}${label}</button>`;
-const detail = (done, label, icon) => `<div class="scrim" style="opacity:1"></div><section class="sheet detail"><div class="sh-grab"></div><div class="dt-head"><span class="dt-ico" data-cal="Arbeit" style="--c:var(--cal-arbeit)">${FLASK}</span><div class="dt-title"><b>Test</b><span><i style="--c:var(--caldot-arbeit, var(--cal-arbeit))"></i>Arbeit</span></div></div>
-  <div class="dt-rows">${done ? DATE(true) : DATE(false, BTN(label, icon))}</div>
-  <div class="dt-actions"><button type="button" class="dt-del">Löschen</button><button type="button" class="dt-edit">Bearbeiten</button></div></section>`;
-const undo = '<div class="undo"><span>Endet jetzt um 15:15</span><button type="button" data-undo><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Rückgängig</button></div>';
-const css = `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="design.css"><style>main { flex: 1; min-height: 0; padding: 0 10px; } .undo { top: 16px; white-space: nowrap; } [data-cut] { position: relative; cursor: pointer; } [data-cut]::after { content: ""; position: absolute; inset: -8px; }
-</style>`;
-const g = document.getElementById("g");
-V.forEach(([t, w, label, icon]) => {
-  const s = document.createElement("section");
-  s.innerHTML = `<h2>${t}</h2><p class="why">${w}</p><iframe title="${t}"></iframe><button class="again">Zurücksetzen</button>`;
-  g.append(s);
-  const f = s.querySelector("iframe");
-  const draw = done => { f.contentDocument.body.innerHTML = `<main>${agenda(done)}</main>` + detail(done, label, icon) + (done ? undo : ""); };
-  f.onload = () => { draw(false); f.contentDocument.addEventListener("click", e => { if (e.target.closest("[data-cut]")) draw(true); else if (e.target.closest("[data-undo]")) draw(false); }); };
-  f.srcdoc = `<!DOCTYPE html><html lang="de" data-design="pastell" style="--bw:1px"><head><meta name="viewport" content="width=device-width, initial-scale=1">${css}</head><body></body></html>`;
-  s.querySelector(".again").onclick = () => draw(false);
-});
+const V = [
+  { t: "Ranking", w: "Alle Plätze zum Scrollen, ich in der Mitte.", n: 14, wait: 2, status: "done", tab: "r" },
+  { t: "Ranking, ich bin Erster", w: "Die Liste beginnt mit Platz 1.", n: 14, wait: 2, status: "done", tab: "r", me: "Jonas Keller" },
+  { t: "Ranking, ich bin Letzter", w: "Die Liste endet mit dem letzten Platz.", n: 14, wait: 2, status: "done", tab: "r", me: "Tim Lorenz" },
+  { t: "Belegung: Plätze frei", w: "Anmeldung offen: Belegung rechts neben dem Datum, Tipp öffnet den Kurs.", n: 9 },
+  { t: "Belegung: Voll, Warteliste", w: "Neben dem Datum 14/14, neben der Uhrzeit „2 warten“.", n: 14, wait: 2 },
+  { t: "Belegung: Anmeldung noch zu", w: "Keine Belegung, nur ab wann es losgeht.", n: 0, opens: 5.5 },
+  { t: "Belegung: Selbst angemeldet", w: "Belegung bleibt sichtbar, die Anmelde-Zeile fällt weg.", n: 14, wait: 2, status: "done", tab: "r" },
+  { t: "Belegung: Yoga", w: "Ohne Workout: Die eigene Zeile „Yoga-Kurs“ entfällt.", n: 7, title: "Yoga" }
+];
+const MEN = ["Jonas Keller", "Tobias Renner", "Felix Brandt", "Max Beispiel", "Ben Osterloh", "Kai Neumann", "Jan Vogt", "Erik Sommer", "Paul Hartmann", "Nils Weber", "Tim Lorenz"], WOMEN = ["Miriam Seidel", "Anna Petersen", "Lena Wolff", "Ida Lindner", "Eva Thoma", "Sara Kurz", "Nora Beck"];
+// Läuft im Rahmen vor allen Modulen: eigener Speicher und Antwort der BTWB-Schnittstelle
+function boot(v, MEN, WOMEN) {
+  const mem = new Map(Object.entries({ "settings-v1": JSON.stringify({ "svc-btwb": true, btwbKey: "sketch-key", btwbTrack: "1", btwbMe: v.me || "Paul Hartmann", btwbSex: v.sex ?? "m", "svc-teamup": true, teamupStudio: "https://goteamup.com/p/1-sketch/c/schedule" }), "hide-dummy": "1" }));
+  const now = new Date(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), two = n => String(n).padStart(2, "0"), iso = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`; // morgen: sonst wäre der Kurs abends schon vorbei
+  mem.set("teamup-classes", JSON.stringify({ [iso]: { at: Date.now(), list: [{ id: 1, name: v.title || "WOD", start: new Date(day).setHours(18), n: v.n, max: 14, wait: v.wait || 0, opens: v.opens ? Date.now() + v.opens * 36e5 : 0, closes: 0 }] } }));
+  const store = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, x) => void mem.set(k, String(x)), removeItem: k => void mem.delete(k), clear: () => mem.clear(), key: i => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
+  Object.defineProperty(window, "localStorage", { value: store, configurable: true });
+  const all = [...MEN.map((n, i) => [n, i, "m"]), ...WOMEN.map((n, i) => [n, i + .5, "f"])], real = window.fetch.bind(window), pad = n => String(n).padStart(2, "0");
+  const rows = f => all.map(([n, i]) => ({ member_name: n, result: f(i), is_prescribed: Math.floor(i) % 5 !== 4 && i !== 9 && i !== 5, is_personal_record: i === 3 }));
+  const lb = s => all.filter(([, i, x]) => x === s && (!v.part || i % 3 < 1)).map(([n]) => ({ member_name: n }));
+  const part = (name, desc, f) => ({ wod_title: "Crossfit", workout: { workout_name: name, workout_description: desc, wod_leaderboard: { male_results: lb("m"), female_results: lb("f") }, wod_recent_results: rows(f) } });
+  const entries = [
+    part("Back Squat : 5x3 at 80% 1RM", "Back Squat 5x3 at 80% 1RM\n\nRest 2 mins between sets.", v.none ? () => "Completed" : i => `Completed | ${150 - i * 7.5} kg`),
+    part("AMRAP 14 mins: Row Calories, Burpees over Rower and Power Cleans", "Complete as many rounds as possible in 14 mins of:\n12/10 Row Calories\n10 Burpees over Rower\n8 Power Cleans, 135/95 lbs", v.none ? () => "Completed" : i => `${8 - Math.floor(i / 2)} rounds + ${20 - i} Row Calories | ${Math.round(251 - i * 8)} reps`),
+    part("3 RFQ: Plank, Hollow Rocks", "3 rounds for quality of:\n1 Plank, 1 min\n15 Hollow Rocks", () => "Completed")
+  ];
+  window.fetch = (u, o) => {
+    if (!String(u).includes("/webwidgets/wods")) return String(u).includes("goteamup.com") ? Promise.reject(new Error("Skizze")) : real(u, o);
+    const q = new URL(u).searchParams, [y, m, d] = q.get("date").split("-").map(Number);
+    return Promise.resolve(new Response(JSON.stringify({ wodsets: Array.from({ length: +q.get("days") }, (_, k) => { const x = new Date(y, m - 1, d - k); return { date: `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`, entries }; }) })));
+  };
+  addEventListener("load", async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms)), { openDetail } = await import("detail"), { loadWod } = await import("btwb");
+    await loadWod(day);
+    openDetail({ title: v.title || "Crossfit", calendar: "Sport", day, start: "18:00", end: "19:00", status: v.status || "planned", repeat: "weekly" });
+    await wait(500);
+    if (v.tab) document.querySelector(`[data-wtab="${v.tab}"]`)?.click();
+  });
+}
+(async () => {
+  const html = await (await fetch("index.html", { cache: "no-store" })).text();
+  for (const v of V) {
+    const s = document.createElement("section");
+    s.innerHTML = `<h2>${v.t}</h2><p class="why">${v.w}</p><iframe title="${v.t}"></iframe>`;
+    document.getElementById("g").append(s);
+    const d = s.querySelector("iframe").contentDocument;
+    d.open(); d.write(html.replace("<head>", `<head><script>(${boot})(${JSON.stringify(v)}, ${JSON.stringify(MEN)}, ${JSON.stringify(WOMEN)})<\/script>`)); d.close();
+  }
+})();
 </script>
 </body>
 </html>

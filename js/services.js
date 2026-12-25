@@ -1,0 +1,17 @@
+// Integrationen (Einstellungen › Automatismen): welche Dienste es gibt und welche gewählt sind. Ab Werk ist keiner gewählt.
+// ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+// Schicht: direkt über store, keine Oberfläche. Neuer Dienst: Eintrag hier, Seite "svc-{id}" und Zeile in settings.js; sein Modul fragt serviceOn, bevor es etwas abruft oder zeigt.
+import { getSetting, setSetting } from "store";
+// had: Einstellungen, an denen man eine Einrichtung aus der Zeit vor der Auswahl erkennt (der Dienst gilt dann als gewählt)
+// not: Dienste, die sich nicht zusammen verwenden lassen (gilt in beide Richtungen): Einschalten schaltet sie aus
+export const SERVICES = [
+  { id: "teamup", name: "Teamup", had: ["teamupUrl", "teamupStudio"], not: [] },
+  { id: "btwb", name: "Beyond the Whiteboard", had: ["btwbKey"], not: [] }
+];
+export const serviceOn = (id, list = SERVICES) => !!getSetting("svc-" + id, !!list.find(s => s.id === id)?.had?.some(k => String(getSetting(k, "")).trim()));
+// Gewählte Dienste, die sich mit id ausschließen
+export const serviceRivals = (id, list = SERVICES) => list.filter(s => s.id !== id && serviceOn(s.id, list) && (s.not?.includes(id) || list.find(x => x.id === id)?.not?.includes(s.id)));
+export function setService(id, on, list = SERVICES) {
+  if (on) serviceRivals(id, list).forEach(s => setSetting("svc-" + s.id, false));
+  setSetting("svc-" + id, on);
+}

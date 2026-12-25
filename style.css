@@ -593,6 +593,8 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 .dt-title i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); transform: translateY(-1px); } /* optisch mittig zur Schrift (am Handy saß er sonst etwas zu tief) */
 .dt-head .sh-x { position: static; flex: none; width: 34px; height: 34px; }
 .dt-rows { display: flex; flex-direction: column; gap: 8px; } /* Datum, Ort und WOD (Box oder Zeile) überall 8 px auseinander */
+.tu-occ { flex: none; align-self: stretch; display: flex; align-items: flex-start; margin-inline-start: auto; } .tu-occ:empty { display: none; } /* Belegung rechts neben dem Datum */
+.wod-tu::after { content: ""; position: absolute; inset: -14px -8px; } /* größere Tippfläche */
 .tu-join:empty { display: none; } /* Anmelden (wod.js): ohne Kurs oder nach Anmeldeschluss kein Abstand */
 .dt-aside { display: inline; font-size: 12px; color: var(--muted); } /* in derselben Zeile wie „Anmelden“ */
 .dt-row.is-off { color: var(--muted); cursor: default; } /* Anmelden noch nicht möglich: grau, kein Link */
@@ -634,10 +636,11 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 @keyframes wod-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .wod-hd { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .wod-hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.wod-ttl { flex: 1; min-width: 0; color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* Link zu BTWB, sieht aus wie die Überschrift */
-.wod-tu { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--kf); font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; } /* Belegung aus Teamup (wod.js), Link auf den Kurs; nur Nebentext */
-.wod-tu svg, .wod-hd .wod-tu svg { width: 14px; height: 14px; margin: -2px 0; fill: none; stroke: currentColor; stroke-width: 1.8; position: relative; top: -.5px; } /* Strich so hoch wie die Ziffern, auf gleicher Höhe */
-.wod-part { display: grid; grid-template-columns: 18px 1fr; gap: 0 10px; padding: 11px 12px 12px; border-radius: 14px; background: color-mix(in srgb, var(--sheet) 72%, transparent); }
+.wod-ttl { position: relative; top: 1.5px; /* Großbuchstaben optisch mittig: ohne den Platz für Unterlängen standen sie zu hoch */ flex: 1; min-width: 0; color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* Link zu BTWB, sieht aus wie die Überschrift */
+.wod-tu { position: relative; display: flex; flex-direction: column; align-items: flex-end; font-size: 14px; color: var(--fg); white-space: nowrap; font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; } /* Belegung aus Teamup (wod.js), Link auf den Kurs: gleiche Zeilen und Schriftgrößen wie Datum und Uhrzeit daneben */
+.wod-tu span { display: inline-flex; align-items: center; gap: 4px; }
+.dt-row .wod-tu svg { width: 15px; height: 15px; margin: -2px 0; fill: none; stroke: var(--muted); stroke-width: 1.8; position: relative; top: -.5px; } /* Strich so hoch wie die Ziffern, auf gleicher Höhe */
+.wod-part { position: relative; display: grid; grid-template-columns: 18px 1fr; gap: 0 10px; padding: 11px 12px 12px; border-radius: 14px; background: color-mix(in srgb, var(--sheet) 72%, transparent); }
 .wod-part.is-solo { grid-template-columns: 1fr; }
 .wod-part > :not(.wod-key) { grid-column: -2; }
 .wod-key { grid-row: 1 / 4; margin-top: 2px; width: 18px; height: 18px; box-sizing: border-box; padding-top: 1.5px; border-radius: 6px; display: grid; place-items: center; font-size: 10.5px; font-weight: 600; line-height: 1; color: var(--kf); background: color-mix(in srgb, var(--kd) 20%, transparent); } /* Großbuchstabe optisch mittig: ohne den Platz für Unterlängen stand er gut 1px zu hoch */
@@ -657,6 +660,48 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 .wod-note svg { width: 13px; height: 13px; margin-top: 1px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .wod-note.is-long { cursor: pointer; }
 .wod-note.is-long:not(.is-open) span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; } /* Geschichte zum Hero-WOD: erst drei Zeilen, Antippen zeigt alles */
+/* Umschalter Workout/Ranking (wod.js): --p von 0 (Workout) bis 1 (Ranking) schiebt die Marke; beide Seiten liegen übereinander, die verdeckte hat keine Höhe */
+.wod-tabs { --dx: 1; position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--sheet) 55%, transparent); }
+[dir="rtl"] .wod-tabs { --dx: -1; }
+.wod-tabs::before { content: ""; position: absolute; inset-block: 3px; inset-inline-start: 3px; width: calc(50% - 3px); border-radius: 9px; background: var(--sheet); box-shadow: 0 1px 4px color-mix(in srgb, var(--kf) 22%, transparent); transform: translateX(calc(var(--p) * var(--dx) * 100%)); }
+.wod-tabs button { position: relative; height: 34px; border-radius: 9px; font-size: 13px; font-weight: 500; color: var(--kf); }
+.wod-tabs [aria-selected="true"] { font-weight: 600; }
+.wod-view { position: relative; display: grid; align-items: start; touch-action: pan-y; }
+.wod-view.is-moving { overflow: hidden; }
+.wod-view.is-moving .wod-part { background: none; } /* Beim Wechsel zeichnen .wod-ghost die Karten, der Inhalt blendet darüber */
+.wod-ghost { position: absolute; top: 0; inset-inline: 0; border-radius: 14px; background: color-mix(in srgb, var(--sheet) 72%, transparent); }
+.wod-page { grid-area: 1 / 1; position: relative; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.wod-view:not(.is-moving) > .wod-page[inert] { height: 0; overflow: hidden; visibility: hidden; }
+.wod-seg { position: relative; flex: none; display: inline-flex; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--kd) 26%, var(--sheet)); } /* kleiner Umschalter (Rx/Scaled, Männer/Frauen) in einer vorhandenen Zeile, braucht keine eigene Höhe */
+.wod-seg button { position: relative; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--kf); }
+.wod-seg button::after { content: ""; position: absolute; inset: -9px 0; } /* größere Tippfläche */
+.wod-seg [aria-pressed="true"] { font-weight: 600; background: var(--sheet); box-shadow: 0 1px 3px color-mix(in srgb, var(--kf) 22%, transparent); }
+.wod-pill { position: absolute; top: 2px; height: 22px; border-radius: 999px; background: var(--sheet); box-shadow: 0 1px 3px color-mix(in srgb, var(--kf) 22%, transparent); } /* nur während des Umschaltens: die Marke wandert */
+.wod-seg.is-sliding [aria-pressed="true"] { background: none; box-shadow: none; }
+.wod-part.is-sizing { box-sizing: border-box; overflow: hidden; align-content: start; }
+.wod-part > .is-leaving { position: absolute; grid-area: auto; /* sonst zählt left ab der Spalte statt ab der Karte */ margin: 0; pointer-events: none; }
+.wod-part > .rep.is-leaving { font-size: 13.5px; font-weight: 700; color: var(--kf); text-align: end; } .wod-part > .wide.is-leaving { font-size: 13.5px; color: var(--fg); } .wod-part > .ld.is-leaving { font-size: 12px; color: var(--muted); text-align: end; white-space: nowrap; } /* wie in .wod-mv */
+.wod-hd:has(.wod-seg) { margin-top: -3px; } /* Umschalter mit seiner ganzen Höhe: darunter derselbe Abstand (8 px) wie zwischen den Karten */
+.wod-hd .wod-seg { background: color-mix(in srgb, var(--sheet) 55%, transparent); } /* Männer/Frauen: gilt für Workout und Ranking */
+.wod-hd .wod-seg button { display: grid; place-items: center; width: 30px; padding: 0; }
+.wod-hd .wod-seg svg { width: 15px; height: 15px; stroke-width: 2.6; }
+.wod-top:has(> .rk-sw) { flex-wrap: nowrap; align-items: center; }
+.rk-sw { margin-inline-start: auto; margin-block: -3px; flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.rk-body { min-width: 0; margin-top: 6px; }
+.rk-one { font-size: 12px; color: var(--muted); }
+.rk { list-style: none; margin: 4px -8px 0; /* Nummer bündig unter dem Titel, Wert unter Rx/Scaled; die eigene Zeile ragt mit ihrer Fläche darüber hinaus */ padding: 0; font-size: 13px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.rk li { display: flex; align-items: center; gap: 8px; min-height: 28px; padding-block: 0; padding-inline: 8px; border-radius: 8px; }
+.rk li.is-me { background: color-mix(in srgb, var(--kd) 24%, var(--sheet)); font-weight: 600; }
+.rk-wheel { height: 140px; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; outline-offset: -2px; } /* mehr als fünf Plätze: scrollbar, rastet zeilenweise ein (wod.js, glide) */
+.rk-wheel::-webkit-scrollbar { display: none; }
+.rk-wheel li { height: 28px; scroll-snap-align: start; }
+.rk-n { flex: none; min-width: 17px; font-weight: 600; color: var(--kf); }
+.rk-w { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-s { flex: none; color: var(--muted); }
+.rk li.is-me .rk-s { color: var(--fg); }
+.rk em { flex: none; padding: 0 5px; border-radius: 5px; font-style: normal; font-size: 10px; font-weight: 600; line-height: 16px; color: var(--kf); background: color-mix(in srgb, var(--kd) 20%, transparent); }
+.rk li.is-me em { background: var(--sheet); }
+.rk-note { margin: 4px 4px 0; font-size: 12px; color: var(--muted); }
 .wod-row { --k: var(--cal-sport); --kd: var(--caldot-sport, var(--k)); --kf: var(--calfg-sport); }
 .wod-row > div { flex: 1; }
 .wod-retry-row { cursor: pointer; } /* keine Verbindung: die ganze Zeile lädt neu */
@@ -1328,6 +1373,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 .st-pick img { width: 1.1em; height: 1.1em; }
 .st-probe { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 15px; color: var(--fg); }
 .st-sw-row { cursor: default; }
+.st-state { flex: none; font-size: 13px; font-weight: 500; color: var(--seg-active); } /* Zeile einer Integration: „An“ */
 .st-switch { flex: none; width: 46px; height: 28px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 35%, var(--surface)); position: relative; transition: background .2s; }
 .st-switch i { position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); transition: transform .2s; }
 .st-switch[aria-checked="true"] { background: var(--seg-active); }
@@ -1390,8 +1436,9 @@ main.scroll::-webkit-scrollbar { display: none; }
 .st-set { display: flex; flex-direction: column; gap: 8px; padding: 11px 12px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 72%, transparent); }
 .st-addrow { display: flex; gap: 8px; align-items: center; } /* Eingabe mit Knopf daneben (Benachrichtigungen › Ausnahmen) */
 .st-keeps { display: flex; flex-direction: column; gap: 6px; }
-.st-combo { position: relative; flex: 1; min-width: 0; } /* Eingabe mit eigener Vorschlagsliste (Benachrichtigungen › Ausnahmen) */
+.st-combo { position: relative; flex: 1; min-width: 0; } /* Eingabe mit Vorschlagsliste (settings.js, comboIn): der eine Baustein für alle solchen Felder */
 .st-combo .st-in { width: 100%; }
+.st-combo:has(> [aria-expanded="true"])::after { content: ""; position: absolute; top: calc(100% + 6px); width: 1px; height: 276px; pointer-events: none; } /* Luft unter der offenen Liste, wenn das Feld ganz unten steht */
 .st-sugg { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; right: 0; max-height: 264px; overflow-y: auto; padding: 6px; border-radius: 14px; background: var(--sheet); box-shadow: 0 14px 36px rgba(40, 20, 70, .26), 0 2px 8px rgba(40, 20, 70, .12), 0 0 0 1px var(--rim); overscroll-behavior: contain; scrollbar-width: none; }
 .st-sugg::-webkit-scrollbar { display: none; } /* wie überall in der App: kein Balken */
 .st-sugg.more-down::after { content: ""; position: sticky; bottom: -6px; display: block; height: 32px; margin: -32px -6px -6px; background: linear-gradient(transparent, var(--sheet)); pointer-events: none; } /* weitere Vorschläge darunter: die Einträge laufen in den Hintergrund der Liste aus (nicht durchsichtig) */

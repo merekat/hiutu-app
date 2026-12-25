@@ -5,6 +5,7 @@ import { ALLDAY_CAL, calHidden, calName, calOrder, CAL_COLORS, HOLIDAY_CAL } fro
 import { holidaysOn } from "holidays";
 import { titleIcon } from "icons";
 import { bumpData, ensureIds, getSetting, onStoreReload, readStore, saveLocal, setSetting, trackIds } from "store";
+import { serviceOn } from "services";
 import { FEED_CAL, feedActive, feedTuples } from "teamup";
 import { buildTemplates, TEMPLATES } from "templates";
 import { LOCALE, T, WEEK_START_DEFAULT, WEEKEND } from "i18n";
@@ -254,7 +255,7 @@ export function eventsForWeek(monday) {
     const list = REMINDERS[(day.getDay() + 6) % 7];
     (DAY_DEMO[isoDay(day)]?.reminders || list).forEach(([start, title]) => { if (!HIDE.has(`${title}|${isoDay(day)}|${start}`)) out.push({ title, calendar: "Tasks", reminder: true, notify: 0, day, allDay: false, start, end: start }); });
   });
-  if (getSetting("teamup", true)) { // Teamup-Zusammenführung (in den Einstellungen abschaltbar)
+  if (serviceOn("teamup") && getSetting("teamup", true)) { // Teamup-Zusammenführung (nur mit der Integration, dort abschaltbar)
     // Trägt Teamup einen WOD- bzw. Endurance-WOD-Termin ein, bestätigt er den eigenen Termin zur selben Zeit: ein Eintrag, nicht mehr "offen" (transparent)
     const wodWords = getSetting("teamupWords", "WOD").split(/[,;]+/).map(s => s.trim()).filter(Boolean).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     const wodRe = new RegExp(`\\b(?:${wodWords.join("|") || "wod"})\\b`, "i");

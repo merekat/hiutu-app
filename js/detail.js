@@ -51,7 +51,7 @@ import { listName, listOf, nextDue, TASK_COLORS } from "tasks";
 import { offerUndo, showNote } from "undo";
 import { feedActive } from "teamup";
 import { buildTemplates, TEMPLATES } from "templates";
-import { joinSlot, wodSlot } from "wod";
+import { hasClass, joinSlot, tuSlot, wodSlot } from "wod";
 import { shortTitle, SPAN, T_END, T_START } from "views";
 // ---------- Detailansicht (Tipp auf einen Termin) ----------
 const $dscrim = Object.assign(document.createElement("div"), { className: "scrim", hidden: true });
@@ -78,7 +78,7 @@ export const leadText = notify => {
 // Überlappt der nächste Termin das Ende von e, liefert das dessen Beginn (dort endet e nach „Nahtlos“), sonst "". Liegt der andere ganz in e, gibt es nichts zu kürzen;
 // Tasks haben kein Ende, Kurse (Teamup) feste Zeiten
 export function cutTime(e, list = eventsForWeek(mondayOf(e.day))) {
-  const fixed = e.reminder || e.allDay || e.holiday || e.night || e.feed || e.booked || e.status === "planned" || e.extra?.dateEnd;
+  const fixed = e.reminder || e.allDay || e.holiday || e.night || e.feed || e.booked || e.status === "planned" || e.extra?.dateEnd || hasClass(e);
   if (fixed || !e.start) return "";
   return list.filter(x => !x.reminder && !x.allDay && !x.hideInWeek && isoDay(x.day) === isoDay(e.day) && x.start > e.start && x.start < e.end && x.end >= e.end).map(x => x.start).sort()[0] || "";
 }
@@ -99,7 +99,7 @@ function detailHTML(e) {
   const rows = [
     e.reminder ? "" : wodSlot(e), // Workout of the Day (bzw. Yoga-Kurs) ganz oben, vor dem Datum (wod.js)
     note ? row(`<path d="M5 7h14M5 12h14M5 17h9"/>`, `<span class="dt-notetxt">${linkify(note)}</span>`) : "", // Notiz steht über dem Done-Feld
-    e.reminder && !e.day ? "" : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}${whenLine ? `<small>${whenLine}</small>` : ""}`, cut), // Datum, darunter Uhrzeit und Wiederholung (auch bei Tasks)
+    e.reminder && !e.day ? "" : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}${whenLine ? `<small>${whenLine}</small>` : ""}`, (e.reminder ? "" : tuSlot(e)) + cut), // Datum, darunter Uhrzeit und Wiederholung (auch bei Tasks), rechts die Belegung des Kurses (wod.js)
     e.reminder ? "" : joinSlot(e), // Crossfit/Endurance/Yoga unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
     !e.reminder && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, esc(lead)) : "", // ohne Benachrichtigung keine Zeile
     e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer" data-copy="${esc(e.link.trim())}">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}</div>${COPY_BTN}${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
@@ -399,7 +399,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(
 // Der Versatz steht in translate, nicht in transform: die Schließ-Animation (transform) setzt so an der Fingerposition an.
 let pull = null;
 $detail.addEventListener("touchstart", e => {
-  pull = e.touches.length === 1 && $detail.scrollTop <= 0 && matchMedia("(max-width: 699px)").matches && !e.target.closest("input, textarea, select") ? { y: e.touches[0].clientY, t: e.timeStamp, dy: 0, on: false } : null;
+  pull = e.touches.length === 1 && $detail.scrollTop <= 0 && matchMedia("(max-width: 699px)").matches && !e.target.closest("input, textarea, select, .rk-wheel") ? { y: e.touches[0].clientY, t: e.timeStamp, dy: 0, on: false } : null;
 }, { passive: true });
 $detail.addEventListener("touchmove", e => {
   if (!pull) return;

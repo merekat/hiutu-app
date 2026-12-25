@@ -93,7 +93,7 @@ export function signedUp(now = new Date()) {
 }
 // Eigene offene Teamup-Termine (Crossfit, Endurance, Yoga), deren Anmeldung bis t1 öffnen kann: Beginn ab now, höchstens 11 Tage nach t1 (das Studio öffnet 10 Tage vorher)
 function tuOpen(now, t1) {
-  if (!studioId()) return [];
+  if (!studioId() || !getSetting("teamupNotify", true)) return []; // Einstellungen › Automatismen › Teamup: Meldung zur Anmeldung abschaltbar
   const out = [];
   for (let w = mondayOf(now); w.getTime() <= t1 + 11 * 864e5; w = addDays(w, 7))
     eventsForWeek(w).forEach(e => { if (e.status === "planned" && !e.cont && e.day && e.start && tuKind(e) && e.day.getTime() + 864e5 > now.getTime() && e.day.getTime() <= t1 + 11 * 864e5) out.push(e); });

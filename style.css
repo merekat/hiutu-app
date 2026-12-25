@@ -636,7 +636,7 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 @keyframes wod-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .wod-hd { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .wod-hd svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.wod-ttl { position: relative; top: 1.5px; /* Großbuchstaben optisch mittig: ohne den Platz für Unterlängen standen sie zu hoch */ flex: 1; min-width: 0; color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* Link zu BTWB, sieht aus wie die Überschrift */
+.wod-ttl { position: relative; top: 1.5px; /* Großbuchstaben optisch mittig: ohne den Platz für Unterlängen standen sie zu hoch */ flex: 0 1 auto; min-width: 0; color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* Link zu BTWB, nur so breit wie der Text, sieht aus wie die Überschrift */
 .wod-tu { position: relative; display: flex; flex-direction: column; align-items: flex-end; font-size: 14px; color: var(--fg); white-space: nowrap; font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; } /* Belegung aus Teamup (wod.js), Link auf den Kurs: gleiche Zeilen und Schriftgrößen wie Datum und Uhrzeit daneben */
 .wod-tu span { display: inline-flex; align-items: center; gap: 4px; }
 .dt-row .wod-tu svg { width: 15px; height: 15px; margin: -2px 0; fill: none; stroke: var(--muted); stroke-width: 1.8; position: relative; top: -.5px; } /* Strich so hoch wie die Ziffern, auf gleicher Höhe */
@@ -682,7 +682,7 @@ body:has(.tray:not([hidden])) .pick-hint { bottom: 150px; } /* über der offenen
 .wod-part > .is-leaving { position: absolute; grid-area: auto; /* sonst zählt left ab der Spalte statt ab der Karte */ margin: 0; pointer-events: none; }
 .wod-part > .rep.is-leaving { font-size: 13.5px; font-weight: 700; color: var(--kf); text-align: end; } .wod-part > .wide.is-leaving { font-size: 13.5px; color: var(--fg); } .wod-part > .ld.is-leaving { font-size: 12px; color: var(--muted); text-align: end; white-space: nowrap; } /* wie in .wod-mv */
 .wod-hd:has(.wod-seg) { margin-top: -3px; } /* Umschalter mit seiner ganzen Höhe: darunter derselbe Abstand (8 px) wie zwischen den Karten */
-.wod-hd .wod-seg { background: color-mix(in srgb, var(--sheet) 55%, transparent); } /* Männer/Frauen: gilt für Workout und Ranking */
+.wod-hd .wod-seg { margin-inline-start: auto; background: color-mix(in srgb, var(--sheet) 55%, transparent); } /* Männer/Frauen: gilt für Workout und Ranking */
 .wod-hd .wod-seg button { display: grid; place-items: center; width: 30px; padding: 0; }
 .wod-hd .wod-seg svg { width: 15px; height: 15px; stroke-width: 2.6; }
 .wod-top:has(> .rk-sw) { flex-wrap: nowrap; align-items: center; }

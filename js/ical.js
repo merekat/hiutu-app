@@ -1,6 +1,6 @@
-// iCal-Import (.ics, z. B. aus dem Export von Google Calendar): Datei lesen und in Einträge der App umsetzen
+// iCal-Import (.ics, auch das ältere vCalendar .vcs): Datei lesen und in Einträge der App umsetzen
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
-// Reine Funktionen ohne Oberfläche und ohne Imports. Eingetragen werden die Ergebnisse von settings.js (EXTRA in core.js).
+// Reine Funktionen ohne Oberfläche und ohne Imports. Vorschau und Eintragen: icsin.js.
 const pad = n => String(n).padStart(2, "0");
 const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -8,12 +8,20 @@ const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const WD = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
-// Zeitangabe: 20261117T170000Z = UTC, 20261117T170000 (auch mit TZID) = lokale Zeit, 20261117 = ganztägig
-function when(v) {
+// Uhrzeit einer Zeitzone (TZID wie „Europe/London“) als Zeitpunkt; unbekannte Namen (Outlook: „W. Europe Standard Time“) gelten als lokale Zeit
+function inZone(a, tz) {
+  try {
+    const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+    const off = t => { const p = Object.fromEntries(f.formatToParts(new Date(t)).map(x => [x.type, +x.value])); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - t; };
+    const u = Date.UTC(...a); return new Date(u - off(u - off(u)));
+  } catch { return new Date(...a); }
+}
+// Zeitangabe: 20261117T170000Z = UTC, 20261117T170000 = lokale Zeit (mit TZID: dortige Zeit), 20261117 = ganztägig
+function when(v, tz) {
   const m = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z)?)?$/.exec(String(v).trim());
   if (!m) return null;
   const a = [+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)];
-  return { d: m[7] ? new Date(Date.UTC(...a)) : new Date(...a), allDay: m[4] === undefined };
+  return { d: m[7] ? new Date(Date.UTC(...a)) : tz && m[4] !== undefined ? inZone(a, tz) : new Date(...a), allDay: m[4] === undefined };
 }
 // Dauer wie -PT15M, P1D, PT1H30M in Minuten (mit Vorzeichen)
 function dur(v) {
@@ -24,30 +32,60 @@ function dur(v) {
 }
 const untilDay = v => { const w = when(v); return w ? isoOf(w.d) : null; };
 
-// Text -> [{ uid, title, s, e (Date), allDay, loc, link, rrule, exdates (Tage), rid (ersetzter Tag), cancelled, alarms (Minuten vorher) }]
+// Dateiinhalt als Text: UTF-8, sonst (ältere Programme) Windows-1252
+export const icalText = buf => { try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { return new TextDecoder("windows-1252").decode(buf); } };
+export const looksIcal = text => /BEGIN:VCALENDAR/i.test(text);
+// Quoted-Printable (vCalendar 1.0): „M=C3=BCnchen“
+const unQp = (v, cs) => { try { return new TextDecoder(cs || "utf-8").decode(Uint8Array.from(v.replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))), c => c.charCodeAt(0))); } catch { return v; } };
+// Wiederholung aus vCalendar 1.0 („W1 MO TU #5“, „MP1 1+ MO #0“) als Regel wie in iCalendar; #0 oder kein Datum: ohne Ende
+function oldRule(v) {
+  const m = /^(D|W|MP|MD|YM|YD)(\d+)\s*(.*)$/i.exec(v.trim()); if (!m) return null;
+  const k = m[1].toUpperCase(), r = { FREQ: { D: "DAILY", W: "WEEKLY", M: "MONTHLY", Y: "YEARLY" }[k[0]], INTERVAL: m[2] }, days = [], nums = []; let pre = "";
+  m[3].toUpperCase().split(/\s+/).filter(Boolean).forEach(x => {
+    let q;
+    if ((q = /^#(\d+)$/.exec(x))) { if (+q[1]) r.COUNT = q[1]; }
+    else if (/^\d{8}T/.test(x)) r.UNTIL = x;
+    else if ((q = /^(\d)([+-])$/.exec(x))) pre = (q[2] === "-" ? "-" : "") + q[1];
+    else if (WD.includes(x)) days.push(pre + x);
+    else if (x === "LD") nums.push(-1); else if (/^\d+$/.test(x)) nums.push(+x);
+  });
+  if (days.length) r.BYDAY = days.join(",");
+  if (nums.length && k === "MD") r.BYMONTHDAY = nums.join(",");
+  if (nums.length && k === "YM") r.BYMONTH = nums.join(",");
+  return r;
+}
+
+// Text -> [{ uid, title, s, e (Date), allDay, loc, link, rrule, exdates (Tage), rid (ersetzter Tag), cancelled, cats, alarms (Minuten vorher) }]; dazu .name = Name des Kalenders
 export function parseIcal(text) {
-  const lines = String(text).replace(/\r\n?/g, "\n").replace(/\n[ \t]/g, "").split("\n"); // gefaltete Zeilen zusammenfügen
+  const lines = String(text).replace(/\r\n?/g, "\n").replace(/\n[ \t]/g, "").replace(/^[^:\n]*QUOTED-PRINTABLE[^:\n]*:(?:.*=\n)+/gim, x => x.replace(/=\n/g, "")).split("\n"); // gefaltete Zeilen zusammenfügen
   const unesc = v => v.replace(/\\([nN,;\\])/g, (_, c) => c.toLowerCase() === "n" ? "\n" : c);
   const out = [];
-  let cur = null, alarm = false;
-  for (const line of lines) {
+  let cur = null, alarm = false, old = false;
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (/^VERSION:1\.0$/i.test(line)) old = true;
+    if (!cur && /^X-WR-CALNAME[:;]/i.test(line)) out.name = unesc(line.slice(line.indexOf(":") + 1)).trim();
     if (line === "BEGIN:VEVENT") { cur = { alarms: [], exdates: [] }; alarm = false; continue; }
     if (!cur) continue;
     if (line === "END:VEVENT") {
       if (cur.s) {
+        if (!cur.allDay && (old || cur.msAll) && cur.e > cur.s && hhmm(cur.s) === "00:00" && /^(00:00|23:59)$/.test(hhmm(cur.e))) { // ganztägig als 0 bis 24 Uhr geschrieben (vCalendar, Outlook)
+          cur.allDay = true; if (hhmm(cur.e) === "23:59") cur.e = addD(cur.e, 1);
+        }
         const timed = !cur.allDay;
         let e = cur.e || (cur.dur != null ? new Date(cur.s.getTime() + cur.dur * 6e4) : timed ? new Date(cur.s.getTime() + 36e5) : addD(cur.s, 1));
         if (e <= cur.s) e = timed ? new Date(cur.s.getTime() + 36e5) : addD(cur.s, 1);
         const url = (cur.desc || "").match(/https?:\/\/[^\s<>"\\]+/)?.[0] || cur.url || (/^https?:\/\//.test(cur.loc || "") ? cur.loc : undefined);
         out.push({ uid: cur.uid || "", title: (cur.title || "").trim() || "(ohne Titel)", s: cur.s, e, allDay: cur.allDay, loc: /^https?:\/\//.test(cur.loc || "") ? "" : cur.loc || "", link: url,
-          rrule: cur.rrule, exdates: cur.exdates, rid: cur.rid, cancelled: cur.cancelled, alarms: cur.alarms });
+          rrule: cur.rrule, exdates: cur.exdates, rid: cur.rid, cancelled: cur.cancelled, cats: cur.cats || [], alarms: cur.aalarm && cur.aalarm <= cur.s ? [Math.round((cur.s - cur.aalarm) / 6e4)] : cur.alarms });
       }
       cur = null; continue;
     }
     if (line === "BEGIN:VALARM") { alarm = true; continue; }
     if (line === "END:VALARM") { alarm = false; continue; }
-    const i = line.indexOf(":"); if (i < 0) continue;
-    const name = line.slice(0, i).split(";")[0].toUpperCase(), val = line.slice(i + 1);
+    const sp = /^((?:[^":]|"[^"]*")*):(.*)$/.exec(line); if (!sp) continue; // Doppelpunkt in Anführungszeichen gehört noch zu den Angaben (TZID="(UTC+01:00) Berlin")
+    const head = sp[1], name = head.split(";")[0].toUpperCase(), tz = /;TZID="?([^";]+)/i.exec(head)?.[1];
+    const val = /QUOTED-PRINTABLE/i.test(head) ? unQp(sp[2], /CHARSET=([^;]+)/i.exec(head)?.[1]) : sp[2];
     if (alarm) { if (name === "TRIGGER") { const m = dur(val); if (m != null && m <= 0 && !cur.alarms.includes(-m)) cur.alarms.push(-m); } continue; }
     if (name === "UID") cur.uid = val;
     else if (name === "SUMMARY") cur.title = unesc(val);
@@ -55,12 +93,15 @@ export function parseIcal(text) {
     else if (name === "DESCRIPTION") cur.desc = unesc(val);
     else if (name === "URL") cur.url = val.trim();
     else if (name === "STATUS") cur.cancelled = /^CANCELLED$/i.test(val.trim());
-    else if (name === "DTSTART") { const w = when(val); if (w) { cur.s = w.d; cur.allDay = w.allDay; } }
-    else if (name === "DTEND") { const w = when(val); if (w) cur.e = w.d; }
+    else if (name === "CATEGORIES") cur.cats = unesc(val).split(",").map(x => x.trim().toUpperCase());
+    else if (name === "X-MICROSOFT-CDO-ALLDAYEVENT") cur.msAll = /TRUE/i.test(val);
+    else if (name === "AALARM" || name === "DALARM") cur.aalarm = when(val.split(";")[0])?.d;
+    else if (name === "DTSTART") { const w = when(val, tz); if (w) { cur.s = w.d; cur.allDay = w.allDay; } }
+    else if (name === "DTEND") { const w = when(val, tz); if (w) cur.e = w.d; }
     else if (name === "DURATION") cur.dur = dur(val);
-    else if (name === "RECURRENCE-ID") { const w = when(val); if (w) cur.rid = isoOf(w.d); }
-    else if (name === "EXDATE") val.split(",").forEach(x => { const w = when(x); if (w) cur.exdates.push(isoOf(w.d)); });
-    else if (name === "RRULE") cur.rrule = Object.fromEntries(val.split(";").map(p => p.split("=")).filter(p => p.length === 2).map(([k, v]) => [k.toUpperCase(), v]));
+    else if (name === "RECURRENCE-ID") { const w = when(val, tz); if (w) cur.rid = isoOf(w.d); }
+    else if (name === "EXDATE") val.split(/[,;]/).forEach(x => { const w = when(x, tz); if (w) cur.exdates.push(isoOf(w.d)); });
+    else if (name === "RRULE") cur.rrule = !/FREQ=/i.test(val) ? oldRule(val) : Object.fromEntries(val.split(";").map(p => p.split("=")).filter(p => p.length === 2).map(([k, v]) => [k.toUpperCase(), v]));
   }
   return out;
 }
@@ -133,15 +174,11 @@ export function icalEntries(events, calendar, { today = new Date(), back = 365, 
   const repl = new Map(); // uid -> Tage, die ein geänderter Einzeltermin ersetzt
   events.filter(e => e.rid).forEach(e => { if (!repl.has(e.uid)) repl.set(e.uid, []); repl.get(e.uid).push(e.rid); });
   const base = ev => ({ title: ev.title, calendar, loc: ev.loc || undefined, link: ev.link, notify: ev.alarms.length ? (ev.alarms.length === 1 ? ev.alarms[0] : [...ev.alarms].sort((a, b) => b - a)) : undefined });
-  const parts = (ev, n = 0) => { // Einträge ohne Wiederholung für den um n Tage verschobenen Termin; über Mitternacht je Tag geteilt
+  const parts = (ev, n = 0) => { // Einträge ohne Wiederholung für den um n Tage verschobenen Termin; über Mitternacht oder mehrere Tage bleibt es ein Eintrag (isNight, isLong in core.js)
     const sh = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes()), s = sh(ev.s), e = sh(ev.e), b = base(ev), id = `${ev.uid}|${isoOf(s)}`;
     if (ev.allDay) { const last = addD(e, -1); return [{ ...b, ics: id, allDay: true, date: isoOf(s), dateEnd: isoOf(last < s ? s : last) }]; }
-    const res = [];
-    for (let d = dayOf(s), i = 0; d < e && i < 14; d = addD(d, 1), i++) {
-      const nx = addD(d, 1), a = s > d ? s : d, z = e < nx ? e : nx;
-      if (z > a) res.push({ ...b, ics: i ? `${id}+${i}` : id, date: isoOf(d), start: hhmm(a), end: z.getTime() === nx.getTime() ? "24:00" : hhmm(z) });
-    }
-    return res;
+    const mid = hhmm(e) === "00:00", last = isoOf(mid ? addD(e, -1) : e), x = { ...b, ics: id, date: isoOf(s), start: hhmm(s), end: mid ? "24:00" : hhmm(e) };
+    return [last > x.date && !(isoOf(addD(s, 1)) === last && x.end < x.start) ? { ...x, dateEnd: last } : x]; // endet vor der Beginnzeit am nächsten Tag: Termin über Mitternacht
   };
   for (const ev of events) {
     if (ev.cancelled) continue;

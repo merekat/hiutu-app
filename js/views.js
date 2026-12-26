@@ -2,7 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { agendaHTML } from "agenda";
 import { ALLDAY_CAL, calName, CAL_COLORS, CAL_ICONS } from "cals";
-import { addDays, esc, eventsForWeek, fmtDay, isWeekend, mins, mondayOf, ref, sameDay, startOfDay } from "core";
+import { addDays, esc, eventsForWeek, fmtDay, isWeekend, mins, mondayOf, ref, sameDay, startOfDay, longEnd, longPart } from "core";
 import { iconFor, iconHTML } from "icons";
 import { hebTag, T } from "i18n";
 import { getSetting } from "store";
@@ -10,7 +10,7 @@ import { tasksHTML } from "tasks";
 // ---------- Listenansicht (Seite 1 und 3) ----------
 function eventHTML(e) {
   return `<li class="event${e.allDay ? " allday" : ""}" data-ev="${ref(e)}">
-    <time>${e.allDay ? T("ganztg.") : e.start}</time>
+    <time>${longPart(e) || (e.allDay ? T("ganztg.") : e.start)}</time>
     <div><span class="title">${esc(shortTitle(e))}</span> <span class="cal">${esc(calName(e.calendar))}${e.repeat ? " · ↻" : ""}</span></div>
   </li>`;
 }
@@ -119,7 +119,7 @@ export const shortTitle = e => e.calendar === ALLDAY_CAL
   : e.title;
 // Vergangen = Ende (bei Ganztägigen: Tagesende, bei Erinnerungen: Zeitpunkt) liegt vor jetzt
 export const isPast = (e, now) => {
-  const m = e.allDay ? 1440 : mins(e.reminder ? e.start : e.end);
+  const m = e.long && sameDay(e.day, longEnd(e)) ? mins(e.extra.end) : e.allDay ? 1440 : mins(e.reminder ? e.start : e.end);
   return new Date(e.day.getFullYear(), e.day.getMonth(), e.day.getDate(), 0, m) <= now;
 };
 // Die sieben Datumsköpfe einer Woche (auch für die mitlaufende Leiste beim Ziehen in der Datumszeile)
@@ -189,7 +189,7 @@ function ganttWeekHTML(monday, now, showNow) {
   const allday = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(monday, i);
     const chips = evs.filter(e => e.allDay && sameDay(e.day, d))
-      .map(e => `<span class="g-chip${isPast(e, now) ? " is-past" : ""}" tabindex="0" role="button" data-ev="${ref(e)}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}" aria-label="${esc(shortTitle(e))}"><i class="chip-ico">${iconHTML(iconFor(e))}</i><span class="chip-txt">${esc(shortTitle(e))}</span></span>`).join("");
+      .map(e => `<span class="g-chip${isPast(e, now) ? " is-past" : ""}" tabindex="0" role="button" data-ev="${ref(e)}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar]}" aria-label="${esc(shortTitle(e))}"><i class="chip-ico">${iconHTML(iconFor(e))}</i><span class="chip-txt">${longPart(e) ? longPart(e) + " " : ""}${esc(shortTitle(e))}</span></span>`).join("");
     return `<div class="g-allday-cell">${chips}</div>`;
   }).join("");
   const hasAllday = evs.some(e => e.allDay);

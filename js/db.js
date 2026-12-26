@@ -191,8 +191,14 @@ export async function listBackups() { // alle Sicherungen, neueste zuerst
 setSaveHook(key => {
   if (!ready) return;
   clearTimeout(timers[key]);
-  timers[key] = setTimeout(() => { key in ITEM_KEYS ? flushItems(key) : push(key, localStorage.getItem(key)); autoBackup(); }, 700);
+  timers[key] = setTimeout(() => send(key), 700);
 });
+function send(key) {
+  clearTimeout(timers[key]); delete timers[key];
+  if (!ready) return; // inzwischen abgemeldet: geht beim nächsten Abgleich mit
+  key in ITEM_KEYS ? flushItems(key) : push(key, localStorage.getItem(key)); autoBackup();
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) Object.keys(timers).forEach(send); }); // App wird verlassen: nicht auf die Pause warten, im Hintergrund hält Android die Seite an
 function backup() { // lokale Daten als Datei sichern (nur auf Klick)
   const all = allLocal();
   if (!Object.keys(all).length) return;

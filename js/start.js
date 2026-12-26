@@ -13,6 +13,7 @@ import "search";
 import "panels";
 import "agenda";
 import "settings";
+import "icsin";
 import "applinks";
 import "dictate";
 import { adoptFeed, isoDay, layerCount } from "core";

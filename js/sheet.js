@@ -1,5 +1,7 @@
 // Menüs: neuer Termin/Erinnerung (Plus) und Aufgaben-Menü
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import { initSubEdit, subEditHTML } from "subedit";
+import { readNote, subRows, writeNote } from "subtasks";
 import { agendaDay, agTimes } from "agenda";
 import { initWheels, pickRow, ROW, wheelHTML, wheelInput } from "wheel";
 import {
@@ -11,7 +13,7 @@ import {
   CAL_ICONS,
   FIXED_CAL_ICON
 } from "cals";
-import { addDays, buildRepeat, closeLayer, esc, EVREFS, EXTRA, fmtDay, isNight, isoDay, isWeekend, layerClosed, layerOpen, leads, locKind, mins, mondayOf, OVERLAY, pad2, parseDay, parseRepeat, sameDay, saveExtra, saveTasks, setTasks, sheetIn, sheetOut, snap, splitLinks, TASKS } from "core";
+import { addDays, buildRepeat, closeLayer, esc, EVREFS, EXTRA, fmtDay, isNight, isoDay, isWeekend, layerClosed, layerOpen, leads, locKind, mins, mondayOf, OVERLAY, pad2, parseDay, parseRepeat, sameDay, saveExtra, saveTasks, setTasks, sheetIn, sheetOut, snap, splitLinks, TASKS, isLong } from "core";
 import { detailOpen } from "detail";
 import { fmtMin } from "dnd";
 import { tabs } from "dom";
@@ -96,9 +98,11 @@ export const NOTIFS = [["", T("Keine")], [0, T("Startzeit")], [5, T("5 Min.")], 
 // Ganztägig: Zeiten bezogen auf 9 Uhr am Tag (notify.js), daher „Um 10 Uhr“ = −60 und „Am Vortag“ = 1440
 export const NOTIFS_DAY = [["", T("Keine")], [0, T("Um 9 Uhr")], [-60, T("Um 10 Uhr")], [1440, T("Am Vortag")], [10080, T("1 Woche vorher")]];
 // Wechsel zwischen ganztägig und mit Uhrzeit: Zeiten, die es dort nicht gibt, werden zu „Startzeit“ bzw. „Um 9 Uhr“
+const isSpan = d => !!d.timed && d.dateEnd > d.date && d.calendar !== ALLDAY_CAL; // mehrere Tage mit Uhrzeit (core.js, isLong)
+const isDay = d => !!d.dateEnd && !isSpan(d); // ganztägig
 const fitNotify = d => {
   if (d.type !== "event" || d.notify == null) return;
-  const day = !!d.dateEnd, ok = leads(d.notify).filter(v => day ? v < 0 ? NOTIFS_DAY.some(([x]) => x === v) : v === 0 || v >= 1440 : v >= 0);
+  const day = isDay(d), ok = leads(d.notify).filter(v => day ? v < 0 ? NOTIFS_DAY.some(([x]) => x === v) : v === 0 || v >= 1440 : v >= 0);
   const next = ok.length ? ok : [0];
   d.notify = next.length === 1 ? next[0] : next;
 };
@@ -110,8 +114,8 @@ export const bdayNotify = (d, on) => {
 // Chips der Benachrichtigung: Vorgaben, dazu eigene Zeiten des Eintrags (nach Dauer einsortiert) und „Custom“ zum Hinzufügen (wie bei den Vorlagen, settings.js tnHTML)
 const NC_UNITS = [[T("Min."), 1], [T("Std."), 60], [T("Tage"), 1440]];
 const notifChips = d => {
-  const base = d.dateEnd ? NOTIFS_DAY : NOTIFS, own = leads(d.notify).filter(v => !base.some(([x]) => x === v)).sort((a, b) => a - b), lbl = new Map(base);
-  const vals = d.dateEnd ? [...base.filter(([v]) => v !== "").map(([v]) => v), ...own] : [...base.filter(([v]) => v !== "").map(([v]) => v), ...own].sort((a, b) => a - b);
+  const base = isDay(d) ? NOTIFS_DAY : NOTIFS, own = leads(d.notify).filter(v => !base.some(([x]) => x === v)).sort((a, b) => a - b), lbl = new Map(base);
+  const vals = isDay(d) ? [...base.filter(([v]) => v !== "").map(([v]) => v), ...own] : [...base.filter(([v]) => v !== "").map(([v]) => v), ...own].sort((a, b) => a - b);
   return `<button type="button" class="sh-chip${d.notify == null ? " is-on" : ""}" data-notify="">${T("Keine")}</button>`
     + vals.map(v => `<button type="button" class="sh-chip${leads(d.notify).includes(v) ? " is-on" : ""}" data-notify="${v}">${lbl.get(v) ?? fmtLead(v)}</button>`).join("")
     + `<button type="button" class="sh-chip${d.panel === "nc" ? " is-open" : ""}" data-nc="add"><span aria-hidden="true">+</span>${T("Andere Zeit")}</button>`;
@@ -254,7 +258,7 @@ function stripHTML() {
 }
 function markIcon(ic) { $sheet.querySelectorAll(".sh-ic").forEach(c => { c.classList.toggle("is-on", c === ic); c.tabIndex = c === ic ? 0 : -1; }); }
 
-// ---------- Aufgabe bearbeiten (Tipp auf den Titel einer Aufgabe): gleiches Menü wie bei Terminen und Erinnerungen ----------
+// ---------- Aufgabe bearbeiten („Bearbeiten“ in den Details): gleiches Menü wie bei Terminen und Erinnerungen ----------
 export const xSVG = `<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
 // Notizfeld (Aufgaben und Erinnerungen): wächst mit dem Text
 // Ein Textfeld kann einzelne Wörter nicht einfärben: hinter dem (durchsichtigen) Textfeld liegt ein Spiegel mit gleichem Text, in dem Links lila sind.
@@ -281,7 +285,7 @@ function taskSheetHTML() {
     <div class="sh-anchor"><div class="sh-times"><button type="button" class="sh-fbtn${d.panel === "start" ? " is-open" : ""}" data-panel="start"><span>${T("Uhrzeit")}</span><b>${d.noTime ? T("Keine") : d.start}</b></button>${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : d.panel === "show" ? showHTML() : ""}</div>
     ${bad ? `<div class="tk-err">${T("Zur Uhrzeit fehlt das Datum.")}</div>` : ""}
     <div class="tk-clears"><button type="button" class="tk-clear${d.noDate ? " is-gone" : ""}" data-tclear>${T("Datum entfernen")}</button><button type="button" class="tk-clear${d.noTime ? " is-gone" : ""}" data-tclear-time>${T("Uhrzeit entfernen")}</button></div>
-    ${noteHTML(d)}
+    ${noteHTML(d)}${d.rows ? subEditHTML(d.rows) : ""}
     <div class="sh-iconrow"><label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" enterkeyhint="done" placeholder="${T("Icon suchen")}" value="${esc(d.query)}" autocomplete="off"></label>
     <div class="sh-strip">${stripHTML()}</div></div>
     <button type="button" class="sh-save">${T("Speichern")}</button>
@@ -292,8 +296,9 @@ export function openTaskSheet(t, isNew = false, instant = false) {
   if (sheetOpen) return;
   closeMonth(true);
   closeTray();
-  draft = { type: "task", task: t, isNew, editing: null, title: t.title, list: listOf(t), important: !!t.important, date: t.due || isoDay(new Date()), noDate: !t.due, dateEnd: null,
-    inCal: t.inCal !== false, noList: !!t.noList, note: t.note || "", panel: null, calView: null, query: "", calendar: "Privat", start: t.time || "09:00", noTime: !t.time, end: "10:00", icon: t.icon || null, repeat: t.repeat || "", notify: null, loc: "", link: "" };
+  const rows = subRows(t); // hat Subtasks: im Notizfeld steht nur der übrige Text, die Subtasks bekommen eigene Felder
+  draft = { type: "task", rows: rows.length ? rows : null, task: t, isNew, editing: null, title: t.title, list: listOf(t), important: !!t.important, date: t.due || isoDay(new Date()), noDate: !t.due, dateEnd: null,
+    inCal: t.inCal !== false, noList: !!t.noList, note: rows.length ? readNote(t.note).rest : t.note || "", panel: null, calView: null, query: "", calendar: "Privat", start: t.time || "09:00", noTime: !t.time, end: "10:00", icon: t.icon || null, repeat: t.repeat || "", notify: null, loc: "", link: "" };
   renderSheet();
   $sheet.removeAttribute("style"); // Reste der Sprechblase (Lage, Breite) weg
   $scrim.hidden = $sheet.hidden = false;
@@ -322,7 +327,8 @@ function saveTask() {
   t.title = d.title.trim(); t.list = d.list; t.important = d.inCal ? d.important : false; t.time = d.noTime ? undefined : d.start; t.planned = !!t.time; t.inCal = d.inCal ? undefined : false; t.noList = d.inCal && d.noList ? true : undefined; t.icon = d.icon || undefined; t.repeat = d.repeat || undefined;
   const newDue = d.noDate ? undefined : d.date;
   if (newDue !== t.due) t.carried = undefined; // selbst neu terminiert: keine Altlast mehr
-  t.due = newDue; t.note = d.note.trim() || undefined;
+  t.due = newDue;
+  if (d.rows) writeNote(t, d.note, d.rows); else { t.note = d.note.trim() || undefined; t.subs = undefined; }
   if (d.isNew) TASKS.unshift(t);
   saveTasks();
   closeSheet();
@@ -404,6 +410,8 @@ function showClick(d, t) {
   d.panel = null;
   return true;
 }
+// Zeile „Ganztägig · 4 Tage“ mit Schalter: aus = mit Uhrzeiten
+const dayRow = d => { const n = Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1; return `<div class="sh-note sh-dayrow"><span>${T("Ganztägig")}${n > 1 ? ` · ${T("{0} Tage", n)}` : ""}</span><button type="button" class="st-switch" role="switch" aria-checked="${isDay(d)}" data-allday aria-label="${T("Ganztägig")}"><i></i></button></div>`; };
 function sheetHTML() {
   if (draft.panel !== "repeat") draft.rpView = null; // Custom-Ansicht gilt nur, solange das Wiederholen-Fenster offen ist
   if (draft.type === "task") return taskSheetHTML();
@@ -420,7 +428,7 @@ function sheetHTML() {
   const fbtn = (panel, label, val) => `<button type="button" class="sh-fbtn${d.panel === panel ? " is-open" : ""}" data-panel="${panel}"><span>${label}</span><b>${val}</b></button>`;
   const timeBlock = rem
     ? `<div class="sh-anchor"><div class="sh-times">${fbtn("start", T("Uhrzeit"), d.noTime ? T("Keine") : d.start)}${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : d.panel === "show" ? showHTML() : ""}</div>`
-    : (d.dateEnd ? `<div class="sh-times sh-allday"><span class="sh-fbtn" aria-hidden="true"><span>&nbsp;</span><b>&nbsp;</b></span><div class="sh-note">${T("Ganztägig")}${d.dateEnd > d.date ? ` · ${tr({ de: `${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} Tage`, en: `${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} days`, he: `${Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1} ימים` })}` : ""}</div></div>` : `<div class="sh-anchor"><div class="sh-times">${fbtn("start", T("Von"), d.start)}${fbtn("end", endLabel(d), d.end)}</div>${d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>`);
+    : (isDay(d) ? `<div class="sh-times sh-allday"><span class="sh-fbtn" aria-hidden="true"><span>&nbsp;</span><b>&nbsp;</b></span>${d.calendar === ALLDAY_CAL ? `<div class="sh-note">${T("Ganztägig")}</div>` : dayRow(d)}</div>` : `<div class="sh-anchor"><div class="sh-times">${fbtn("start", T("Von"), d.start)}${fbtn("end", endLabel(d), d.end)}</div>${d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>${isSpan(d) ? dayRow(d) : ""}`);
   return `<div class="sh-grab"></div>
     <div class="sh-head">
       <div class="sh-seg">
@@ -454,7 +462,7 @@ function sheetHTML() {
 let renderedPanel = null, sheetFresh = [];
 const focusables = () => [...$sheet.querySelectorAll("button, input, textarea")];
 const panelOwner = p => $sheet.querySelector(`.sh-fbtn[data-panel="${p}"], [data-more="${p}"]`);
-const endLabel = d => isNight({ start: d.start, end: d.end }) ? T("Bis (nächster Tag)") : T("Bis"); // Ende vor dem Beginn: über Mitternacht
+const endLabel = d => !isSpan(d) && isNight({ start: d.start, end: d.end }) ? T("Bis (nächster Tag)") : T("Bis"); // Ende vor dem Beginn: über Mitternacht
 function renderSheet(animate = false) {
   const h0 = $sheet.offsetHeight, rowScroll = [...$sheet.querySelectorAll(".sh-cals")].map(r => r.scrollLeft); // Chip-Reihen (Kalender, Benachrichtigung) bleiben, wo sie waren
   const a = document.activeElement, spot = a && a !== $sheet && $sheet.contains(a) ? (a.closest(".dp, .rp, .tp, .ip") ? { panel: renderedPanel } : { i: focusables().indexOf(a) }) : null;
@@ -519,7 +527,7 @@ export function openSheet(x = null, pre = null, occ = null, instant = false) {
   closeTray(); // neuer Eintrag: Vorlagen-/Aufgabenleiste schließt
   draft = { type: "event", title: "", calendar: "Privat", date: isoDay(new Date()), allDay: false, start: "09:00", end: "10:00", icon: null, panel: null, calView: null, query: "", dateEnd: null, repeat: "", notify: 0, inCal: true, note: "", list: TASK_LISTS[0], loc: "", link: "", showLoc: false, showLink: false, editing: null };
   if (x) Object.assign(draft, {
-    editing: x, type: x.reminder ? "reminder" : "event", title: x.title, calendar: x.reminder ? "Privat" : x.calendar, date: x.date, dateEnd: x.dateEnd || null,
+    editing: x, type: x.reminder ? "reminder" : "event", title: x.title, calendar: x.reminder ? "Privat" : x.calendar, date: x.date, dateEnd: x.dateEnd || null, timed: isLong(x),
     start: x.start || "09:00", end: x.end || "10:00", icon: x.icon || null, repeat: x.repeat || "", notify: x.notify ?? null,
     loc: x.loc || "", link: x.link || "", showLoc: !!x.loc, showLink: !!x.link, important: !!x.important, inCal: x.inCal !== false, noList: !!x.noList, note: x.note || "", list: TASK_LISTS.includes(x.list) ? x.list : TASK_LISTS[0],
   });
@@ -844,7 +852,7 @@ function saveDraft() {
   const ex = d.editing;
   if (ex?.repeat && !d.scope && EXTRA.includes(ex)) { d.ask = true; return renderSheet(); } // Serie: erst fragen, welche Termine
   voiceSaved(d);
-  const entry = { title: d.title.trim(), calendar: rem ? "Erinnerungen" : d.calendar, date: d.date, dateEnd: rem ? undefined : d.dateEnd || undefined, repeat: !rem && d.calendar === ALLDAY_CAL ? "yearly" : d.repeat || undefined, notify: rem ? 0 : d.notify ?? undefined, loc: rem ? undefined : d.loc.trim() || undefined, locLink: !rem && d.editing?.locLink && d.editing.loc === d.loc.trim() ? d.editing.locLink : undefined, link: rem ? undefined : d.link.trim() || undefined, allDay: !rem && !!d.dateEnd, reminder: rem, list: rem ? d.list : undefined, important: rem && d.important && d.inCal ? true : undefined, note: rem ? d.note.trim() || undefined : undefined, inCal: rem && !d.inCal ? false : undefined, start: d.start, end: d.end, icon: d.icon || (rem || FIXED_CAL_ICON[d.calendar] ? undefined : queryIcon()) || undefined , feedUid: rem ? undefined : d.feedUid || ex?.feedUid || undefined }; // feedUid: zu welcher Teamup-Anmeldung der Termin gehört (auch nach dem Bearbeiten)
+  const entry = { title: d.title.trim(), calendar: rem ? "Erinnerungen" : d.calendar, date: d.date, dateEnd: rem ? undefined : d.dateEnd || undefined, repeat: !rem && d.calendar === ALLDAY_CAL ? "yearly" : d.repeat || undefined, notify: rem ? 0 : d.notify ?? undefined, loc: rem ? undefined : d.loc.trim() || undefined, locLink: !rem && d.editing?.locLink && d.editing.loc === d.loc.trim() ? d.editing.locLink : undefined, link: rem ? undefined : d.link.trim() || undefined, allDay: !rem && isDay(d), reminder: rem, list: rem ? d.list : undefined, important: rem && d.important && d.inCal ? true : undefined, note: rem ? d.note.trim() || undefined : undefined, inCal: rem && !d.inCal ? false : undefined, start: d.start, end: d.end, icon: d.icon || (rem || FIXED_CAL_ICON[d.calendar] ? undefined : queryIcon()) || undefined , feedUid: rem ? undefined : d.feedUid || ex?.feedUid || undefined }; // feedUid: zu welcher Teamup-Anmeldung der Termin gehört (auch nach dem Bearbeiten)
   const at = d.editing ? EXTRA.indexOf(d.editing) : -1;
   const occ = d.occ || ex?.date;
   if (at >= 0 && ex.repeat && d.scope === "one") { // nur dieses Vorkommen: aus der Serie nehmen, als eigener Eintrag ablegen
@@ -893,6 +901,7 @@ function refreshStrip() {
   const items = [...strip.querySelectorAll(".sh-ic:not(.sh-auto)")];
   if (items.map(b => b.dataset.icon).join("|") !== oldList) items.forEach(fade);
 }
+initSubEdit($sheet, rows => { if (draft) draft.rows = rows; });
 $sheet.addEventListener("scroll", e => { if (e.target.matches?.(".tk-note")) e.target.previousElementSibling.scrollTop = e.target.scrollTop; }, true); // Spiegel scrollt mit
 // Spracheingabe: was von Hand geändert wird, überschreibt späteres Nachsprechen nicht mehr (Plakette fällt weg)
 const touchOf = t => t.closest(".sh-title") ? "title" : t.closest(".tk-note") ? "note" : t.closest("[data-k=loc]") ? "loc" : t.closest("[data-k=link]") ? "link" : t.closest("[data-pick]") ? "cal" : t.closest("[data-tlist]") ? "list"
@@ -1047,6 +1056,11 @@ $sheet.addEventListener("click", e => {
     ncu.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("is-on", b === ncu));
     if (!reduced()) ncu.parentElement.animate([{ scale: "1 1" }, { scale: "1.2 .88", offset: .25 }, { scale: ".95 1.06", offset: .6 }, { scale: "1 1" }], { duration: 550, easing: "ease-out", pseudoElement: "::before" });
     $sheet.querySelector("[data-nc-n]")?.focus(); return;
+  }
+  if (t.closest("[data-allday]")) { // Ganztägig aus: mehrere Tage behalten ihren Zeitraum und bekommen Uhrzeiten, ein einzelner Tag wird ein normaler Termin
+    syncDraft(); draft.panel = null;
+    if (isSpan(draft)) draft.timed = false; else if (draft.dateEnd > draft.date) draft.timed = true; else draft.dateEnd = null;
+    fitNotify(draft); return renderSheet(true);
   }
   const nt = t.closest("[data-notify]");
   if (nt) { // mehrere Vorlaufzeiten wählbar; "Keine" setzt zurück

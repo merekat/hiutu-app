@@ -22,6 +22,7 @@ import { searchOpen } from "search";
 import { newTaskSheet, reduced, sheetOpen } from "sheet";
 import { show, taskOf } from "shell";
 import { bumpData, getSetting, onStoreReload, readStore, saveLocal } from "store";
+import { subCount } from "subtasks";
 import { offerUndo } from "undo";
 // ---------- Seite 3: Tasks (To-Do-Liste) ----------
 // Listen wie in Google Tasks; "Wichtig" ist eine Metaliste (alle mit Stern markierten Aufgaben, listenübergreifend)
@@ -50,8 +51,10 @@ export const listNameIn = (n, lang) => LIST_NAMES[lang]?.[n] || n;
 export const listOf = t => TASK_LISTS.includes(t.list) ? t.list : TASK_LISTS[0];
 export const checkSVG = `<svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>`;
 export const starSVG = `<svg viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>`;
+// Subtasks in der Zeile: „2/5“ (detail.js tauscht sie beim Abhaken aus)
+export const subBadge = t => { const n = subCount(t); return n ? `<span class="sub-n" aria-label="${T("{0} von {1} Subtasks erledigt", ...n)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l1.5 1.5L8 6M4 16l1.5 1.5L8 15M12 7.5h8M12 16.5h8"/></svg>${n.join("/")}</span>` : ""; };
 // Fälligkeit: gelber Punkt = heute, roter Punkt = überfällig (hinter dem Titel); ↻ = wiederkehrend
-const boxRow = t => `<li class="task imp-row${t.done ? " is-done" : ""}${t.inCal === false ? " is-nocal" : ""}" data-id="${t.id}"${t.remIdx != null ? ` data-rem="${t.remIdx}"` : ""} data-list="${listOf(t)}"><button type="button" class="task-star${t.important && t.inCal !== false ? " is-on" : ""}${t.inCal === false ? " is-locked" : ""}"${t.inCal === false ? " disabled tabindex=\"-1\"" : ""} aria-label="${t.important ? T("Nicht mehr wichtig") : T("Wichtig")}" aria-pressed="${!!t.important && t.inCal !== false}">${starSVG}</button><span class="task-title">${esc(t.title)}${t.repeat ? `<i class="rep" aria-label="${T("wiederkehrend")}">↻</i>` : ""}</span><button type="button" class="task-check" aria-label="${t.done ? T("Wieder öffnen") : T("Erledigt")}">${checkSVG}</button></li>`;
+const boxRow = t => `<li class="task imp-row${t.done ? " is-done" : ""}${t.inCal === false ? " is-nocal" : ""}" data-id="${t.id}"${t.remIdx != null ? ` data-rem="${t.remIdx}"` : ""} data-list="${listOf(t)}"><button type="button" class="task-star${t.important && t.inCal !== false ? " is-on" : ""}${t.inCal === false ? " is-locked" : ""}"${t.inCal === false ? " disabled tabindex=\"-1\"" : ""} aria-label="${t.important ? T("Nicht mehr wichtig") : T("Wichtig")}" aria-pressed="${!!t.important && t.inCal !== false}">${starSVG}</button><span class="task-title">${esc(t.title)}${t.repeat ? `<i class="rep" aria-label="${T("wiederkehrend")}">↻</i>` : ""}</span>${subBadge(t)}<button type="button" class="task-check" aria-label="${t.done ? T("Wieder öffnen") : T("Erledigt")}">${checkSVG}</button></li>`;
 export const boxState = () => { try { return JSON.parse(localStorage.getItem("box-open")) || {}; } catch { return {}; } };
 // Genau eine Liste aufklappen (Tipp auf den Namen im Tasks-Widget); erst nach dem Wechsel zu Tasks, der klappt „Wichtig“ auf (show); danach neu zeichnen
 export function openBox(key) {

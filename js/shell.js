@@ -36,7 +36,7 @@ import {
   suggestsList,
   TASKS
 } from "core";
-import { detailOpen } from "detail";
+import { detailOpen, openDetail, taskEvent } from "detail";
 import { tp } from "agenda";
 import { dnd, fmtMin, lastDragEnd, markDragEnd, suppressClickUntil } from "dnd";
 import { $bar, $range, $toggle, $view, tabs } from "dom";
@@ -46,7 +46,7 @@ import { closeMonth, monthOpen, shiftMonth } from "month";
 import { panelOpen } from "panels";
 import { searchOpen } from "search";
 import { settingsOpen } from "settings";
-import { openTaskSheet, reduced, sheetOpen, SPRING_TOGGLE } from "sheet";
+import { reduced, sheetOpen, SPRING_TOGGLE } from "sheet";
 import { taskDragging, taskGestureUntil } from "task-gestures";
 import {
   boxState,
@@ -115,7 +115,7 @@ $view.addEventListener("click", e => {
   if (add) return startAdd(add.closest(".imp-box"));
   const t = taskOf(e.target);
   if (!t) return;
-  if (e.target.closest(".task-title")) return openTaskSheet(t);
+  if (e.target.closest(".task-title")) return openDetail(taskEvent(t));
   if (e.target.closest(".task-check")) return t.repeat
     ? completeRow(e.target.closest(".task"), snap(), () => { t.due = nextDue(t); const n = parseDay(t.due); return tr({ de: `↻ ${fmtDay(n)}, ${n.getDate()}.${n.getMonth() + 1}.`, en: `↻ ${fmtDay(n)} ${fmtShort(n)}`, he: `↻ ${fmtDay(n)} ${fmtShort(n)}` }); }, true) // kurz: „↻ So, 15.11.“
     : completeRow(e.target.closest(".task"), snap(), () => { t.done = true; });

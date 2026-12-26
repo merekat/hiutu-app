@@ -47,7 +47,7 @@ export function fixNames(text, names) {
   let last = 0;
   for (let i = 0; i < toks.length; i++) {
     const a = toks[i], b = toks[i + 1], wa = a[0], gap = b ? text.slice(a.index + wa.length, b.index) : "";
-    const pick = (code, words) => { const k = known.get(code); if (!k || !words.some(w => !have.has(w.toLowerCase()))) return null; const x = words.join("").toLowerCase(), y = k.replace(/ /g, "").toLowerCase(); return x !== y && dist(x, y) <= Math.max(2, Math.floor(y.length * .4)) ? k : null; }; // gleicher Klang reicht nicht („checken“ ≠ „Kochen“, „Uhr Beate“ ≠ „Arbeit“): auch ähnlich geschrieben
+    const pick = (code, words) => { const k = known.get(code); if (!k || !words.some(w => !have.has(w.toLowerCase()))) return null; const x = words.join("").toLowerCase(), y = k.replace(/ /g, "").toLowerCase(); return !x.startsWith(y) && !y.startsWith(x) && dist(x, y) <= Math.max(2, Math.floor(y.length * .4)) ? k : null; }; // gleicher Klang reicht nicht („checken“ ≠ „Kochen“, „Uhr Beate“ ≠ „Arbeit“): auch ähnlich geschrieben; bloß andere Endung („Seminar“/„Seminare“, „Termine“/„Termin“) bleibt, wie gesagt
     let hit = null, n = 1;
     if (b && /^\s+$/.test(gap)) { hit = pick(phonetic(wa) + " " + phonetic(b[0]), [wa, b[0]]) || pick("+" + phonetic(wa + b[0]), [wa, b[0]]); if (hit) n = 2; }
     if (!hit && wa.length >= 3) hit = pick(phonetic(wa), [wa]);
@@ -95,6 +95,10 @@ const DE = {
   noNotify: "keine benachrichtigung|ohne benachrichtigung|keine erinnerung|ohne erinnerung|nicht erinnern|nicht benachrichtigen|keine meldung|ohne meldung|keinen alarm|ohne alarm|kein alarm",
   atStart: "zur startzeit|zum start|zum beginn|pünktlich|zu beginn",
   note: "notiz|anmerkung|hinweis",
+  // Subtasks: jedes dieser Wörter beginnt in der Notiz eine neue Zeile mit Strich; many = Mehrzahl (dort trennt auch das Komma); lead = was davor dazugehört
+  sub: "(?:sub|sab|sup|unter|teil)[- ]?(?:tasks?|aufgaben?)|unterpunkte?|teilschritte?|unterschritte?|stichpunkte?|spiegelstriche?", subMany: "s|aufgaben|punkte|schritte|striche",
+  subLead: "und|dann|danach|noch|mit|als|den|dem|der|die|das|ein|eine[nmr]?|weitere[nmrs]?|nächste[nmrs]?|neue[nmrs]?|erste[nmrs]?|zweite[nmrs]?|dritte[nmrs]?|letzte[nmrs]?|folgende[nmrs]?|füge|mache?|erstelle", subTail: "hinzu|dazu",
+  newline: "enter(?:[- ]?taste)?|(?:neue|nächste) zeile|zeilenumbruch|(?:neuer|nächster) (?:punkt|absatz)|bindestrich", lineStart: "enter|(?:neue|nächste) zeile|zeilenumbruch",
   noteLead: "und als|als|unter|in die|in der|mit der|mit|und die|die|eine|einer", noteIs: "ist|lautet|soll sein|schreibe mir auf|schreib mir auf|schreibe auf|schreib auf|dazu",
   link: "link|webseite|website|url|internetseite",
   dot: "punkt",
@@ -104,7 +108,8 @@ const DE = {
   icon: "mit dem icon|mit icon|mit dem symbol|mit symbol|icon|symbol",
   iconLead: "soll|sollte|ist|sei|wäre|wird|nimm|nehmen wir|bitte", art: "ein|eine|einen|einem|der|die|das|den", iconTail: "sein|haben|werden|nehmen|bitte",
   calKw: "der kalender ist|der kalender soll|kalender ist|im kalender|in den kalender|der kalender|kalender",
-  listKw: "die liste ist|die liste|liste ist|auf die liste|in die liste|auf der liste|liste",
+  listKw: "die liste ist|die liste|liste ist|auf die liste|in die liste|auf der liste|in der liste|liste",
+  listIn: "(?:in|auf)\\s+(?:der|die)\\s+liste", topic: "thema", // „in der Liste allgemein Alltag“; „Task in der Liste Coding Thema Kontingente“
   task: "reminder|erinnere mich daran|erinnere mich an|erinnere mich|erinner mich|erinnert mich|erinnerung an|erinnerung für|erinnerung|ich muss noch|ich muss|neue aufgabe|neuer task|neues todo|neues to-do|neuer tag|lege einen task an|leg einen task an|lege eine aufgabe an|leg eine aufgabe an|denk daran|denk dran|vergiss nicht|nicht vergessen|merk dir|merke dir|notier dir|notiere|ich darf nicht vergessen|to-do|to do|todo|aufgabe|task|tag",
   // Auftrag an die App („soll einen Reminder einrichten“, „stell mir eine Erinnerung“, „Task anlegen“): Verb und Hauptwort zusammen, nie im Titel. „Drucker einrichten“ bleibt ein Titel
   order: { lead: "du sollst|sollst du|sollst|er soll|soll|ich brauche|brauche|ich will|ich möchte|ich hätte gern|kannst du|könntest du|würdest du|richte|stelle?|setze?|mache?|lege?|erstelle?|erstell|füge?|gib", fill: "mir|uns|bitte|mal|noch|jetzt|dann|ein|eine|einen|einer|nen|ne|neue|neuen|neuer|neues",
@@ -169,6 +174,9 @@ const EN = {
   noNotify: "no notification|no notifications|without notification|no reminder|without reminder|no alert|don't remind me|do not remind me|don't notify me",
   atStart: "at start time|at the start time|at the start|at start|on time",
   note: "note|notes",
+  sub: "(?:sub|sab|sup)[- ]?(?:tasks?|items?)|check ?list items?|bullet(?: ?points?)?", subMany: "s",
+  subLead: "and|then|also|with|as|a|an|the|another|next|new|first|second|third|last|following|add|create", subTail: "to it",
+  newline: "enter(?!\\s+(?:the|a|an|my|your|in|into|at)\\b)|(?:new|next) line|line break", lineStart: "(?:new|next) line|line break",
   noteLead: "and as a|and as|as a|as|with a|with|add a|and the|the", noteIs: "is|says|should say",
   link: "link|website|url",
   dot: "dot",
@@ -237,6 +245,9 @@ const HE = {
   noNotify: "בלי התראה|ללא התראה|בלי תזכורת|ללא תזכורת|אל תזכיר לי",
   atStart: "בזמן|בהתחלה",
   note: "הערה|הערות",
+  sub: "תת[- ]?משימות|תת[- ]?משימה|משימות משנה|משימת משנה|סעיף", subMany: "משימות|משימות משנה",
+  subLead: "ו|ואז|עוד|עם|הוסף|תוסיף", subTail: "נוספת",
+  newline: "אנטר|שורה חדשה|שורה הבאה|ירידת שורה", lineStart: "אנטר|שורה חדשה|שורה הבאה",
   link: "קישור|אתר|לינק",
   dot: "נקודה",
   imp: "חשוב|דחוף",
@@ -285,6 +296,23 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
   };
   const pos = (m, i) => { const at = m[0].lastIndexOf(m[i]); return [at, at + m[i].length]; };
 
+  // Zeilen der Notiz: „Subtask“ (und Verwandte) oder „Enter“ beginnt eine neue mit Strich. a = Anfang im Text; liefert die Stücke für die Pillen und den Text vor dem ersten Subtask
+  const lines = [], MARK = `${B}(?:(?:${W.subLead})\\s+)*(?:(${W.sub})|(${W.newline}))${E}[\\s:,.;]*`;
+  const cutLines = (a, end) => {
+    const marks = [...low.slice(a, end).matchAll(re(MARK))], parts = [], head = marks[0]?.index ?? end - a;
+    let before = src.slice(a, a + head).replace(/[\s,.;:]+$/, "");
+    if (head) parts.push([0, head, "note"]);
+    if (before && marks[0]?.[2]) { lines.push({ at: a, t: before }); before = ""; } // „Notiz Milch Enter Brot“: auch die erste Zeile ist ein Subtask
+    marks.forEach((m, i) => {
+      const from = m.index + m[0].length, to = marks[i + 1]?.index ?? end - a;
+      parts.push([m.index, from, "kind"], [from, to, "note"]);
+      let t = src.slice(a + from, a + to).replace(re(`(?:[\\s,.;:]+(?:und|dann|and|then|ו))*[\\s,.;:]*$`, "iu"), "");
+      if (re(`(?:^|\\s)(?:füge|add|הוסף|תוסיף)\\s`, "iu").test(m[0])) t = t.replace(re(`\\s+(?:${W.subTail})$`, "iu"), "");
+      const many = m[1] && re(`(?:${W.subMany})$`, "iu").test(m[1]) && t.includes(",");
+      (many ? t.split(/\s*,\s*(?:(?:und|and)\s+)?|\s+(?:und|and)\s+/iu) : [t]).filter(Boolean).forEach((t, k) => lines.push({ at: a + from + k, t, n: !!m[1] }));
+    });
+    return { parts, before };
+  };
   // Notiz: alles nach dem Schlüsselwort
   // endet vor einem neuen Feld („Notiz … Icon Bücher“, „… als Icon Elefant“) oder vor der nächsten Notiz; die letzte Notiz zählt
   const nLead = W.noteLead ? `(?:(?:${W.noteLead})\\s+)*` : "";
@@ -293,9 +321,22 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
     const a = m[0].length, rest = low.slice(m.index + a), k = rest.search(noteStop), end = a + (k >= 0 ? k : rest.length), gap = k >= 0 ? rest.slice(k).match(new RegExp(noteStop.source, "iu"))[0].length : 0;
     const v = src.slice(m.index + a, m.index + end).trim();
     if (!v) return false;
-    f.note = v;
-    return [[0, a, "kind"], [a, end, "note"], [end, end + gap, "kind"]]; // „… als Icon“: das „als“ gehört nicht in den Titel
+    const cut = cutLines(m.index + a, m.index + end);
+    f.note = cut.before;
+    return [[0, a, "kind"], ...cut.parts.map(([x, y, g]) => [x + a, y + a, g]), [end, end + gap, "kind"]]; // „… als Icon“: das „als“ gehört nicht in den Titel
   });
+  const noted = f.note !== undefined; // „Notiz“ gesagt: ersetzt eine frühere; Subtasks allein kommen zur vorhandenen dazu (joinNote)
+  each(`${B}(?:(?:${W.subLead})\\s+)*(?:${W.sub}|(?<=\\S\\s+)(?:${W.lineStart}))${E}(?=[\\s:,.;]*[\\p{L}\\p{N}])`, m => {
+    const rest = low.slice(m.index), k = rest.slice(m[0].length).search(noteStop), taken = Math.min(...claims.map(([x]) => x).filter(x => x > m.index), low.length), end = Math.min(k >= 0 ? m.index + m[0].length + k : low.length, taken);
+    const gap = k >= 0 && end < taken ? low.slice(end).match(new RegExp(noteStop.source, "iu"))[0].length : 0;
+    return [...cutLines(m.index, end).parts, [end - m.index, end - m.index + gap, "kind"]];
+  });
+  if (lines.length) {
+    lines.sort((a, b) => a.at - b.at);
+    const said = lines.filter(x => x.n), nums = said.map(x => num(/^(?:nummer\s+|number\s+)?(\S+)\s/iu.exec(x.t)?.[1] || "")); // „Subtask eins Milch, Subtask zwei Brot“: die Nummern zählen nur
+    if (said.length > 1 && nums.every((n, i) => n === i + 1)) said.forEach(x => { x.t = x.t.replace(/^(?:nummer\s+|number\s+)?\S+\s+/iu, ""); });
+    f.note = [f.note, ...lines.map(x => "- " + x.t[0].toUpperCase() + x.t.slice(1))].filter(Boolean).join("\n");
+  } else if (f.note === "") delete f.note;
   // Link
   each(`${B}(${W.link})${E}(?:\\s+(?:ist|lautet|is)${E})?\\s*:?\\s*([\\p{L}\\p{N}][\\p{L}\\p{N}\\-_/:.?=&%#~]*(?:\\s+(?:${W.dot})\\s+[\\p{L}]{2,})*)`, m => {
     let v = m[2].replace(re(`\\s+(?:${W.dot})\\s+`), ".").replace(/[.,;]+$/, "");
@@ -532,9 +573,12 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
     const [a] = pos(m, 1);
     return [[0, a, "kind"], [a, m[0].length, "show"]];
   });
+  each(`${B}(?:${W.calKw})\\s+(?=(?:(?:in|on|to)\\s+)?(?:${W.listKw})${E})`, m => [[0, m[0].length, "kind"]]); // „im Kalender in der Liste Coding“: verbessert, die Liste gilt
   named(W.calKw, cals, "cal");
   named(W.listKw, lists, "list");
   named(W.calKw, lists.filter(([, n]) => !cals.some(([, c]) => c.toLowerCase() === n.toLowerCase())), "list"); // „im Kalender Coding“ gemeint ist die Liste
+  if (W.listIn && !f.list) named(`${W.listIn}\\s+\\p{L}+`, lists, "list"); // ein fremdes Wort vor dem Namen („in der Liste allgemein Alltag“)
+  if (W.topic) each(`${B}(?:${W.topic})${E}\\s*:?\\s+(?=\\S)`, m => claims.some(([, y]) => y <= m.index && !low.slice(y, m.index).trim()) ? [[0, m[0].length, "kind"]] : false); // „Thema“ nur direkt nach Erkanntem Stichwort, „Vortrag Thema Klima“ bleibt
   // Art: „Erinnere mich …“ = Task, „Termin …“ = Termin
   each(`^\\s*(?:${W.task})${E}`, m => { kind = f.type = "task"; return [[0, m[0].length, "kind"]]; });
   each(`^\\s*(?:${W.event})${E}`, m => { kind = f.type = "event"; return [[0, m[0].length, "kind"]]; });
@@ -614,10 +658,11 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
   const tp = named_ ? [named_] : titleParts.join(" ").split(/\s+/).length > 4 ? titleParts.slice(0, 1) : titleParts;
   if (f.type) { const t = f.type; delete f.type; f.type = t; } // feste Reihenfolge der Felder (Tests)
   if (!tp.length && f.loc && kind !== "task" && !named_ && /termin|appointment|eintrag/.test(low)) tp.push(f.loc.replace(lang === "de" ? /^(?:der|die|das|dem|den)\s+/i : /^(?:the)\s+/i, "")); // „Termin beim Notar“: Titel = Notar
-  if (tp.length) { const t = [...new Set(tp.join(" ").split(/\s+/).filter(Boolean))].join(" ").replace(/\s+/g, " ").trim().replace(lang === "de" ? /^(\p{L}{3,})termin$/iu : /^$/, "$1"); f.title = t[0].toLocaleUpperCase(lang) + t.slice(1); }
+  if (tp.length) { const t = [...new Set(tp.join(" ").split(/\s+/).filter(Boolean))].join(" ").replace(/\s+/g, " ").trim().replace(lang === "de" ? /^(\p{L}{3,})termin$/iu : /^$/, "$1"); f.title = /^\p{Ll}+\p{Lu}/u.test(t) ? t : t[0].toLocaleUpperCase(lang) + t.slice(1); } // „iOS“, „iPhone“ bleiben klein
   delete f.pm; delete f.am;
   if (f.title && lang !== "he") f.title = f.title.replace(lang === "en" ? /\s+as$/i : /\s+als$/i, ""); // „Einkaufen … als Erinnerung“
   if (f.loc) f.loc = f.loc.replace(/(^|\s)(frau|herrn?|dr\.?|doktor|mrs?\.?|ms\.?)\s+(\p{Ll})/giu, (_, a, t, c) => a + t[0].toUpperCase() + t.slice(1) + " " + c.toUpperCase()); // „bei Frau feste“: Namen groß
+  if (!kind && lines.length) kind = "task"; // Subtasks hat nur ein Task
   if (!kind) {
     const tw = (f.title || "").split(/\s+/), last = tw.at(-1) || "", first = (tw[0] || "").toLowerCase();
     const inf = lang === "de" && tw.length > 1 && last === last.toLowerCase() && /(en|ern|eln)$/.test(last) && !(W.eventVerbs || []).includes(last); // „Müll rausbringen“, „Blumen gießen“
@@ -626,7 +671,7 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
     else kind = f.start || f.end || f.loc || f.link || f.dur || (f.notify != null) ? "event" : verbs || f.imp || f.note || f.show || f.list ? "task" : f.cal ? "event" : null;
   }
   if (kind === "task" && f.cal && !f.list) { const c = cals.find(([id]) => id === f.cal)?.[1], l = lists.find(([, n]) => n.toLowerCase() === c?.toLowerCase()); if (l) f.list = l[0]; } // Task „im Kalender Sport“: die gleichnamige Liste
-  return { kind, f, segs: segs.filter(s => s.t), named: !!named_ };
+  return { kind, f, segs: segs.filter(s => s.t), named: !!named_, ...(lines.length ? { subs: true, add: !noted } : {}) };
 }
 // Mit Korrekturen: „…, ich meinte Burgsdorfstraße“, „nicht um 9, sondern um 10“, „um 10 statt um 9“.
 // Der Text wird an den Korrekturwörtern in Stücke geteilt; jedes Stück wird für sich zerlegt und korrigiert das vorige (fixVoice).
@@ -700,14 +745,17 @@ function parseBody(text, opts = {}) {
   if (!res) return { kind: null, f: {}, segs, corr: true };
   if (lead && corrNext) res.corr = true;
   for (let k = segs.length - 1; k > 0; k--) if (segs[k].g === segs[k - 1].g) { segs[k - 1].t += segs[k].t; segs.splice(k, 1); }
-  return { kind: res.f.type || res.kind, f: res.f, segs: segs.filter(x => x.t), corr: !!res.corr };
+  return { kind: res.f.type || res.kind, f: res.f, segs: segs.filter(x => x.t), corr: !!res.corr, ...(res.subs ? { subs: true, add: !!res.add } : {}) };
 }
 // Ähnlichkeit zweier Wörter (Levenshtein), für „boxdorfstraße“ → „burgsdorfstraße“
 const dist = (a, b) => { const d = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
 // Korrektur einarbeiten: genannte Felder ersetzen; der Ort nur im passenden Teil („Frau Müller in der boxdorfstraße 2“ + „burgsdorfstraße“);
 // ein Titel, der nur Gesagtes wiederholt („ein Zahnarzttermin in der …“), lässt den Titel stehen
+const joinNote = (prev, next, swap) => { const a = (prev.f.note || "").split("\n").filter(Boolean); if (swap && prev.subs) a.pop(); return [...a, next].join("\n"); }; // Subtasks an die Notiz hängen; swap: statt des zuletzt gesagten
 export function fixVoice(prev, next) {
   const f = { ...prev.f, ...next.f }, pf = prev.f, nf = next.f;
+  if (next.add) f.note = joinNote(prev, nf.note, true);
+  else if (prev.subs && nf.title && !next.named && !nf.note) { f.note = joinNote(prev, "- " + nf.title, true); if (pf.title) f.title = pf.title; else delete f.title; return { kind: f.type || prev.kind, f, segs: [...(prev.segs || []), ...(next.segs || [])], subs: true }; } // „Subtask Milch, nein, Hafermilch“
   if (pf.title && nf.title && !next.named) { // „der Titel ist …“ ersetzt immer
     const words = t => norm(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean), said = new Set(words((prev.segs || []).map(x => x.t).join(" ") + " " + pf.title));
     if (words(nf.title).every(w => said.has(w))) f.title = pf.title; // nur ganze Wörter: „Juan“ steckt in „Juante“, ist aber eine Korrektur
@@ -721,7 +769,7 @@ export function fixVoice(prev, next) {
       f.loc = [...a.slice(0, best), ...b, ...a.slice(best + n)].join(" ");
     }
   }
-  return { kind: f.type || next.kind || prev.kind, f, segs: [...(prev.segs || []), ...(next.segs || [])] };
+  return { kind: f.type || next.kind || prev.kind, f, segs: [...(prev.segs || []), ...(next.segs || [])], ...(next.subs ? { subs: true, add: next.add && prev.add } : {}) };
 }
 // Protokoll der Spracheingaben (in der App gespeichert, die letzten 600; bleibt bei Updates erhalten): Rohtext je Aufnahme, Erkanntes, Gespeichertes, von Hand Korrigiertes.
 // Zum Auswerten und für neue Regeln; lesen über localStorage „voice-log“
@@ -754,7 +802,8 @@ export function mergeVoice(prev, next) {
   const sep = prev.segs.length && next.segs.length ? [{ t: " ", g: "" }] : [];
   if (next.corr) { const r = fixVoice(prev, next); return { ...r, segs: [...prev.segs, ...sep, ...next.segs] }; } // beginnt mit „ich meinte …“: korrigiert die vorige Aufnahme
   const f = { ...prev.f, ...next.f };
-  return { kind: f.type || next.kind || prev.kind, f, segs: [...prev.segs, ...sep, ...next.segs] }; // ausdrücklich „Termin“/„Task“ gesagt: gilt, bis das Gegenteil gesagt wird
+  if (next.add) f.note = joinNote(prev, next.f.note);
+  return { kind: f.type || next.kind || prev.kind, f, segs: [...prev.segs, ...sep, ...next.segs], ...(next.subs ? { subs: true, add: !!next.add && !prev.f.note } : {}) }; // ausdrücklich „Termin“/„Task“ gesagt: gilt, bis das Gegenteil gesagt wird
 }
 
 // ---------- Ergänzen ohne KI ----------

@@ -29,7 +29,9 @@ import {
   shortLink,
   snap,
   splitLinks,
-  TASKS
+  TASKS,
+  longEnd,
+  longText
 } from "core";
 import { fmtMin, gridDay, moveEvent, SNAP, suppressClickUntil, trimEvent } from "dnd";
 import { $view, tabs } from "dom";
@@ -48,7 +50,8 @@ import {
   shortAddr
 } from "sheet";
 import { show } from "shell";
-import { listName, listOf, nextDue, TASK_COLORS } from "tasks";
+import { dialNumber, doneSubs, readNote, toggleSub } from "subtasks";
+import { listName, listOf, nextDue, subBadge, TASK_COLORS } from "tasks";
 import { offerUndo, showNote } from "undo";
 import { feedActive } from "teamup";
 import { buildTemplates, TEMPLATES } from "templates";
@@ -84,28 +87,55 @@ export function cutTime(e, list = eventsForWeek(mondayOf(e.day))) {
   return list.filter(x => !x.reminder && !x.allDay && !x.hideInWeek && isoDay(x.day) === isoDay(e.day) && x.start > e.start && x.start < e.end && x.end >= e.end).map(x => x.start).sort()[0] || "";
 }
 const cutHTML = at => at && `<button type="button" class="dt-join dt-cut" data-cut="${at}" aria-label="${T("Nahtlos: endet dann um {0}", at)}" title="${T("Nahtlos: endet dann um {0}", at)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h17M12 1v6.5M8.5 4L12 7.5 15.5 4M12 23v-6.5M8.5 20l3.5-3.5 3.5 3.5"/></svg>${T("Nahtlos")}</button>`;
+const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
+const row = (icon, inner, btn = "") => `<div class="dt-row">${svg(icon)}<div>${inner}</div>${btn}</div>`;
+// Zeilen für Link, Telefonnummer (Tipp ruft an) und Ort; of = Subtask, zu dem sie gehören
+const under = of => of ? `<small>${esc(of)}</small>` : "";
+function linkRow(link, of = "") {
+  const url = safeUrl(link);
+  return url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer" data-copy="${esc(link.trim())}">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}${under(of)}</div>${COPY_BTN}${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(LOC_SVG.link, esc(link) + under(of));
+}
+const phoneRow = (v, of = "") => `<a class="dt-row dt-link" href="tel:${dialNumber(v)}" data-copy="${esc(v)}">${svg(LOC_SVG.phone)}<div><bdi dir="ltr">${esc(v)}</bdi>${under(of)}</div>${COPY_BTN}</a>`;
+function placeRow(loc, of = "", locLink = "") {
+  const info = locUrl(loc);
+  return `<a class="dt-row dt-link" href="${info ? esc(info.url) : locLink && safeUrl(locLink) ? esc(safeUrl(locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(loc)}" target="_blank" rel="noopener" data-copy="${esc(loc.trim())}">${svg(LOC_SVG.place)}<div>${esc(shortAddr(info ? info.label : loc))}${under(of)}</div>${COPY_BTN}</a>`;
+}
+// Subtasks: Erledigtes steht unten, sobald das Fenster aufgeht; beim Abhaken bleibt die Zeile an ihrem Platz (tickSub)
+function subsHTML(e, subs) {
+  const done = doneSubs(e.task, e.occ), sorted = [...subs.filter(x => !done.has(x.key)), ...subs.filter(x => done.has(x.key))];
+  return `<div class="su-box">${sorted.map(x => `<button type="button" class="su-i" role="checkbox" aria-checked="${done.has(x.key)}" data-sub="${esc(x.key)}"><span class="su-t">${esc(x.t)}</span><span class="su-c"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>`).join("")}</div>`;
+}
+function tickSub(b) {
+  const t = detailEv.task = TASKS.find(x => x.id === detailEv.task.id) || detailEv.task; // nach einem Abgleich ist es ein neues Objekt
+  const on = toggleSub(t, b.dataset.sub, detailEv.occ);
+  saveTasks();
+  b.setAttribute("aria-checked", String(on));
+  $view.querySelectorAll(".imp-row .sub-n").forEach(n => { if (n.closest(".imp-row").dataset.id === t.id) n.outerHTML = subBadge(t); }); // „2/5“ in der Liste dahinter
+  if (!on || reduced()) return;
+  const c = b.querySelector(".su-c"), ring = (el, px, o) => el.animate([{ boxShadow: "0 0 0 0 color-mix(in srgb, var(--ink) 30%, transparent)" }, { boxShadow: `0 0 0 ${px}px color-mix(in srgb, var(--ink) 0%, transparent)` }], { easing: "ease-out", ...o });
+  c.animate([{ transform: "scale(1)" }, { transform: "scale(1.3)", offset: .4 }, { transform: "scale(1)" }], { duration: 300, easing: "ease-out" });
+  ring(c, 8, { duration: 420 });
+  if (![...$detail.querySelectorAll(".su-i")].some(x => x.getAttribute("aria-checked") === "false")) ring($detail.querySelector(".dt-circle"), 12, { duration: 800, delay: 300, iterations: 2 }); // alles erledigt: der Task selbst bleibt offen, sein Kreis macht auf sich aufmerksam
+}
 function detailHTML(e) {
   e = withLink(e);
   const cut = e.day ? cutHTML(cutTime(e)) : "", dayText = weekday => (e.night ? parseDay(e.occ) : e.day).toLocaleDateString(LOCALE, { weekday, day: "numeric", month: "long" }).replace(".,", ",");
-  const date = !e.day ? "" : cut && dayText("long").length > 21 ? dayText("short") : dayText("long"); // neben „Nahtlos“ langes Datum mit kurzem Wochentag: keine dritte Zeile; über Mitternacht: der Tag des Beginns, auch im Teil ab 00:00
-  const when = e.allDay ? T("Ganztägig") : e.reminder ? (e.start ? tr({ de: e.start + " Uhr", en: e.start, he: e.start }) : "") : e.night ? tr({ de: `${e.extra.start} – ${e.extra.end} Uhr (nächster Tag)`, en: `${e.extra.start} – ${e.extra.end} (next day)`, he: `${e.extra.start} – ${e.extra.end} (למחרת)` }) : tr({ de: `${e.start} – ${e.end} Uhr`, en: `${e.start} – ${e.end}`, he: `${e.start} – ${e.end}` });
+  const date = !e.day ? "" : e.long ? longText(e) : cut && dayText("long").length > 21 ? dayText("short") : dayText("long"); // neben „Nahtlos“ langes Datum mit kurzem Wochentag: keine dritte Zeile; über Mitternacht: der Tag des Beginns, auch im Teil ab 00:00
+  const when = e.long ? T("{0} Tage", Math.round((longEnd(e) - parseDay(e.occ)) / 864e5) + 1) : e.allDay ? T("Ganztägig") : e.reminder ? (e.start ? tr({ de: e.start + " Uhr", en: e.start, he: e.start }) : "") : e.night ? tr({ de: `${e.extra.start} – ${e.extra.end} Uhr (nächster Tag)`, en: `${e.extra.start} – ${e.extra.end} (next day)`, he: `${e.extra.start} – ${e.extra.end} (למחרת)` }) : tr({ de: `${e.start} – ${e.end} Uhr`, en: `${e.start} – ${e.end}`, he: `${e.start} – ${e.end}` });
   const lead = e.notify == null ? "" : leadText(e.notify);
   const rp = e.repeat || e.task?.repeat, rpText = rp ? repeatText(rp) || T("Wiederkehrend") : "";
   const whenLine = [when, when ? rpText.replace(/^\p{Lu}/u, c => c.toLowerCase()) : rpText].filter(Boolean).map(esc).join(" · "); // „18:00 – 19:00 Uhr · wöchentlich“
-  const url = e.link ? safeUrl(e.link) : null;
-  const note = e.task?.note || e.extra?.note || ""; // Notiz der Aufgabe bzw. Erinnerung
-  const locInfo = locUrl(e.loc);
-  const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
-  const row = (icon, inner, btn = "") => `<div class="dt-row">${svg(icon)}<div>${inner}</div>${btn}</div>`;
+  const note = e.task ? readNote(e.task.note) : { text: e.extra?.note || "", subs: [], refs: [] }; // Notiz der Aufgabe bzw. Erinnerung
   const rows = [
     e.reminder ? "" : wodSlot(e), // Workout of the Day (bzw. Yoga-Kurs) ganz oben, vor dem Datum (wod.js)
-    note ? row(`<path d="M5 7h14M5 12h14M5 17h9"/>`, `<span class="dt-notetxt">${linkify(note)}</span>`) : "", // Notiz steht über dem Done-Feld
+    note.text ? row(`<path d="M5 7h14M5 12h14M5 17h9"/>`, `<span class="dt-notetxt">${linkify(note.text)}</span>`) : "", // Notiz steht über dem Done-Feld
+    note.subs.length ? subsHTML(e, note.subs) : "",
     e.reminder && !e.day ? "" : row(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>`, `${date}${whenLine ? `<small>${whenLine}</small>` : ""}`, (e.reminder ? "" : tuSlot(e)) + cut), // Datum, darunter Uhrzeit und Wiederholung (auch bei Tasks), rechts die Belegung des Kurses (wod.js)
     e.reminder ? "" : joinSlot(e), // Crossfit/Endurance/Yoga unbestätigt: Anmelden, Warteliste oder ab wann (wod.js)
     !e.reminder && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, esc(lead)) : "", // ohne Benachrichtigung keine Zeile
-    e.link ? (url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer" data-copy="${esc(e.link.trim())}">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}</div>${COPY_BTN}${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(`<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, esc(e.link))) : "",
-    e.loc && locPhone(e.loc) ? `<a class="dt-row dt-link" href="tel:${locPhone(e.loc)}" data-copy="${esc(e.loc.trim())}">${svg(LOC_SVG.phone)}<div>${esc(e.loc.trim())}</div>${COPY_BTN}</a>` // Telefonnummer: Tipp ruft an
-    : e.loc ? `<a class="dt-row dt-link" href="${locInfo ? esc(locInfo.url) : e.locLink && safeUrl(e.locLink) ? esc(safeUrl(e.locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.loc)}" target="_blank" rel="noopener" data-copy="${esc(e.loc.trim())}">${svg(LOC_SVG.place)}<div>${esc(shortAddr(locInfo ? locInfo.label : e.loc))}</div>${COPY_BTN}</a>` : "",
+    e.link ? linkRow(e.link) : "",
+    e.loc && locPhone(e.loc) ? phoneRow(e.loc.trim()) : e.loc ? placeRow(e.loc, "", e.locLink) : "",
+    note.refs.map(r => r.kind === "phone" ? phoneRow(r.v, r.of) : r.kind === "place" ? placeRow(r.v, r.of) : linkRow(r.v, r.of)).join("") // aus der Notiz eines Tasks (subtasks.js)
   ].join("");
   const ico = e.reminder ? (e.icon || CAL_ICONS.Tasks) : iconFor(e);
   return `<div class="sh-grab"></div>
@@ -161,16 +191,45 @@ function stateText(e) {
   if (past && !booked && !feedActive()) return ""; // ohne Feed weiß die App nicht, ob man da war
   return " · " + (booked ? (past ? T("teilgenommen") : T("angemeldet")) : past ? T("nicht teilgenommen") : T("unbestätigt"));
 }
+function drawDetail(html) { $detail.innerHTML = html; fitTitle(); }
+// Langer Titel: höchstens zwei Zeilen, dahinter „Mehr“ in derselben Textzeile; Tipp auf den Titel klappt ihn auf und zu. Der Text wird so gekürzt, dass „Mehr“ noch hineinpasst
+function fitTitle(open = !!$detail.querySelector(".dt-title.is-open")) {
+  const box = $detail.querySelector(".dt-title"), b = box?.querySelector("b");
+  if (!b || !detailEv || $detail.hidden) return;
+  const full = shortTitle(detailEv), line = parseFloat(getComputedStyle(b).lineHeight), fits = () => b.offsetHeight <= line * 2.5;
+  b.textContent = full;
+  const long = !fits();
+  $detail.querySelector(".dt-head").classList.toggle("is-tall", b.offsetHeight > line * 1.5);
+  box.classList.toggle("can-open", long); box.classList.toggle("is-open", long && open);
+  if (!long) return;
+  const more = document.createElement("span"); // kein <button>: der wäre ein eigenes Kästchen und säße durch Runden 1 px unter der Grundlinie
+  more.className = "t-more"; more.tabIndex = 0; more.setAttribute("role", "button"); more.setAttribute("aria-expanded", String(open));
+  more.innerHTML = `${open ? tr({ de: "Weniger", en: "Less", he: "פחות" }) : T("Mehr")}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+  if (open) { // bleibt beim letzten Wort, rutscht nie allein in eine Zeile
+    const at = full.trimEnd().lastIndexOf(" ") + 1, last = document.createElement("span"), tail = full.slice(at);
+    last.className = tail.length < 20 ? "t-last" : ""; last.append(tail + "\u00a0", more);
+    b.textContent = full.slice(0, at); b.append(last);
+    return;
+  }
+  const put = n => { b.textContent = full.slice(0, n).replace(/[\s,.;:–-]+$/, "") + "…\u00a0"; b.append(more); };
+  let lo = 1, hi = full.length;
+  while (lo < hi) { const n = Math.ceil((lo + hi) / 2); put(n); if (fits()) lo = n; else hi = n - 1; }
+  const word = full[lo] === " " ? lo : full.lastIndexOf(" ", lo);
+  put(word > lo / 3 ? word : lo); // ganze Wörter; nur ein übergroßes Wort wird mittendrin gekürzt
+}
+const toggleTitle = () => fitTitle(!$detail.querySelector(".dt-title.is-open"));
+addEventListener("resize", () => { if (detailOpen) fitTitle(); });
+$detail.addEventListener("keydown", e => { if (e.target.matches(".t-more") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); toggleTitle(); $detail.querySelector(".t-more")?.focus(); } });
 function swapDetail(html) {
   const run = ++swapRun;
-  if (reduced()) { $detail.innerHTML = html; return; }
+  if (reduced()) { drawDetail(html); return; }
   const ease = "cubic-bezier(.2, .8, .2, 1)", kids = () => [...$detail.children].filter(el => !el.classList.contains("sh-grab"));
   const h0 = $detail.offsetHeight;
   $detail.style.height = h0 + "px"; $detail.style.overflow = "hidden"; // Höhe halten, solange der alte Inhalt ausblendet
   const outs = kids().map(el => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: "ease-in", fill: "forwards" }));
   Promise.all(outs.map(a => a.finished.catch(() => {}))).then(() => {
     if (run !== swapRun) return;
-    $detail.innerHTML = html;
+    drawDetail(html);
     $detail.style.height = "";
     const h1 = $detail.offsetHeight;
     const grow = $detail.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 300, easing: ease });
@@ -182,7 +241,7 @@ export function openGroup(items) {
   if (!items?.length || detailOpen) return;
   openDetail(items[0]);
   groupItems = items; detailEv = null;
-  $detail.innerHTML = groupHTML(items);
+  drawDetail(groupHTML(items));
 }
 
 // Serie verschieben/verlängern: erst fragen, welche Termine betroffen sind; pick("one" | "following" | "all") wird nach der Wahl aufgerufen.
@@ -192,12 +251,12 @@ export function askScope(e, pick, cancel) {
   if (detailOpen) return cancel?.();
   openDetail(e);
   detailMode = "scope"; scopePick = pick; scopeCancel = cancel;
-  $detail.innerHTML = detailHTML(e);
+  drawDetail(detailHTML(e));
 }
 document.addEventListener("contextmenu", e => { if (detailOpen && detailMode === "scope") { e.preventDefault(); closeDetail(); } }); // Rechtsklick in der Rückfrage = Abbrechen
 let detailReturn = null; // Termin im Plan, der per Tastatur geöffnet wurde: bekommt beim Schließen den Fokus zurück
-// Task ohne Uhrzeit oder ganz ohne Datum: steht nicht unter den Terminen der Woche, bekommt aber dieselben Details (Tasks-Widget)
-export const taskEvent = t => ({ title: t.title, calendar: "Tasks", reminder: true, icon: t.icon, notify: 0, task: t, repeat: t.repeat, occ: t.due || isoDay(new Date()), day: t.due ? parseDay(t.due) : null, allDay: false, start: null, end: null });
+// Task aus einer Liste (Reiter Tasks, Tasks-Widget), auch ohne Uhrzeit oder Datum: dieselben Details wie im Plan
+export const taskEvent = t => ({ title: t.title, calendar: "Tasks", reminder: true, icon: t.icon, notify: 0, task: t, repeat: t.repeat, occ: t.due || isoDay(new Date()), day: t.due ? parseDay(t.due) : null, allDay: false, start: t.due && t.time || null, end: t.due && t.time || null });
 export function openDetail(e, instant = false) { // instant: ersetzt ein eben noch offenes Fenster ohne Bewegung
   if (!e || detailOpen) return;
   detailReturn = document.activeElement?.matches?.(".g-event, .g-chip, .a-card, .a-wide") ? document.activeElement : null;
@@ -208,6 +267,7 @@ export function openDetail(e, instant = false) { // instant: ersetzt ein eben no
   $detail.innerHTML = detailHTML(e);
   $detail.scrollTop = 0; $detail.classList.remove("is-scrolled");
   $dscrim.hidden = $detail.hidden = false;
+  fitTitle(); // misst, darum erst sichtbar
   detailOpen = true;
   layerOpen("detail", () => closeDetail());
   if (!instant && !reduced()) {
@@ -268,7 +328,7 @@ function completeReminder(ev, keep = false) {
   if (ev.task) { // Aufgabe im Kalender: Done = erledigt (Serie: nur dieses Vorkommen), Entplanen = Uhrzeit und Datum weg (Serie: Datum bleibt, es trägt die Wiederholung), bleibt in der Liste
     const before = snap(), t = ev.task;
     if (keep) { t.time = undefined; t.planned = false; if (!t.repeat) t.due = undefined; }
-    else if (t.repeat) { if (ev.occ <= isoDay(new Date())) t.due = nextDue(t, ev.occ); else (t.skip = t.skip || []).push(ev.occ); } // heute/vergangen: nächste Fälligkeit; künftiges Vorkommen: nur dieses überspringen
+    else if (t.repeat) { if (ev.occ <= isoDay(new Date()) || ev.occ === t.due) t.due = nextDue(t, ev.occ); else (t.skip = t.skip || []).push(ev.occ); } // heute/vergangen oder das nächste fällige: nächste Fälligkeit; späteres Vorkommen: nur dieses überspringen
     else t.done = true;
     saveTasks();
     closeDetail();
@@ -302,6 +362,9 @@ $detail.addEventListener("click", e => {
   if (groupItems && t.closest(".dt-back")) { detailEv = null; detailMode = "view"; swapDetail(groupHTML(groupItems)); return; }
   const gi = t.closest("[data-gi]");
   if (groupItems && gi && !t.closest("a")) { detailEv = groupItems[+gi.dataset.gi]; detailMode = "view"; swapDetail(detailHTML(detailEv)); return; }
+  if (t.closest(".dt-title.can-open")) return toggleTitle();
+  const su = t.closest(".su-i");
+  if (su && detailEv?.task) return tickSub(su);
   const chk = t.closest(".dt-check");
   if (detailEv && chk) { // Haken füllt sich und zeichnet sich, dann verschwindet die Erinnerung
     if (chk.classList.contains("is-done")) return;
@@ -352,12 +415,12 @@ $detail.addEventListener("click", e => {
   if (!detailEv || !detailEv.extra) return;
   if (t.closest(".dt-edit")) { const x = detailEv.extra; closeDetail(true); return openSheet(x, null, detailEv.occ); }
   if (t.closest(".dt-del")) {
-    if (detailEv.repeat || sameEntries(detailEv.extra).length > 1) { detailMode = "delete"; $detail.innerHTML = detailHTML(detailEv); return; } // Serie oder mehrere gleiche Einzeltermine: erst fragen
+    if (detailEv.repeat || sameEntries(detailEv.extra).length > 1) { detailMode = "delete"; drawDetail(detailHTML(detailEv)); return; } // Serie oder mehrere gleiche Einzeltermine: erst fragen
     return deleteEntry(detailEv, "all");
   }
   const del = t.closest("[data-del]");
   if (del) return deleteEntry(detailEv, del.dataset.del);
-  if (t.closest(".dt-cancel")) { detailMode = "view"; $detail.innerHTML = detailHTML(detailEv); }
+  if (t.closest(".dt-cancel")) { detailMode = "view"; drawDetail(detailHTML(detailEv)); }
 });
 $detail.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("[data-gi]")) { e.preventDefault(); e.stopPropagation(); e.target.click(); } }); // Zeile der Liste per Tastatur öffnen
 let detailDragY = null;

@@ -15,6 +15,7 @@ import {
   addDays,
   buildRepeat,
   EVREFS,
+  HOLD_MS,
   EXTRA,
   eventLink,
   eventsForWeek,
@@ -40,25 +41,28 @@ import {
   taskDurs,
   suggestsList,
   TASKS,
-  closeLayers
+  closeLayers,
+  longPart
 } from "core";
+import { doneSubs, readNote, subCount, subRows, toggleSub, writeNote } from "subtasks";
 import { cutTime, detailOpen, leadText, openDetail, sameEntries, taskEvent } from "detail";
 import { wheelHTML } from "wheel";
 import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, signedUp, takeActions } from "notify";
-import { dnd, nearestCol, moveEvent, moveTask, nightMove } from "dnd";
+import { dnd, fingerLift, nearestCol, moveEvent, moveTask, nightMove } from "dnd";
 import { agendaDay, agSuggestions, nestParents } from "agenda";
 import { freeSlots } from "panels";
 import { icalEntries, parseIcal } from "ical";
+import { openIcs, previewRows } from "icsin";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
 import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
-import { closeSettings, DESIGNS, openSettings } from "settings";
+import { closeSettings, DESIGNS, openSettings, settingsOpen } from "settings";
 import { blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, shortAddr, takeShownTime, voiceCommand } from "sheet";
 import { clockTick, goTo, planTemplate, show, showList, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, planHours, setWeekOffset, T_START, twoLines, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
 import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS } from "tasks";
 import { widgetData, widgetRows, widgetTasks } from "widget";
-import { buildSearchIndex, searchRefs } from "search";
+import { buildSearchIndex, searchHit, searchRefs } from "search";
 import { fixNames, guessVoice, mergeVoice, parseVoice, phonetic, voiceLang } from "voice";
 import { CORPUS } from "voice-corpus";
 import { dictateText, endDictation, startDictation } from "dictate";
@@ -68,7 +72,7 @@ import { forSex, hasClass, noClass, tuSlot } from "wod";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
 import { enoughKnown, parseResultPage, findBtwb, heroNote, lbsKg, parseBtwbPage, parseResult, parseWod, rankList, wodHead, wodKind, wodLine } from "btwb";
-import { dirX, EN, HE } from "i18n";
+import { T, dirX, EN, HE } from "i18n";
 import { holidaysOn } from "holidays";
 
 const results = [];
@@ -118,6 +122,27 @@ function seedTestData() {
 }
 const J0 = o => JSON.stringify(o), reloadStoreT = k => reloadStore(k);
 function unitTests() {
+  { // Notiz eines Tasks: Subtasks, Links, Orte, Telefonnummern (subtasks.js)
+    const R = n => { const r = readNote(n); return [r.text, r.subs.map(x => x.t).join("|"), r.refs.map(x => `${x.kind}:${x.v}${x.of ? " < " + x.of : ""}`).join("|")].join(" // "); };
+    eq("Notiz: Subtasks aus Strichen, Nummern, Zeilen", ["Für Samstag\n- A\n- B", "1. Eins\n2) Zwei", "Milch\nBrot", "Milch - Brot - Eier", "Nur ein Satz", "Bus 9:30 - 10:15", ""].map(R),
+      ["Für Samstag // A|B // ", " // Eins|Zwei // ", " // Milch|Brot // ", " // Milch|Brot|Eier // ", "Nur ein Satz //  // ", "Bus 9:30 - 10:15 //  // ", " //  // "]);
+    eq("Notiz: Links, Orte, Nummern", ["- Kuchen abholen, Kastanienallee 12, 10435 Berlin", "Rezept drucken\nchefkoch.de/x", "Treffen in der Berliner Straße 5a, Köln", "Ort: Café Luzia", "Paket zur Hauptstr. 3 bringen", "https://maps.app.goo.gl/abc", "Papa anrufen +49 211 123456", "Tel. 12345", "Hauptstraße 5, 01069 Dresden, 030 23125014", "meet at 12 Main Street, London", "רחוב הרצל 5, תל אביב"].map(R),
+      [" // Kuchen abholen // place:Kastanienallee 12, 10435 Berlin < Kuchen abholen", "Rezept drucken //  // link:chefkoch.de/x", "Treffen //  // place:Berliner Straße 5a, Köln", " //  // place:Café Luzia", "Paket zur Hauptstr. 3 bringen //  // place:Hauptstr. 3", " //  // place:https://maps.app.goo.gl/abc", "Papa anrufen //  // phone:+49 211 123456", " //  // phone:12345", " //  // place:Hauptstraße 5, 01069 Dresden|phone:030 23125014", "meet //  // place:12 Main Street, London", " //  // place:רחוב הרצל 5, תל אביב"]);
+    eq("Notiz: Datum, Uhrzeit, IBAN, Mail sind nichts davon", ["Termin 02.01.2027", "02-01-2027", "IBAN DE02 1203 0000 0000 2020 51", "Um 09:30 Uhr, 0,5 l", "Bestellung 4711000", "Mail an a@b.de z.B. morgen"].map(n => readNote(n).refs.length), [0, 0, 0, 0, 0, 0]);
+    eq("Notiz: Doppeltes nur einmal, Verschiedenes bleibt", ["- Anrufen 030 23125014\n- Fragen +49 30 23125014", "https://www.chefkoch.de/a/\nchefkoch.de/a\nchefkoch.de/b", "- Holen, Hauptstr. 3\n- Bringen, Hauptstraße 3, 10435 Berlin\n- Essen, Hauptstraße 31"].map(n => readNote(n).refs.map(x => x.v + (x.of ? " < " + x.of : ""))),
+      [["030 23125014 < Anrufen, Fragen"], ["https://www.chefkoch.de/a/", "chefkoch.de/b"], ["Hauptstraße 3, 10435 Berlin < Holen, Bringen", "Hauptstraße 31 < Essen"]]);
+    const t = { note: "Text\n- A\n- B 030 23125014\n- A" };
+    toggleSub(t, "A"); toggleSub(t, "B"); const c1 = subCount(t);
+    writeNote(t, "Text", [{ raw: "B2 030 23125014", done: true }, { raw: "  " }, { raw: "A", done: false }, { raw: "A", done: true }]);
+    eq("Subtasks: Haken, gleiche Texte einzeln, umbenannt bleibt erledigt", [c1, t.note, t.subs.done, subCount(t)], [[2, 3], "Text\n- B2 030 23125014\n- A\n- A", ["B2", "A\n2"], [2, 3]]);
+    const again = (note, rest) => { const x = { note }; writeNote(x, rest, subRows(x)); return x.note; };
+    eq("Subtasks: neue Zeilen im Notizfeld werden weitere Subtasks", [again("A\nB", "C\nD"), again("Text\n- A", "Text\nC\nD"), again("Text\n- A", "Neuer Text"), again("- A", "nur Text"), again("- A", "- C"), again("- A", "Text\nhttps://x.de/a"), again("Text\n- A", "Neu\nC")],
+      ["- A\n- B\n- C\n- D", "- A\n- Text\n- C\n- D", "Neuer Text\n- A", "nur Text\n- A", "- A\n- C", "Text\nhttps://x.de/a\n- A", "- A\n- Neu\n- C"]);
+    eq("Subtasks: ältere Notiz mit losen Zeilen über den Strichen", readNote("C\nD\n- A").subs.map(x => x.t), ["C", "D", "A"]);
+    writeNote(t, "", []); eq("Subtasks: alle gelöscht", [t.note, t.subs, subCount(t)], [undefined, undefined, null]);
+    const s = { note: "- A\n- B", repeat: "daily", due: "2026-12-26" }; toggleSub(s, "A", "2026-12-26"); const d0 = [...doneSubs(s, "2026-12-26")]; s.due = "2026-12-27";
+    eq("Subtasks: Serie beginnt beim nächsten Mal neu", [d0, [...doneSubs(s)], subCount(s)], [["A"], [], [0, 2]]);
+  }
   { // Spracheingabe: Satz in Felder zerlegen (voice.js), heute = Mi 23.12.2026
     const today = new Date(2026, 11, 23), P = (t, lang = "de", o = {}) => parseVoice(t, { today, lang, ...o });
     const a = P("Jeden Donnerstag um 15 Uhr Zahnarzt bei Doktor Weber, Hauptstraße 12, 10115 Berlin Link weber-zahnarzt.de eine Stunde vorher erinnern");
@@ -135,6 +160,13 @@ function unitTests() {
       eq("Sprache: Klang-Code", ["Odet", "Odit", "Oded"].map(phonetic), ["022", "022", "022"]); }
     { const E = t => parseVoice(t, { lang: "en" }), a = E("shopping Reminder at 12 a clock correction the titless shopping delete"), b = E("i want to go shopping tomorrow at 12 Creator Reminder delete"), c = E("cooking tomorrow at 12 delete löschen verwerfen");
       eq("Sprache: Englisch in deutscher App (a clock, titless, creator reminder, Befehl in jeder Sprache)", [a.cmd, a.kind, a.f.title, a.f.start, b.kind, b.f.title, c.cmd, c.f.title], ["drop", "task", "Shopping", "12:00", "task", "Shopping", "drop", "Cooking"]); }
+    { const N = (t, l) => { const r = P(t, l); return [r.kind, r.f.title, r.f.note].join(" / "); };
+      eq("Sprache: Subtasks", ["Task Geburtstag vorbereiten Subtask kuchen abholen und dann Unteraufgabe Deko kaufen Icon Torte", "Einkaufen Notiz für Samstag Untertask Milch noch ein Sub Task Brot", "Einkaufen Notiz Milch Enter Brot Enter Eier", "Einkaufen Enter Milch neue Zeile Brot", "Umzug mit den Unteraufgaben Kartons packen, Schlüssel abgeben und Strom ummelden", "Umzug Subtask eins Kartons Subtask zwei Schlüssel", "Umzug Subtask Kartons nein Kisten", "Umzug Subtask Kartons Subtask Strom nein Subtask Gas"].map(t => N(t)),
+        ["task / Geburtstag vorbereiten / - Kuchen abholen\n- Deko kaufen", "task / Einkaufen / für Samstag\n- Milch\n- Brot", "task / Einkaufen / - Milch\n- Brot\n- Eier", "task / Einkaufen / - Milch\n- Brot", "task / Umzug / - Kartons packen\n- Schlüssel abgeben\n- Strom ummelden", "task / Umzug / - Kartons\n- Schlüssel", "task / Umzug / - Kisten", "task / Umzug / - Kartons\n- Gas"]);
+      eq("Sprache: Subtasks englisch, hebräisch; „enter the“ bleibt Text", [N("Plan party subtask buy cake next subtask call Tom", "en"), N("Shopping note milk new line bread", "en"), N("Call bank note enter the code", "en"), N("Task with the title subtask", "en"), N("קניות תת משימה חלב תת משימה לחם", "he")],
+        ["task / Plan party / - Buy cake\n- Call Tom", "task / Shopping / - Milk\n- Bread", "task / Call bank / enter the code", "task / Subtask / ", "task / קניות / - חלב\n- לחם"]);
+      let m = null; ["Umzug Subtask Kartons", "Subtask Strom", "morgen", "Subtask Gas"].forEach(t => { m = mergeVoice(m, P(t)); });
+      eq("Sprache: Subtasks beim Nachsprechen kommen dazu", [m.f.title, m.f.note, m.f.date], ["Umzug", "- Kartons\n- Strom\n- Gas", "2026-12-24"]); }
     { const a = P("Bücher zurückbringen morgen Notiz die drei vom Regal oben Icon Bücher").f, b = P("Task lesen Notiz Kapitel drei und dann Icon Buch").f;
       eq("Sprache: Notiz endet vor „Icon …“", [a.note, a.icon, b.note], ["die drei vom Regal oben", "Bücher", "Kapitel drei"]); }
     { const k = P("kinotermin morgen 18 Uhr drei Stunden Dauer erinnere mich eine Stunde vorher dran").f, l = P("Kinotermin morgen 18 Uhr 15 Stunden Dauer").f;
@@ -191,6 +223,12 @@ function unitTests() {
       const q = V("Zahnarzt morgen um 10 Uhr mit Reminder 30 Minuten vorher");
       eq("Sprache: Reminder eines Termins, „einrichten“ als echter Titel, Termin einrichten", [q.kind, q.f.title, q.f.notify, V("Drucker einrichten morgen").f.title, V("einen Termin einrichten morgen um 10 Uhr Zahnarzt").f.title, V("set me a reminder for the dentist tomorrow at 8", "en").f.title, V("dentist tomorrow at 10 with a reminder 30 minutes before", "en").f.notify], ["event", "Zahnarzt", 30, "Drucker einrichten", "Zahnarzt", "Dentist", 30]);
       const d = V("the title is TV but I don't want you to save it", "en"); eq("Sprache: „I don't want you to save it“ verwirft", [d.cmd, d.f.title], ["drop", "TV"]);
+    }
+    { // Protokoll vom Handy, ausgewertet am 26.12.2026
+      const o = { cals: [["Privat", "Privat"], ["Sport", "Sport"]], lists: [["Alltag", "Alltag"], ["Coding", "Coding"]] }, V = t => { const r = P(t, "de", o); return [r.kind, r.f.title, r.f.list || ""].join("|"); };
+      eq("Sprache: Namenskorrektur lässt andere Endungen stehen", ["Ereignisse aus Seminar übernehmen", "Anhänge an Task und Termine"].map(t => fixNames(t, ["Seminare", "Termin"])), ["Ereignisse aus Seminar übernehmen", "Anhänge an Task und Termine"]);
+      eq("Sprache: „in der Liste“, „im Kalender in der Liste“, „Thema“", ["erstelle einen Task mit dem Titel Tatjana Brief in der Liste allgemein Alltag", "erstelle einen Task im Kalender in der Liste coding Thema Kontingente integrieren", "Neuer Task in der Liste Coding Suche verbessern", "Vortrag Thema Klima vorbereiten", "erstelle einen Task mit dem Titel iOS Version in der Liste Coding"].map(V),
+        ["task|Tatjana Brief|Alltag", "task|Kontingente integrieren|Coding", "task|Suche verbessern|Coding", "task|Vortrag Thema Klima vorbereiten|", "task|iOS Version|Coding"]);
     }
     eq("Sprache: Straße klein geschrieben ist ein Ort", [P("Zahnarzt in der burgsdorfstraße 2 morgen um 9").f.loc, P("Bahnhof abholen morgen um 9").f.loc], ["burgsdorfstraße 2", undefined]);
     eq("Geburtstage: Vorgabe 9 Uhr + Vortag, zurück wieder Startzeit; eigene Wahl bleibt", (() => { const a = { notify: 0 }, b = { notify: 15 }; bdayNotify(a, true); const x = a.notify; bdayNotify(a, false); bdayNotify(b, true); return [x, a.notify, b.notify]; })(), [[0, 1440], 0, 15]);
@@ -453,6 +491,9 @@ function unitTests() {
     EXTRA.push(x);
     const parts = eventsForWeek(new Date(2030, 0, 14)).filter(e => e.title === "Nachtschicht");
     eq("Über Mitternacht: zwei Teile", parts.map(e => [isoDay(e.day), e.start, e.end, !!e.cont, e.occ]), [["2030-01-15", "23:00", "24:00", false, "2030-01-15"], ["2030-01-16", "00:00", "10:00", true, "2030-01-15"]]);
+    EXTRA.push({ title: "Messe", calendar: "Reisen", date: "2030-01-25", dateEnd: "2030-01-29", allDay: true, notify: [1440, 10080] });
+    eq("Mehrtägig (auch über die Wochengrenze): Alarme nur zum ersten Tag", alarmPlan(new Date(2030, 0, 14, 8, 0)).filter(a => a.name === "Messe").map(a => new Date(a.at).getDate()), [18, 24]);
+    EXTRA.splice(EXTRA.findIndex(x => x.title === "Messe"), 1);
     eq("Über Mitternacht: ein Alarm zum Beginn", alarmPlan(new Date(2030, 0, 14, 8, 0)).filter(a => a.name === "Nachtschicht").map(a => [a.title, a.body]), [["Nachtschicht in 10 Minuten", "23:00–10:00 Uhr"]]);
     const cont = parts[1], first = parts[0];
     eq("Über Mitternacht: Ziehen und Länge", [nightMove(cont, new Date(2030, 0, 16), 60), nightMove(first, new Date(2030, 0, 17), 20 * 60), nightMove(cont, new Date(2030, 0, 16), 0, 8 * 60), nightMove(first, new Date(2030, 0, 15), 23 * 60, 1440), nightMove(first, new Date(2030, 0, 15), 13 * 60)],
@@ -466,6 +507,12 @@ function unitTests() {
     const x = EXTRA[n0], w = eventsForWeek(parseDay("2030-02-04")).filter(e => e.title === "Nachtschicht").map(e => `${isoDay(e.day)} ${e.start}-${e.end}`);
     eq("Vorlage 10 h auf 20 Uhr: 20:00–06:00, über zwei Tage", [x?.start, x?.end, w], ["20:00", "06:00", ["2030-02-04 20:00-24:00", "2030-02-05 00:00-06:00"]]);
     restoreSnap(before);
+  }
+  { // Suche: „wichtig“ in jeder Sprache findet alle offenen wichtigen Tasks, auch mit Uhrzeit weit weg
+    const add = [{ id: "imp1", title: "Eins", important: true, list: TASK_LISTS[0] }, { id: "imp2", title: "Zwei", important: true, list: TASK_LISTS[0], due: isoDay(addDays(new Date(), 500)), time: "10:00" }, { id: "imp3", title: "Drei", list: TASK_LISTS[0] }, { id: "imp4", title: "Vier", important: true, done: true, list: TASK_LISTS[0] }];
+    TASKS.push(...add); const idx = buildSearchIndex(), ids = w => idx.filter(x => searchHit(x, [w])).map(x => x.e.task?.id).filter(x => /^imp/.test(x || "")).sort().join();
+    eq("Suche: „wichtig“, „important“, „חשוב“", ["wichtig", "important", "חשוב", "wichtige", "wi"].map(ids), ["imp1,imp2", "imp1,imp2", "imp1,imp2", "imp1,imp2", ""]);
+    add.forEach(t => TASKS.splice(TASKS.indexOf(t), 1));
   }
   { // Suche: wiederkehrende Aufgabe nur mit dem nächsten Vorkommen, wiederkehrender Termin mit jedem
     const n0 = TASKS.length, e0 = EXTRA.length, d = isoDay(addDays(new Date(), 3));
@@ -654,7 +701,28 @@ function unitTests() {
   eq("Import: Wochenserie bleibt Serie", [ib("Wöchentlich").length, ib("Wöchentlich")[0]?.repeat, ib("Wöchentlich")[0]?.skip], [1, "weekly", ["2026-11-23"]]);
   eq("Import: 14-tägig bleibt Serie", ib("Alle zwei Wochen").map(x => [x.date, x.repeat]), [["2026-11-17", "2w"]]);
   eq("Import: ganztägig über mehrere Tage", [ib("Reise")[0]?.date, ib("Reise")[0]?.dateEnd, ib("Reise")[0]?.allDay], ["2026-11-20", "2026-11-22", true]);
-  eq("Import: über Mitternacht geteilt", ib("Nacht").map(x => `${x.date} ${x.start}-${x.end}`), ["2026-11-21 23:30-24:00", "2026-11-22 00:00-00:30"]);
+  eq("Import: über Mitternacht bleibt ein Termin", ib("Nacht").map(x => `${x.date} ${x.start}-${x.end} ${x.dateEnd || ""}`), ["2026-11-21 23:30-00:30 "]);
+  { // mehrere Tage mit Uhrzeit: ein Eintrag, in Plan, Text und Erinnerung
+    const one = (s, e, extra = []) => icalEntries(parseIcal(["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:l", s, e, "SUMMARY:Lang", ...extra, "END:VEVENT", "END:VCALENDAR"].join("\r\n")), "Privat", { today: parseDay("2026-11-16") }).entries;
+    const l = one("DTSTART:20261117T150000", "DTEND:20261119T221800", ["BEGIN:VALARM", "TRIGGER:-PT1H", "END:VALARM"]);
+    eq("Import: mehrere Tage mit Uhrzeit ist ein Termin", l.map(x => [x.date, x.start, x.dateEnd, x.end, !!x.allDay]), [["2026-11-17", "15:00", "2026-11-19", "22:18", false]]);
+    eq("Import: Ende um Mitternacht zählt zum Vortag", one("DTSTART:20261117T100000", "DTEND:20261119T000000").map(x => [x.dateEnd, x.end]), [["2026-11-18", "24:00"]]);
+    const keep = [...EXTRA]; EXTRA.push(...l);
+    const ev = eventsForWeek(mon).filter(e => e.title === "Lang");
+    eq("Mehrere Tage: jeden Tag oben, Uhrzeit am ersten und letzten", [ev.map(e => [isoDay(e.day), e.allDay, longPart(e)])], [[["2026-11-17", true, T("ab {0}", "15:00")], ["2026-11-18", true, ""], ["2026-11-19", true, T("bis {0}", "22:18")]]]);
+    eq("Mehrere Tage: Erinnerung vor dem echten Beginn", alarmPlan(parseDay("2026-11-16")).filter(a => a.title.includes("Lang")).map(a => new Date(a.at).toString().slice(4, 21)), ["Nov 17 2026 14:00"]);
+    EXTRA.splice(0, EXTRA.length, ...keep);
+    const z = parseIcal('BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;TZID=America/New_York:20270105T100000\nDTEND;TZID="America/New_York":20270105T110000\nSUMMARY;X="a:b":Call\nEND:VEVENT\nEND:VCALENDAR')[0];
+    eq("Import: Zeitzone des Termins", [z.s.toISOString(), z.e.toISOString(), z.title], ["2027-01-05T15:00:00.000Z", "2027-01-05T16:00:00.000Z", "Call"]);
+    const v = parseIcal("BEGIN:VCALENDAR\r\nVERSION:1.0\r\nBEGIN:VEVENT\r\nDTSTART:20261117T000000\r\nDTEND:20261118T000000\r\nSUMMARY;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:M=C3=BCn=\r\nchen\r\nRRULE:W1 TU #3\r\nEND:VEVENT\r\nEND:VCALENDAR")[0];
+    eq("Import: vCalendar 1.0 (.vcs)", [v.title, v.allDay, v.rrule.FREQ, v.rrule.COUNT, v.rrule.BYDAY], ["München", true, "WEEKLY", "3", "TU"]);
+    const rs = previewRows(icalEntries(parseIcal(ICAL), "Privat", { today: parseDay("2026-11-16") }).entries, "2026-11-20", [{ title: "Reise", date: "2026-11-20", allDay: true }]);
+    openIcs([{ name: "x.ics", text: ICAL }]);
+    const kept = !!sessionStorage.getItem("ics-open"), shown = !!document.querySelector(".panel [data-go]");
+    document.querySelector(".panel [data-go]").closest(".panel").querySelector(".sh-x").click();
+    eq("Import-Vorschau: offene Datei übersteht ein Neuladen, geschlossene nicht", [shown, kept, sessionStorage.getItem("ics-open")], [true, true, null]);
+    eq("Import-Vorschau: Vorhandenes und Vergangenes nicht angekreuzt", rs.filter(r => r.on).map(r => r.x.title), ["Wöchentlich", "Alle zwei Wochen", "Nacht"]);
+  }
   eq("Import: Erinnerung aus VALARM", ib("Mit Alarm")[0]?.notify, 15);
   { // BYSETPOS (letzter Werktag), BYDAY bei täglich und jährlich (4. Donnerstag im November)
     const R = (uid, start, title, rule) => ["BEGIN:VEVENT", "UID:" + uid, "DTSTART:" + start, "DTEND:" + start.replace(/T(\d\d)/, (_, h) => "T" + String(+h + 1).padStart(2, "0")), "SUMMARY:" + title, "RRULE:" + rule, "END:VEVENT"];
@@ -773,6 +841,15 @@ async function uiTests() {
     if (tab !== "week" || weekOffset !== wk || !detailOpen || !document.querySelector(".search").hidden) throw new Error(`Reiter ${tab}, Woche ${weekOffset} statt ${wk}, Details ${detailOpen}`);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(400); if (detailOpen) throw new Error("Details blieben offen"); show("week", 0, true); setWeekOffset(0); show("week", 0, true);
     click("#bar-search"); const i = document.getElementById("search-in"); i.value = "cross"; i.dispatchEvent(new Event("input"));
+  });
+  await step("Suche: Unterseite der Einstellungen als Treffer, auch über eine einzelne Option", async () => {
+    const find = v => { const i = document.getElementById("search-in"); i.value = v; i.dispatchEvent(new Event("input")); return [...document.querySelectorAll(".search-list [data-page]")].map(x => x.dataset.page); };
+    const got = ["Automatismen", "tastatur", "design", "wochenanf", "Einstellungen", "xqzv"].map(v => find(v).join());
+    if (got.join("|") !== "auto|keys|colors|general||") throw new Error(got.join("|"));
+    if (document.querySelector(".search").hidden) throw new Error("Suche zu");
+    find("Automatismen"); click('.search-list [data-page="auto"]'); await sleep(400);
+    if (!settingsOpen || document.querySelector(".settings .pn-head b, .pn-head b")?.textContent !== "Automatismen") throw new Error("Seite nicht offen");
+    closeLayers(); await sleep(400); click("#bar-search"); await sleep(100);
   });
   await step("Suche schließen", () => click(".search-x"));
   await step("Einstellungen", () => openSettings());
@@ -946,6 +1023,45 @@ async function uiTests() {
     sh.querySelector(".sh-title").value = "Halb"; if (!dirty()) throw new Error("Eingabe nicht erkannt"); sh.querySelector(".sh-title").value = ""; closeLayers(); if (!sh.hidden) throw new Error("Eingabefenster noch da");
     openDetail(b, true); if (!box.textContent.includes("Neu") || box.getAnimations().length) throw new Error("neues Fenster bewegt sich");
     closeLayers();
+  });
+  await step("Reiter Tasks: Tipp auf einen Task öffnet die Details, von dort zum Bearbeiten", async () => {
+    const had = localStorage.getItem("box-open"), box = document.querySelector(".detail"), day = isoDay(addDays(new Date(), 1));
+    const a = { id: "tdt1", title: "Detailtest", done: false, list: TASK_LISTS[1], due: day, time: "09:30" }, b = { id: "tdt2", title: "Serientest", done: false, list: TASK_LISTS[1], due: day, repeat: "daily" };
+    TASKS.push(a, b);
+    try {
+      showList(TASK_LISTS[1]); show("future", 0, true);
+      click('.imp-row[data-id="tdt1"] .task-title');
+      if (!detailOpen || !box.textContent.includes("Detailtest") || !box.textContent.includes("09:30")) throw new Error("Details fehlen: " + box.textContent.slice(0, 80));
+      click(".detail .dt-edit"); const sh = document.querySelector(".sheet:not(.detail)");
+      if (detailOpen || sh.hidden || sh.querySelector(".sh-title").value !== "Detailtest") throw new Error("Bearbeiten öffnet nicht");
+      closeLayers(); await sleep(300);
+      click('.imp-row[data-id="tdt2"] .task-title'); click(".detail .dt-check"); await sleep(700);
+      if (b.done || b.due !== isoDay(addDays(new Date(), 2)) || b.skip) throw new Error("Serie: " + b.due + " " + b.skip);
+    } finally {
+      closeLayers(); for (const x of [a, b]) { const i = TASKS.findIndex(t => t.id === x.id); if (i >= 0) TASKS.splice(i, 1); }
+      if (had == null) localStorage.removeItem("box-open"); else localStorage.setItem("box-open", had);
+    }
+  });
+  await step("Subtasks: abhaken bleibt am Platz, beim nächsten Öffnen unten, bearbeiten", async () => {
+    const had = localStorage.getItem("box-open"), box = document.querySelector(".detail"), id = "tsu1", get = () => TASKS.find(x => x.id === id), names = () => [...box.querySelectorAll(".su-t")].map(x => x.textContent).join();
+    TASKS.push({ id, title: "Subtest", done: false, list: TASK_LISTS[1], note: "Text\n- A chefkoch.de\n- B\n- C" });
+    const open = () => click(`.imp-row[data-id="${id}"] .task-title`), badge = () => document.querySelector(`.imp-row[data-id="${id}"] .sub-n`)?.textContent;
+    try {
+      showList(TASK_LISTS[1]); show("future", 0, true); if (badge() !== "0/3") throw new Error("Zähler " + badge());
+      open(); click('.detail [data-sub="A"]');
+      if (names() !== "A,B,C" || badge() !== "1/3" || get().done || !detailOpen || !box.querySelector('.dt-link[data-copy="chefkoch.de"]')) throw new Error("Abhaken: " + names() + " " + badge());
+      closeLayers(); await sleep(300); open(); if (names() !== "B,C,A") throw new Error("Reihenfolge " + names());
+      click(".detail .dt-edit"); const sh = document.querySelector(".sheet:not(.detail)"), ins = () => [...sh.querySelectorAll(".ed-r input")];
+      if (sh.querySelector(".tk-note").value !== "Text" || ins().map(x => x.value).join() !== "A chefkoch.de,B,C" || dirty()) throw new Error("Felder " + ins().map(x => x.value).join());
+      ins()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); if (sh.hidden || ins().length !== 4) throw new Error("Enter legt keinen an");
+      ins()[2].value = "Neu"; ins()[2].dispatchEvent(new Event("input", { bubbles: true })); sh.querySelectorAll(".ed-x")[3].click();
+      if (!dirty()) throw new Error("Änderung nicht erkannt");
+      click(".sheet:not(.detail) .sh-save"); await sleep(400);
+      if (get().note !== "Text\n- A chefkoch.de\n- B\n- Neu" || badge() !== "1/3") throw new Error(get().note + badge());
+    } finally {
+      closeLayers(); const i = TASKS.findIndex(x => x.id === id); if (i >= 0) TASKS.splice(i, 1);
+      if (had == null) localStorage.removeItem("box-open"); else localStorage.setItem("box-open", had);
+    }
   });
   await step("Tasks-Widget: Tipp auf den Listennamen klappt genau diese Liste auf", () => {
     const had = localStorage.getItem("box-open"), k = TASK_LISTS[1];
@@ -1190,6 +1306,39 @@ async function uiTests() {
     if (document.body.classList.contains("is-dnd")) throw new Error("Ziehen lief nach Rechtsklick weiter");
     document.dispatchEvent(ev("pointerup", { button: 0, buttons: 0, clientX: x + 30, clientY: y + 40 }));
     if (snap() !== before) throw new Error("Rechtsklick hat trotzdem etwas verändert");
+  });
+  await step("Ziehen am Handy: Termin und Ablegestelle über dem Finger", async () => {
+    if (fingerLift(300, 0, 10, 700, 800) !== 0 || fingerLift(300, 99, 10, 700, 800) !== 54 || fingerLift(300, 99, 200, 700, 800) !== 0 || fingerLift(795, 99, 0, 700, 800) !== 0) throw new Error("fingerLift");
+    show("week", 0, true);
+    EXTRA.push({ title: "Ziehtest", calendar: "Privat", date: isoDay(addDays(mondayOf(new Date()), 1)), start: "12:00", end: "13:00" }); saveExtra(); show("week", 0, true);
+    const el = [...document.querySelectorAll(".g-event")].find(x => EVREFS[+x.dataset.ev]?.title === "Ziehtest");
+    if (!el) throw new Error("Testtermin fehlt im Raster");
+    const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + 4, ev = (type, o) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 1, clientX: x, clientY: y, ...o }), before = snap();
+    el.dispatchEvent(ev("pointerdown", { button: 0, buttons: 1 }));
+    await sleep(HOLD_MS + 150);
+    if (!dnd?.active) throw new Error("Ziehen startete nicht");
+    const s0 = dnd.target.start;
+    document.dispatchEvent(ev("pointermove", { buttons: 1, clientY: y + 30 }));
+    await sleep(200);
+    const ge = document.querySelector(".g-ghost"); ge.style.transition = "none"; // Endlage messen, nicht das Nachgleiten
+    const g = ge.getBoundingClientRect(), d = document.querySelector(".g-drop").getBoundingClientRect(), tip = document.querySelector(".g-tip").getBoundingClientRect();
+    const s1 = dnd.target.start, bad = s0 !== 720 ? "Halten allein verschiebt: " + s0 : s1 >= 720 ? "Beginn folgt dem Finger statt darüber zu liegen: " + s1 : d.top > y + 30 - 45 ? "Ablegestelle unter dem Finger" : Math.abs(g.top - d.top) > 2 ? `Termin nicht auf der Ablegestelle: ${g.top} / ${d.top}` : tip.bottom > d.top ? "Uhrzeit verdeckt" : "";
+    document.dispatchEvent(ev("pointercancel", {}));
+    if (bad || snap() !== before) throw new Error(bad || "Abbruch hat etwas verändert");
+    for (let i = EXTRA.length - 1; i >= 0; i--) if (EXTRA[i].title === "Ziehtest") EXTRA.splice(i, 1);
+    saveExtra(); show("week", 0, true);
+  });
+  await step("Details: langer Titel, Mehr und Weniger, Task und Termin", async () => {
+    const long = "Bei der Hausverwaltung wegen der Nebenkostenabrechnung nachfragen, warum die Heizkosten doppelt so hoch sind wie im Vorjahr, und um eine korrigierte Abrechnung bis Ende Januar bitten", b = () => document.querySelector(".detail .dt-title b"), lines = () => Math.round(b().offsetHeight / parseFloat(getComputedStyle(b()).lineHeight));
+    const mk = title => [taskEvent({ id: "tLang", title, list: TASK_LISTS[0] }), { title, calendar: "Privat", day: new Date(), start: "10:00", end: "11:00" }];
+    for (const e of mk(long)) {
+      openDetail(e, true);
+      if (lines() !== 2 || !/…\u00a0Mehr$/.test(b().textContent) || !long.startsWith(b().textContent.split("…")[0])) throw new Error("zu: " + b().textContent);
+      b().click(); if (lines() < 3 || b().textContent.replace(/\u00a0Weniger$/, "") !== long) throw new Error("offen: " + b().textContent);
+      click(".detail .t-more"); if (lines() !== 2) throw new Error("bleibt offen");
+      closeLayers(); await sleep(50);
+    }
+    for (const t of ["Kurz", "Donaudampfschifffahrtsgesellschaft".repeat(8)]) { openDetail(mk(t)[0], true); const more = !!document.querySelector(".detail .t-more"); if (more !== (t !== "Kurz") || lines() > 2) throw new Error(t.slice(0, 9) + lines()); closeLayers(); await sleep(50); }
   });
   await step("Termin-Details", () => openDetail(eventsForWeek(mondayOf(new Date())).find(e => !e.reminder && !e.allDay)));
   await step("Details schließen", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));

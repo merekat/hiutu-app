@@ -1,7 +1,7 @@
 // Seite 1: Agenda – Tagesliste: Termine und Tasks untereinander, mit zeitlichen Hervorhebungen (jetzt, läuft, als Nächstes, Lücken)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { CAL_COLORS } from "cals";
-import { addDays, esc, eventLink, eventsForWeek, EVREFS, FLOW, fmtDay, fmtShort, HOLD_MS, isoDay, isVideoUrl, isWeekend, listWindows, mins, mondayOf, occurrenceStart, pad2, parseDay, ref, sameDay, saveExtra, saveTasks, snap, startOfDay, suggestsList, taskDurs, TASKS } from "core";
+import { addDays, esc, eventLink, eventsForWeek, EVREFS, FLOW, fmtDay, fmtShort, HOLD_MS, isoDay, isVideoUrl, isWeekend, listWindows, mins, mondayOf, occurrenceStart, pad2, parseDay, ref, sameDay, saveExtra, saveTasks, snap, startOfDay, suggestsList, taskDurs, TASKS, longPart } from "core";
 import { detailOpen } from "detail";
 import {
   applyGhost,
@@ -16,6 +16,7 @@ import {
   noContextUntil,
   SNAP,
   earlyBeyond,
+  fingerLift,
   lateBeyond,
   suppressClickUntil
 } from "dnd";
@@ -235,7 +236,7 @@ export function agendaHTML(now) {
   if (!items.length && !allDay.length && !dayTasks) parts.splice(0, parts.length, `<div class="a-empty"><i class="a-empty-ico">${iconHTML("fa:mug-hot")}</i><b>${T("Der Tag ist frei")}</b><span>${T("Keine Termine und keine Tasks.")}</span></div>`); // freier Tag (auch heute, dann ohne Jetzt-Linie)
 
   const mon = mondayOf(day);
-    const chips = allDay.map(e => `<div class="a-chip" data-ev="${ref(e)}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar] || ""}" tabindex="0" role="button"><i class="a-ico">${iconHTML(iconFor(e))}</i><span>${esc(shortTitle(e))}</span></div>`).join("");
+    const chips = allDay.map(e => `<div class="a-chip" data-ev="${ref(e)}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar] || ""}" tabindex="0" role="button"><i class="a-ico">${iconHTML(iconFor(e))}</i><span>${longPart(e) ? longPart(e) + " " : ""}${esc(shortTitle(e))}</span></div>`).join("");
 
   return `<div class="agenda" data-day="${isoDay(day)}">
     <div class="a-head">
@@ -458,13 +459,13 @@ function planDragStart() {
   planDragMove(tp.x, tp.y); // Start durch langes Drücken (Touch): der Chip sitzt gleich über dem Finger, nicht in der Bildschirmecke, bis die erste Bewegung kommt
 }
 function planDragMove(x, y) {
-  tp.x = x; tp.y = y;
-  const gy = tp.touch ? y - tp.h - 34 : y + 14;
-  tp.gy = gy; // der Chip hängt unter dem Zeiger (Touch: über dem Finger), damit Linie und Uhrzeit der Ablage frei bleiben
+  tp.x = x; tp.y = y; tp.far = Math.max(tp.far || 0, Math.hypot(x - tp.x0, y - tp.y0));
+  const pb = tp.body.getBoundingClientRect(), ty = tp.touch ? y - fingerLift(y, tp.far, 0, pb.bottom, innerHeight) : y; // Touch: Ablagestelle über dem Finger (dnd.js)
+  const gy = tp.touch ? Math.max(4, ty - tp.h - 52) : y + 14; // der Chip hängt unter dem Zeiger, bei Touch über Ablagestelle und Uhrzeit: von oben nach unten Chip, Uhrzeit, Linie, Finger
   applyGhost(tp, `translate(${x - Math.min(tp.grabDx, 100)}px, ${gy}px) scale(1.03)`, dragTilt(x, tp.ov.querySelector(".g-col")?.getBoundingClientRect()));
   const o = tp.ov.getBoundingClientRect(), b = tp.body.getBoundingClientRect();
   if (x < o.left || x > o.right) { tp.target = null; tp.mark.hidden = true; tp.tip.hidden = true; tp.ov.classList.add("is-off"); return; } // oben und unten nie abbrechen: dort geht die Zeit weiter
-  const t0 = T_START * 60, last = T_END * 60, m = Math.min(b.height, y - b.top) / b.height * SPAN; // m < 0: Finger über dem Anfang des Plans, Zeit folgt ihm (earlyBeyond) bis 0:00
+  const t0 = T_START * 60, last = T_END * 60, m = Math.min(b.height, ty - b.top) / b.height * SPAN; // m < 0: Finger über dem Anfang des Plans, Zeit folgt ihm (earlyBeyond) bis 0:00
   const base = m < 0 ? earlyBeyond(-m, b.top, b) : Math.min(last, t0 + Math.round(m / SNAP) * SNAP) + lateBeyond(y, b); // unter dem Ende des Plans ebenso, bis 23:45
   const start = Math.max(0, Math.min(base, 1440 - SNAP)); // längere Termine enden dann am nächsten Tag
   tp.target = start;
@@ -478,7 +479,7 @@ function planDragMove(x, y) {
   {
     const bb = tp.body.getBoundingClientRect(), mr = tp.mark.getBoundingClientRect(), hw = (tp.tip.offsetWidth || 50) / 2;
     const cx = Math.max(hw + 4, Math.min(innerWidth - hw - 4, bb.left + 40 + (bb.width - 50) / 2));
-    tp.tip.style.transform = `translate(${cx}px, ${Math.max(4, Math.min(mr.top - tp.tip.offsetHeight - 15, tp.touch ? tp.gy - tp.tip.offsetHeight - 8 : Infinity))}px) translateX(-50%)`; // am Handy über dem Chip, den der Finger hält
+    tp.tip.style.transform = `translate(${cx}px, ${Math.max(4, mr.top - tp.tip.offsetHeight - 15)}px) translateX(-50%)`;
   }
 }
 function planDragEnd(drop) {

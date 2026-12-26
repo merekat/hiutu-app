@@ -137,7 +137,7 @@ if (noMic) document.addEventListener("click", e => { if (e.target.closest(".vx-l
 
 // ---------- Erkennung ----------
 // Wörter, die die Erkennung bevorzugt hören soll (Android 13+): Titel und Orte der letzten Einträge, damit seltene Namen („Frau Höste“) wiedererkannt werden
-const hints = () => { const out = new Set(LANG === "de" ? ["Icon", "Termin", "Task", "Notiz", "Ort"] : LANG === "en" ? ["icon", "event", "task", "note"] : []); [...EXTRA].reverse().forEach(e => { if (out.size < 120) { if (e.title) out.add(e.title); if (e.loc && e.loc.length < 60) out.add(e.loc.split(",")[0]); } }); [...(TASKS || [])].slice(0, 60).forEach(t => t.title && out.add(t.title)); return [...out].slice(0, 150); };
+const hints = () => { const out = new Set(LANG === "de" ? ["Icon", "Termin", "Task", "Notiz", "Subtask", "Ort"] : LANG === "en" ? ["icon", "event", "task", "note", "subtask"] : []); [...EXTRA].reverse().forEach(e => { if (out.size < 120) { if (e.title) out.add(e.title); if (e.loc && e.loc.length < 60) out.add(e.loc.split(",")[0]); } }); [...(TASKS || [])].slice(0, 60).forEach(t => t.title && out.add(t.title)); return [...out].slice(0, 150); };
 // Fehler der Erkennung in Worte: Android liefert Zahlen (SpeechRecognizer.ERROR_*), der Browser Wörter
 const ERR = code => {
   const c = String(code ?? "");

@@ -6,144 +6,182 @@
 <title>Sketch</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Heebo:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="design.css">
 <style>
-/* Skizze: zwei Android-Widgets untereinander auf einem nachgestellten Startbildschirm: Agenda (nur heute) und Tasks (alle Listen). Die Einträge sind die echten Bausteine der App (.a-item, .a-card, .a-gap, .a-undated aus style.css), Termine erfunden.
-   Android-Widget: scrollbare Liste, Knöpfe und Häkchen gehen, Wischen zur Seite nicht. Vergangenes fehlt, weil ein Widget nicht von selbst zur aktuellen Uhrzeit scrollen kann; keine Minutenangaben („in 40 Min“), weil es nicht jede Minute neu zeichnet. */
-html { height: auto; overflow: auto; }
-html:not([data-design="sonnenaufgang"]) body { display: block; height: auto; max-width: none; overflow: visible; font-size: 14px; line-height: 1.35; background: #e9ebf1; padding: 24px 12px 60px; }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-.pg-h { font-size: 18px; text-align: center; }
-.pg-sw { display: flex; width: max-content; max-width: 100%; margin: 14px auto; padding: 3px; border-radius: 12px; background: #dcdfe8; }
-.pg-sw button { height: 40px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 500; color: #474d63; }
-.pg-sw [aria-pressed="true"] { background: #fff; color: #1d2540; font-weight: 600; }
-.pg-grid { display: grid; grid-template-columns: minmax(0, 412px); justify-content: center; gap: 34px 24px; }
-.ph { height: 892px; border-radius: 38px; overflow: hidden; padding: 14px 20px; display: flex; flex-direction: column; background: linear-gradient(168deg, #35506e 0%, #6d8ba2 38%, #c9b9a6 70%, #8a7a70 100%); }
-.ph-st { display: flex; justify-content: space-between; padding: 0 8px 18px; font-size: 13px; font-weight: 600; color: #fff; }
-.ph-apps { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 22px; justify-items: center; }
-.ph-apps i { width: 56px; height: 56px; border-radius: 50%; background: rgba(255, 255, 255, .2); }
-.ph-apps.is-dock { margin-top: auto; padding-bottom: 8px; }
-@media (max-width: 480px) { .ph { margin-inline: -12px; border-radius: 0; padding-inline: 16px; } }
-/* Widget */
-.w { position: relative; height: 396px; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); border-radius: 28px; overflow: hidden; }
-.w-top { flex: none; display: flex; align-items: center; gap: 10px; padding: 18px 18px 8px; font-size: 15px; font-weight: 700; line-height: 1.3; } .w-top::after { content: ""; flex: 1; height: 1px; background: var(--line); } /* Linie neben dem Datum */
-.w-sc { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 16px; } .w-sc::-webkit-scrollbar { display: none; }
-.w .a-list { padding: 6px 0 76px; }
-.w .a-card:not(.is-task) { min-height: 40px; font-size: 14px; } .w .a-card, .w .a-chip { cursor: pointer; } /* Handymaße auch auf breiten Fenstern */
-.w .a-check { position: relative; } .w .a-check::after { content: ""; position: absolute; inset: -6px -12px -6px -22px; } /* Tippfläche des Kreises: volle Kartenhöhe, gut 50 px breit */
-/* Tasks: Liste wie eine offene Box im Reiter Tasks (.imp-row), unten die sieben Listen als Punkte in ihrer Farbe, rechts das Mikrofon */
-.w.is-tasks { height: 306px; margin-top: 16px; }
-.t-pg { min-height: 100%; padding-top: 14px; } .t-pg .imp-head { min-height: 26px; font-size: 16px; } .w .imp-empty { padding: 8px 2px; } .w .imp-add { gap: 13px; height: 36px; padding: 0 2px; } .w .imp-in { padding-inline-start: 29.5px; }
-.t-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--lc); } .t-star { flex: none; width: 17px; height: 17px; fill: var(--star); }
-.w .tasks { padding: 0 2px 10px; } .w .tasks .task { min-height: 38px; } .w .tasks .task-star { width: 34px; height: 38px; } .w .task-check { position: relative; } .w .task-check::after { content: ""; position: absolute; inset: -10px -10px -10px -20px; }
-.t-none { height: 100%; display: grid; place-items: center; font-size: 13px; color: var(--muted); }
-.t-ft { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 12px 10px; }
-.t-ls { flex: 1; height: 48px; display: grid; place-items: center; } .t-ls i { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; } .t-ls[aria-pressed="true"] i { background: color-mix(in srgb, var(--lc) 22%, transparent); }
-.t-mic svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .t-mic { flex: none; width: 44px; height: 44px; margin-inline-start: 8px; border-radius: 50%; display: grid; place-items: center; color: var(--seg-active); background: var(--sheet); box-shadow: 0 2px 10px rgba(30, 45, 80, .16); } .t-mic.is-plus { position: absolute; right: 12px; bottom: 13px; color: var(--ds-fab-fg, #fff); background: var(--ds-fab-bg, var(--seg-active)); } .t-ls i { width: 30px; height: 30px; }
-.w .undo { position: absolute; top: auto; bottom: 12px; z-index: 2; white-space: nowrap; } .w.is-tasks .undo { bottom: 72px; }
-.t-app { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; border: 0; border-radius: inherit; color-scheme: normal; }
-.ph { position: relative; }
-.w-free { height: 100%; min-height: 190px; display: grid; place-content: center; justify-items: center; gap: 2px; text-align: center; color: var(--muted); font-size: 13px; } .w-free svg { width: 30px; height: 30px; fill: var(--seg-active); margin-bottom: 8px; } .w-free b { font-size: 16px; color: var(--fg); }
+/* Skizzen, oben umschaltbar: Monat und Jahr im Plan, Notiz im Termin, Anzahl der Tasks in den Listen (0 = aktuell, 1 bis 3 = Vorschläge, zweite Runde).
+   Frühere Skizzen stehen in der Git-Historie: Widgets „git show 6390931:sketch.html“, Teamup-Kontingent „git show 5f7a8f8:sketch.html“. */
+html { height: auto; overflow: auto; background: var(--bg); }
+html:not([data-design="sonnenaufgang"]) body { display: block; height: auto; max-width: none; overflow: visible; padding: 16px 16px 60px; }
+.pg { max-width: 412px; margin: 0 auto; padding: 0; overflow: visible; }
+.pg-topic { display: flex; justify-content: center; gap: 4px; }
+.pg-topic button { min-height: 44px; padding: 0 8px; border-radius: 12px; font-size: 14px; font-weight: 500; white-space: nowrap; color: var(--muted); }
+.pg-topic [aria-pressed="true"] { color: var(--seg-active); font-weight: 600; box-shadow: inset 0 -2px 0 var(--seg-active); border-radius: 0; }
+.pg-sw { display: flex; width: max-content; margin: 10px auto 10px; padding: 3px; border-radius: 12px; background: var(--seg-track); }
+.pg-sw button { min-width: 52px; height: 44px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.pg-sw [aria-pressed="true"] { background: var(--seg-active); color: #fff; font-weight: 600; }
+.pg-t { margin: 0 0 14px; min-height: 56px; font-size: 13px; line-height: 1.45; color: var(--muted); text-align: center; text-wrap: balance; }
+.ln { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Task-Anzahl */
+.pg .tasks { display: block; height: auto; overflow: visible; padding: 0; }
+/* 1: Kacheln, die Zahl ist das Größte darin */
+.k { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.k button { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 14px; min-height: 92px; padding: 12px 14px; border-radius: 18px; text-align: start; background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
+.k .wide { grid-column: 1 / -1; min-height: 0; }
+.k b { font-size: 28px; line-height: 1; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
+.k .n { grid-column: 1 / -1; font-size: 15px; font-weight: 500; color: var(--fg); }
+.k .wide .n { grid-column: 1; grid-row: 1; } .k .wide b { grid-column: 2; }
+.k small { font-size: 12px; color: var(--muted); }
+.k .is-0 { background: color-mix(in srgb, var(--c) 6%, var(--surface)); } .k .is-0 b, .k .is-0 .n { color: var(--muted); font-weight: 400; }
+/* 2: die Zeile füllt sich in der Farbe der Liste, die längste Liste ist voll */
+.f { display: flex; flex-direction: column; gap: 6px; }
+.f button { position: relative; display: flex; align-items: center; justify-content: space-between; height: 50px; padding: 0 16px; border-radius: 16px; overflow: hidden; background: color-mix(in srgb, var(--surface) 72%, transparent); font-size: 16px; font-weight: 500; color: var(--fg); }
+.f button::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--w); background: color-mix(in srgb, var(--c) 26%, var(--surface)); }
+.f span, .f b { position: relative; } .f b { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* 3: ein Balken für alles, die Listen darunter nach Größe */
+.g3-h { display: flex; align-items: baseline; gap: 8px; margin: 0 4px 10px; } .g3-h b { font-size: 34px; font-weight: 600; line-height: 1; color: var(--fg); } .g3-h span { font-size: 14px; color: var(--muted); }
+.g3-bar { display: flex; gap: 3px; height: 30px; margin-bottom: 14px; }
+.g3-bar i { flex: var(--n) 1 0; min-width: 6px; border-radius: 6px; background: var(--c); }
+.g3-r { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 4px; border-bottom: 1px solid var(--line); font-size: 16px; color: var(--fg); }
+.g3-r i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); } .g3-r span { flex: 1; text-align: start; font-weight: 500; } .g3-r b { font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* Notiz im Termin */
+.nt { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 24px; background: var(--sheet); box-shadow: 0 10px 30px color-mix(in srgb, var(--fg) 12%, transparent); }
+.nt .sh-title { width: 100%; } .nt .sh-cals { overflow: hidden; }
+.nt textarea, .nt .ln-in { flex: 1; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 14px; line-height: 1.4; resize: none; outline: none; }
+.nt ::placeholder { color: var(--muted); }
+/* 1: ein Feld für alles, Erkanntes steht als Zeile darunter */
+.one { border: var(--bw) solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--surface) 75%, transparent); }
+.one:focus-within { border-color: var(--seg-active); }
+.one input { width: 100%; padding: 11px 14px 6px; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 500; color: var(--fg); outline: none; }
+.one textarea { display: block; padding: 2px 14px 12px; min-height: 62px; }
+.got { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 10px; } .got:empty { display: none; }
+.got span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 10px; border-radius: 99px; font-size: 12px; background: var(--vx-where-b); color: var(--vx-where-f); }
+.got svg { flex: none; width: 13px; height: 13px; }
+/* 2: beschriftete Knöpfe, die beim Antippen zur Zeile werden */
+.add { display: flex; flex-wrap: wrap; gap: 6px; }
+.add button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 99px; font-size: 14px; font-weight: 500; color: var(--seg-active); background: color-mix(in srgb, var(--seg-active) 9%, transparent); }
+.add svg, .fld svg { flex: none; width: 17px; height: 17px; }
+.fld { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 75%, transparent); color: var(--muted); }
+/* 3: Liste zum Abhaken im Infofenster */
+.li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; font-size: 15px; color: var(--fg); width: 100%; text-align: start; }
+.li + .li, .li-add { border-top: 1px solid var(--line); }
+.li .a-check { flex: none; } .li.is-done span:last-child { color: var(--muted); text-decoration: line-through; }
+.lis { border-radius: 14px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.li-add { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; color: var(--seg-active); } .li-add svg { flex: none; width: 22px; height: 22px; padding: 3px; }
+
+/* Monat und Jahr im Plan */
+.mj { position: relative; height: 470px; overflow: hidden; display: flex; flex-direction: column; }
+.mj .gantt { height: auto; grid-template-rows: auto; }
+.mj .gantt.is-body { flex: 1; grid-template-rows: minmax(0, 1fr); }
+.mj .g-event { position: absolute; inset-inline: 0; }
+.tb { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; margin-bottom: 12px; border-radius: 16px; background: var(--seg-track); }
+.tb span { display: grid; place-content: center; height: 42px; border-radius: 13px; font-size: 14px; font-weight: 500; color: var(--muted); text-align: center; line-height: 1.15; }
+.tb .on { background: var(--seg-active); color: #fff; font-weight: 600; } .tb small { font-size: 11px; font-weight: 500; opacity: .9; }
+/* 1: Monat an der Stelle des Pfeils, geschrieben wie die Wochentage */
+.mj .m1 { display: block; width: 100%; height: 15px; padding: 0; font: inherit; line-height: 13px; color: var(--seg-active); white-space: nowrap; }
+/* 2: die Zeile der Wochentage zeigt beim Blättern kurz Monat und Jahr */
+.m2 { position: absolute; top: 4px; left: 0; right: 0; height: 13px; line-height: 13px; font-size: 12px; font-weight: 600; text-align: center; color: var(--ink); opacity: 0; pointer-events: none; }
+.m2.l { text-align: start; padding-inline-start: 12px; } .m2.r { text-align: end; padding-inline-end: 12px; } .mj .gantt { position: relative; }
+.wd { display: inline-block; }
+/* 3: Monat neben dem Wochentag am Montag und am Monatsersten, Jahr am Sonntag */
+.m3 { color: var(--seg-active); margin-inline-start: 3px; } .m3.y { color: inherit; font-weight: 500; } .is-today .m3 { color: inherit; }
+.mj .g-head { white-space: nowrap; }
+.nav { display: flex; justify-content: center; gap: 8px; margin-top: 12px; } .nav button { min-height: 44px; padding: 0 16px; border-radius: 14px; font-size: 14px; font-weight: 500; color: var(--seg-active); background: color-mix(in srgb, var(--seg-active) 9%, transparent); }
+.nav[hidden] { display: none; }
 </style>
 </head>
 <body>
-<h1 class="pg-h">Widgets</h1>
-<div class="pg-sw" role="group" aria-label="Beispieltag"><button data-d="voll" aria-pressed="true">Tag mit Terminen</button><button data-d="frei" aria-pressed="false">Freier Tag</button></div>
-<div class="pg-grid" id="g"></div>
+<main class="pg">
+<div class="pg-topic" role="group" aria-label="Thema"><button data-topic="month">Monat im Plan</button><button data-topic="note">Notiz im Termin</button><button data-topic="count">Task-Anzahl</button></div>
+<div class="pg-sw" role="group" aria-label="Variante"><button data-v="0">0</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div>
+<p class="pg-t" id="txt" aria-live="polite"></p>
+<div id="out"></div>
+<div class="nav" id="nav"><button data-w="-1">Woche zurück</button><button data-w="1">Woche vor</button></div>
+</main>
 <script type="module">
-import { FA_ALL } from "./js/fa-all.js";
-const mug = (([w, h, p]) => `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${p}"/></svg>`)(FA_ALL["mug-hot"]);
-const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-// s/e = Beginn/Ende in Stunden, ohne e = Task mit Uhrzeit; tk = Tasks ohne Uhrzeit
-const EV = [{ s: 14, e: 14.75, t: "Zahnarzt", c: "Privat", live: 1 }, { s: 15.25, t: "Paket abholen" }, { s: 16.5, e: 17.5, t: "Training", c: "Sport" }, { s: 18, t: "Ofen vorheizen" }, { s: 20, e: 22, t: "Kino mit Jana", c: "Privat" }], TK = [{ t: "Rechnung bezahlen", imp: 1 }, { t: "Milch und Brot kaufen" }];
-const done = new Set(); let full = true;
-const hm = h => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.round(h % 1 * 60)).padStart(2, "0")}`, dur = h => { const m = Math.round(h * 60); return m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h` : `${m / 60} h`; };
-const free = h => { const m = Math.round(h * 60), a = Math.floor(m / 60), b = m % 60; return [a && a + " h", b && b + " min"].filter(Boolean).join(" ") + " frei"; };
-const chk = t => `<button class="a-check" data-t="${t}" aria-pressed="${done.has(t)}" aria-label="Erledigt">${svg("M5.5 12.5l4.2 4.2 8.8-9.4")}</button>`, st = x => `${x.imp ? " is-imp" : ""}${done.has(x.t) ? " is-done" : ""}`;
-const items = () => { let last = null; return EV.filter(x => !done.has(x.t)).map(x => {
-  const gap = x.e && last != null && x.s - last >= .5 ? `<div class="a-gap"><span>${free(x.s - last)}</span></div>` : ""; if (x.e) last = x.e;
-  return gap + `<div class="a-item"><div class="a-time"${x.live ? ' style="color:var(--today)"' : ""}><b>${hm(x.s)}</b>${x.e ? `<small>${dur(x.e - x.s)}</small>` : ""}</div><div class="a-card${x.e ? "" : " is-task" + st(x)}" data-cal="${x.c || "Tasks"}"><span class="a-txt"><b>${x.t}</b></span>${x.e ? "" : chk(x.t)}</div></div>`; }).join(""); };
-const undated = () => TK.every(x => done.has(x.t)) ? "" : `<div class="a-undated">${TK.filter(x => !done.has(x.t)).map(x => `<div class="a-chip is-task${st(x)}" data-cal="Tasks"><span>${x.t}</span>${chk(x.t)}</div>`).join("")}</div>`;
-const freeDay = `<div class="w-free">${mug}<b>Der Tag ist frei</b><span>Keine Termine und keine Tasks.</span></div>`;
-// Tasks-Widget: Listen und Farben wie im Reiter Tasks
-const LISTS = [["Wichtig", "--star"], ["Alltag", "#4fb3bb"], ["Arbeit", "#8d93a3"], ["Sport", "#4471c4"], ["Finanzen", "#e5b30e"], ["Shopping", "#1fb0b4"], ["Geschenke", "#f0803c"]];
-const T2 = [["Steuer vorbereiten", "Finanzen", 1], ["Fahrrad putzen", "Alltag"], ["Pflanzen umtopfen", "Alltag"], ["Keller aufräumen", "Alltag", 1], ["Altglas wegbringen", "Alltag"], ["Präsentation bauen", "Arbeit"], ["Hafermilch", "Shopping"], ["Olivenöl", "Shopping"], ["Batterien", "Shopping"], ["Buch für Jana", "Geschenke"]].map(([t, l, imp]) => ({ t, l, imp: !!imp }));
-let li = 1, undo = null, undoT;
-const pill = where => undo?.where === where ? `<div class="undo"><span>Erledigt</span><button data-undo>${svg("M9 7L4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-2")}Rückgängig</button></div>` : "";
-const starP = "M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z", mark = i => i ? `<span class="t-dot" style="--lc:${LISTS[i][1]}"></span>` : `<svg class="t-star" viewBox="2 2 20 20" aria-hidden="true"><path d="${starP}"/></svg>`;
-const inList = i => T2.filter(x => !done.has(x.t) && (i ? x.l === LISTS[i][0] : x.imp)).sort((a, b) => b.imp - a.imp);
-const head = i => `<div class="imp-head">${mark(i)}<span class="imp-label">${LISTS[i][0]}</span></div>`;
-const dots = () => LISTS.map(([n, c], i) => `<button type="button" class="t-ls" data-li="${i}" aria-pressed="${i === li}" aria-label="${n}" title="${n}" style="--lc:${i ? c : "var(--star)"}"><i>${mark(i)}</i></button>`).join("");
-// Es steht immer genau eine Liste da. Ein Tipp auf einen Punkt wechselt sie (turn). Beim Scrollen kann ein Widget nicht wechseln: Android meldet ihm nicht, dass gescrollt wird
-const page = i => `<section class="t-pg" data-pg="${i}">${head(i)}<button class="imp-add" data-inline>${svg("M12 5v14M5 12h14")}Neue Aufgabe</button>${inList(i).length ? `<div class="tasks"><ul class="task-list">${inList(i).map(x => `<li class="task imp-row"><button class="task-star${x.imp ? " is-on" : ""}" data-star="${x.t}" aria-label="Wichtig" aria-pressed="${x.imp}">${svg(starP)}</button><span class="task-title">${x.t}</span><button class="task-check" data-t="${x.t}" aria-label="Erledigt">${svg("M6.5 12.5l3.7 3.7 7.3-8")}</button></li>`).join("")}</ul></div>` : `<p class="imp-empty">Keine Aufgaben.</p>`}</section>`;
-const tasks = () => `<div class="w is-tasks"><div class="w-sc">${page(li)}</div>${pill("tasks")}
-  <div class="t-ft">${dots()}<button class="t-mic" data-mic aria-label="Aufgabe einsprechen">${svg("M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3")}</button></div></div>`;
-const esc = t => t.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const TEXT = {
+  month: ["Aktuell: Monat und Jahr stehen nirgends.",
+    "Der Monat ersetzt den Pfeil unter dem Donnerstag und öffnet wie er die Monatsansicht.",
+    "Beim Blättern zeigt die Zeile der Wochentage kurz Monat und Jahr, danach wieder Mo bis So. Blättere unten.",
+    "Der Monat steht klein neben „Mo“ und neben jedem Monatsersten, das Jahr neben „So“."],
+  note: ["Aktuell: Ein Termin hat Ort und Link, aber keine Notiz.",
+    "Ein Feld für alles: Schreib unter den Titel, was dazugehört. Orte, Links und Nummern erkennt Hiutu selbst, die Symbole entfallen.",
+    "Beschriftete Knöpfe statt kleiner Symbole. Angetippt werden sie zur Zeile.",
+    "Liste im Infofenster, ohne „Bearbeiten“: Zeile tippen, Enter, abhaken. Gut für „mitnehmen“ und „ansprechen“."],
+  count: ["Aktuell: graue Zahl im Kreis hinter dem Namen.",
+    "Listen als Kacheln, die Zahl ist das Größte darin. Antippen öffnet die Liste.",
+    "Die Zeile füllt sich in der Farbe der Liste. Die längste Liste ist voll, der Rest im Verhältnis dazu.",
+    "Ein Balken zeigt, wo die Arbeit liegt. Darunter die Listen, die größte zuerst."] };
+const $o = document.getElementById("out"), esc = t => t.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const svg = p => `<svg class="ln" viewBox="0 0 24 24">${p}</svg>`;
+const I = { pin: `<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0113 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>`, link: `<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, note: `<path d="M5 7h14M5 12h14M5 17h9"/>`, tel: `<path d="M6 3.5h3l1.5 4.5-2 1.5a12 12 0 006 6l1.5-2 4.5 1.500v3a2 2 0 01-2 2A15.5 15.5 0 014 5.500a2 2 0 012-2z"/>`, plus: `<path d="M12 5v14M5 12h14"/>`, chev: `<path d="M6 9l6 6 6-6"/>`, tick: `<path d="M5 12.500l4.5 4.500L19 7.5"/>` };
+let v = 1, topic = "month";
+
+// ---------- Task-Anzahl ----------
+const LISTS = [["Alltag", "#4fb3bb", 12], ["Arbeit", "#8d93a3", 3], ["Sport", "#4471c4", 0], ["Finanzen", "#e5b30e", 5], ["Shopping", "#1fb0b4", 23], ["Geschenke", "#f0803c", 1]], STAR = "var(--star)", IMP = 4;
+function count() {
+  const max = Math.max(...LISTS.map(l => l[2])), sum = LISTS.reduce((a, l) => a + l[2], 0), all = [["Wichtig", STAR, IMP], ...LISTS];
+  if (v === 1) return `<div class="k">${all.map(([n, c, x], i) => `<button type="button" class="${i ? "" : "wide"}${x ? "" : " is-0"}" style="--c:${c}">${i ? `<b>${x}</b><span></span><span class="n">${n}</span>` : `<span class="n">${n}</span><b>${x}</b>`}</button>`).join("")}</div>`;
+  if (v === 2) return `<div class="f">${all.map(([n, c, x]) => `<button type="button" style="--c:${c};--w:${x ? Math.max(6, x / max * 100) : 0}%"><span>${n}</span><b>${x || ""}</b></button>`).join("")}</div>`;
+  if (v === 3) { const s = [...LISTS].sort((a, b) => b[2] - a[2]); return `<div class="g3-h"><b>${sum}</b><span>offen, davon ${IMP} wichtig</span></div><div class="g3-bar" aria-hidden="true">${s.filter(l => l[2]).map(([, c, x]) => `<i style="--c:${c};--n:${x}"></i>`).join("")}</div>${s.map(([n, c, x]) => `<button type="button" class="g3-r" style="--c:${c}"><i></i><span>${n}</span><b>${x}</b></button>`).join("")}`; }
+  return `<div class="tasks">${all.map(([n, c, x], i) => `<section class="task-card imp-box"><button type="button" class="imp-head">${i ? `<i class="imp-dot" style="--c:${c}"></i>` : `<svg class="imp-star" viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>`}<span class="imp-label">${n}${x ? `<small>${x}</small>` : ""}</span><svg class="imp-chev" viewBox="0 0 24 24">${I.chev}</svg></button></section>`).join("")}</div>`;
+}
+// ---------- Notiz im Termin ----------
+let free = "Versicherungskarte mitbringen\nPraxis in der Kantstraße 12\n030 1234567", fields = { note: null, pin: null, link: null }, items = [["Versicherungskarte", true], ["Nach Zahnreinigung fragen", false]];
+const found = t => [...(t.match(/https?:\/\/\S+|\bwww\.\S+/gi) || []).map(x => ["link", x]), ...(t.match(/[\p{L}.-]*(?:straße|str\.|platz|weg|allee)\s+\d+\w?/giu) || []).map(x => ["pin", x]), ...(t.match(/(?:\+|\b0)[\d /-]{6,}\d/g) || []).map(x => ["tel", x])];
+const gotHTML = () => found(free).map(([k, x]) => `<span>${svg(I[k])}${esc(x)}</span>`).join("");
+function note() {
+  const btn = (l, t) => `<button type="button" class="sh-fbtn"><span>${l}</span><b>${t}</b></button>`, F = { note: ["Notiz", "Notiz"], pin: ["Ort", "Adresse oder Raum"], link: ["Link", "https://"] };
+  const rest = `<div class="sh-times">${btn("Datum", "Do, 14. Jan")}${btn("Wiederholen", "Nie")}</div><div class="sh-times">${btn("Von", "09:00")}${btn("Bis", "10:00")}</div><button type="button" class="sh-save">Speichern</button>`;
+  if (v === 3) return `<div class="nt"><div class="dt-head"><span class="dt-ico" data-cal="Privat" style="color:var(--fg)"><svg class="ln" viewBox="0 0 24 24" width="24" height="24"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.500v4M16 2.500v4M3 10h18"/></svg></span><div class="dt-title"><b>Zahnarzt</b><span>Donnerstag, 14. Januar, 9:00 Uhr</span></div></div>
+    <div class="lis">${items.map(([t, d], i) => `<button type="button" class="li${d ? " is-done" : ""}" role="checkbox" aria-checked="${d}" data-li="${i}"><span class="a-check">${svg(I.tick)}</span><span>${esc(t)}</span></button>`).join("")}<label class="li-add">${svg(I.plus)}<input class="ln-in" data-new placeholder="Notiz" enterkeyhint="done" aria-label="Neue Notiz"></label></div></div>`;
+  if (v === 1) return `<div class="nt"><div class="one"><input value="Zahnarzt" aria-label="Titel"><textarea data-free rows="3" placeholder="Notiz, Ort, Link …" aria-label="Notiz, Ort, Link">${esc(free)}</textarea><div class="got">${gotHTML()}</div></div>${rest}</div>`;
+  const title = `<div class="sh-titlebox"><input class="sh-title" value="Zahnarzt" aria-label="Titel">${v === 0 ? `<div class="sh-tools"><button type="button" class="sh-tool" aria-label="Ort">${svg(I.pin)}</button><button type="button" class="sh-tool" aria-label="Link">${svg(I.link)}</button></div>` : ""}</div>`;
+  const open = Object.keys(F).filter(k => fields[k] !== null), shut = Object.keys(F).filter(k => fields[k] === null);
+  return `<div class="nt">${title}${v === 2 ? `${open.map(k => `<label class="fld">${svg(I[k])}<textarea data-fld="${k}" rows="${k === "note" ? 2 : 1}" placeholder="${F[k][1]}" aria-label="${F[k][0]}">${esc(fields[k])}</textarea></label>`).join("")}${shut.length ? `<div class="add">${shut.map(k => `<button type="button" data-add="${k}">${svg(I[k])}${F[k][0]}</button>`).join("")}</div>` : ""}` : ""}${rest}</div>`;
+}
+// ---------- Monat und Jahr im Plan ----------
+const M = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+let mon = new Date(2027, 0, 11);
+const add = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+function month() {
+  const days = Array.from({ length: 7 }, (_, i) => add(mon, i)), a = days[0], z = days[6], same = a.getMonth() === z.getMonth(), s3 = d => M[d.getMonth()].slice(0, 3);
+  const tabs = `<div class="tb"><span>Agenda</span><span class="on">Plan</span><span>Tasks</span></div>`;
+  const WD = "Mo Di Mi Do Fr Sa So".split(" "), tag = (d, i) => v !== 3 ? "" : i === 0 || d.getDate() === 1 ? `<span class="m3">${s3(d)}</span>` : i === 6 ? `<span class="m3 y">${d.getFullYear()}</span>` : "";
+  const handle = v === 1 ? `<button type="button" class="m1" aria-label="Monatsansicht öffnen">${s3(days[3])} ${String(days[3].getFullYear()).slice(2)}</button>` : `<button class="month-handle" aria-label="Monatsansicht öffnen"><svg viewBox="0 0 24 24">${I.chev}</svg></button>`;
+  const heads = days.map((d, i) => `<div class="g-head${i > 4 ? " is-weekend" : ""}${+d === +new Date(2027, 0, 13) ? " is-today" : ""}${i === 3 ? " has-handle" : ""}"><span class="wd">${WD[i]}${tag(d, i)}</span><b>${d.getDate()}</b>${i === 3 ? handle : ""}</div>`).join("");
+  const now = days.findIndex(d => +d === +new Date(2027, 0, 13)); // nicht auf die Pille von heute schreiben
+  const long = same ? `${M[a.getMonth()]} ${a.getFullYear()}` : a.getFullYear() === z.getFullYear() ? `${M[a.getMonth()]} – ${M[z.getMonth()]} ${z.getFullYear()}` : `${M[a.getMonth()]} ${a.getFullYear()} – ${M[z.getMonth()]} ${z.getFullYear()}`;
+  const k = Math.abs(Math.round(mon / 6048e5)) % 3, EV = [[0, 18, 26, "Sport"], [1, 8, 30, "Arbeit"], [2, 40, 14, "Privat"], [3, 22, 34, "Reisen"], [4, 60, 16, "Sport"]].map(([d, t, h, c]) => [(d + k) % 6, t, h, c]);
+  const cols = days.map((d, i) => `<div class="g-col${i > 4 ? " is-weekend" : ""}">${EV.filter(e => e[0] === i).map(e => `<div class="g-event" data-cal="${e[3]}" style="top:${e[1]}%;height:${e[2]}%"></div>`).join("")}</div>`).join("");
+  return `<div class="mj">${tabs}<div class="gantt">${heads}${v === 2 ? `<div class="m2 ${now < 0 ? "" : now < 3 ? "r" : "l"}">${long}</div>` : ""}</div><div class="gantt is-body" style="--n:13"><div class="g-body">${[8, 10, 12, 14, 16, 18, 20].map((h, i) => `<span class="g-hour" style="top:${i * 2 / 13 * 100}%">${String(h).padStart(2, "0")}</span>`).join("")}${cols}</div></div></div>`;
+}
+function fade() { // nur Variante 2: Wochentage aus, Monat ein, nach gut einer Sekunde zurück
+  if (v !== 2 || topic !== "month") return;
+  const o = { duration: 1700, easing: "ease-in-out" };
+  $o.querySelector(".m2").animate([{ opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .82 }, { opacity: 0 }], o);
+  $o.querySelectorAll(".wd").forEach(w => w.animate([{ opacity: 1 }, { opacity: 0, offset: .1 }, { opacity: 0, offset: .86 }, { opacity: 1 }], o));
+}
 function draw() {
-  const y = [...document.querySelectorAll(".w-sc")].map(x => x.scrollTop);
-  document.getElementById("g").innerHTML = `<div class="ph"><div class="ph-st"><span>14:20</span><span>82 %</span></div>
-    <div class="w"><div class="w-top">Donnerstag, 14. Januar</div><div class="w-sc">${full && (EV.length || TK.some(x => !done.has(x.t))) ? `<div class="a-list">${items()}${undated()}</div>` : freeDay}</div>${pill("agenda")}<button class="t-mic is-plus" data-plus aria-label="Neuer Termin">${svg("M12 5v14M5 12h14")}</button></div>${tasks()}
-    <div class="ph-apps is-dock">${"<i></i>".repeat(4)}</div></div>`;
-  document.querySelectorAll(".w-sc").forEach((x, i) => { x.scrollTop = y.length ? y[i] || 0 : 0; });
+  document.querySelectorAll("[data-v]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === v));
+  document.querySelectorAll("[data-topic]").forEach(b => b.setAttribute("aria-pressed", b.dataset.topic === topic));
+  document.getElementById("txt").textContent = TEXT[topic][v]; document.getElementById("nav").hidden = topic !== "month";
+  $o.innerHTML = { count, note, month }[topic]();
 }
-// Listenwechsel: Name und Tasks blenden gemeinsam aus, dann erscheinen der neue Name und die neuen Tasks nacheinander in derselben Bewegung (nativ: ViewFlipper mit denselben Ein- und Ausblendungen)
-let turning = 0;
-function turn(n) {
-  if (n === li) return;
-  const me = ++turning, calm = matchMedia("(prefers-reduced-motion: reduce)").matches, body = () => [...document.querySelectorAll(".is-tasks .imp-head .imp-label, .is-tasks .imp-row, .is-tasks .imp-empty")], dot = () => document.querySelector(".is-tasks .t-pg .t-dot"), was = dot() && getComputedStyle(dot()).backgroundColor;
-  li = n;
-  document.querySelectorAll("[data-li]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.li === n));
-  if (!calm) body().forEach(x => x.animate([{ opacity: 0, transform: "translateY(-6px)" }], { duration: 140, easing: "ease-in", fill: "forwards" }));
-  setTimeout(() => {
-    if (me !== turning) return;
-    draw(); document.querySelector(".is-tasks .w-sc").scrollTop = 0;
-    if (calm) return;
-    if (dot() && was) dot().animate([{ backgroundColor: was }, {}], { duration: 320, easing: "ease-out" }); // der Punkt bleibt stehen und wechselt nur die Farbe
-    body().forEach((x, i) => x.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: i * 45, easing: "cubic-bezier(.2, .8, .2, 1)", fill: "backwards" }));
-  }, calm ? 0 : 150);
-}
-// Mikrofon: das echte Sprachfenster der App über dem Startbildschirm. Die App lädt durchsichtig, sichtbar ist nur ihr Fenster (nativ: durchsichtige Activity mit derselben Seite)
-// at: Lage des angetippten Knopfs; das Mikrofon des Fensters liegt genau darauf und wird rot (nativ: getSourceBounds)
-function overlay(btn, mode) {
-  const m = btn.getBoundingClientRect(), p = document.querySelector(".ph").getBoundingClientRect(), at = [m.left - p.left, m.top - p.top, m.right - p.left, m.bottom - p.top].map(Math.round).join();
-  const f = Object.assign(document.createElement("iframe"), { className: "t-app", title: "Eingabe", src: `index.html?overlay=${mode}&at=${at}#tasks`, allow: "microphone" });
-  document.querySelector(".ph").append(f);
-  addEventListener("message", e => { if (e.source === f.contentWindow && e.data === "overlay-closed") f.remove(); });
-}
-// „+ Neue Aufgabe“ wie in der App (startAdd): Enter oder Tipp daneben legt an, Esc verwirft (nativ: Eingabefeld von AddActivity genau über dieser Zeile)
-function inline(btn) {
-  const inp = Object.assign(document.createElement("input"), { className: "imp-in", placeholder: "Neue Aufgabe", autocomplete: "off" }); let end = false;
-  const fin = ok => { if (end) return; end = true; const v = esc(inp.value.trim()); if (ok && v) T2.unshift({ t: v, l: li ? LISTS[li][0] : "Alltag", imp: !li }); draw(); };
-  inp.addEventListener("keydown", e => { if (e.key === "Enter") fin(true); if (e.key === "Escape") fin(false); });
-  inp.addEventListener("blur", () => setTimeout(() => fin(true), 120)); // erst den Tipp daneben wirken lassen
-  btn.replaceWith(inp); inp.focus();
-}
-// Abhaken wie in der App (agendaAway, completeRow): durchgestrichen, ausblenden, Lücke schließen, dann „Erledigt · Rückgängig“ für 5 Sekunden
-function tick(b) {
-  const inTasks = !!b.closest(".is-tasks"), row = b.closest(inTasks ? ".task" : ".a-item, .a-chip"), k = b.dataset.t, h = row.offsetHeight;
-  if (row.dataset.busy) return; row.dataset.busy = 1;
-  (inTasks ? row : b.closest(".a-card, .a-chip")).classList.add("is-done");
-  setTimeout(() => {
-    row.style.minHeight = "0"; row.style.overflow = "hidden";
-    row.animate([{ height: h + "px" }, { height: h + "px", opacity: 0, offset: .45 }, { height: "0px", marginBottom: inTasks ? "0px" : "-6px", opacity: 0 }], { duration: 440, easing: "ease-in-out", fill: "forwards" });
-    setTimeout(() => { done.add(k); undo = { t: k, where: inTasks ? "tasks" : "agenda" }; clearTimeout(undoT); undoT = setTimeout(() => { undo = null; document.querySelector(".w .undo")?.remove(); }, 5000); draw(); }, 440);
-  }, inTasks ? 520 : 160);
-}
-draw();
 document.addEventListener("click", e => {
-  const d = e.target.closest("[data-d]"), t = e.target.closest("[data-t]");
-  if (d) { full = d.dataset.d === "voll"; document.querySelectorAll("[data-d]").forEach(b => b.setAttribute("aria-pressed", b === d)); }
-  if (t) return tick(t);
-  if (e.target.closest("[data-undo]")) { done.delete(undo.t); undo = null; return draw(); }
-  const l = e.target.closest("[data-li]"), s = e.target.closest("[data-star]");
-  const mic = e.target.closest("[data-mic]"), plus = e.target.closest("[data-plus]"); if (mic) return overlay(mic, "mic:task"); if (plus) return;
-  const add = e.target.closest("[data-inline]"); if (add) return inline(add);
-  if (l) return turn(+l.dataset.li);
-  if (s) { const x = T2.find(x => x.t === s.dataset.star); x.imp = !x.imp; }
-  if (d || s) draw();
+  const q = a => e.target.closest(`[data-${a}]`); let b;
+  if ((b = q("v"))) { v = +b.dataset.v; draw(); fade(); }
+  else if ((b = q("topic"))) { topic = b.dataset.topic; v = 1; draw(); }
+  else if ((b = q("w"))) { mon = add(mon, 7 * b.dataset.w); draw(); fade(); }
+  else if ((b = q("add"))) { fields[b.dataset.add] = ""; draw(); $o.querySelector(`[data-fld="${b.dataset.add}"]`).focus(); }
+  else if ((b = q("li"))) { items[b.dataset.li][1] = !items[b.dataset.li][1]; draw(); }
 });
+document.addEventListener("input", e => { if (e.target.matches("[data-free]")) { free = e.target.value; $o.querySelector(".got").innerHTML = gotHTML(); } else if (e.target.matches("[data-fld]")) fields[e.target.dataset.fld] = e.target.value; });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("[data-new]") && e.target.value.trim()) { items.push([e.target.value.trim(), false]); draw(); $o.querySelector("[data-new]").focus(); } });
+draw();
 </script>
 </body>
 </html>

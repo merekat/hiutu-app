@@ -92,11 +92,11 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
  /* Wischen und Ziehen gehört hier der App (Wochenwechsel, Pull-to-Today); sonst bricht der Handy-Browser die Geste bei leichtem Versatz nach oben/unten ab */
 /* Wochenende */
 .g-col.is-weekend:not(.is-today)::before {
-  content: ""; position: absolute; inset: 1px 0 1px 0; /* oberste und unterste Linie bleiben grau */
+  content: ""; position: absolute; inset: 0 0 1px 0; /* unterste Linie bleibt grau, die oberste liegt darüber (.g-body::before) */
   background-color: rgba(120, 125, 190, .09);
   background-image: linear-gradient(var(--surface) 1px, transparent 1px);
-  background-size: 100% calc((100% + 2px) / var(--n));
-  background-position: 0 -1px;
+  background-size: 100% calc((100% + 1px) / var(--n));
+  background-position: 0 -2px;
 }
 .g-col.is-weekend + .g-col.is-weekend:not(.is-today)::before { inset-inline-start: -5px; }
 .g-head.is-weekend:not(.is-today) b { color: var(--ink-we); }
@@ -122,6 +122,7 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
   background-color: color-mix(in srgb, var(--today-soft) 60%, transparent);
   background-image: linear-gradient(color-mix(in srgb, var(--line) 60%, transparent) 1px, transparent 1px);
   background-size: 100% calc(100% / var(--n));
+  background-position: 0 -2px;
 }
 .g-event {
   position: absolute; padding: 4px 5px; border-radius: 8px; background: var(--c); color: #1a1a1a;
@@ -133,12 +134,12 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
 .g-event > .txt.is-hyph { white-space: pre; } /* Ausnahme: ein einzelnes zu breites Wort in einem hohen Termin, getrennt auf zwei Zeilen (Trennstelle setzt shell.js) */
 .g-event.is-over:not(.is-past) { background: var(--bg); } /* über einem Termin desselben Kalenders: weiß, damit sich beide abgrenzen (views.js) */
 .g-event[style*="--cover"] > *, .g-event.has-ico[style*="--cover"] .ico { position: relative; top: calc(var(--cover) + 8px); } /* Icon und Titel unter den darüberliegenden kurzen Termin, mit etwas Abstand (views.js, coverOf) */
-.g-event.is-ringed { box-shadow: 0 0 0 3px var(--bg); } /* liegt auf einem Termin aus anderem Kalender oder ragt über einen desselben Kalenders hinaus: bleibt farbig, ein Rand in Hintergrundfarbe trennt (views.js) */
+.g-event.is-ringed:not(.is-past) { box-shadow: 0 0 0 3px var(--bg); } /* liegt auf einem Termin aus anderem Kalender oder ragt über einen desselben Kalenders hinaus: bleibt farbig, ein Rand in Hintergrundfarbe trennt (views.js) */
 .g-event small { font-size: 9px; opacity: .65; }
 /* Wochenansicht: Feinschliff */
 .gantt.no-allday { grid-template-rows: auto minmax(0, 1fr); }
 .g-event { border-radius: 9px; }
-.g-body::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--line); pointer-events: none; }
+.g-body::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 1px; background: var(--line); pointer-events: none; }
 .g-now {
   --today: #f5a623; /* Uhrzeit-Linie gelb-orange */
   position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; border-radius: 2px; pointer-events: none; z-index: 100; /* über allen Terminen (z-index = Reihenfolge am Tag) und Tasks (40); die Spalte ist eine eigene Stapelebene (.g-col isolation), Menüs und Detailfenster liegen darüber */
@@ -239,7 +240,7 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
   .tasks .imp-box:has(.imp-in:focus) > .imp-body > div { -webkit-mask-image: none; mask-image: none; } /* kein weißer Verlauf über der Tastatur */
 }
 @media (max-width: 699px) { .g-event.is-reminder .pin-ar { position: absolute; z-index: 1; inset-inline-end: -2px; width: 11px; height: 11px; margin: 0; border-radius: 50%; background: var(--fg); color: var(--bg); font-size: 7px; display: grid; place-items: center; box-shadow: 0 0 0 1.5px var(--bg); } .g-event.is-reminder.is-pin-bot .pin-ar { bottom: -3px; } .g-event.is-reminder.is-pin-top .pin-ar { top: -3px; } .g-event.is-reminder:has(.pin-ar) { overflow: visible; } } /* Handy (nur Icon): Plakette an der Ecke, dunkler Kreis mit hellem Pfeil (sketch.html › Pfeil, Variante 3); das Icon bleibt frei und mittig */
-@media (max-width: 699px) { .g-event.is-reminder:not(.is-more) { justify-content: center; } .g-event.is-reminder .txt { display: none; } .g-event.is-reminder:not(.is-more) .ico { margin-inline-end: 0; } } /* Handy: Tasks im Plan nur als Icon, Titel erst auf größeren Bildschirmen */
+@media (max-width: 699px) { .g-event.is-reminder:not(.is-more, .a-pg *) { justify-content: center; } .g-event.is-reminder:not(.a-pg *) .txt { display: none; } .g-event.is-reminder:not(.is-more, .a-pg *) .ico { margin-inline-end: 0; } } /* Handy: Tasks im Plan nur als Icon, Titel erst auf größeren Bildschirmen; im Tagesplan der Agenda (a-pg) ist Platz für den Titel */
 @container (min-width: 45px) { .g-event.is-reminder .ico { display: block; margin-inline-end: 4px; font-size: 11px; } }
 .g-event.is-reminder { color: #fff; }
 /* Weißer Rand um die Emojis im Kalender, nur dort, wo auch der Titel steht (Termine, Erinnerungen und Geburtstage: ab 45 px Inhaltsbreite) */
@@ -363,6 +364,8 @@ body:has(.tray:not([hidden])) .pick-hint { top: auto; bottom: 150px; } /* über 
 .search-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding-bottom: calc(16px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
 .search-list::-webkit-scrollbar { display: none; }
 .search-list ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.search-list ul + ul { margin-top: 4px; } /* Einstellungen über den Terminen */
+.s-hit .st-ico { width: 36px; height: 36px; }
 .s-hit { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; padding: 9px 11px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
 .s-hit:active { background: color-mix(in srgb, var(--surface) 90%, transparent); }
 .s-ico { width: 36px; height: 36px; flex: none; border-radius: 11px; display: grid; place-items: center; font-size: 15px; line-height: 1; background: var(--c); }
@@ -588,8 +591,14 @@ body:has(.tray:not([hidden])) .pick-hint { top: auto; bottom: 150px; } /* über 
 .dt-ico { width: 42px; height: 42px; flex: none; border-radius: 14px; display: grid; place-items: center; font-size: 22px; background: var(--c); }
 .dt-ico img { width: 24px; height: 24px; }
 .dt-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.dt-title b { font-size: 16px; font-weight: 600; color: var(--fg); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dt-title span { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.dt-title b { font-size: 16px; font-weight: 600; color: var(--fg); line-height: 1.25; overflow-wrap: anywhere; }
+.dt-head.is-tall { align-items: flex-start; } .is-tall .dt-title { padding-top: 2px; } .is-tall .dt-check { margin-top: 4px; } /* Titel über mehrere Zeilen: Symbol und Haken bleiben oben */
+.dt-title.can-open { cursor: pointer; }
+.dt-title b .t-last { display: inline; font-size: inherit; color: inherit; white-space: nowrap; }
+.dt-title b .t-more { display: inline; margin-inline-start: 3px; font-size: 12px; font-weight: 400; line-height: inherit; color: var(--muted); white-space: nowrap; } /* langer Titel: „Mehr“ in der Textzeile (detail.js, fitTitle) */
+.t-more svg { display: inline-block; width: 13px; height: 13px; margin-inline-start: 2px; vertical-align: -2.5px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.is-open .t-more svg { transform: rotate(180deg); }
+.dt-title > span { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
 .dt-title i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); transform: translateY(-1px); } /* optisch mittig zur Schrift (am Handy saß er sonst etwas zu tief) */
 .dt-head .sh-x { position: static; flex: none; width: 34px; height: 34px; }
 .dt-rows { display: flex; flex-direction: column; gap: 8px; } /* Datum, Ort und WOD (Box oder Zeile) überall 8 px auseinander */
@@ -749,7 +758,10 @@ body:has(.tray:not([hidden])) .pick-hint { top: auto; bottom: 150px; } /* über 
   user-select: none;
   -webkit-touch-callout: none;
   touch-action: none;
+  background-position: 0 -2px; /* zwischen Linie und Terminbeginn bleibt 1 px frei; die erste zeichnet ::before über dem Raster */
 }
+.g-ghost.is-snap { transition: transform .11s ease-out, height .11s ease-out; box-shadow: 0 8px 20px color-mix(in srgb, var(--fg) 30%, transparent); } /* Touch: rastet von Viertelstunde zu Viertelstunde (dnd.js) */
+.g-ghost.is-out { opacity: .5; }
 .g-drop { position: absolute; left: 1px; right: 1px; z-index: 1; pointer-events: none; border: 2px dashed var(--drop, var(--seg-active)); border-radius: 8px; background: color-mix(in srgb, var(--drop, var(--seg-active)) 12%, transparent); box-shadow: 0 0 0 2px var(--bg), inset 0 0 0 2px var(--bg); } /* Streifen in Hintergrundfarbe innen und außen: die Kante hebt sich auf jedem Termin darunter ab */
 .g-tip { position: fixed; left: 0; top: 0; z-index: 61; pointer-events: none; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; color: #fff; background: var(--fg); box-shadow: 0 4px 12px rgba(0, 0, 0, .3); }
 .g-tip[hidden] { display: none; }
@@ -1009,6 +1021,32 @@ main.scroll::-webkit-scrollbar { display: none; }
 .tk-note::selection { background: rgba(142, 42, 115, .22); color: transparent; }
 .dt-notetxt { white-space: pre-wrap; }
 .dt-notetxt a { color: var(--seg-active); text-decoration: none; overflow-wrap: anywhere; }
+/* Subtasks in den Details (detail.js): eine graue Fläche, feine Linien, grauer Haken rechts */
+.su-box { --su: color-mix(in srgb, var(--ink) 48%, var(--sheet)); padding-inline: 14px 11px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.su-i { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 5px 0; font-size: 14px; text-align: start; color: var(--fg); }
+.su-i + .su-i { border-top: 1px solid var(--line); }
+.su-t { flex: 1; min-width: 0; overflow-wrap: anywhere; transition: color .25s; }
+.su-c { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 1.8px solid color-mix(in srgb, var(--ink) 55%, transparent); transition: background .2s, border-color .2s; }
+.su-c svg { width: 11px; height: 11px; fill: none; stroke: #fff; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 22; stroke-dashoffset: 22; opacity: 0; transition: stroke-dashoffset .25s .06s ease-out; }
+.su-i[aria-checked="true"] .su-c { background: var(--su); border-color: transparent; }
+.su-i[aria-checked="true"] .su-c svg { stroke-dashoffset: 0; opacity: 1; }
+.su-i[aria-checked="true"] .su-t { color: var(--muted); text-decoration: line-through; }
+/* „2/5“ in den Tasks-Listen */
+.sub-n { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-inline: 8px 6px; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sub-n svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Subtasks bearbeiten (subedit.js) */
+.ed-box { border: var(--bw) solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); }
+.ed-box:focus-within { border-color: var(--seg-active); }
+.ed-r { display: flex; align-items: center; min-height: 40px; border-bottom: 1px solid var(--line); }
+.ed-r.is-drag { position: relative; z-index: 2; border-radius: 10px; background: var(--sheet); box-shadow: 0 6px 18px rgba(40, 45, 80, .18); }
+.ed-r input { flex: 1; min-width: 0; height: 40px; padding: 0; border: 0; outline: none; background: none; font: inherit; font-size: 14px; color: var(--fg); text-overflow: ellipsis; }
+.ed-r.is-done input { color: var(--muted); text-decoration: line-through; }
+.ed-g, .ed-x { flex: none; display: grid; place-items: center; width: 38px; height: 40px; color: var(--muted); }
+.ed-g { cursor: grab; touch-action: none; }
+.ed-g svg { width: 16px; height: 16px; fill: currentColor; }
+.ed-x svg, .ed-add svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.ed-add { display: flex; align-items: center; width: 100%; min-height: 40px; font-size: 14px; font-weight: 600; color: var(--seg-active); }
+.ed-add svg { flex: none; width: 38px; }
 /* Angeheftete Erinnerungen (vor 8 bzw. nach 21 Uhr) am Rand des Rasters, mehrere gestapelt */
 .g-event.is-reminder { --rh: 15px; }
 @media (min-width: 360px) { .g-event.is-reminder { --rh: 24px; } }
@@ -1191,7 +1229,6 @@ main.scroll::-webkit-scrollbar { display: none; }
 .a-plan { position: fixed; z-index: 60; pointer-events: none; padding: 6px 0; }
 .gantt.a-pg { height: 100%; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
 .a-pg .g-body { grid-template-columns: minmax(0, 1fr); border-bottom: 0; }
-.a-pg .g-body::before { display: none; }
 .a-pg .g-col { background: none; margin-inline-start: 40px; margin-inline-end: 10px; } /* Raster läuft über die volle Breite; Termine und Tasks beginnen rechts der Stundenzahlen, die so immer lesbar bleiben */
 .a-pg .g-event { font-size: 12px; } /* größere Schrift, dafür höhere Termine und Tasks */
 .a-pg .g-event.is-reminder { height: 26px; --rh: 26px; }
@@ -1274,12 +1311,12 @@ main.scroll::-webkit-scrollbar { display: none; }
 .g-col { position: relative; isolation: isolate; border-radius: 10px; --colbg: var(--page); } /* eigene Stapelebene: Termine und Tasks (z-index bis 40) bleiben unter Menüs und Detailfenster */
 .g-col.is-today { --colbg: #ffe8d6; }
 .g-col.is-weekend:not(.is-today) { --colbg: var(--page-we); }
-.g-event.is-past { opacity: 1; background: linear-gradient(color-mix(in srgb, var(--c) 35%, transparent), color-mix(in srgb, var(--c) 35%, transparent)), var(--under, var(--colbg, var(--page))); border-color: color-mix(in srgb, #fff 35%, var(--under, var(--colbg, var(--page)))); } /* Vergangenes: Fläche und weißer Rand zu 35 % */
+.g-event.is-past { opacity: 1; background: linear-gradient(color-mix(in srgb, var(--c) 35%, transparent), color-mix(in srgb, var(--c) 35%, transparent)), var(--under, var(--colbg, var(--page))); border-color: transparent; } /* Vergangenes: Fläche zu 35 %, ohne Rand (auch kein trennender Rand auf anderen Terminen, is-ringed) */
 .g-event.is-past > * { opacity: .4; }
 .g-event.is-planned.is-past {
   opacity: 1;
   background: linear-gradient(color-mix(in srgb, var(--c) 12%, transparent), color-mix(in srgb, var(--c) 12%, transparent)), var(--under, var(--colbg, var(--page)));
-  border-color: color-mix(in srgb, #fff 12%, var(--under, var(--colbg, var(--page))));
+  border-color: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -1500,6 +1537,12 @@ main.scroll::-webkit-scrollbar { display: none; }
 .pn-sec { margin: 14px 2px 6px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .pn-sec:first-of-type { margin-top: 4px; }
 .pn-drow { display: flex; align-items: center; gap: 10px; padding-block: 8px; padding-inline: 12px 6px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 72%, transparent); }
+.ii-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border-radius: 14px; text-align: start; background: color-mix(in srgb, var(--surface) 72%, transparent); } /* Import-Vorschau (icsin.js) */
+.ii-row .pn-txt { flex: 1; } .ii-row .pn-title { white-space: normal; } .ii-row .pn-txt small { color: var(--muted); } .ii-row .pn-txt .ii-like { color: var(--fg); font-weight: 500; }
+.ii-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -6px 0 0; } .ii-file span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ii-file .st-link { flex: none; }
+.ii-list .pn-sec { margin-top: 16px; } .ii-list > .pn-sec:first-child { margin-top: 0; }
+.sh-save:disabled { opacity: .45; }
+.sh-dayrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 5px; }
 .pn-drow .pn-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .pn-drow .pn-title { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fg) 35%, transparent); color: color-mix(in srgb, var(--fg) 70%, transparent); font-weight: 500; }
 .pn-drow small { font-size: 12px; color: var(--muted); }

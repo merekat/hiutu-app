@@ -81,7 +81,14 @@ export function closeLayers() {
   } finally { closeNow = false; }
 }
 // Termin über Mitternacht: Ende vor dem Beginn heißt „am nächsten Tag“ (00:00 als Ende bleibt „bis Mitternacht“)
-export const isNight = x => !!x && !x.allDay && !x.reminder && x.calendar !== ALLDAY_CAL && !!x.start && !!x.end && x.end > "00:00" && x.end < x.start;
+export const isNight = x => !!x && !x.allDay && !x.reminder && x.calendar !== ALLDAY_CAL && !!x.start && !!x.end && x.end > "00:00" && x.end < x.start && !(x.dateEnd > x.date);
+// Mehrere Tage mit Uhrzeit (date, start bis dateEnd, end), z. B. eine Reise: ein Eintrag. Er steht in Plan und Agenda wie ein ganztägiger Termin an jedem Tag oben (long), erinnert aber zum echten Beginn
+export const isLong = x => !!x && !x.allDay && !x.reminder && x.calendar !== ALLDAY_CAL && !!x.start && !!x.end && !!x.dateEnd && x.dateEnd > x.date;
+export const longEnd = e => addDays(parseDay(e.occ), Math.round((parseDay(e.extra.dateEnd) - parseDay(e.extra.date)) / 864e5)); // letzter Tag dieses Vorkommens
+const dayMonth = d => d.toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
+export const longText = e => T("{0}, {1} – {2}, {3} Uhr", dayMonth(parseDay(e.occ)), e.extra.start, dayMonth(longEnd(e)), e.extra.end);
+export const longPart = e => !e.long ? "" : isoDay(e.day) === e.occ ? T("ab {0}", e.extra.start) : sameDay(e.day, longEnd(e)) ? T("bis {0}", e.extra.end) : ""; // am ersten und letzten Tag
+export const leadBase = e => e.long ? mins(e.extra.start) : e.allDay ? 9 * 60 : mins(e.start); // Bezug der Erinnerungen: ganztägig zählt ab 9 Uhr
 export function layerClosed(id) {
   const i = layers.findIndex(l => l.id === id);
   if (i < 0) return;
@@ -165,7 +172,7 @@ export const locKind = loc => { const l = (loc || "").trim(); if (!l) return "";
 // Benachrichtigung: eine Vorlaufzeit (Zahl, Minuten) oder mehrere (Liste)
 export const leads = n => n == null ? [] : Array.isArray(n) ? n : [n];
 // Links in Freitext (Notizen): http(s)://, www. und einfache Domains wie google.com (nur gängige Endungen, damit "z.B." kein Link wird; E-Mail-Adressen nicht)
-const LINK_RE = /((?:https?:\/\/|www\.)[^\s<>"]+|(?<![@\w.\/-])(?:[a-z0-9-]+\.)+(?:com|de|org|net|io|eu|info|app|dev|co|uk|at|ch|fr|nl|it|es|me|tv|ai|edu|gov|biz|shop|news|online|berlin)(?![\w-])(?:\/[^\s<>"]*)?)/gi;
+export const LINK_RE = /((?:https?:\/\/|www\.)[^\s<>"]+|(?<![@\w.\/-])(?:[a-z0-9-]+\.)+(?:com|de|org|net|io|eu|info|app|dev|co|uk|at|ch|fr|nl|it|es|me|tv|ai|edu|gov|biz|shop|news|online|berlin)(?![\w-])(?:\/[^\s<>"]*)?)/gi;
 // Zerlegt Text in Stücke { t: Text, url?: Adresse }; Satzzeichen am Ende gehören nicht zum Link
 export function splitLinks(text) {
   return text.split(LINK_RE).flatMap((part, i) => {
@@ -240,7 +247,7 @@ export function eventsForWeek(monday) {
     if (x0.done) return; // in Google abgehakte Erinnerungen zeigen wir nicht an
     const x =x0.calendar === ALLDAY_CAL ? { ...x0, repeat: "yearly" } : x0; // Geburtstage wiederholen sich immer jährlich
     const first = parseDay(x.date), span = x.dateEnd ? Math.round((parseDay(x.dateEnd) - first) / 864e5) : 0;
-    const night = isNight(x); // über Mitternacht: am ersten Tag bis 24:00, am nächsten ab 00:00 (cont), gespeichert als ein Eintrag
+    const night = isNight(x), long = isLong(x), full = !!x.allDay || x.calendar === ALLDAY_CAL || long; // über Mitternacht: am ersten Tag bis 24:00, am nächsten ab 00:00 (cont), gespeichert als ein Eintrag
     for (let i = 0; i < 7; i++) {
       const d = addDays(monday, i);
       const prev = night && occurrenceStart(x, first, span, addDays(d, -1));
@@ -248,8 +255,8 @@ export function eventsForWeek(monday) {
         start: "00:00", end: x.end, night: true, cont: true });
       const occ = occurrenceStart(x, first, span, d);
       if (!occ) continue;
-      out.push({ night: night || undefined, title: x.title, calendar: x.calendar, status: x.status, icon: x.icon, repeat: x.repeat, notify: x.reminder ? 0 : x.notify, loc: x.loc, locLink: x.locLink, link: x.link, extra: x0, hideInWeek: x0.inCal === false, occ: isoDay(occ), day: d, allDay: !!x.allDay || x.calendar === ALLDAY_CAL, reminder: !!x.reminder,
-        start: x.allDay || x.calendar === ALLDAY_CAL ? null : x.start, end: x.reminder ? x.start : (x.end > x.start ? x.end : "24:00") });
+      out.push({ night: night || undefined, long: long || undefined, title: x.title, calendar: x.calendar, status: x.status, icon: x.icon, repeat: x.repeat, notify: x.reminder ? 0 : x.notify, loc: x.loc, locLink: x.locLink, link: x.link, extra: x0, hideInWeek: x0.inCal === false, occ: isoDay(occ), day: d, allDay: full, reminder: !!x.reminder,
+        start: full ? null : x.start, end: x.reminder ? x.start : (x.end > x.start ? x.end : "24:00") });
     }
   });
   // Aufgaben mit Datum und Uhrzeit sind wie Erinnerungen terminiert. hideInWeek ("Im Kalender" = Nein): nur die Wochenansicht blendet sie aus, sonst bleiben sie normale Einträge (Sync mit Google unabhängig davon)

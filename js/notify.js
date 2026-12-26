@@ -19,7 +19,11 @@ import {
   saveExtra,
   saveTasks,
   startOfDay,
-  TASKS
+  TASKS,
+  longEnd,
+  longPart,
+  longText,
+  leadBase
 } from "core";
 import { openDetail, taskEvent } from "detail";
 import { blank, blankFor, dirty, focusTitle, newDaySheet, newTaskSheet, openTaskSheet } from "sheet";
@@ -50,19 +54,21 @@ async function pushNotice(title, body) {
   } catch {}
 }
 
+// Gemeldet wird nur zum Beginn: nicht der Teil nach Mitternacht (cont) und bei mehrtägigen Terminen nicht jeder weitere Tag
+const begins = e => !e.cont && !(e.allDay && e.occ && e.occ !== isoDay(e.day));
 function checkNotifications() {
   if (LN || !("Notification" in window) || Notification.permission !== "granted") return;
   const now = new Date();
   let fired = [];
   try { fired = JSON.parse(localStorage.getItem("fired") || "[]"); } catch {}
   const weeks = [...new Set([0, 1, 7, 14].map(n => mondayOf(addDays(now, n)).getTime()))]; // bis 10 Tage Vorlauf
-  weeks.flatMap(t => eventsForWeek(new Date(t))).filter(e => !e.cont).forEach(e => leads(e.notify).forEach(n => { // über Mitternacht: nur zum Beginn
+  weeks.flatMap(t => eventsForWeek(new Date(t))).filter(begins).forEach(e => leads(e.notify).forEach(n => { // über Mitternacht: nur zum Beginn
     const at = new Date(e.day);
-    at.setHours(0, e.allDay ? 9 * 60 : mins(e.start), 0, 0); // Ganztägig: 9:00 Uhr
+    at.setHours(0, leadBase(e), 0, 0); // Ganztägig: 9:00 Uhr
     const fire = at.getTime() - n * 60000, key = `${e.title}|${isoDay(e.day)}|${e.start}|${n}`;
     if (now.getTime() >= fire && now.getTime() - fire < 5 * 60000 && !fired.includes(key)) {
       fired.push(key);
-      pushNotice(e.title, e.allDay ? T("Ganztägig") : e.reminder ? T("Erinnerung · {0} Uhr", e.start) : T("{0}–{1} Uhr", e.start, e.night ? e.extra.end : e.end) + (n ? T(" (in {0})", fmtLead(n)) : ""));
+      pushNotice(e.title, e.long ? longText(e) : e.allDay ? T("Ganztägig") : e.reminder ? T("Erinnerung · {0} Uhr", e.start) : T("{0}–{1} Uhr", e.start, e.night ? e.extra.end : e.end) + (n ? T(" (in {0})", fmtLead(n)) : ""));
     }
   }));
   try { localStorage.setItem("fired", JSON.stringify(fired.slice(-200))); } catch {}
@@ -105,6 +111,7 @@ function tuOpen(now, t1) {
 }
 // Ende eines Termins (ms): mit Uhrzeit das Ende (über Mitternacht am Folgetag), ganztägig Mitternacht danach
 export function eventEnd(e) {
+  if (e.long) { const z = longEnd(e); z.setHours(0, mins(e.extra.end), 0, 0); return z.getTime(); }
   const d = new Date(e.day), to = e.allDay ? "" : e.night ? e.extra?.end : e.end, en = to ? mins(to) : 1440; // über Mitternacht: e.end ist das Tagesende, das echte Ende steht in extra
   d.setHours(0, !to || en > mins(e.start) ? en : en + 1440, 0, 0);
   return d.getTime();
@@ -118,16 +125,16 @@ export const PLAN_DAYS = 180, PLAN_MAX = 400;
 export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
   const t0 = now.getTime(), t1 = t0 + days * 864e5, out = [];
   for (let w = mondayOf(now); w.getTime() <= t1 + 11 * 864e5; w = addDays(w, 7)) // Vorlauf bis 10 Tage: Termine bis 11 Tage nach dem Fenster
-    eventsForWeek(w).filter(e => !e.cont).forEach(e => leads(e.notify).forEach(n => { // über Mitternacht: nur zum Beginn, nicht zum Teil ab 00:00
+    eventsForWeek(w).filter(begins).forEach(e => leads(e.notify).forEach(n => { // über Mitternacht: nur zum Beginn, nicht zum Teil ab 00:00
       const day = isoDay(e.day), start = new Date(e.day);
-      start.setHours(0, e.allDay ? 9 * 60 : mins(e.start), 0, 0); // ganztägig: 9:00 Uhr
+      start.setHours(0, leadBase(e), 0, 0); // ganztägig: 9:00 Uhr
       const at = start.getTime() - n * 60000;
       if (at <= t0 || at > t1) return;
       const acts = noticeActs(e), place = acts.route ? shortAddr(e.loc) : ""; // Ort im Text: nur eine Adresse; Telefonnummer und Link stecken in den Knöpfen
       out.push({
         id: hash(`${e.task ? e.task.id + "|" : ""}${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar, ch: e.reminder ? "aufgaben" : "termine", // Task-ID in der ID: zwei gleichnamige Tasks zur selben Zeit bekommen je eine Meldung
-        title: e.reminder || !n || (e.allDay && n % 1440) ? e.title : `${e.title} ${inLead(n)}`, // ganztägig: „Um 10 Uhr“ (−60) ohne Zusatz
-        body: e.reminder ? "" : e.allDay ? T("Ganztägig") : [T("{0}–{1} Uhr", e.start, e.night ? e.extra.end : e.end), place].filter(Boolean).join(" · "),
+        title: e.reminder || !n || (e.allDay && !e.long && n % 1440) ? e.title : `${e.title} ${inLead(n)}`, // ganztägig: „Um 10 Uhr“ (−60) ohne Zusatz
+        body: e.reminder ? "" : e.allDay && !e.long ? T("Ganztägig") : [e.long ? longText(e) : T("{0}–{1} Uhr", e.start, e.night ? e.extra.end : e.end), place].filter(Boolean).join(" · "),
         act: Object.keys(acts).join("-"), urls: acts, url: Object.values(acts)[0] || "", day, start: e.start, name: e.title,
         task: e.task?.id || "", occ: e.occ || day, move: !!e.task && !e.task.repeat, // Task mit Uhrzeit: eigene Alarme mit Knöpfen (TaskAlarms.java)
         imp: !!e.task?.important, ic: iconPath(iconFor(e)), // ic: eigenes Symbol im Kreis (Icon des Termins bzw. Tasks), [Breite, Höhe, Pfad]
@@ -159,7 +166,7 @@ const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 6
 export function dayDigest(d) {
   const iso = isoDay(d), evs = eventsForWeek(mondayOf(d)).filter(e => isoDay(e.day) === iso && !e.hideInWeek);
   const items = evs.filter(e => !e.reminder).sort((a, b) => !!b.allDay - !!a.allDay || (a.start || "").localeCompare(b.start || ""))
-    .map(e => e.allDay ? { k: e.calendar === ALLDAY_CAL ? "bd" : "ev", time: "", title: e.title, color: calHex(e.calendar) || "", line: `${T("Ganztägig")} · ${e.title}` }
+    .map(e => e.allDay ? { k: e.calendar === ALLDAY_CAL ? "bd" : "ev", time: "", title: e.title, color: calHex(e.calendar) || "", line: `${longPart(e) || T("Ganztägig")} · ${e.title}` }
       : { k: "ev", time: e.start, title: e.title, color: calHex(e.calendar) || "", line: `${e.start} ${e.title}` });
   const timed = evs.filter(e => e.reminder).sort((a, b) => a.start.localeCompare(b.start)).map(e => ({ k: "task", title: e.title, time: e.start, imp: !!e.task?.important, id: e.task?.id || "", occ: iso, line: `${e.start} ○ ${e.title}`, task: e.task }));
   const loose = TASKS.filter(t => dueOnDay(t, d)).map(t => ({ k: "task", title: t.title, time: "", imp: !!t.important, id: t.id, occ: iso, line: `○ ${t.title}`, task: t }));

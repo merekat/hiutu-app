@@ -11,7 +11,7 @@ import {
   calNameTaken,
   calOrder,
   HOLIDAY_CAL,
-  writableCals,
+
   calRemoved,
   CAL_COLORS,
   customCals,
@@ -45,7 +45,7 @@ import { HELP } from "help";
 import { detailOpen } from "detail";
 import { panelOpen } from "panels";
 import { searchOpen } from "search";
-import { icalEntries, parseIcal } from "ical";
+import { openIcsFiles } from "icsin";
 import {
   iconHTML,
   ICON_DB,
@@ -241,7 +241,6 @@ const PAGES = {
     const s = dbStatus();
     const line = s.state === "in" ? T("Angemeldet als {0}.", esc(s.email)) + (s.lastSync ? " " + tr({ de: `Zuletzt abgeglichen um ${new Date(s.lastSync).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })} Uhr.`, en: `Last synced at ${new Date(s.lastSync).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}.`, he: `הסנכרון האחרון ב-${new Date(s.lastSync).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}.` }) : "")
       : s.state === "loading" ? T("Verbinde …") : s.state === "error" ? T("Fehler: {0}", esc(s.error)) : s.linked ? T("Abgemeldet. Änderungen bleiben nur auf diesem Gerät, bis du dich wieder anmeldest.") : T("Nicht verbunden. Die Daten liegen nur auf diesem Gerät.");
-    const cals = writableCals(), saved = getSetting("icsCal", ""), def = cals.includes(saved) ? saved : cals.includes("Privat") ? "Privat" : cals[0];
     return `<p class="st-sec st-sec-first">${T("Abgleich")}</p>
       <p class="pn-hint">${line}</p>
       <div class="st-actions">${s.uid ? `<button type="button" class="st-save st-flat" data-act="dbNow">${T("Jetzt abgleichen")}</button><button type="button" class="st-link" data-act="dbOut">${T("Abmelden")}</button>` : `<button type="button" class="st-save st-flat" data-act="dbIn"${s.state === "loading" ? " disabled" : ""}>${T("Mit Google anmelden")}</button>`}</div>
@@ -249,14 +248,9 @@ const PAGES = {
       <p class="pn-hint">${T("Lädt alle Termine, Aufgaben und Einstellungen dieses Geräts als Datei herunter. Beim ersten Verbinden eines Geräts wird vor der Übernahme der Serverdaten still eine Sicherung im Browser abgelegt, ohne Download.")}</p>
       <div class="st-actions"><button type="button" class="st-link" data-act="dbBackup">${T("Sicherung herunterladen")}</button></div>
       ${s.uid ? backupsHTML() : ""}
-      <p class="st-sec">${T("Import aus Google Calendar")}</p>
-      <p class="pn-hint">${T("In Google Calendar unter Einstellungen › Importieren &amp; Exportieren › Exportieren die ZIP-Datei laden und entpacken: je Kalender eine .ics-Datei.")}</p>
-      <div class="st-list">
-        ${setBox(T("Ziel-Kalender"), "", `<div class="st-chips" data-f="icsCal" data-val="${esc(def)}">${cals.map(c => `<button type="button" class="st-chip is-cal${c === def ? " is-on" : ""}" data-chip="${c}" data-cal="${c}" style="--c:${calColor(c)}">${esc(calName(c))}</button>`).join("")}</div>`)}
-        ${setBox(T("Dateien"), "", `<label class="st-file"><input type="file" data-f="icsFiles" accept=".ics,text/calendar" multiple hidden><span class="st-file-btn">${T("Auswählen")}</span><span class="st-file-name" data-ics-names>${T("Keine Datei gewählt")}</span></label>`)}
-      </div>
-      <div class="st-actions st-actions-gap"><button type="button" class="st-save st-flat" data-act="icsImport">${T("Importieren")}</button></div>
-      <p class="pn-hint" data-ics-result></p>
+      <p class="st-sec">${T("Import")}</p>
+      <p class="pn-hint">${T("Kalenderdateien (.ics, .vcs) zeigt Hiutu vor dem Eintragen als Liste zum Ankreuzen. Aus Google Calendar: unter Einstellungen › Importieren &amp; Exportieren › Exportieren die ZIP-Datei laden und entpacken.")}</p>
+      <div class="st-actions"><label class="st-file"><input type="file" data-f="icsFiles" accept=".ics,.vcs,.ical,.icalendar,text/calendar,text/x-vcalendar" multiple hidden><span class="st-file-btn">${T("Datei auswählen")}</span></label></div>
       ${EXTRA.some(x => x.ics) ? `<div class="st-actions"><button type="button" class="st-link" data-act="icsClear">${T("Alle importierten Einträge löschen ({0})", EXTRA.filter(x => x.ics).length)}</button></div>` : ""}
       ${s.uid ? `<p class="st-sec">${T("Konto-Kennung")}</p><p class="pn-hint">${T("Für die Firestore-Regeln: <code>{0}</code>", esc(s.uid))}</p>` : ""}`;
   },
@@ -541,25 +535,6 @@ function shrinkOut(el, done) {
   const a = el.animate([{ height: el.offsetHeight + "px", opacity: 1 }, { height: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0 }], { duration: 240, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "forwards" });
   a.onfinish = a.oncancel = done;
 }
-// .ics-Dateien einlesen und als eigene Einträge in den gewählten Kalender legen (Rückgängig bietet die Leiste an)
-async function importIcs() {
-  const files = [...(fieldVal("icsFiles")?.files || [])], out = $set.querySelector("[data-ics-result]"), cal = fieldVal("icsCal").dataset.val;
-  if (!files.length) { out.textContent = T("Bitte zuerst eine .ics-Datei auswählen."); return; }
-  const before = snap(), st = { series: 0, resolved: 0, expanded: 0, old: 0, single: 0 };
-  let added = 0, dup = 0;
-  for (const f of files) {
-    let text;
-    try { text = await f.text(); } catch { out.textContent = T("„{0}“ konnte nicht gelesen werden.", f.name); return; }
-    if (!/BEGIN:VCALENDAR/.test(text)) { out.textContent = T("„{0}“ ist keine Kalenderdatei (.ics).", f.name); return; }
-    const { entries, stats } = icalEntries(parseIcal(text), cal), have = new Set(EXTRA.map(x => x.ics).filter(Boolean));
-    entries.forEach(en => { if (have.has(en.ics)) dup++; else { EXTRA.push(en); have.add(en.ics); added++; } });
-    Object.keys(st).forEach(k => { st[k] += stats[k]; });
-  }
-  saveExtra(); setSetting("icsCal", cal); refreshViews();
-  const parts = [T("{0} Einträge angelegt", added), st.series && T("{0} Serien übernommen", st.series), st.resolved && T("{0} Serien in {1} Einzeltermine aufgelöst", st.resolved, st.expanded), st.old && T("{0} ältere übersprungen", st.old), dup && T("{0} schon vorhanden", dup)].filter(Boolean);
-  out.textContent = parts.join(", ") + ".";
-  if (added) offerUndo(T("{0} Einträge importiert", added), before);
-}
 function tnAddValue() { // eigene Zeit übernehmen: Zahl × Einheit
   const inp = $set.querySelector("[data-tn-n]"), n = Number(inp.value), f = Number($set.querySelector("[data-tn-u].is-on").dataset.tnU);
   if (!(n > 0)) { inp.classList.add("is-bad"); inp.focus(); return; }
@@ -687,7 +662,6 @@ $set.addEventListener("click", e => {
   if (act === "dbBackup") { exportBackup(); return; }
   if (act === "bkLoad") { backups = "loading"; keepScroll(); listBackups().then(l => { backups = l; }, e => { backups = T("Laden fehlgeschlagen: {0}", e.message); }).then(() => { if (settingsOpen && page === "sync") keepScroll(); }); return; }
   if (act === "bkRestore") { const b = Array.isArray(backups) && backups[Number(t.closest("[data-i]").dataset.i)]; if (b) restoreBackup(b); return; }
-  if (act === "icsImport") { importIcs(); return; }
   if (act === "icsClear") { const before = snap(), n = EXTRA.filter(x => x.ics).length; EXTRA.splice(0, EXTRA.length, ...EXTRA.filter(x => !x.ics)); saveExtra(); refreshViews(); render(); offerUndo(T("{0} importierte Einträge gelöscht", n), before); return; } // nur Einträge aus dem Import (haben ics); selbst angelegte bleiben
   if (act === "calNew") { calNew = !calNew; render(); return fieldVal("calname")?.focus(); }
   if (act === "calAdd") {
@@ -744,10 +718,9 @@ $set.addEventListener("input", e => {
   else if (e.target.matches('[data-f="words"]')) { const box = $set.querySelector(".st-icon"), q = e.target.value.split(",")[0].trim(); if (box && !box.querySelector("[data-picksearch]").value) fillPicks(box.querySelector(".st-picks"), q, box.querySelector("input[type=hidden]").value); } // Wörter vorschlagen
   else e.target.classList.remove("is-bad");
 });
-$set.addEventListener("change", e => { // gewählte .ics-Dateien neben dem Knopf nennen
+$set.addEventListener("change", e => { // Kalenderdateien gewählt: Vorschau öffnen (icsin.js)
   if (!e.target.matches('[data-f="icsFiles"]')) return;
-  const f = [...e.target.files];
-  $set.querySelector("[data-ics-names]").textContent = !f.length ? T("Keine Datei gewählt") : f.length === 1 ? f[0].name : T("{0} Dateien", f.length);
+  const f = [...e.target.files]; e.target.value = ""; openIcsFiles(f);
 });
 $set.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.matches(".pn-name")) { e.target.blur(); return; } if (e.key === "Enter" && e.target.matches('[data-f="keepT"]')) { e.preventDefault(); addKeep(); return; } if (e.key === "Enter" && e.target.matches("[data-tn-n]")) { e.preventDefault(); tnAddValue(); return; } if (e.key === "Enter" && e.target.matches("input.st-in") && page === "tplEdit") { e.preventDefault(); saveTemplate(); } });
@@ -793,6 +766,14 @@ export function openSettings(quiet = false, start = "main") { // quiet: Übergab
   $sscrim.hidden = $set.hidden = false;
   layerOpen("settings", settingsBack);
   if (!reduced()) { if (quiet !== true) $sscrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 }); sheetIn($set); }
+}
+// Für die Suche: alle Unterseiten mit Symbol, Titel und den Überschriften ihrer Optionen, aus den Seiten selbst gelesen (neue Optionen sind so gleich auffindbar)
+export function settingsPages() {
+  const dom = p => { const t = document.createElement("template"); try { t.innerHTML = PAGES[p](); } catch (err) { console.warn("Einstellungen", p, err); } return t.content; };
+  const own = new Set([...Object.keys(CAL_COLORS).map(calName), ...TASK_LISTS.map(listName)]); // Zeilen je Kalender oder Liste sind keine Optionen
+  const rows = ["main", "auto"].flatMap(from => [...dom(from).querySelectorAll(".st-row[data-go]")].map(r => ({ page: r.dataset.go, icon: r.querySelector(".st-ico")?.innerHTML || "", title: r.querySelector("b").textContent, sub: r.querySelector("small").textContent })));
+  return rows.filter((r, i) => PAGES[r.page] && rows.findIndex(x => x.page === r.page) === i).map(r => ({ ...r,
+    opts: [...new Set([...dom(r.page).querySelectorAll(["cals", "colors", "templates"].includes(r.page) ? ".st-sec" : ".st-sec, .st-txt > b")].filter(x => !x.closest("[data-go]")).map(x => x.textContent.trim()).filter(x => x && !own.has(x)))] })); // dort stehen eigene Namen (Kalender, Vorlagen): nur die Abschnitte zählen
 }
 // Zurück (Android-Geste, Esc): erst eine Unterseite hoch, dann schließen. Auf einer Unterseite belegt die Ebene danach wieder einen Verlaufseintrag.
 function settingsUp() { page = parentOf(page); delAsk = null; backups = null; editIdx = null; ruleEdit = null; mixCal = null; calIconEdit = null; calNew = false; render(); }

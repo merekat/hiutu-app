@@ -13,21 +13,44 @@ import {
   layerOpen,
   mondayOf,
   parseDay,
-  TASKS
+  TASKS,
+  longText
 } from "core";
 import { detailOpen, openDetail } from "detail";
 import { iconFor, iconHTML, norm } from "icons";
 import { closeMonth } from "month";
-import { openSettings, settingsButtonHTML } from "settings";
+import { openSettings, settingsButtonHTML, settingsPages } from "settings";
 import { openTaskSheet, reduced, repeatText, sheetOpen } from "sheet";
 import { closeTray, show } from "shell";
 import { LOCALE, T } from "i18n";
 import { DATA_V } from "store";
 import { listName, listOf } from "tasks";
 import { isPast, setWeekOffset } from "views";
-// Der Einstellungen-Knopf unter dem Suchfeld erscheint, solange nichts eingegeben ist oder die Eingabe (ganz oder teilweise) zu einem dieser Begriffe passt
-const SETTINGS_KW = ["einstellungen", "eigenschaften", "settings", "optionen", "konfiguration", "konfigurieren", "farbschema", "farben", "farbe", "theme", "design", "aussehen", "dunkel", "hell", "tastenkürzel", "tastaturkürzel", "tastatur", "shortcuts", "kürzel", "keybindings", "vorlagen", "templates", "automatismen", "automatisch", "automatik", "symbole", "icons", "emoji", "zuordnung", "hilfe", "präferenzen", "preferences", "setup", "personalisieren", "anpassen", "profil", "sprache", "language", "appearance", "dark", "light", "colour", "colours", "color", "keyboard", "shortcut", "help", "automation", "automations", "automatic", "symbols", "personalise", "personalize", "customise", "customize", "profile", "options", "mapping"].map(norm);
-const settingsMatch = words => !words.length || words.every(w => { const n = norm(w); return SETTINGS_KW.some(k => k.startsWith(n) || (n.length >= 3 && k.includes(n))); });
+// Einstellungen in der Suche: Der Knopf zur Übersicht erscheint, solange nichts eingegeben ist oder die Eingabe zu einem allgemeinen Begriff passt.
+// Unterseiten erscheinen als eigene Treffer: über Titel und Begriffe (PAGE_KW) ganz oben, über eine einzelne Option („Wochenanfang“) unter den Terminen
+const kws = s => s.split(" ").map(norm);
+const SETTINGS_KW = kws("einstellungen eigenschaften settings optionen konfiguration konfigurieren hilfe präferenzen preferences setup personalisieren anpassen profil help personalise personalize customise customize profile options");
+const PAGE_KW = Object.fromEntries(Object.entries({
+  general: "sprache language", colors: "farbschema farben farbe theme design aussehen dunkel hell appearance dark light colours colors",
+  cals: "kalender listen calendars lists", templates: "vorlagen templates symbole icons emoji zuordnung symbols mapping",
+  auto: "automatismen automatisch automatik automations automatic integrationen integrations", widgets: "widgets startbildschirm homescreen",
+  notify: "benachrichtigungen meldungen notifications", keys: "tastenkürzel tastaturkürzel tastatur kürzel shortcuts keybindings keyboard", sync: "konto account sicherung backup import abgleich synchronisieren anmelden login"
+}).map(([k, v]) => [k, kws(v)]));
+const inWords = (n, list) => list.some(k => k.startsWith(n) || (n.length >= 3 && k.includes(n)));
+const settingsMatch = words => words.every(w => inWords(norm(w), SETTINGS_KW));
+let pages = null; // beim ersten Tippen je Suche gelesen
+function settingsHits(words) {
+  const ns = words.map(norm);
+  if (!ns.length || ns.some(n => n.length < 2) || ns.every(n => n.length < 3)) return { top: [], more: [] };
+  const split = t => norm(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean), top = [], more = [];
+  pages ??= settingsPages();
+  pages.forEach(p => {
+    if (ns.every(n => inWords(n, [...split(p.title), ...(PAGE_KW[p.page] || [])]))) top.push(p);
+    else { const o = p.opts.find(o => { const w = split(o); return ns.every(n => w.some(x => x.startsWith(n))); }); if (o) more.push({ ...p, title: o, sub: p.title }); else if (ns.every(n => split(p.sub).some(x => x.startsWith(n)))) more.push(p); }
+  });
+  return { top, more };
+}
+const pageRow = (p, words) => `<li><button type="button" class="s-hit" data-page="${p.page}"><i class="st-ico">${p.icon}</i><span class="s-txt"><b class="s-title">${hl(p.title, words)}</b><span class="s-when">${T("Einstellungen")} · ${esc(p.sub)}</span></span></button></li>`;
 // ---------- Suche ----------
 // Textfeld über der ganzen Ansicht; Treffer erscheinen schon beim Tippen: Titel groß, Datum und Uhrzeit klein darunter
 export let searchOpen = false, searchIndex = null, searchRefs = [];
@@ -66,49 +89,55 @@ export function buildSearchIndex() {
     out.push(entry(e));
   });
   series.forEach(({ e }) => out.push(entry(e)));
-  // Offene Aufgaben ohne Uhrzeit stehen in keiner Woche: eigene Treffer (Liste und Notiz zählen als Wörter); mit Fälligkeit zeigen sie ihren Tag, sonst "Ohne Termin"
-  TASKS.filter(t => !t.done && !t.time).forEach(t => out.push({
+  // Offene Aufgaben ohne Uhrzeit (oder außerhalb der Wochen oben) stehen in keiner Woche: eigene Treffer (Liste und Notiz zählen als Wörter); mit Fälligkeit zeigen sie ihren Tag, sonst "Ohne Termin"
+  TASKS.filter(t => !t.done && (!t.time || !seen.has(t))).forEach(t => out.push({
     e: { title: t.title, calendar: "Tasks", reminder: true, task: t, taskOnly: true, icon: t.icon, day: t.due ? parseDay(t.due) : null, start: "", end: "", allDay: false },
     title: t.title.toLowerCase(), words: [listOf(t), t.note].filter(Boolean).join(" ").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean) }));
   return out;
 }
+// „wichtig“ (ab vier Buchstaben, in jeder Sprache) findet alle offenen wichtigen Tasks
+const IMP_WORDS = ["wichtig", "wichtige", "wichtigen", "wichtiger", "important", "חשוב", "חשובה", "חשובות", "חשובים"];
+const impWord = w => w.length >= 4 && IMP_WORDS.some(k => k.startsWith(w));
+export const searchHit = (x, words) => words.every(w => x.title.includes(w) || x.words.some(t => t.startsWith(w)) || (x.e.task?.important && !x.e.task.done && impWord(w)));
 const hl = (text, words) => { // Treffer im Titel hervorheben
   let s = esc(text);
   words.forEach(w => { s = s.replace(new RegExp(`(${esc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?![^<]*>)`, "gi"), "<mark>$1</mark>"); });
   return s;
 };
-function searchWhen(e) {
+export function searchWhen(e) {
   if (e.taskOnly) return e.day ? `${fmtDay(e.day)}, ${fmtShort(e.day)} · ${listName(listOf(e.task))}` : `${T("Ohne Termin")} · ${listName(listOf(e.task))}`;
   const d = e.day.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short", year: e.day.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }).replace(".,", ",");
+  if (e.long) return longText(e) + (e.repeat ? ` · ${repeatText(e.repeat)}` : "");
   const t = e.allDay ? T("ganztägig") : e.reminder || e.start === e.end ? e.start : `${e.start}–${e.end}`;
   return `${d} · ${t}${e.extra && e.repeat ? ` · ${repeatText(e.repeat)}` : ""}`; // Serie: ein Treffer, die Wiederholung dazu
 }
 export function renderSearch() {
   const words = $sIn.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const sBtn = settingsMatch(words) ? settingsButtonHTML : "";
+  const set = settingsHits(words), list = a => `<ul>${a.map(p => pageRow(p, words)).join("")}</ul>`;
+  const sBtn = (settingsMatch(words) ? settingsButtonHTML : "") + (set.top.length ? list(set.top) : ""), sMore = set.more.length ? `<p class="search-sep">${T("Einstellungen")}</p>${list(set.more)}` : "";
   if (!words.length) { $sList.innerHTML = `${sBtn}<p class="search-hint">${T("Titel, Kalender, Ort oder Tasks eingeben")}</p>`; return; }
   const key = DATA_V + "|" + isoDay(new Date());
   if (!searchIndex || key !== indexKey) { searchIndex = buildSearchIndex(); indexKey = key; }
   const today = isoDay(new Date());
-  const hits = searchIndex.filter(x => words.every(w => x.title.includes(w) || x.words.some(t => t.startsWith(w)))).map(x => x.e);
+  const hits = searchIndex.filter(x => searchHit(x, words)).map(x => x.e);
   const dated = hits.filter(e => e.day), undated = hits.filter(e => !e.day); // Aufgaben ohne Datum separat
   const upcoming = dated.filter(e => isoDay(e.day) >= today), past = dated.filter(e => isoDay(e.day) < today).reverse(); // Künftiges aufsteigend, Vergangenes zuletzt-zuerst
-  if (!hits.length) { $sList.innerHTML = sBtn || `<p class="search-hint">${T("Keine Treffer")}</p>`; return; }
+  if (!hits.length) { $sList.innerHTML = sBtn + sMore || `<p class="search-hint">${T("Keine Treffer")}</p>`; return; }
   searchRefs = [];
   const row = (e, isPast) => `<li><button type="button" class="s-hit${isPast ? " is-past" : ""}${e.status === "planned" ? " is-planned" : ""}" data-ev="${searchRefs.push(e) - 1}" data-cal="${e.calendar}" style="--c:${CAL_COLORS[e.calendar] || "#ccc"}">
-    <span class="s-ico">${iconHTML(iconFor(e))}</span>
+    <span class="s-ico${e.task?.important ? " is-imp" : ""}" data-cal="${e.calendar}">${iconHTML(iconFor(e))}</span>
     <span class="s-txt"><b class="s-title">${hl(e.title, words)}</b><span class="s-when">${esc(searchWhen(e))}</span></span></button></li>`;
-  const cap = a => a.slice(0, 40);
+  const cap = a => words.some(impWord) ? a : a.slice(0, 40);
   $sList.innerHTML = sBtn + `<ul>${cap(upcoming).map(e => row(e, false)).join("")}</ul>`
     + (undated.length ? `<p class="search-sep">${T("Ohne Termin")}</p><ul>${cap(undated).map(e => row(e, false)).join("")}</ul>` : "")
-    + (past.length ? `<p class="search-sep">${T("Früher")}</p><ul>${cap(past).map(e => row(e, true)).join("")}</ul>` : "");
+    + (past.length ? `<p class="search-sep">${T("Früher")}</p><ul>${cap(past).map(e => row(e, true)).join("")}</ul>` : "") + sMore;
 }
 function openSearch() {
   if (searchOpen || sheetOpen || detailOpen) return;
   closeTray(); closeMonth(true);
   searchOpen = true;
   $search.hidden = false;
-  $sIn.value = ""; renderSearch();
+  pages = null; $sIn.value = ""; renderSearch();
   layerOpen("search", () => closeSearch());
   if (!reduced()) $search.animate([{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
   $sIn.focus();
@@ -135,6 +164,7 @@ $search.addEventListener("click", e => { if (searchOpen && !detailOpen && !e.tar
 $sList.addEventListener("click", e => {
   if (e.target.closest(".search-settings")) { closeSearch(); openSettings(); return; }
   const b = e.target.closest(".s-hit");
+  if (b?.dataset.page) { closeSearch(); openSettings(false, b.dataset.page); return; }
   if (b) {
     $sIn.blur();
     const e = searchRefs[Number(b.dataset.ev)];

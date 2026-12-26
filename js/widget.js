@@ -3,7 +3,7 @@
 // Das Widget kennt weder Termine noch Farben: Es zeichnet nur diese Zeilen. notify.js übergibt sie mit jeder Planung (nach Änderungen, beim Verlassen der App, im Hintergrund-Abgleich).
 import { agendaDur, agendaDurShort, dueOnDay, nestParents } from "agenda";
 import { CAL_COLORS } from "cals";
-import { addDays, eventsForWeek, isoDay, mins, mondayOf, sameDay, startOfDay, TASKS } from "core";
+import { addDays, eventsForWeek, isoDay, mins, mondayOf, sameDay, startOfDay, TASKS, longPart } from "core";
 import { LOCALE, RTL, T } from "i18n";
 import { getSetting } from "store";
 import { byOrder, listHidden, listName, listOf, META_LIST, TASK_COLORS, TASK_LISTS } from "tasks";
@@ -21,7 +21,7 @@ export function widgetRows(day) {
   const parent = nestParents(items), depth = items.map((_, i) => { let d = 0, p = parent[i]; while (p >= 0) { d++; p = parent[p]; } return d; });
   let last = null;
   return [
-    ...all.filter(e => e.allDay).map(e => ({ k: "all", title: shortTitle(e), cal: e.calendar, url: eventUrl(e, iso) })),
+    ...all.filter(e => e.allDay).map(e => ({ k: "all", title: [longPart(e), shortTitle(e)].filter(Boolean).join(" "), cal: e.calendar, url: eventUrl(e, iso) })),
     ...items.map(({ e, s, t, task }, i) => {
       if (task) {
         const inside = items.flatMap((o, j) => !o.task && o.s <= s && s < o.t ? [depth[j] + 1] : []);

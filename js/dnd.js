@@ -68,6 +68,13 @@ export const markDragEnd = (clickGap = 400) => { lastDragEnd = Date.now(); suppr
 
 // Tag, dessen Mitte am nächsten liegt: Zwischen den Tagen ist ein schmaler Spalt, auch dort zählt der Nachbar
 export const nearestCol = (rects, x) => { const d = rects.map(r => Math.abs(x - (r.left + r.right) / 2)); return d.indexOf(Math.min(...d)); };
+// Touch: Der Beginn liegt LIFT über dem Finger, sonst verdeckt der Finger den Termin und die Ablagestelle. Wer einen langen Termin weit unten greift, hat den Beginn ohnehin über dem Finger (grab).
+// Der Abstand wächst mit den ersten Pixeln der Bewegung (far): Halten ohne Ziehen ändert nichts. Zum unteren Bildschirmrand hin schrumpft er, sonst wären die späten Zeiten nicht erreichbar
+const LIFT = 64;
+export function fingerLift(y, far, grab, bottom, screen) {
+  const full = Math.max(0, LIFT - grab) * Math.min(1, far / 24), y0 = bottom - 120;
+  return full * (1 - Math.max(0, Math.min(1, (y - y0) / Math.max(1, screen - 10 - y0))));
+}
 function dragTarget(x, y) {
   const body = $view.querySelector(".g-body");
   if (!body) return null;
@@ -75,6 +82,7 @@ function dragTarget(x, y) {
   if (x < b.left - 24 || x > b.right + 24) return null; // seitlich außerhalb = abbrechen. Oben und unten nie: dort geht die Zeit weiter (earlyBeyond, lateBeyond)
   const cols = [...body.querySelectorAll(".g-col")];
   const i = nearestCol(cols.map(c => c.getBoundingClientRect()), x);
+  if (dnd.touch && !dnd.sticky) y -= fingerLift(y, dnd.far, dnd.grabDy, b.bottom, innerHeight);
   // Minute unter dem Finger minus Griffabstand. Kurz vor dem Ende des Rasters schrumpft der Griffabstand, damit auch lange oder unten gegriffene Termine
   // bis zum Ende des Plans (Einstellung, T_END) abgelegt werden können, ohne dass der Finger das Raster verlässt. Im Raster bleibt der Beginn zwischen
   // Anfang und Ende des Plans; über den Anfang geschoben folgt die Zeit weiter dem Finger (earlyBeyond), unter das Ende ebenso (lateBeyond), bis 0:00 bzw. 23:45.
@@ -110,6 +118,7 @@ function startDrag() {
   document.body.append(g, dnd.tip);
   dnd.el.classList.add("is-dragging-src");
   document.body.classList.add("is-dnd");
+  if (dnd.touch && dnd.ev) { const r = dnd.el.getBoundingClientRect(); g.style.transform = `translate(${r.left}px, ${r.bottom - dnd.h}px)`; g.offsetWidth; g.classList.add("is-snap"); } // gleitet vom alten Platz los
   if (!dnd.sticky) dragMove(dnd.x0, dnd.y0); // Start durch langes Drücken (Touch): der Chip sitzt gleich unter dem Finger, nicht in der Bildschirmecke, bis die erste Bewegung kommt
 }
 
@@ -121,7 +130,7 @@ function resizeMove(x, y) {
   end = dnd.end = Math.max(startM + SNAP, Math.min(end, T_END * 60));
   dnd.el.style.height = Math.max(8, Math.round(b.top + pct(end) / 100 * b.height - dnd.top - 2)) + "px";
   dnd.tip.textContent = fmtMin(end);
-  dnd.tip.style.transform = `translate(${x}px, ${Math.max(4, y - 36)}px) translateX(-50%)`;
+  dnd.tip.style.transform = `translate(${x}px, ${Math.max(4, y - (dnd.touch ? 84 : 36))}px) translateX(-50%)`; // Touch: über der Fingerkuppe
 }
 
 // Ablage-Markierung über dunklen Terminen: nur die Teile, die wirklich vor einem dunklen Termin liegen, werden hell (Ebene .dl, per clip-path auf diese Stellen beschnitten)
@@ -164,11 +173,14 @@ export function applyGhost(o, base, tilt) {
 }
 function dragMove(x, y) {
   if (dnd.resize) return resizeMove(x, y);
-  dnd.x = x; dnd.y = y;
+  dnd.x = x; dnd.y = y; dnd.far = Math.max(dnd.far || 0, Math.hypot(x - dnd.x0, y - dnd.y0));
   const lift = 25; // der gezogene Chip (Ablage, Termin, Erinnerung) hängt unter dem Zielpunkt, damit er die Markierung im Kalender nicht verdeckt
   const t = dnd.target = dragTarget(x, y);
   if (t && dnd.firstStart == null) dnd.firstStart = t.start; // Ausgangslage (bei Terminen vor 8 Uhr nicht der echte Start): dort loslassen = nichts ändern
-  applyGhost(dnd, `translate(${x - dnd.grabDx}px, ${y - dnd.grabDy + lift}px) scale(1.05)`, dragTilt(x, t?.col.getBoundingClientRect()));
+  const snapped = dnd.touch && !!dnd.ev; // Touch: der Termin sitzt schon beim Ziehen an seiner neuen Stelle im Raster (unten), statt am Finger zu hängen
+  if (!snapped) applyGhost(dnd, `translate(${x - dnd.grabDx}px, ${y - dnd.grabDy + lift}px) scale(1.05)`, dragTilt(x, t?.col.getBoundingClientRect()));
+  else if (!t) dnd.ghost.style.transform = `translate(${x - dnd.w / 2}px, ${y - dnd.h - 40}px)`; // seitlich hinaus: Ablegen bricht ab
+  dnd.ghost.classList.toggle("is-out", snapped && !t);
   if (!t) { dnd.drop.remove(); dnd.drop2?.remove(); dnd.tip.hidden = true; }
   else {
     if (dnd.drop.parentNode !== t.col) t.col.appendChild(dnd.drop);
@@ -190,6 +202,7 @@ function dragMove(x, y) {
     dnd.tip.hidden = false;
     dnd.tip.textContent = fmtMin(t.start); // nur der Start, kein Wochentag, kein Ende
     const dr = dnd.drop.getBoundingClientRect(), r = t.col.getBoundingClientRect(), th = dnd.tip.offsetHeight || 22, hw = (dnd.tip.offsetWidth || 50) / 2;
+    if (snapped) Object.assign(dnd.ghost.style, { width: r.width + "px", height: (dnd.ev.reminder ? dnd.h : Math.max(dr.height, 14)) + "px", transform: `translate(${r.left}px, ${dr.top}px)` });
     const cx = Math.max(hw + 4, Math.min(innerWidth - hw - 4, r.left + r.width / 2)); // immer mittig im Tag (nicht an der Mausposition), am Bildschirmrand begrenzt
     dnd.tip.style.transform = `translate(${cx}px, ${Math.max(4, Math.min(dr.top - th - 15, dnd.touch ? y - th - 70 : Infinity))}px) translateX(-50%)`; // ein Stück über dem Start, am Handy immer deutlich über dem Finger (sonst verdeckt er die Zeit)
   }
@@ -227,7 +240,7 @@ function endDrag(drop) {
   const day = gridDay(t.i), title = (d.task || d.tpl || d.ev).title;
   if (d.task) planTask(d.task, day, t.start);
   else if (d.tpl) planTemplate(d.tpl, day, t.start);
-  else if (isoDay(day) === isoDay(d.ev.day) && (t.start === mins(d.ev.start) || t.start === d.firstStart)) { if (gr && d.el.isConnected && !reduced()) glideEvent(d.el, gr, 300); return; } // keine Änderung: zurück an den Platz
+  else if (isoDay(day) === isoDay(d.ev.day) && (t.start === mins(d.ev.start) || t.start === d.firstStart && (!d.touch || d.far < 8))) { if (gr && d.el.isConnected && !reduced()) glideEvent(d.el, gr, 300); return; } // keine Änderung: zurück an den Platz
   else moveEvent(d.ev, day, t.start); // Dauer bleibt; reicht er über Mitternacht, endet er am nächsten Tag (applyMove)
   landAt(title, day, t.start, gr);
 }
@@ -437,7 +450,7 @@ function mkMove(y, x = mk.x0) {
   const [lo, hi] = mkRange(y);
   Object.assign(mk.drop.style, { top: pct(lo) + "%", height: (hi - lo) / SPAN * 100 + "%" });
   mk.tip.textContent = `${fmtMin(lo)} – ${fmtMin(hi)}`;
-  mk.tip.style.transform = `translate(${x}px, ${Math.max(4, y - 36)}px) translateX(-50%)`;
+  mk.tip.style.transform = `translate(${x}px, ${Math.max(4, y - (mk.touch ? 84 : 36))}px) translateX(-50%)`;
   mk.y = y;
 }
 function endMk(open) {

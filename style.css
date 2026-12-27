@@ -259,20 +259,29 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
 .g-event.has-ico:not(.is-reminder):not(.is-short) .txt { flex: 1; min-width: 0; }
 
 /* Wochenplanung: Aufgaben-Ablage über der Leiste */
-/* Eigene Reihe über dem Menü auf derselben Fläche, nur durch eine Linie getrennt (Schattenlinie statt Rand: das Menü wird beim Öffnen nicht 1 px höher) */
-.tray { flex: none; width: calc(100% - 20px); max-width: var(--max); margin: 8px auto 0; background: var(--ds-bar-bg, rgba(255, 255, 255, .72)); border-radius: var(--ds-r-bar, 22px) var(--ds-r-bar, 22px) 0 0; box-shadow: 0 -10px 22px -14px rgba(40, 60, 110, .28); }
-body .tray:not([hidden]) + .bar { border-start-start-radius: 0; border-start-end-radius: 0; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 13%, transparent), 0 12px 22px -12px rgba(40, 60, 110, .28); }
+/* Weiße Reihe über die ganze Bildschirmbreite, direkt unter dem Kalender; sie läuft hinter dem Menü bis zum Bildschirmrand durch, das Menü liegt als Karte davor.
+   Auf und zu: Die Fläche (body::before) steht fest und wechselt nur ihre Hintergrundfarbe, damit neben und unter dem Menü keine Farbkante wandert. Die Höhe der Ablage (trayAnim, shell.js) schiebt Kalenderkante und Chips gemeinsam.
+   Maßgeblich ist der markierte Knopf, der schon beim Tippen wechselt, nicht das hidden am Ende */
+body { --row-h: 54px; --tray-move: .3s cubic-bezier(.45, 0, .2, 1); --tray-tint: .2s; --tray-wait: .22s; --tray-in: .12s; } /* Dauer und Kurve wie trayAnim */
+body::before { content: ""; position: fixed; inset-inline: 0; bottom: 0; height: calc(var(--under, 0px) + var(--row-h)); /* --under: Menü-Oberkante bis Bildschirmrand (shell.js) */ z-index: 5; background-color: transparent; transition: background-color var(--tray-tint) ease-out; pointer-events: none; }
+body:has(#bar-tpl.is-active, #bar-plan.is-active)::before { background-color: var(--ds-bar-bg, var(--sheet)); transition-delay: var(--tray-wait); } /* erst weiß, wenn die Chips oben sind; beim Schließen sofort zurück */
+.tray { flex: none; width: 100%; margin-top: -8px; /* hebt den Innenabstand der Ansicht auf */ position: relative; z-index: 5; overflow: clip; overflow-clip-margin: 16px; } /* Chips laufen unter die Menükante, statt knapp darüber abgeschnitten zu werden */
 .tray[hidden] { display: none; }
 .tray-empty { flex: 1 0 100%; max-width: 440px; margin-inline: auto; min-height: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; } /* leere Ablage: reine Auskunft, kein Bedienelement; gleiche Höhe wie mit Aufgaben */
 .tray-empty svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.tray-row { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; margin-inline-end: 76px; padding-block: 10px; padding-inline: 12px 26px; --fade: to right; -webkit-mask-image: linear-gradient(var(--fade), #000 calc(100% - 26px), transparent); mask-image: linear-gradient(var(--fade), #000 calc(100% - 26px), transparent); } /* endet vor dem Plus-Knopf und blendet dort weich aus */
-[dir="rtl"] .tray-row { --fade: to left; }
+.tray-row { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; padding-block: 10px; padding-inline: 12px 84px; /* ganz gescrollt steht der letzte Chip vor dem Plus-Knopf */ opacity: 0; transition: opacity var(--tray-move); }
+body:has(#bar-tpl.is-active, #bar-plan.is-active) .tray-row { opacity: 1; transition-duration: var(--tray-in); }
+@starting-style { body:has(#bar-tpl.is-active, #bar-plan.is-active) .tray-row { opacity: 0; } }
+.tray .tray-row ~ .tray-row, .tray .tray-row:has(~ .tray-row) { transition: none; } /* Wechsel zwischen Vorlagen und Tasks: nur überblenden (crossfadeTray) */
+body:has(#bar-tpl.is-active, #bar-plan.is-active) .g-body { border-bottom-color: transparent; } /* unterer Rand des Rasters entfällt an der weißen Leiste */
+@media (min-width: 700px) { body { --row-h: 72px; } .tray-row { justify-content: safe center; padding-inline-end: 12px; padding-bottom: 28px; } }
+@media (prefers-reduced-motion: reduce) { body { --tray-move: 0s; --tray-tint: 0s; --tray-wait: 0s; --tray-in: 0s; } }
 .tray-row::-webkit-scrollbar { display: none; }
-.task-chip { flex: none; height: 34px; border-radius: 999px; font-size: 13px; white-space: nowrap; display: flex; align-items: center; gap: 7px; padding-block: 0; padding-inline: 12px 14px; font-weight: 500; background: var(--surface); color: var(--fg); box-shadow: 0 2px 8px rgba(90, 40, 90, .12); touch-action: pan-x; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.task-chip { flex: none; height: 34px; border-radius: var(--ds-r-task, 9px); /* wie die Tasks in der Agenda */ font-size: 13px; white-space: nowrap; display: flex; align-items: center; gap: 7px; padding-block: 0; padding-inline: 12px 14px; font-weight: 500; background: var(--surface); color: var(--fg); box-shadow: 0 2px 8px rgba(90, 40, 90, .12); touch-action: pan-x; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .task-chip i { font-style: normal; font-size: 14px; line-height: 1; }
 .task-chip i img { width: 16px; height: 16px; display: block; }
 .task-chip.is-dragging-src { opacity: .3; }
-.task-chip[data-tpl] { background: var(--c); color: #1a1a1a; } /* Templates in Kalenderfarbe wie die Termine im Plan */
+.task-chip[data-tpl] { background: var(--c); color: #1a1a1a; border-radius: var(--ds-r-card, 12px); } /* Templates in Kalenderfarbe wie die Termine im Plan, Rundung wie die Termine in der Agenda */
 .task-chip small { font-size: 11px; color: var(--muted); margin-inline-start: 2px; }
 body:has(.tray:not([hidden])) .pick-hint { top: auto; bottom: 150px; } /* über der offenen Ablage */
 
@@ -292,6 +301,8 @@ body:has(.tray:not([hidden])) .pick-hint { top: auto; bottom: 150px; } /* über 
   background: var(--surface); border-radius: 22px;
   box-shadow: 0 6px 24px rgba(90, 80, 160, .14), 0 1px 3px rgba(90, 80, 160, .08);
 }
+.bar::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; box-shadow: 0 0 10px rgba(40, 60, 110, .13); opacity: 0; transition: opacity var(--tray-move); pointer-events: none; will-change: opacity; } /* zusätzlicher Schatten über der offenen Ablage: nur die Deckkraft ändert sich */
+body:has(#bar-tpl.is-active, #bar-plan.is-active) .bar::after { opacity: 1; }
 @media (min-width: 700px) { .bar { margin-bottom: 32px; } } /* Desktop: Leiste nicht am unteren Rand, die Ansicht darüber wird entsprechend kürzer */
 .bar-btn.is-active { background: var(--seg-track); color: var(--seg-active); }
 .bar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -765,6 +776,7 @@ body:has(.tray:not([hidden])) .pick-hint { top: auto; bottom: 150px; } /* über 
 /* Ziehen markiert eine Zeitspanne statt Text. touch-action: none, damit der Handy-Browser die Geste nach dem Halten nicht als Scrollen übernimmt
    (Wischen zwischen den Seiten läuft über touchstart/touchend und bleibt davon unberührt) */
 .g-body {
+  transition: border-color .3s;
   grid-column: 1 / -1;
   position: relative;
   display: grid;
@@ -962,9 +974,10 @@ main.scroll::-webkit-scrollbar { display: none; }
 /* Kopfzeile mit Schließen-Knopf bleibt beim Scrollen oben stehen */
 .sheet .sh-head, .sheet .tk-top, .sheet .dt-head, .sheet .pn-head { position: sticky; top: 0; z-index: 5; background: var(--sheet); margin: 0 calc(-1 * var(--edge, 16px)); padding: 6px 16px 0; } /* volle Menübreite und bündig am oberen Rand, damit nichts daneben oder darüber durchscheint */
 .sheet .dt-head { top: 12px; padding-top: 10px; margin-top: -4px; padding-bottom: 8px; margin-bottom: -8px; } /* Details: Kopf steht von Anfang an fest (top = sein Platz unter dem Griff), nur der Inhalt läuft darunter durch; unten etwas Luft, damit nichts direkt am Titel abreißt */
-.sheet .dt-head::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 20px; background: var(--sheet); } /* deckt den Streifen über dem Kopf bis zum Rand ab (dort steht der Griff) */
-@media (max-width: 699px) { .sheet .dt-head { top: 10.6px; } } /* Handy (Zoom 1.1): der Kopf liegt etwas tiefer; so bleibt er beim Scrollen genau stehen */
-.detail > .sh-grab { position: sticky; top: 0; z-index: 6; } /* Griff bleibt beim Scrollen an seinem Platz, über der Abdeckung */
+.panel > .pn-head { top: 14px; padding-top: 0; padding-bottom: 10px; margin-bottom: -10px; } /* Fenster (Altlasten, Erledigt …): ebenso, mit Luft unter Titel und Schließen-Knopf */
+.sheet .dt-head::before, .panel > .pn-head::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 26px; background: var(--sheet); } /* deckt den Streifen über dem Kopf bis zum Rand ab (dort steht der Griff) */
+@media (max-width: 699px) { .sheet .dt-head { top: 10.6px; } .panel > .pn-head { top: 12.7px; } } /* Handy (Zoom 1.1): der Kopf liegt etwas tiefer; so bleibt er beim Scrollen genau stehen */
+.detail > .sh-grab, .panel > .sh-grab { position: sticky; top: 0; z-index: 6; } /* Griff bleibt beim Scrollen an seinem Platz, über der Abdeckung */
 .sheet.is-scrolled .dt-head { box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 10%, transparent); } /* gescrollt (detail.js): feine Kante zum Inhalt */
 /* Breit: Menüs stehen mittig im Fenster statt am unteren Rand (schmal bleibt das Bottom-Sheet) */
 @media (min-width: 700px) {
@@ -1076,6 +1089,9 @@ main.scroll::-webkit-scrollbar { display: none; }
 
 /* Fenster aus der Leiste */
 .panel { gap: 10px; }
+.sheet.is-overbar { bottom: var(--pn-bottom, 0); width: calc(100% - 20px); max-height: calc(100% - var(--pn-bottom, 0px) - 24px - env(safe-area-inset-top)); padding-bottom: 26px; border-radius: 26px; overscroll-behavior: contain; } /* Altlasten, Erledigt: endet über dem Menü; unten Luft für den Plus-Knopf */
+body.is-overbar .bar { z-index: 32; }
+.panel > .sh-grab::after { content: ""; position: absolute; inset: -10px -60px; } /* größere Greiffläche für die Maus */
 .pn-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
 .pn-head b { font-size: 17px; font-weight: 600; color: var(--fg); }
 .pn-head .sh-x { position: static; flex: none; width: 36px; height: 36px; }

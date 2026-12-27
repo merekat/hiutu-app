@@ -119,6 +119,32 @@ export function closeLayer(scrim, el, done) {
   b.effect.updateTiming({ fill: "forwards" });
   b.onfinish = () => { done(); a.cancel(); b.cancel(); };
 }
+// Herunterziehen (Touch, schmal; Details und Fenster unter Tasks): ganz oben gescrollt folgt das Fenster dem Finger; weit genug oder schnell gezogen schließt es, sonst federt es zurück.
+// Der Versatz steht in translate, nicht in transform: die Schließ-Animation (transform) setzt so an der Fingerposition an.
+export function pullClose(el, scrim, close) {
+  let pull = null;
+  el.addEventListener("touchstart", e => {
+    pull = e.touches.length === 1 && el.scrollTop <= 0 && matchMedia("(max-width: 699px)").matches && !e.target.closest("input, textarea, select, .rk-wheel") ? { y: e.touches[0].clientY, t: e.timeStamp, dy: 0, on: false } : null;
+  }, { passive: true });
+  el.addEventListener("touchmove", e => {
+    if (!pull) return;
+    const dy = e.touches[0].clientY - pull.y;
+    if (!pull.on) { if (dy < -4 || el.scrollTop > 0) { pull = null; return; } if (dy < 8) return; pull.on = true; pull.y += 8; pull.t = e.timeStamp; }
+    e.preventDefault();
+    pull.dy = Math.max(0, dy - 8); pull.v = pull.dy / Math.max(1, e.timeStamp - pull.t);
+    el.style.translate = `0 ${pull.dy}px`; scrim.style.opacity = String(Math.max(0, 1 - pull.dy / 400));
+  }, { passive: false });
+  el.addEventListener("touchend", () => {
+    if (!pull?.on) { pull = null; return; }
+    const shut = pull.dy > 110 || (pull.dy > 30 && pull.v > .6);
+    pull = null;
+    if (shut) { close(); setTimeout(() => { el.style.translate = scrim.style.opacity = ""; }, 300); return; }
+    const from = el.style.translate;
+    el.style.translate = scrim.style.opacity = "";
+    el.animate([{ translate: from }, { translate: "0 0" }], { duration: 220, easing: "cubic-bezier(.2, .9, .25, 1)" });
+  });
+  el.addEventListener("touchcancel", () => { if (pull?.on) el.style.translate = scrim.style.opacity = ""; pull = null; });
+}
 // Zustand für "Rückgängig" (undo.js): Termine, ausgeblendete Platzhalter, Aufgaben
 export const snap = () => { ensureIds(EXTRA, "e"); ensureIds(TASKS, "t"); return JSON.stringify([EXTRA, [...HIDE], TASKS]); };
 // Rückgängig: mit after (Stand direkt nach der Änderung) nimmt es nur diese Änderung zurück. Was seitdem dazukam oder sich änderte (anderes Gerät, anderer Tab), bleibt.

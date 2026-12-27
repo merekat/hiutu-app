@@ -112,6 +112,7 @@ const DE = {
   link: "link|webseite|website|url|internetseite",
   dot: "punkt",
   imp: "als wichtig markieren|wichtig markieren|als wichtig|ganz wichtig|sehr wichtig|ganz dringend|wichtig|dringend|unbedingt|hohe priorität|mit priorität",
+  impAdj: "(?:(?:sehr|ganz|super|besonders|extrem)\\s+)?(?:wichtige[nrsm]?|dringende[nrsm]?)", // „einen wichtigen Task“ (nur direkt vor Task, Termin …, sonst gehört es zum Titel: „wichtigen Brief abschicken“)
   showCal: "nur im kalender anzeigen|im kalender anzeigen|nur im kalender|nur in den kalender",
   showList: "versteckt|nicht im kalender|nur in der liste|verstecken",
   icon: "mit dem icon|mit icon|mit dem symbol|mit symbol|icon|symbol",
@@ -140,7 +141,7 @@ const DE = {
   corr: "ich sagte doch|ich sagte|ich hab gesagt|ich habe gesagt|sie sagte|ich meinte|ich meine|ich wollte sagen|ich korrigiere|korrigiere|korrektur|nein nein|nein|nee|ne doch|doch lieber|lieber doch|besser gesagt|genauer gesagt|vielmehr|beziehungsweise|bzw|das war falsch|das ist falsch|falsch|stimmt nicht|das stimmt nicht|quatsch|sorry|entschuldigung|verzeihung|ach nein|äh nein|oh nein|halt|stopp|moment|warte|gemeint war|gemeint ist|richtig ist|es muss heißen|muss heißen|es heißt|streich das|vergiss das|ich verbessere|verbesserung|ach so nein|also doch|das heißt|oder besser|oder nein|oder doch|oder nicht",
   not: "nicht|kein|keine|keinen", but: "sondern", neg: "kein|keine|keinen|nicht",
   allDay: "ganztägig|ganztags|den ganzen tag", nextWeek: "nächste woche|kommende woche|nächster woche",
-  titleKw: "der titel ist|der titel lautet|der titel soll|titel ist|titel lautet|titel soll|titel|überschrift|es heißt|nenne es|nenn es|name ist|name",
+  noteEnd: "dem titel|der titel ist|titel ist", dateKw: "mit dem datum|das datum ist|datum ist|am datum", titleKw: "der titel ist|der titel lautet|der titel soll|titel ist|titel lautet|titel soll|titel|überschrift|es heißt|nenne es|nenn es|name ist|name",
   durAfter: "dauern|dauert|lang|dauernd|dauer",
   iconAlias: "ikon|eikon|aikon|heike|eike|haiko|ike",
   eventIn: "einen kalendereintrag|kalendereintrag|ein termin|einen termin|als termin|ist ein termin|termin und kein|terminen|termin",
@@ -194,7 +195,7 @@ const EN = {
   noteLead: "and as a|and as|as a|as|with a|with|add a|and the|the", noteIs: "is|says|should say",
   link: "link|website|url",
   dot: "dot",
-  imp: "important|urgent",
+  imp: "important|urgent", impAdj: "(?:(?:very|really|super)\\s+)?(?:important|urgent)",
   showCal: "only in the calendar|only in calendar|calendar only",
   showList: "hidden|hide it|not in the calendar|only in the list",
   icon: "with the icon|with icon|with the symbol|icon",
@@ -215,7 +216,7 @@ const EN = {
   corr: "i said|no i said|i meant|i mean|what i meant|i wanted to say|correction|no no|no wait|no sorry|nope|sorry|scratch that|make that|change that to|rather|or rather|actually no|that's wrong|wrong|wait|hold on|i correct|let me correct|no actually|actually no|or rather|i mean",
   not: "not", but: "but", neg: "not|no|isn't",
   allDay: "all day|all-day|whole day", nextWeek: "next week",
-  titleKw: "the title is|the title's|the titless|title is|title's|titless|title should be|title|call it|name it|name is",
+  noteEnd: "the title is|the title|title is", dateKw: "with the date|the date is|date is", titleKw: "the title is|the title's|the titless|title is|title's|titless|title should be|title|call it|name it|name is",
   durAfter: "long",
   iconAlias: "eye con|i con|ikon",
   eventIn: "an event|an appointment|as an event|is an event|is an appointment|appointment|event",
@@ -267,7 +268,7 @@ const HE = {
     and: "וגם|גם", lead: "ואז|גם|וגם", tail: "בבקשה|וכו'?|וכדומה", bad: "עם|אצל|של|על|לא|או|בשעה|עד", of: "ל", vav: true },
   link: "קישור|אתר|לינק",
   dot: "נקודה",
-  imp: "חשוב|דחוף",
+  imp: "חשובה|דחופה|חשוב|דחוף",
   showCal: "רק ביומן",
   showList: "מוסתר|לא ביומן|רק ברשימה",
   icon: "עם האייקון|עם אייקון|עם הסמל|עם סמל|אייקון",
@@ -293,11 +294,13 @@ const WORDS = { de: DE, en: EN, he: HE };
 // title, when, where, imp, show, icon, note; "kind" = Steuer- und Füllwort, blass; "" = ungenutzt, normal)
 function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = [] } = {}) {
   const W = WORDS[lang] || DE, src = String(text || "");
-  const low = src.toLowerCase();
+  const O0 = W.order, NOUN = O0 && `(?:${O0.task}|${O0.event}|${O0.any}|tag|test)`, imps = []; // [a, b]: „wichtigen“ vor Task/Termin
+  // im Suchtext durch Leerzeichen ersetzt, damit alle Muster („erstelle einen … Task“) wie ohne das Wort greifen; die Pille kommt am Ende
+  const low = NOUN && W.impAdj ? src.toLowerCase().replace(new RegExp(`${B}(?:${W.impAdj})(?=\\s+(?:(?:neue[nrs]?|new)\\s+)?${NOUN}${E})`, "giu"), (x, at) => { imps.push([at, at + x.length]); return " ".repeat(x.length); }) : src.toLowerCase();
   const claims = []; // [a, b, group]
   const free = (a, b) => !claims.some(([x, y]) => a < y && b > x);
   const claim = (a, b, g) => { if (a < b) claims.push([a, b, g]); };
-  const f = {};
+  const f = imps.length ? { imp: true } : {};
   let kind = null;
   const num = s => { s = s.trim().toLowerCase(); return /^\d+([.,]\d+)?$/.test(s) ? Number(s.replace(",", ".")) : W.num[s]; };
   const NUM = `(\\d+(?:[.,]\\d+)?|${alt(W.num)})`, UNIT = `(${alt(W.unit)})`;
@@ -333,9 +336,9 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
   // Notiz: alles nach dem Schlüsselwort
   // endet vor einem neuen Feld („Notiz … Icon Bücher“, „… als Icon Elefant“) oder vor der nächsten Notiz; die letzte Notiz zählt
   const nLead = W.noteLead ? `(?:(?:${W.noteLead})\\s+)*` : "";
-  const noteStop = re(`[\\s,.;:]+(?:(?:und|dann|also|and|then|ו)\\s+)*${nLead}(?=(?:${[W.icon, W.calKw, W.listKw, W.showCal, W.showList, W.note].filter(Boolean).join("|")})${E})`);
+  const noteStop = re(`[\\s,.;:]+(?:(?:und|dann|also|and|then|ו)\\s+)*${nLead}(?=(?:${[W.icon, W.calKw, W.listKw, W.showCal, W.showList, W.note, W.noteEnd].filter(Boolean).join("|")})${E})`);
   each(`${B}${nLead}(?:${W.note})${E}(?:\\s+(?:${W.noteIs || "$^"})${E})*\\s*:?\\s*(?=\\S)`, m => {
-    const a = m[0].length, rest = low.slice(m.index + a), k = rest.search(noteStop), end = a + (k >= 0 ? k : rest.length), gap = k >= 0 ? rest.slice(k).match(new RegExp(noteStop.source, "iu"))[0].length : 0;
+    const a = m[0].length, tail = lang === "he" ? null : re(`(?<!${B}(?:ist|sind|war|sehr|ganz|super|nicht|is|are|very|not))\\s+(?:${W.imp})(?:\\s+(?:ja|yes))?[\\s.,!]*$`, "iu").exec(low.slice(m.index + a)), rest = low.slice(m.index + a, tail ? m.index + a + tail.index : undefined), k = rest.search(noteStop), /* „Notiz im Edeka, wichtig“: gehört nicht mehr zur Notiz */ end = a + (k >= 0 ? k : rest.length), gap = k >= 0 ? rest.slice(k).match(new RegExp(noteStop.source, "iu"))[0].length : 0;
     const v = src.slice(m.index + a, m.index + end).trim();
     if (!v) return false;
     const cut = cutLines(m.index + a, m.index + end);
@@ -380,6 +383,8 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
     if (I.inf) each(`${B}${and}(?:(?:das|es|bitte)\\s+)*${to}${N}(\\s+(?:${I.inf})${E})`, take);
   }
   if (W.taskAlias) each(`${B}(?:${W.taskAlias})`, m => { kind = f.type = "task"; return [[0, m[0].length, "kind"]]; });
+  if (W.dateKw) each(`${B}(?:${W.dateKw})${E}`, m => [[0, m[0].length, "kind"]]);
+  if (NOUN && lang !== "he") each(`${B}(?:(?:der|die|das|dieser|diese|the|this)\\s+)?(${NOUN})\\s+(?:ist|is)\\s+(?=(?:${W.impAdj}|${W.imp})${E})`, m => [[0, m[0].length, "kind"]]); // „der Task ist wichtig“
   if (W.order) {
     const O = W.order, noun = `(${O.task}|${O.event}|${O.any})${E}`, fill = `(?:(?:${O.fill})\\s+)*`, is = (k, w) => re(`^(?:${k})$`, "iu").test(w);
     const take = m => {
@@ -708,6 +713,17 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
   });
   // „mit dem Titel morgen einkaufen gehen“: direkt dahinter steht schon etwas Erkanntes; dann ist „Titel“ nur das Stichwort und der Titel der Rest
   if (W.titleKw && !named_) each(`${B}(?:${W.titleKw})${E}\\s*:?\\s+`, m => claims.some(([x]) => x === m.index + m[0].length) ? [[0, m[0].length, "kind"]] : false);
+  imps.forEach(([, b]) => { // „das ist ein sehr wichtiger Task …“: das Wort dahinter ist nie der Titel
+    const m = re(`^\\s+(?:(?:neue[nrs]?|new)\\s+)?(${NOUN})${E}`, "iu").exec(low.slice(b)); if (!m || !free(b, b + m[0].length)) return;
+    claim(b, b + m[0].length, "kind"); if (!f.type && !re(`^(?:${O0.any})$`, "iu").test(m[1])) kind = re(`^(?:${O0.event})$`, "iu").test(m[1]) ? "event" : "task";
+  });
+  // „wichtigen“ als eigene Pille: aus dem Stück herauslösen, in dem es steckt
+  imps.forEach(([a, b]) => {
+    const k = claims.findIndex(([x, y]) => x <= a && y >= b);
+    if (k < 0) return claim(a, b, "imp");
+    const [x, y, g] = claims[k];
+    claims.splice(k, 1); claim(x, a, g); claim(a, b, "imp"); claim(b, y, g);
+  });
   // Titel: was übrig ist, ohne Füllwörter
   claims.sort((x, y) => x[0] - y[0]);
   const segs = [], titleParts = [];

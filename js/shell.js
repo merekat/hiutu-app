@@ -426,6 +426,9 @@ function crossfadeTray(oldRow) {
   oldRow.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: "ease-out", fill: "forwards" }).onfinish = () => { oldRow.remove(); $tray.style.position = ""; };
   row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 60, easing: "ease-out", fill: "backwards" });
 }
+// Höhe von der Oberkante des Menüs bis zum Bildschirmrand: so weit reicht die weiße Fläche der Ablage hinter das Menü (style.css, body::before)
+const measureUnder = () => document.body.style.setProperty("--under", Math.ceil(innerHeight - document.querySelector(".bar").getBoundingClientRect().top) + "px");
+addEventListener("resize", () => { if (trayOpen) measureUnder(); });
 function openTray(mode) {
   if (sheetOpen || detailOpen) return;
   if (trayOpen) { // anderer Inhalt: nur umschalten
@@ -438,6 +441,7 @@ function openTray(mode) {
   if (tabs.findIndex(t => t.getAttribute("aria-selected") === "true") !== 1) show("week");
   closeMonth(true);
   trayOpen = true; trayMode = mode;
+  measureUnder();
   renderTray();
   $tray.hidden = false;
   syncBarTray();
@@ -458,7 +462,6 @@ function trayAnim(open) {
   if (reduced()) { $tray.hidden = !open; return relayout(); }
   $tray.hidden = false;
   const h = $tray.getBoundingClientRect().height, m = parseFloat(getComputedStyle($tray).marginTop), ease = "cubic-bezier(.2,.8,.2,1)", o = { duration: 300, easing: "cubic-bezier(.45,0,.2,1)", fill: "none" }; // Ease-in-out: kein langes Auslaufen unter 1 px/Frame (dort rastet alles einzeln ein)
-  $tray.style.overflow = "hidden";
   const hs = open ? [0, h] : [h, 0], ms = open ? [0, m] : [m, 0]; // Außenabstand mitanimieren, sonst springt der Kalender am Ende um 4 px
   // nur Höhe + Abstand animieren (kein opacity/transform auf der Ablage: das legt eine eigene Ebene an, die am Ende mit einem Pixelversatz verschwindet)
   const a = $tray.animate([{ height: hs[0] + "px", marginTop: ms[0] + "px" }, { height: hs[1] + "px", marginTop: ms[1] + "px" }], o);
@@ -469,7 +472,7 @@ function trayAnim(open) {
     if (el.dataset.h !== undefined) el.style.height = `max(${minEventH()}px, calc(${el.dataset.h}% - 2px))`;
   });
   if (!open) { $tray.style.height = "0px"; $tray.style.marginTop = "0px"; } // nach dem Ausfahren nicht kurz wieder aufspringen
-  a.onfinish = a.oncancel = () => { $tray.style.overflow = ""; $tray.style.height = ""; $tray.style.marginTop = ""; done(); };
+  a.onfinish = a.oncancel = () => { $tray.style.height = ""; $tray.style.marginTop = ""; done(); };
 }
 let downInBar = false;
 document.addEventListener("pointerdown", e => { downInBar = !!e.target.closest(".tray, .bar"); }, true);

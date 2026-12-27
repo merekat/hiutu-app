@@ -238,6 +238,11 @@ function unitTests() {
       eq("Sprache: „der sich … wiederholt“, „löschen löschen“, Task als „Tag/Test“ verhört, gezählte Subtasks", ["erstelle einen Termin morgen der sich alle zwei Tage wiederholt im Kalender Arbeit erinnere mich 15 Minuten früher an der Titel ist essen gehen um 12 Uhr löschen löschen", "erstelle einen Tag essen gehen morgen um 13 Uhr der sich jährlich wiederholt im Kalender Finanzen", "erstelle einen Test sign in in der Liste", "Zahnarzt morgen um 12 Uhr im Kalender Xaver", "erstelle einen Task mit dem Titel essen gehen subtask 1 Hund rausbringen subtas 2 anrufen und drittens einkaufen gehen", "Fotos löschen", "erstelle einen Test für die Schüler"].map(V),
         ["event|Essen gehen|2d|||drop", "task|Essen gehen|yearly|||", "task|Sign in||||", "event|Zahnarzt||||", "task|Essen gehen|||- Hund rausbringen\n- Anrufen\n- Einkaufen gehen|", "task|Fotos löschen||||", "|Test für die Schüler||||"]);
     }
+    { // „wichtigen Task“ (Protokoll vom Handy, 27.12.2026 14:41)
+      const V = (t, l = "de") => { const r = P(t, l); return [r.kind, r.f.title || "", r.f.imp ? "wichtig" : "", r.f.note || ""].join("|"); };
+      eq("Sprache: „einen wichtigen Task“ setzt Wichtig, „wichtigen Brief“ bleibt Titel", [V("erstelle einen wichtigen Tag morgen um 13 Uhr mit dem Titel Cornflakes kaufen mit Notiz im Edeka wichtig ja ich sagte der Task ist wichtig"), V("erstelle einen wichtigen Tag mit dem Datum 31.12.2026 um 7 Uhr mit der Notiz Cornflakes kaufen und dem Titel einkaufen"), V("wichtige Aufgabe Milch kaufen"), V("das ist ein sehr wichtiger Task Milch kaufen"), V("ein wichtiger Termin morgen um 10 Uhr Zahnarzt"), V("wichtigen Brief abschicken"), V("Task Reifen wechseln Notiz die Schrauben sind wichtig"), V("create an important task buy milk", "en")],
+        ["task|Cornflakes kaufen|wichtig|im Edeka", "task|Einkaufen|wichtig|Cornflakes kaufen", "task|Milch kaufen|wichtig|", "task|Milch kaufen|wichtig|", "event|Zahnarzt|wichtig|", "task|Wichtigen Brief abschicken||", "task|Reifen wechseln||die Schrauben sind wichtig", "task|Buy milk|wichtig|"]);
+    }
     eq("Sprache: Straße klein geschrieben ist ein Ort", [P("Zahnarzt in der burgsdorfstraße 2 morgen um 9").f.loc, P("Bahnhof abholen morgen um 9").f.loc], ["burgsdorfstraße 2", undefined]);
     eq("Geburtstage: Vorgabe 9 Uhr + Vortag, zurück wieder Startzeit; eigene Wahl bleibt", (() => { const a = { notify: 0 }, b = { notify: 15 }; bdayNotify(a, true); const x = a.notify; bdayNotify(a, false); bdayNotify(b, true); return [x, a.notify, b.notify]; })(), [[0, 1440], 0, 15]);
     eq("Sprache: „15 Uhr 30“", P("Treffen um 15 Uhr 30 im Café").f, { start: "15:30", loc: "Café", title: "Treffen" });
@@ -1027,6 +1032,18 @@ async function uiTests() {
     TASKS.push(...add);
     try { const ids = trayTasks().map(t => t.id); if (ids.includes("tz1") || ids.includes("tz3") || !ids.includes("tz2")) throw new Error("Ablage: " + ids.filter(i => i.startsWith("tz")).join(",")); }
     finally { add.forEach(t => TASKS.splice(TASKS.indexOf(t), 1)); }
+  });
+  await step("Ablage im Plan: volle Breite, weiße Fläche reicht bis zum Bildschirmrand, Chips starten an der Kalenderkante", async () => {
+    show("week", 0, true);
+    const btn = document.getElementById("bar-tpl"), tray = document.querySelector(".tray");
+    if (tray.hidden) btn.click();
+    try {
+      tray.getAnimations().forEach(x => x.finish());
+      const t = tray.getBoundingClientRect(), box = getComputedStyle(document.body, "::before"), top = innerHeight - parseFloat(box.height);
+      if (Math.abs(t.width - document.documentElement.clientWidth) > 1) throw new Error("Breite " + t.width);
+      if (Math.abs(t.top - top) > 1.5) throw new Error("Fläche beginnt bei " + top + ", Ablage bei " + t.top);
+      if (box.position !== "fixed" || box.bottom !== "0px") throw new Error("Fläche endet nicht am Bildschirmrand");
+    } finally { btn.click(); tray.getAnimations().forEach(x => x.finish()); }
   });
   await step("Strg+1/2/3 wechselt den Reiter", () => {
     const sel = () => [...document.querySelectorAll('[role="tab"]')].findIndex(t => t.getAttribute("aria-selected") === "true");

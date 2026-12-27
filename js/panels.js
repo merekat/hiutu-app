@@ -8,6 +8,7 @@ import {
   layerOpen,
   mins,
   mondayOf,
+  pullClose,
   sameDay,
   saveTasks,
   setTasks,
@@ -39,7 +40,7 @@ import { offerUndo } from "undo";
 import { T_END, T_START } from "views";
 // Welche Symbole die Leiste zeigt, steuert style.css über .bar[data-view] (gesetzt in show()).
 const $pscrim = Object.assign(document.createElement("div"), { className: "scrim", hidden: true });
-const $panel = Object.assign(document.createElement("section"), { className: "sheet panel", hidden: true });
+const $panel = Object.assign(document.createElement("section"), { className: "sheet panel is-overbar", hidden: true });
 document.body.append($pscrim, $panel);
 export let panelOpen = false, panelKind = null;
 const staleMin = () => getSetting("staleMin", 3); // ab so vielen Tagen automatischem Nachrücken gilt eine Aufgabe als Altlast (Einstellung)
@@ -52,7 +53,7 @@ export function openPanel(kind) {
   if (panelOpen) { if (panelKind === kind) return closePanel(); panelKind = kind; renderPanel(); markBar(); return; }
   closeTray(); closeMonth(true);
   panelKind = kind; panelOpen = true;
-  renderPanel(); markBar();
+  renderPanel(); markBar(); overBar();
   $pscrim.hidden = $panel.hidden = false;
   layerOpen("panel", () => closePanel());
   if (!reduced()) {
@@ -64,10 +65,15 @@ function closePanel() {
   if (!panelOpen) return;
   panelOpen = false; panelKind = null; markBar();
   layerClosed("panel");
-  const done = () => { if (!panelOpen) $pscrim.hidden = $panel.hidden = true; };
+  const done = () => { if (!panelOpen) { $pscrim.hidden = $panel.hidden = true; overBar(); } };
   if (reduced()) return done();
   closeLayer($pscrim, $panel, done);
 }
+// Das Menü bleibt sichtbar und bedienbar: Es liegt vor dem abgedunkelten Hintergrund, das Fenster endet darüber
+const $bar = document.querySelector(".bar");
+const overBar = () => { document.body.classList.toggle("is-overbar", panelOpen); if (panelOpen) $panel.style.setProperty("--pn-bottom", Math.round(innerHeight - $bar.getBoundingClientRect().top + 8) + "px"); };
+addEventListener("resize", () => { if (panelOpen) overBar(); });
+$bar.addEventListener("pointerdown", e => { if (panelOpen && e.target.closest("button") && !e.target.closest("#bar-stale, #bar-done")) closePanel(); }, true); // Suche, Plus: erst das Fenster schließen
 const markBar = () => [["stale", "#bar-stale"], ["done", "#bar-done"]].forEach(([k, s]) => document.querySelector(s)?.classList.toggle("is-active", panelOpen && panelKind === k));
 $pscrim.addEventListener("click", closePanel);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && panelOpen && !sheetOpen) closePanel(); });
@@ -78,6 +84,7 @@ document.getElementById("bar-done").addEventListener("click", () => openPanel("d
 let panelDragY = null;
 $panel.addEventListener("pointerdown", e => { panelDragY = e.target.closest(".sh-grab") ? e.clientY : null; });
 document.addEventListener("pointerup", e => { if (panelDragY != null && e.clientY - panelDragY > 50) closePanel(); panelDragY = null; });
+pullClose($panel, $pscrim, closePanel); // Handy: von überall herunterziehen
 
 // Ansicht dahinter nach einer Änderung neu zeichnen
 const refreshBehind = () => { const v = tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view; v === "future" ? refreshTasks() : show(v, 0, true); };

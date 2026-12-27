@@ -4,237 +4,95 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sketch</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="design.css">
 <style>
-/* Skizze: Notiz im Termin. Das Anlege-Fenster der App, Wiederholen als Knopf im halb breiten Datumsfeld, Von und Bis als ein Feld daneben, die frei gewordene Zeile gehört der Notiz. Bei Tasks ist „Anzeigen“ das Auge im Titel neben dem Stern.
-   Frühere Skizzen stehen in der Git-Historie: Monat im Plan und drei Entwürfe zur Notiz „git show c6f009e:sketch.html“, Task-Anzahl „git show 127567d:sketch.html“, Widgets „git show 6390931:sketch.html“, Teamup-Kontingent „git show 5f7a8f8:sketch.html“. */
-html { height: auto; overflow: auto; background: var(--bg); }
-html:not([data-design="sonnenaufgang"]) body { display: block; height: auto; max-width: none; overflow: visible; padding: 16px 16px 60px; }
-.pg { max-width: 412px; margin: 0 auto; padding: 0; overflow: visible; }
-.cur .sh-tools .tk-star { position: relative; inset: auto; transform: none; width: 32px; height: 32px; } .is-voice .sh-titlebox .sh-title { padding-inline-end: 88px; } /* Auge und Stern stehen genau dort, wo beim Termin Ort und Link stehen */
-.rp.is-rep6 .rp-i { padding-block: 7px; } /* sechs Einträge: passen so ins Fenster, ohne unten abgeschnitten zu werden */
-.cur .tk-star:not(.is-on) { color: var(--muted); } /* gleiche Farbe wie das Auge */
-/* Das Fenster mit den Klassen der App, nur im Fluss der Seite statt darüber; in der echten Breite (Handy randlos, breit 560px) */
-.sheet.cur { position: relative; inset: auto; z-index: 0; max-height: none; width: auto; margin-inline: -16px; }
-@media (min-width: 700px) { .sheet.cur { width: 560px; margin-inline: calc(50% - 280px); } }
-/* Wiederholen als Knopf rechts im Datumsfeld, wie Ort und Link im Titel */
-.dt-f { position: relative; min-width: 0; } .dt-f .sh-fbtn { padding-inline-end: 40px; } .dt-f .sh-fbtn span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .dt-f .is-rep { color: var(--vx-where-f); }
-.d3 { display: grid; grid-template-columns: calc(50% - 4px) minmax(0, 1fr); gap: 8px; }
-/* Uhrzeit: ein Feld, zwei Knöpfe (Von – Bis); die Zeit, die gerade gestellt wird, ist groß, die andere kleiner und grau (Ruhe: Von groß). Das Zeitrad steht unter dem ganzen Feld */
-.tm.sh-fbtn { display: grid; grid-template-columns: auto 1fr; gap: 0; padding: 0; }
-.tm button { display: flex; flex-direction: column; gap: 1px; align-items: flex-start; min-width: 0; padding: 6px 11px; text-align: start; border-radius: inherit; } .tm span { white-space: nowrap; }
-.tm [data-time="start"] { padding-inline-end: 0; } .tm [data-time="start"] span { width: 0; } .tm [data-time="start"] b { min-width: 2.7em; } .tm [data-time="end"] { padding-inline-start: 7px; } /* feste Breite: der Strich bleibt beim Größentausch stehen */
-.tm-dash { flex: none; width: 12px; height: 1.5px; margin-inline-end: 7px; border-radius: 1px; background: var(--muted); } /* langer Strich, gezeichnet statt getippt: sitzt genau auf der Mittellinie */
-.tm [data-time="end"] span { padding-inline-start: 19px; } /* „+1 Tag“ steht über der Zeit, nicht über dem Strich */
-.tm b { overflow: visible; display: flex; align-items: center; height: 1.4em; line-height: 1.4; } .tm small { font-size: 1em; line-height: 1; transform-origin: 0 50%; } /* beide Zeiten und das Zeichen auf einer Mittellinie, auch bei verschiedener Größe */ .tm .is-low small { font-size: .88em; color: var(--muted); } .tm [aria-expanded="true"] :is(b, small) { color: var(--seg-active); }
-.d3 + .tp { left: auto; right: auto; inset-inline: calc(50% + 4px) 0; }
-.d3 + .rp:not(.is-custom) { inset-inline: 0 auto; } /* unter dem Datumsfeld statt am rechten Rand */
-.cur .tk-note.is-low { height: 49px; min-height: 0; padding-block: 4px; line-height: 1.35; } /* so hoch wie eine Feldreihe: das Fenster bleibt so groß wie heute */
-/* Umschalter: getippt oder gesprochen */
-.pg-sw { display: flex; width: max-content; margin: 0 auto 14px; padding: 3px; border-radius: 12px; background: var(--seg-track); }
-.pg-sw button { min-width: 44px; height: 44px; padding: 0 12px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--muted); } .pg-sw [aria-pressed="true"] { background: var(--seg-active); color: #fff; font-weight: 600; }
-/* Gesprochen: Sprechblase der App (style.css .is-voice), hier im Fluss der Seite */
-.sheet.cur.is-voice { margin-inline: -4px; } @media (min-width: 700px) { .sheet.cur.is-voice { width: 440px; margin-inline: calc(50% - 220px); } }
-.cur .vx-live { cursor: pointer; }
-.tm .vx-auto { display: inline-block; flex: none; box-sizing: content-box; padding: 0 4px; border: 2px solid var(--sheet); border-radius: 999px; background: var(--seg-track); color: var(--muted); font-size: 7.5px; font-weight: 600; font-style: normal; line-height: 10px; letter-spacing: 0; text-transform: none; } /* Ende ergänzt (eine Stunde), nicht gesagt */
-.tm b .vx-auto { position: relative; top: -16px; margin-inline-start: -15px; } .tm.is-next b .vx-auto { margin-inline-start: 4px; } /* an der Ecke oben rechts der Endzeit; mit „+1 Tag“ darüber ein Stück weiter */
-.cur .sh-opts:has(.is-auto) { padding-top: 12px; margin-top: -10px; } .cur .sh-opts .vx-ok.is-auto { top: -10px; inset-inline-end: -10px; height: 10px; padding: 0 4px; font-size: 7.5px; line-height: 10px; } /* verdeckt das Wort im Chip nicht */
-/* Wiederholen: Flieder wie Ort und Link, ohne Haken; Punkt an derselben Stelle wie dort */
-.dt-f .sh-tool.is-set::after { top: 4px; inset-inline-end: 1px; } .is-voice .dt-f .sh-tools { translate: -7px 0; } .is-voice .sh-titlebox .sh-tools { translate: -14px 0; } .cur .sh-titlebox .sh-tool.is-set::after { top: 4px; inset-inline-end: 2px; } /* gesprochen etwas nach innen: neben dem Haken an der Ecke bleibt der Punkt ganz sichtbar */
+/* Skizze: Abgrenzung der Leiste (Vorlagen, Tasks) vom Menü, das Menü liegt vorn; 0 = App. Im Rahmen läuft die echte App mit den eigenen Daten; Ziehen und Anlegen sind gesperrt.
+   Frühere Skizzen stehen in der Git-Historie: neues Eingabefenster „git show 1d366bb:sketch.html“, Monat im Plan „git show c6f009e:sketch.html“, Widgets „git show 6390931:sketch.html“ */
+html { height: 100%; background: var(--bg); }
+html:not([data-design="sonnenaufgang"]) body { display: flex; flex-direction: column; align-items: center; gap: 10px; height: 100%; max-width: none; overflow: hidden; padding: 10px 0 0; }
+.pg-row { flex: none; display: flex; gap: 10px; }
+.pg-sw { display: flex; padding: 3px; border-radius: 12px; background: var(--seg-track); }
+.pg-sw button { min-width: 44px; height: 44px; padding: 0 12px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.pg-sw [aria-pressed="true"] { background: var(--seg-active); color: #fff; font-weight: 600; }
+iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); }
+@media (min-width: 700px) { iframe:not(.is-wide) { flex: 0 1 844px; width: 390px; margin-bottom: 16px; border-radius: 28px; box-shadow: 0 0 0 1px var(--rim), 0 18px 50px rgba(40, 60, 110, .14); } }
+@media (max-width: 699px) { #width { display: none; } }
 </style>
 </head>
 <body>
-<main class="pg">
-<div class="pg-sw" role="group" aria-label="Eingabe"><button data-x="0">Getippt</button><button data-x="1">Gesprochen</button></div>
-<div id="out"></div>
-</main>
-<script type="importmap">{ "imports": { "core": "data:text/javascript,export const pad2 = n => String(n).padStart(2, '0')" } }</script>
-<script type="module">
-import { initWheels, pickRow, ROW, wheelHTML, wheelInput } from "./js/wheel.js"; // das Zeitrad der App
-const $o = document.getElementById("out");
-let kind = "task";
-let place = "", url = ""; // gesagter Ort und Link
-let dateText = { event: "So, 27. Dez.", task: "Kein Datum" }, taskTime = "Keine";
-const LISTS = [["Alltag", "#4fb3bb"], ["Arbeit", "#8d93a3"], ["Sport", "#4471c4"], ["Finanzen", "#e5b30e"], ["Shopping", "#1fb0b4"], ["Geschenke", "#f0803c"]];
-const SHOWS = ["Überall", "Nur Kalender", "Versteckt"];
-let show = SHOWS[0], list = "Alltag", showOpen = false; // showOpen: Auswahl unter dem Auge
-const showHTML = () => `<div class="rp">${SHOWS.map(t => `<button type="button" class="rp-i${t === show ? " is-on" : ""}" data-show="${t}">${t}</button>`).join("")}</div>`;
+<div class="pg-row">
+  <div class="pg-sw" id="variant" role="group" aria-label="Vorschlag"><button data-x="0">0</button><button data-x="1">1</button></div>
+  <div class="pg-sw" id="width" role="group" aria-label="Breite"><button data-x="0">Handy</button><button data-x="1">Breit</button></div>
+</div>
+<iframe id="app" src="index.html" title="App"></iframe>
 
-// ---------- Fenster (Markup wie renderSheet in sheet.js) ----------
-const ICONS = `<button type="button" class="sh-ic"><svg class="ic-svg" viewBox="0 0 448 512" aria-hidden="true"><path d="M256.5-32a56 56 0 1 1 0 112 56 56 0 1 1 0-112zM123.6 176c-3.3 0-6.2 2-7.4 5L94.2 235.9c-6.6 16.4-25.2 24.4-41.6 17.8s-24.4-25.2-17.8-41.6l21.9-54.9C67.7 129.9 94.1 112 123.6 112l97.3 0c28.5 0 54.8 15.1 69.1 39.7l32.8 56.3 61.6 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-61.6 0c-22.8 0-43.8-12.1-55.3-31.8l-10-17.1-20.7 70.4 75.4 22.6c27.7 8.3 41.8 39 30.1 65.5L285.7 509c-7.2 16.2-26.1 23.4-42.2 16.2s-23.4-26.1-16.2-42.2l49.2-110.8-95.9-28.8c-32.7-9.8-52-43.7-43.7-76.8l22.7-90.6-35.9 0zm-8 181c13.3 14.9 30.7 26.3 51.2 32.4l4.7 1.4-6.9 19.3c-5.8 16.3-16 30.8-29.3 41.8L52.9 519.8c-13.6 11.2-33.8 9.3-45-4.3s-9.3-33.8 4.3-45l82.4-67.9c4.5-3.7 7.8-8.5 9.8-13.9L115.6 357z"></path></svg></button><button type="button" class="sh-ic"><svg class="ic-svg" viewBox="0 0 477 512" aria-hidden="true"><path d="M2.2 371.5L0.0 381.2L0.4 391.0L3.5 399.8L9.7 408.2L19.0 415.7L26.9 418.8L38.0 419.7L46.4 418.3L52.6 415.3L59.2 410.0L107.3 365.3L123.3 349.0L133.9 336.2L153.3 301.7L155.1 300.0L156.4 300.8L160.4 378.1L160.4 397.1L155.9 399.4L152.4 399.8L149.8 401.1L146.2 401.6L123.7 408.6L118.4 409.5L72.9 422.8L67.6 425.4L60.5 431.6L52.6 442.2L47.3 456.3L45.9 465.2L45.9 474.9L47.3 482.8L49.5 489.0L53.9 497.0L61.4 504.5L70.2 509.3L81.7 512.0L95.4 512.0L102.9 510.7L104.3 509.8L107.8 509.8L237.7 482.0L380.8 512.0L399.4 511.6L410.0 507.6L416.1 503.6L422.3 497.4L428.1 486.4L430.3 475.8L430.3 462.5L429.4 457.2L424.1 442.6L417.9 433.8L410.0 426.3L400.2 421.4L319.0 398.9L315.4 395.8L317.6 356.5L317.6 343.2L318.5 341.0L319.0 315.4L319.8 312.8L319.8 301.7L321.2 300.0L322.9 301.3L341.9 334.9L356.1 352.1L373.3 369.3L420.1 412.6L429.4 418.3L437.3 419.7L444.4 419.7L456.3 416.6L461.6 413.0L470.5 403.8L474.0 397.6L476.7 387.0L476.2 379.0L474.5 372.4L470.5 364.9L397.1 291.6L361.8 229.7L360.9 229.3L345.5 201.0L329.1 174.1L318.5 164.8L306.1 158.6L287.1 153.3L274.8 152.0L272.6 151.1L246.9 149.8L213.4 150.2L188.6 152.8L187.3 153.7L176.3 155.9L167.9 159.0L160.8 162.6L152.4 168.8L146.7 174.9L79.5 291.1L7.5 363.1ZM235.0 0.0L218.7 2.7L209.0 6.2L196.1 13.7L188.2 20.3L178.5 32.2L171.0 47.3L167.4 61.0L167.0 76.0L168.3 87.0L173.2 100.7L179.4 111.8L184.2 117.9L191.7 125.5L203.7 133.9L215.1 138.3L217.8 140.0L226.6 141.8L238.6 142.7L249.6 141.8L258.4 140.0L260.2 138.7L272.1 134.3L282.3 127.7L292.4 117.9L300.8 105.6L307.9 87.5L309.2 78.2L309.2 65.4L307.0 52.1L300.8 37.1L291.6 23.9L282.7 15.5L273.0 8.8L262.0 4.0L246.1 0.4Z"></path></svg></button><button type="button" class="sh-ic"><svg class="ic-svg" viewBox="0 0 640 512" aria-hidden="true"><path d="M96 112c0-26.5 21.5-48 48-48s48 21.5 48 48l0 112 256 0 0-112c0-26.5 21.5-48 48-48s48 21.5 48 48l0 16 16 0c26.5 0 48 21.5 48 48l0 48c17.7 0 32 14.3 32 32s-14.3 32-32 32l0 48c0 26.5-21.5 48-48 48l-16 0 0 16c0 26.5-21.5 48-48 48s-48-21.5-48-48l0-112-256 0 0 112c0 26.5-21.5 48-48 48s-48-21.5-48-48l0-16-16 0c-26.5 0-48-21.5-48-48l0-48c-17.7 0-32-14.3-32-32s14.3-32 32-32l0-48c0-26.5 21.5-48 48-48l16 0 0-16z"></path></svg></button><button type="button" class="sh-ic"><svg class="ic-svg" viewBox="0 0 512 512" aria-hidden="true"><path d="M160 32H214C232 32 244 44 244 62V104C244 128 228 146 206 150L202 300A16 16 0 0 0 232 304C244 236 296 200 352 208C420 218 466 282 482 340C486 350 486 360 482 370C474 392 456 404 432 406L182 424C132 426 100 400 94 358C88 300 100 200 124 110L132 70C138 46 146 32 160 32Z"></path></svg></button><button type="button" class="sh-ic"><svg class="ic-svg" viewBox="0 0 576 512" aria-hidden="true"><path d="M368 96a48 48 0 1 0 0-96 48 48 0 1 0 0 96zm27.2 64l-61.8-48.8c-17.3-13.6-41.7-13.8-59.1-.3l-83.1 64.2c-30.7 23.8-28.5 70.8 4.3 91.6L256 305.1 256 416c0 17.7 14.3 32 32 32s32-14.3 32-32l0-128c0-10.7-5.3-20.7-14.2-26.6L263 232.9 323.3 184.4 364 217c5.7 4.5 12.7 7 20 7l64 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-52.8 0zM112 512a112 112 0 1 0 0-224 112 112 0 1 0 0 224zm352 0a112 112 0 1 0 0-224 112 112 0 1 0 0 224z"></path></svg></button><button type="button" class="sh-ic"><svg class="ic-svg" viewBox="0 0 640 512" aria-hidden="true"><path d="M552 152a56 56 0 1 0 -112 0 56 56 0 1 0 112 0zM293.4 198.2l-88.6 73.9c1.1 0 2.2-.1 3.3-.1 33.1-.2 66.3 10.2 94.4 31.4 22.1 16.6 29.1 16.6 51.2 0 27.5-20.7 59.9-31.2 92.4-31.4 4.8 0 9.7 .2 14.5 .6-8.3-30-24.3-57.7-46.8-80.2-18.4-18.4-40.6-32.7-65-41.8l-68.6-25.7c-27.4-10.3-58-7.5-83.1 7.6l-53.5 32.1c-15.2 9.1-20.1 28.7-11 43.9s28.7 20.1 43.9 11L230 187.3c8.4-5 18.6-5.9 27.7-2.5l35.7 13.4zm110 181.9c21.3-16.1 49.9-16.1 71.2 0 19 14.4 41.9 28.2 67.2 33.3 26.5 5.4 54.3 .8 80.7-19.1 10.6-8 12.7-23 4.7-33.6s-23-12.7-33.6-4.7c-14.9 11.2-28.6 13.1-42.3 10.3-14.9-3-30.9-11.9-47.8-24.6-38.4-29-90.5-29-129 0-24 18.1-40.7 26.3-54.5 26.3s-30.5-8.2-54.5-26.3c-38.4-29-90.5-29-129 0-21.6 16.3-41.3 25.8-58.9 25.7-9.6-.1-19.9-3-31.2-11.5-10.6-8-25.6-5.9-33.6 4.7S7 386.3 17.6 394.3c19.1 14.4 39.4 21 59.8 21.1 33.9 .2 64.3-17.4 88.1-35.3 21.3-16.1 49.9-16.1 71.2 0 24.2 18.3 52.3 35.9 83.4 35.9s59.1-17.7 83.4-35.9z"></path></svg></button>`;
-const BELL = `<svg class="ic-svg" viewBox="0 0 448 512" aria-hidden="true"><path d="M224 0c-17.7 0-32 14.3-32 32l0 3.2C119 50 64 114.6 64 192l0 21.7c0 48.1-16.4 94.8-46.4 132.4L7.8 358.3C2.7 364.6 0 372.4 0 380.5 0 400.1 15.9 416 35.5 416l376.9 0c19.6 0 35.5-15.9 35.5-35.5 0-8.1-2.7-15.9-7.8-22.2l-9.8-12.2C400.4 308.5 384 261.8 384 213.7l0-21.7c0-77.4-55-142-128-156.8l0-3.2c0-17.7-14.3-32-32-32zM162 464c7.1 27.6 32.2 48 62 48s54.9-20.4 62-48l-124 0z"></path></svg>`;
-const LINK = `<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"></path></svg>`;
-const STAR = `<svg viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"></path></svg>`;
-// Wiederholen: Auswahl und „Eigene“ wie rpHTML und rpClick in sheet.js, hier nur zum Ausprobieren (Datum = Sonntag)
-const REP = ["Täglich", "Wöchentlich", "Monatlich", "Jährlich"], UNIT = { d: ["Tag", "Tage", "Täglich"], w: ["Woche", "Wochen", "Wöchentlich"], m: ["Monat", "Monate", "Monatlich"] }, DAYS = "Mo Di Mi Do Fr Sa So".split(" ");
-let rep = "", own = null, repOpen = false, repOwn = false; // rep: Vorgabe; own: eigene Regel { n, u, days, last }
-const repText = () => own ? (own.n === 1 ? UNIT[own.u][2] : `Alle ${own.n} ${UNIT[own.u][1]}`) + (own.u === "w" && own.days.join() !== "So" ? ": " + DAYS.filter(d => own.days.includes(d)).join(", ") : own.u === "m" && own.last ? ": letzter Tag" : "") : rep;
-function repHTML() {
-  const chip = (k, t, on) => `<button type="button" class="rc-chip${on ? " is-on" : ""}" data-own="${k}">${t}</button>`;
-  if (!repOwn) return `<div class="rp is-rep6"><button type="button" class="rp-i${repText() ? "" : " is-on"}" data-rep="">Nie</button>${REP.map(r => `<button type="button" class="rp-i${!own && rep === r ? " is-on" : ""}" data-rep="${r}">${r}</button>`).join("")}<button type="button" class="rp-i${own ? " is-on" : ""}" data-own="open">Eigene</button></div>`;
-  return `<div class="rp is-custom"><div class="rc-head"><button type="button" class="st-back" data-own="back" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>Eigene</b></div><div class="rc">
-    <div class="rc-n"><span>Alle</span><button type="button" data-own="dec" aria-label="Weniger">−</button><b>${own.n}</b><button type="button" data-own="inc" aria-label="Mehr">+</button></div>
-    <div class="rc-u">${Object.entries(UNIT).map(([u, l]) => chip("u" + u, l[own.n === 1 ? 0 : 1], own.u === u)).join("")}</div>
-    ${own.u === "w" ? `<div class="rc-d">${DAYS.map(d => chip("w" + d, d, own.days.includes(d))).join("")}</div>` : own.u === "m" ? `<div class="rc-d">${chip("last", "Letzter Tag des Monats", own.last)}</div>` : ""}</div></div>`;
-}
-function ownClick(k) {
-  if (k === "open") { own ||= { n: rep === "Jährlich" ? 12 : 1, u: { Täglich: "d", Monatlich: "m", Jährlich: "m" }[rep] || "w", days: ["So"], last: false }; repOwn = true; }
-  else if (k === "back") repOwn = false;
-  else if (k === "inc") own.n = Math.min(99, own.n + 1);
-  else if (k === "dec") own.n = Math.max(1, own.n - 1);
-  else if (k === "last") own.last = !own.last;
-  else if (k[0] === "u") own = { n: own.n, u: k[1], days: ["So"], last: false };
-  else { const d = k.slice(1), rest = own.days.filter(x => x !== d); own.days = rest.length === own.days.length ? [...rest, d] : rest.length ? rest : own.days; } // mindestens ein Tag bleibt
-}
-// Die Wiederholung steht in der kleinen Zeile über dem Datum (daneben ist bei halber Breite kein Platz)
-const dateField = (date, ...more) => `<div class="sh-anchor"><div class="d3"><div class="dt-f"><button type="button" class="sh-fbtn"><span${repText() ? ` class="is-rep"` : ""}>${repText() || "Datum"}</span><b>${date}</b></button>
-    <div class="sh-tools"><button type="button" class="sh-tool${repOpen ? " is-open" : ""}${repText() ? " is-set" : ""}" data-repeat aria-label="Wiederholen" aria-expanded="${repOpen}">${`<svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 00-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 004-4v-1"/></svg>`}</button></div></div>${more.join("")}</div>${repOpen ? repHTML() : tpOpen && kind === "event" ? `<div class="tp">${wheelHTML(time[tpOpen])}<button type="button" class="tp-ok">Fertig</button></div>` : ""}</div>`;
-// Von und Bis in einem Feld; tpOpen: welche Zeit das Rad gerade stellt
-const time = { start: "09:00", end: "10:00" }, toMin = t => t.slice(0, 2) * 60 + +t.slice(3), toTime = m => [m / 60 | 0, m % 60].map(n => String(n).padStart(2, "0")).join(":");
-let tpOpen = null, tpCol = "h"; // tpCol: Spalte, die die Pfeiltasten steuern
-const isNext = () => time.end > "00:00" && time.end < time.start, endDay = () => isNext() ? "+1 Tag" : "\u00a0"; // über Mitternacht
-const bigTime = () => tpOpen || "start"; // die große der beiden Zeiten
-const timeBtn = (k, name, label, pre = "") => `<button type="button" data-time="${k}"${bigTime() === k ? "" : ' class="is-low"'} aria-label="${name}" aria-expanded="${tpOpen === k}"><span>${label}</span><b>${pre}<small>${time[k]}</small></b></button>`;
-const timeField = () => `<div class="sh-fbtn tm${tpOpen ? " is-open" : ""}${isNext() ? " is-next" : ""}">${timeBtn("start", "Von", "Uhrzeit")}${timeBtn("end", "Bis", endDay(), `<i class="tm-dash" aria-hidden="true"></i>`)}</div>`;
-function pickTime(col, idx) { // wie applyTime in sheet.js: Beginn ändern lässt die Dauer stehen, das Ende wandert mit
-  const old = time[tpOpen], v = String(col.children[idx].dataset.v).padStart(2, "0"), dur = (toMin(time.end) - toMin(time.start) + 1440) % 1440 || 60;
-  if (auto.has(tpOpen)) { auto.delete(tpOpen); said.add(tpOpen); $o.querySelector(".vx-auto")?.remove(); } // von Hand korrigiert: gilt als bestätigt
-  time[tpOpen] = col.dataset.k === "h" ? v + old.slice(2) : old.slice(0, 3) + v;
-  if (tpOpen === "start") time.end = toTime((toMin(time.start) + dur) % 1440);
-  [...col.children].forEach((c, i) => c.classList.toggle("is-sel", i === idx));
-  $o.querySelector('[data-time="start"] small').textContent = time.start; $o.querySelector('[data-time="end"] small').textContent = time.end; $o.querySelector('[data-time="end"] span').textContent = endDay(); $o.querySelector(".tm").classList.toggle("is-next", isNext());
-}
-const markCol = () => $o.querySelectorAll(".tp-col").forEach(c => c.classList.toggle("is-active", c.dataset.k === tpCol));
-wheelInput($o);
-// Benachrichtigung wie notifChips, ncPopHTML und ncAddValue in sheet.js: mehrere Zeiten wählbar, eigene über „+ Andere Zeit“
-const LEADS = new Map([[0, "Startzeit"], [5, "5 Min."], [15, "15 Min."], [30, "30 Min."], [60, "1 Stunde"], [1440, "1 Tag"], [10080, "1 Woche"]]);
-let leads = [0], ncOpen = false;
-const leadText = n => LEADS.get(n) || (n % 10080 === 0 ? n / 10080 + " Wochen" : n % 1440 === 0 ? n / 1440 + " Tage" : n % 60 === 0 ? n / 60 + " Stunden" : n + " Min.");
-const leadChips = () => `<button type="button" class="sh-chip${leads.length ? "" : " is-on"}" data-lead="">Keine</button>${[...new Set([...LEADS.keys(), ...leads])].sort((a, b) => a - b).map(v => `<button type="button" class="sh-chip${leads.includes(v) ? " is-on" : ""}" data-lead="${v}">${leadText(v)}</button>`).join("")}<button type="button" class="sh-chip${ncOpen ? " is-open" : ""}" data-nc="add" aria-expanded="${ncOpen}"><span aria-hidden="true">+</span>Andere Zeit</button>`;
-const ncHTML = () => `<div class="ip nc-pop"><div class="ip-row"><input class="ip-in nc-in" type="number" min="1" inputmode="numeric" aria-label="Wie lange vorher"><div class="nc-seg">${[["Min.", 1], ["Std.", 60], ["Tage", 1440]].map(([l, f]) => `<button type="button" class="${f === 60 ? "is-on" : ""}" data-unit="${f}">${l}</button>`).join("")}</div><button type="button" class="nc-ok" data-nc="ok">Hinzufügen</button></div></div>`;
-const leadTouched = () => { if (auto.delete("notify")) say("notify"); }; // von Hand geändert: aus „auto“ wird ein Haken
-function ncAdd() {
-  const inp = $o.querySelector(".nc-in"), v = Math.round(inp.value * $o.querySelector("[data-unit].is-on").dataset.unit);
-  if (!(v > 0)) { inp.classList.add("is-bad"); return inp.focus(); }
-  leadTouched(); leads = [...new Set([...leads, v])]; ncOpen = false; draw();
-  $o.querySelector(`[data-lead="${v}"]`).scrollIntoView({ inline: "nearest", block: "nearest" });
-}
-function current() {
-  const task = kind === "task", f = (l, t) => `<button type="button" class="sh-fbtn"><span>${l}</span><b>${t}</b></button>`;
-  const cals = [["Privat", "#7fd1b9"], ["Sport", "#8ab4f8"], ["Arbeit", "#c9ccd3"], ["Seminare", "#a9aeb9"], ["Reisen", "#f2c35b"], ["Geburtstage", "#f7c52d"]].map(([n, c], i) => `<button type="button" class="sh-chip is-cal${i ? "" : " is-on"}" data-cal="${n}" style="--c:${c}">${n}</button>`);
-  const lists = LISTS.map(([n, c]) => `<button type="button" class="sh-chip${n === list ? " is-on" : ""}" data-tlist="${n}" style="--lc:${c}"><i style="--c:${c}"></i>${n}</button>`);
-  const eye = task ? `<button type="button" class="sh-tool${showOpen ? " is-open" : ""}${show === "Überall" ? "" : " is-set"}" data-eye aria-label="Anzeigen: ${show}" aria-expanded="${showOpen}"><svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/>${show === "Versteckt" ? `<path d="M4.5 4.5l15 15"/>` : ""}</svg></button>` : "";
-  const tools = task ? `<div class="sh-tools">${eye}<button type="button" class="tk-star" aria-label="Wichtig">${STAR}</button></div>` : `<div class="sh-tools"><button type="button" class="sh-tool${place ? " is-set" : ""}" aria-label="${place ? "Ort: " + place : "Ort"}"><svg viewBox="0 0 24 24">${place ? `<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>` : `<circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>`}</svg></button><button type="button" class="sh-tool${url ? " is-set" : ""}" aria-label="${url ? "Link: " + url : "Link"}">${LINK}</button></div>`;
-  return `<div class="sheet cur ${mode ? "is-voice" : "sheet-top"}"><div class="sh-grab"></div>
-    <div class="sh-head"><div class="sh-seg"><button type="button" data-kind="event"${task ? "" : ` class="is-on"`}>Termin</button><button type="button" data-kind="task"${task ? ` class="is-on"` : ""}>Tasks</button></div><button type="button" class="sh-x" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    ${mode ? liveHTML() : ""}
-    <div class="sh-anchor"><div class="sh-titlebox"><input class="sh-title" placeholder="Titel" maxlength="60" autocomplete="off" aria-label="Titel">${tools}</div>${task && showOpen ? showHTML() : ""}</div>
-    <div class="sh-cals">${(task ? lists : cals).join("")}</div>
-    ${task ? dateField(dateText.task, `<div class="t-time">${f("Uhrzeit", taskTime)}</div>`) : dateField(dateText.event, timeField())}
-    ${task ? `<div class="tk-notebox"><textarea class="tk-note" placeholder="Notiz" rows="2" maxlength="600" style="height: 114.5px; color: var(--fg)" aria-label="Notiz"></textarea></div>` : `<div class="sh-notify-block sh-anchor"><div class="sh-lbl">Benachrichtigung</div><div class="sh-cals sh-opts">${leadChips()}</div>${ncOpen ? ncHTML() : ""}</div><div class="tk-notebox"><textarea class="tk-note is-low" placeholder="Notiz" rows="2" maxlength="600" style="color: var(--fg)" aria-label="Notiz"></textarea></div>`}
-    <div class="sh-iconrow"><label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" placeholder="Icon suchen" autocomplete="off"></label><div class="sh-strip"><button type="button" class="sh-ic sh-auto is-on${task ? "" : " is-empty"}"><svg class="sh-auto-frame" aria-hidden="true"><rect pathLength="130"/></svg><span class="sh-auto-i">${task ? BELL : "·"}</span><small>Auto</small></button>${ICONS}</div></div>
-    <button type="button" class="sh-save">Speichern</button></div>`;
-}
-// ---------- Gesprochen: der Satz läuft ein, jedes erkannte Feld bestätigt sich ----------
-// Teil: [Text, Gruppe wie in style.css (.vx-…), Wirkung]; „jeden“ ist lila wie das Feld Wiederholen, der Wochentag blau wie das Datum; said = gesagte Felder, auto = ergänzte
-let mode = 1, heard = 0, turn = 0, playT = 0, said = new Set(), auto = new Set(), popped = new Set();
-const setT = (a, b) => { time.start = a; time.end = b; };
-const REC = {
-  event: [
-    [["Zahnarzt", "title", () => say("title", "Zahnarzt")], ["jeden", "where"], ["Donnerstag", "when", () => { dateText.event = "Do, 31. Dez."; rep = "Wöchentlich"; say("date"); say("rep"); }], ["um 15 Uhr", "when", () => { setT("15:00", "16:00"); say("start"); auto.add("end").add("notify"); }], ["bei", ""], ["Praxis Weber", "where", () => { place = "Praxis Weber"; }], ["Link", ""], ["weber-zahnarzt.de", "where", () => { url = "weber-zahnarzt.de"; }], ["Notiz", ""], ["Röntgenbilder mitbringen", "note", () => say("note", "Röntgenbilder mitbringen")]],
-    [["Zahnarzt", "title", () => say("title", "Zahnarzt")], ["jeden", "where"], ["Donnerstag", "when", () => { dateText.event = "Do, 31. Dez."; rep = "Wöchentlich"; say("date"); say("rep"); }], ["von 15 bis 16:30 Uhr", "when", () => { setT("15:00", "16:30"); say("start"); say("end"); auto.add("notify"); }], ["bei", ""], ["Praxis Weber", "where", () => { place = "Praxis Weber"; }], ["Link", ""], ["weber-zahnarzt.de", "where", () => { url = "weber-zahnarzt.de"; }], ["Notiz", ""], ["Röntgenbilder mitbringen", "note", () => say("note", "Röntgenbilder mitbringen")]]],
-  task: [
-    [["Wocheneinkauf", "title", () => say("title", "Wocheneinkauf")], ["jeden", "where"], ["Samstag", "when", () => { dateText.task = "Sa, 2. Jan."; rep = "Wöchentlich"; say("date"); say("rep"); }], ["folgende Sachen mitbringen", ""], ["Milch", "note", () => say("note", "- Milch")], ["Brot", "note", () => say("note", "- Milch\n- Brot")], ["Eier", "note", () => say("note", "- Milch\n- Brot\n- Eier")]], // ohne Uhrzeit: das Feld bleibt auf „Keine“, ohne Haken
-    [["Wocheneinkauf", "title", () => say("title", "Wocheneinkauf")], ["jeden", "where"], ["Samstag", "when", () => { dateText.task = "Sa, 2. Jan."; rep = "Wöchentlich"; say("date"); say("rep"); }], ["um 10 Uhr", "when", () => { taskTime = "10:00"; say("start"); }], ["folgende Sachen mitbringen", ""], ["Milch", "note", () => say("note", "- Milch")], ["Brot", "note", () => say("note", "- Milch\n- Brot")], ["Eier", "note", () => say("note", "- Milch\n- Brot\n- Eier")]]] };
-const texts = { title: "", note: "" }, sentence = () => REC[kind][turn % REC[kind].length];
-function say(k, text) { said.add(k); auto.delete(k); if (text != null) texts[k] = text; }
-const liveHTML = () => `<div class="vx-live${heard < sentence().length ? " is-rec" : ""}" data-again role="button" tabindex="0" aria-label="Noch einmal sprechen"><span class="vx-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span><p class="vx-txt">${sentence().slice(0, heard).map(([t, g]) => g ? `<span class="vx-${g}">${t}</span>` : t).join(" ") || `<span class="vx-hint">Ich höre zu …</span>`}</p></div>`;
-function reset() { // Ausgangswerte wie beim Öffnen
-  clearTimeout(playT); heard = 0; said.clear(); auto.clear(); popped.clear(); rep = ""; own = null; leads = [0]; setT("09:00", "10:00"); taskTime = "Keine"; dateText = { event: "So, 27. Dez.", task: "Kein Datum" };
-  texts.title = texts.note = place = url = ""; repOpen = showOpen = ncOpen = false; tpOpen = null; $o.innerHTML = "";
-}
-function play() {
-  reset(); draw();
-  const all = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const next = () => {
-    const [, , fn] = sentence()[heard++]; fn?.();
-    if (heard < sentence().length && all) return next();
-    draw();
-    $o.querySelector(".sh-title").value = texts.title; $o.querySelector(".tk-note").value = texts.note;
-    if (heard < sentence().length) playT = setTimeout(next, 750);
-  };
-  if (all) next(); else playT = setTimeout(next, 700);
-}
-const OK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>`;
-function confirm() { // Bestätigungen an die Felder setzen
-  if (!mode) return;
-  const $ = q => $o.querySelector(q), t = kind === "task", late = !t && auto.has("end");
-  const put = (k, host, g) => { if (!said.has(k) || !host) return; host.insertAdjacentHTML("beforeend", `<i class="vx-ok" data-g="${g}">${OK}</i>`); if (popped.has(k)) host.lastElementChild.style.animation = "none"; popped.add(k); };
-  put("title", $(".sh-titlebox"), "title"); put("date", $(".dt-f"), "when");
-  put("start", t ? $(".t-time .sh-fbtn") : $(".tm"), "when"); put("note", $(".tk-notebox"), "note");
-  if (late) $('[data-time="end"] b').insertAdjacentHTML("beforeend", '<em class="vx-auto">auto</em>');
-  if (!t) $o.querySelectorAll("[data-lead].is-on").forEach(c => { // Startzeit folgt aus dem gesagten Beginn: „auto“; von Hand gewählt: Haken, wie in der App
-    if (!auto.has("notify")) return put("notify", c, "when");
-    c.insertAdjacentHTML("beforeend", '<i class="vx-ok is-auto">auto</i>');
-    if (popped.has("auto")) c.lastElementChild.style.animation = "none";
-    popped.add("auto");
-  });
-}
-let drawn = null, big = bigTime();
-function draw() {
-  const old = [".sh-title", ".tk-note"].map(q => [q, $o.querySelector(q)?.value]); // Getipptes bleibt beim Neuzeichnen stehen
-  const rows = kind === drawn ? [...$o.querySelectorAll(".sh-cals")].map(x => x.scrollLeft) : []; drawn = kind; // Chip-Reihen bleiben, wo sie waren
-  $o.innerHTML = current();
-  $o.querySelectorAll(".sh-cals").forEach((x, i) => { x.scrollLeft = rows[i] || 0; });
-  $o.querySelector(".nc-in")?.focus({ preventScroll: true });
-  if (big !== bigTime()) { // Größen tauschen: gleitend statt springend
-    big = bigTime();
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) $o.querySelectorAll(".tm small").forEach(x => x.animate([{ transform: `scale(${x.closest(".is-low") ? 1 / .88 : .88})` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.3, 1.6, .5, 1)" }));
-  }
-  confirm();
-  const live = $o.querySelector(".vx-live"); if (live) live.scrollTop = live.scrollHeight; // neuester Text bleibt sichtbar
-  document.querySelectorAll("[data-x]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.x === mode));
-  const which = tpOpen; initWheels($o, pickTime, col => tpOpen === which && col.isConnected); markCol();
-  old.forEach(([q, t]) => { if (t) $o.querySelector(q).value = t; });
+<style id="css" media="not all">
+/* Alle: Aufbau wie 0, kein Verlauf (die Reihe läuft bis zur Kante der Karte, unter dem Plus-Knopf durch; ganz gescrollt steht der letzte Chip davor), Chips eckiger */
+html:not([data-tray="0"]) .tray { overflow: hidden; }
+html:not([data-tray="0"]) .tray .tray-row { margin-inline-end: 0; padding-inline-end: 84px; -webkit-mask-image: none; mask-image: none; }
+html:not([data-tray="0"]) .tray .task-chip { border-radius: var(--ds-r-card, 12px); } /* Vorlagen wie die Termine in der Agenda */
+html:not([data-tray="0"]) .tray .task-chip:not([data-tpl]) { border-radius: var(--ds-r-task, 9px); } /* Tasks wie die Tasks in der Agenda */
+/* 1: weiße Reihe über die ganze Bildschirmbreite, direkt unter dem Kalender (ohne Lücke), läuft hinter dem Menü bis nach unten durch; die Chips laufen am Bildschirmrand hinaus statt an einer Kartenkante. Das Menü liegt als Karte davor, mit zartem Schatten */
+html[data-tray="1"] { --row-h: 54px; --move: .3s cubic-bezier(.45, 0, .2, 1); --tint: .2s; --tint-wait: .22s; --in: .12s; } /* Dauer und Kurve wie trayAnim (shell.js) */
+html[data-tray="1"] .tray { width: 100%; max-width: none; margin-top: -8px; /* hebt den Innenabstand der Ansicht auf */ border-radius: 0; background: none; box-shadow: none; position: relative; z-index: 5; overflow: clip !important; overflow-clip-margin: 16px; /* Pillen laufen unter die Menükante statt knapp darüber abgeschnitten zu werden */ }
+/* Auf und zu: eine einzige weiße Fläche von der Leiste bis zum Bildschirmrand. Sie bleibt stehen und wechselt nur ihre Hintergrundfarbe, damit neben und unter dem Menü keine Farbkante wandert. Die Pillen haben keinen eigenen Versatz: Die Höhe der Ablage (trayAnim) schiebt Kalenderkante und Pillen gemeinsam, sie kommen also gleichzeitig an.
+   Maßgeblich ist der markierte Knopf, der schon beim Tippen wechselt, nicht das hidden am Ende */
+html[data-tray="1"] body::before { content: ""; position: fixed; inset-inline: 0; bottom: 0; height: calc(var(--under) + var(--row-h)); z-index: 5; background-color: transparent; transition: background-color var(--tint) ease-out; pointer-events: none; }
+html[data-tray="1"] .tray .tray-row { opacity: 0; transition: opacity var(--move); }
+html[data-tray="1"] body:has(#bar-tpl.is-active, #bar-plan.is-active)::before { background-color: var(--ds-bar-bg, var(--sheet)); transition-delay: var(--tint-wait); } /* erst weiß, wenn die Pillen oben sind; beim Schließen sofort zurück */
+html[data-tray="1"] body:has(#bar-tpl.is-active, #bar-plan.is-active) .tray-row { opacity: 1; transition-duration: var(--in); }
+@starting-style { html[data-tray="1"] body:has(#bar-tpl.is-active, #bar-plan.is-active) .tray-row { opacity: 0; } }
+html[data-tray="1"] .tray .tray-row ~ .tray-row, html[data-tray="1"] .tray .tray-row:has(~ .tray-row) { transition: none; } /* Wechsel zwischen Vorlagen und Tasks: nur überblenden (crossfadeTray) */
+html[data-tray="1"] body .tray + .bar, html[data-tray="1"] body .tray:not([hidden]) + .bar { border-radius: var(--ds-r-bar, 22px); box-shadow: var(--ds-bar-shadow); }
+/* Schatten des Menüs: eigene Ebene, nur die Deckkraft ändert sich */
+html[data-tray="1"] .bar::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; box-shadow: 0 0 10px rgba(40, 60, 110, .13); opacity: 0; transition: opacity var(--move); pointer-events: none; will-change: opacity; }
+html[data-tray="1"] body:has(#bar-tpl.is-active, #bar-plan.is-active) .bar::after { opacity: 1; }
+/* unterer Rand des Rasters: entfällt an der weißen Leiste, die letzte Stundenlinie direkt darüber bleibt */
+html[data-tray="1"] .g-body { transition: border-color .3s; }
+html[data-tray="1"] body:has(#bar-tpl.is-active, #bar-plan.is-active) .g-body { border-bottom-color: transparent; }
+@media (min-width: 700px) { html[data-tray="1"] { --row-h: 72px; } html[data-tray="1"] .tray .tray-row { justify-content: safe center; padding-inline-end: 12px; padding-bottom: 28px; } }
+@media (prefers-reduced-motion: reduce) { html[data-tray="1"] { --move: 0s; --tint: 0s; --tint-wait: 0s; --in: 0s; } html[data-tray="1"] .g-body { transition: none; } }
+</style>
+
+<script type="module">
+const $app = document.getElementById("app"), get = (k, d) => sessionStorage.getItem("sk2-" + k) ?? d;
+let v = get("variant", "1"), wide = get("width", "0");
+if (!document.querySelector(`#variant [data-x="${v}"]`)) v = "1"; // gemerkte Nummer aus einer früheren Fassung
+function paint() {
+  for (const [id, x] of [["variant", v], ["width", wide]]) document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.x === x));
+  $app.classList.toggle("is-wide", wide === "1");
+  const d = $app.contentDocument;
+  if (d?.querySelector(".tray")) { d.documentElement.dataset.tray = v; $app.contentWindow.dispatchEvent(new Event("resize")); } // der Plan rastet auf die neue Höhe ein
 }
 document.addEventListener("click", e => {
-  const q = a => e.target.closest(`[data-${a}]`); let b;
-  if ((b = q("x"))) { mode = +b.dataset.x; if (mode) return play(); reset(); return draw(); }
-  if (q("again")) { turn++; return play(); }
-  if (e.target.closest(".tp-i")) return pickRow(e.target.closest(".tp-i"));
-  if (e.target.closest(".tp") && !e.target.closest(".tp-ok")) return;
-  if ((b = q("unit"))) { $o.querySelectorAll("[data-unit]").forEach(x => x.classList.toggle("is-on", x === b)); return $o.querySelector(".nc-in").focus(); }
-  if (q("nc")?.dataset.nc === "ok") return ncAdd();
-  if (e.target.closest(".nc-pop")) return;
-  const hadTp = tpOpen, hadNc = ncOpen; tpOpen = null; ncOpen = false;
-  if (q("nc")) { ncOpen = !hadNc; showOpen = repOpen = false; return draw(); }
-  if ((b = q("lead"))) { const v = b.dataset.lead; leadTouched(); leads = v === "" ? [] : leads.includes(+v) ? leads.filter(x => x !== +v) : [...leads, +v]; showOpen = repOpen = false; return draw(); }
-  if ((b = q("time"))) { tpOpen = hadTp === b.dataset.time ? null : b.dataset.time; showOpen = repOpen = false; return draw(); }
-  if (q("eye")) { showOpen = !showOpen; repOpen = false; return draw(); }
-  if ((b = q("show"))) { show = b.dataset.show; showOpen = false; return draw(); }
-  if ((b = q("tlist"))) { list = b.dataset.tlist; showOpen = repOpen = false; return draw(); }
-  const was = showOpen; showOpen = false;
-  if (q("repeat")) { repOpen = !repOpen; repOwn = false; return draw(); }
-  if ((b = q("rep"))) { rep = b.dataset.rep; own = null; if (!rep) said.delete("rep"); repOpen = false; return draw(); }
-  if ((b = q("own"))) { ownClick(b.dataset.own); return draw(); }
-  b = q("kind");
-  if (b) { kind = b.dataset.kind; if (mode) { turn = 0; return play(); } }
-  if (b || was || hadTp || hadNc || repOpen && !e.target.closest(".rp")) { repOpen = false; draw(); }
+  const b = e.target.closest(".pg-sw button"); if (!b) return;
+  const id = b.parentElement.id;
+  if (id === "variant") v = b.dataset.x; else wide = b.dataset.x;
+  sessionStorage.setItem("sk2-" + id, b.dataset.x); paint();
 });
-document.addEventListener("keydown", e => {
-  if (e.key === "Enter" && e.target.matches(".nc-in")) return ncAdd();
-  if (e.key === "Escape" && (repOpen || showOpen || tpOpen || ncOpen)) { repOpen = showOpen = ncOpen = false; tpOpen = null; return draw(); }
-  if (!tpOpen || e.target.matches("input, textarea")) return; // offenes Zeitrad: Pfeile stellen, Enter schließt
-  if (e.key === "Enter") { e.preventDefault(); tpOpen = null; return draw(); }
-  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { tpCol = e.key === "ArrowLeft" ? "h" : "m"; return markCol(); }
-  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], col = $o.querySelector(`.tp-col[data-k="${tpCol}"]`);
-  if (step) { e.preventDefault(); col.scrollTo({ top: (Math.round(col.scrollTop / ROW) + step) * ROW, behavior: "smooth" }); }
-});
-play();
+const EXAMPLES = [["Steuererklärung abgeben", true], ["Paket zurückschicken"], ["Geschenk für Mama besorgen"], ["Batterien"], ["Fahrrad reparieren"]]; // nur, wenn keine offenen Tasks da sind
+async function setup() {
+  const w = $app.contentWindow, d = w.document, [{ show }, { iconHTML, iconFor }] = await Promise.all(["shell", "icons"].map(n => w.eval(`import("${n}")`)));
+  d.head.append(Object.assign(d.createElement("style"), { textContent: document.getElementById("css").textContent }));
+  const $tray = d.querySelector(".tray");
+  new w.MutationObserver(() => $tray.querySelectorAll(".tray-row").forEach(row => {
+    if (row.querySelector(".tray-empty")) row.innerHTML = EXAMPLES.map(([t, imp]) => `<button type="button" class="task-chip${imp ? " is-imp" : ""}"><i>${iconHTML(iconFor({ title: t, calendar: "Tasks" }))}</i>${t}</button>`).join("");
+  })).observe($tray, { childList: true, subtree: true });
+  d.documentElement.dataset.tray = v;
+  show("week", 0, true);
+  d.getElementById("bar-tpl").click();
+  // Nur ansehen: Scrollen in der Leiste und die Knöpfe 2 und 3 gehen, alles andere nicht (sonst würde die Skizze echte Daten ändern)
+  ["pointerdown", "mousedown", "touchstart", "click", "contextmenu", "keydown"].forEach(n => w.addEventListener(n, e => {
+    if (e.target.closest?.("#bar-tpl, #bar-plan")) return;
+    e.stopImmediatePropagation(); if (n === "click" || n === "keydown" || n === "contextmenu") e.preventDefault();
+  }, { capture: true, passive: false }));
+  d.addEventListener("wheel", e => { const r = e.target.closest?.(".tray-row"); if (r) r.scrollLeft += e.deltaY || e.deltaX; }, { passive: true });
+  const under = () => d.documentElement.style.setProperty("--under", Math.ceil(w.innerHeight - d.querySelector(".bar").getBoundingClientRect().top) + "px"); under(); w.addEventListener("resize", under);
+  paint();
+}
+const t = setInterval(() => { const d = $app.contentDocument; if (d?.querySelector(".tray") && d.querySelector(".g-body, .agenda, .tasks")) { clearInterval(t); setup(); } }, 60);
+paint();
 </script>
 </body>
 </html>

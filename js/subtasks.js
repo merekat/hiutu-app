@@ -80,4 +80,9 @@ export function writeNote(t, text, list) {
   const shown = keep.filter(r => pull("- " + r.raw).text), subs = readNote(t.note).subs.slice(-shown.length || Infinity);
   setDone(t, subs.filter((x, i) => shown[i]?.done).map(x => x.key));
 }
+// Task src wird Subtask von t: Titel als neue Zeile (seine Notiz dahinter, Links und Nummern bleiben so antippbar), danach seine eigenen Subtasks samt Haken. Datum, Wiederholung und Uhrzeit von src entfallen
+export function nestTask(t, src) {
+  const own = readNote(src.note), raw = [src.title, ...own.rest.split("\n").map(x => x.trim()).filter(Boolean)].join(" – ");
+  writeNote(t, readNote(t.note).rest, [...subRows(t), { raw, done: false }, ...subRows(src)]);
+}
 export const splitPaste = text => text.split("\n").map(x => x.trim().replace(BUL, "")).filter(Boolean);

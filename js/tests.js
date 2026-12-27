@@ -44,7 +44,7 @@ import {
   closeLayers,
   longPart
 } from "core";
-import { doneSubs, readNote, subCount, subRows, toggleSub, writeNote } from "subtasks";
+import { doneSubs, nestTask, readNote, subCount, subRows, toggleSub, writeNote } from "subtasks";
 import { cutTime, detailOpen, leadText, openDetail, sameEntries, taskEvent } from "detail";
 import { wheelHTML } from "wheel";
 import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, signedUp, takeActions } from "notify";
@@ -917,6 +917,36 @@ async function uiTests() {
     if (order() !== "incba" || c.pos >= b.pos) throw new Error("Reihenfolge " + order());
     const keep = c.pos; placeTask(b, [c, a], 1); // b zwischen c und a: nur b ändert sich
     if (c.pos !== keep || !(c.pos < b.pos && b.pos < a.pos)) throw new Error("Nachbarn geändert");
+  });
+  await step("Task in einen Task schieben: Titel, Notiz und eigene Subtasks kommen mit", () => {
+    const show = t => readNote(t.note).subs.map(x => (doneSubs(t).has(x.key) ? "x " : "") + x.t).join("|");
+    const t = { id: "n1", title: "Einkauf", note: "am Samstag\n- Milch\n- Brot", subs: { done: ["Milch"] } };
+    nestTask(t, { id: "n2", title: "Baumarkt", note: "- Schrauben\n- Dübel", subs: { done: ["Dübel"] } });
+    if (show(t) !== "x Milch|Brot|Baumarkt|Schrauben|x Dübel" || readNote(t.note).text !== "am Samstag") throw new Error(show(t));
+    const u = { id: "n3", title: "Alltag", note: "eine Notiz" };
+    nestTask(u, { id: "n4", title: "Praxis anrufen", note: "030 1234567" });
+    const r = readNote(u.note);
+    if (show(u) !== "Praxis anrufen" || r.text !== "eine Notiz" || r.refs[0]?.of !== "Praxis anrufen") throw new Error(JSON.stringify(r));
+  });
+  await step("Task in einen Task ziehen: verweilen macht ihn zum Subtask, schnell sortiert um", async () => {
+    const l = TASK_LISTS[0], tk = ["a", "b", "c"].map((x, i) => ({ id: "nz" + x, title: "Ziehen " + x, done: false, list: l, important: true, pos: -9e9 + i, ...(x === "c" ? { due: isoDay(new Date()) } : {}) }));
+    const before = snap(), row = x => document.querySelector(`.imp-box[data-box="Wichtig"] .imp-row[data-id="nz${x}"]`);
+    TASKS.push(...tk); show("future", 0, true); await sleep(50);
+    const drag = async wait => {
+      const s = row("c").getBoundingClientRect(), z = row("a").getBoundingClientRect(), x = s.left + 80, ev = (type, y) => new PointerEvent(type, { bubbles: true, pointerType: "mouse", pointerId: 1, clientX: x, clientY: y, button: 0, buttons: 1 });
+      row("c").querySelector(".task-title").dispatchEvent(ev("pointerdown", s.top + s.height / 2));
+      for (const y of [s.top + s.height / 2 - 10, z.top + z.height / 2 - 2]) document.dispatchEvent(ev("pointermove", y));
+      await sleep(wait); const lit = !!document.querySelector(".imp-row.is-nest");
+      document.dispatchEvent(ev("pointerup", z.top + z.height / 2 - 2));
+      return lit;
+    };
+    try {
+      if (await drag(0) || !TASKS.some(t => t.id === "nzc") || !(tk[2].pos < tk[0].pos)) throw new Error("schnell: nicht umsortiert");
+      tk[2].pos = -9e9 + 5; show("future", 0, true); await sleep(400);
+      if (!await drag(500) || TASKS.some(t => t.id === "nzc") || readNote(TASKS.find(t => t.id === "nza").note).subs[0]?.t !== "Ziehen c") throw new Error("verweilen: kein Subtask");
+      document.querySelector(".undo button").click(); await sleep(50);
+      if (!TASKS.some(t => t.id === "nzc") || TASKS.find(t => t.id === "nza").note) throw new Error("Rückgängig stellt den Task nicht her");
+    } finally { restoreSnap(before); show("future", 0, true); }
   });
   await step("Vorschlagslisten: Geschenke standardmäßig aus, Alltag an", () => { if (suggestsList("Geschenke") || !suggestsList("Alltag")) throw new Error("falscher Standard"); });
   await step("Anzeigen: „Nur Kalender“ und „Versteckt“ stehen in der Liste hinter dem Augen-Symbol, „Überall“ offen", () => {

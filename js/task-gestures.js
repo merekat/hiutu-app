@@ -1,14 +1,16 @@
-// Tasks: eine Zeile in eine andere Listen-Box ziehen oder innerhalb ihrer Box (und Gruppe) umsortieren
+// Tasks: eine Zeile in eine andere Listen-Box ziehen, innerhalb ihrer Box (und Gruppe) umsortieren oder in einen anderen Task schieben (wird dessen Subtask)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
-import { EXTRA, saveExtra, saveTasks, snap, TASKS } from "core";
+import { esc, EXTRA, saveExtra, saveTasks, setTasks, snap, TASKS } from "core";
 import { applyGhost, dragTilt, lastDragEnd, markDragEnd } from "dnd";
 import { $view } from "dom";
 import { T } from "i18n";
 import { reduced } from "sheet";
+import { nestTask } from "subtasks";
 import { listName, META_LIST, placeTask, rankOf, refreshTasks, snapshotRows } from "tasks";
 import { offerUndo } from "undo";
 // Touch: kurz halten, dann ziehen. Maus: senkrecht ziehen. Auf "Wichtig" abgelegt = als wichtig markieren, auf eine Liste = Liste wechseln,
-// in derselben Box = an die Stelle der Linie (nur innerhalb der Gruppe: wichtig, übrige, versteckte; tasks.js rankOf).
+// in derselben Box = an die Stelle der Linie (nur innerhalb der Gruppe: wichtig, übrige, versteckte; tasks.js rankOf),
+// kurz über der Mitte eines Tasks verweilen = in diesen Task (die Zeile leuchtet auf).
 export let taskGestureUntil = 0; // kurz nach einem Ziehen keinen Klick auf die Zeile auswerten
 let tg = null;
 export const taskDragging = () => tg?.mode === "drag"; // solange eine Zeile gezogen wird, blättert Wischen nicht von Liste zu Liste (shell.js)
@@ -102,25 +104,69 @@ function tgAutoScroll(from, y) {
   };
   requestAnimationFrame(step);
 }
+// In einen Task schieben: der Finger bleibt NEST_MS über der mittleren Hälfte einer Zeile. Schnelles Ziehen darüber hinweg sortiert weiter nur um
+const NEST_MS = 280;
+function tgNest(box, from, x, y) {
+  const t = tgItem(tg.row)?.task;
+  if (!box || !t) return null;
+  const inside = (top, h) => y > top + h / 4 && y < top + h * 3 / 4;
+  let row;
+  if (box === from) { // eigene Box: Lage ohne Lücke, wie beim Umsortieren
+    const sr = tg.sc.getBoundingClientRect(), st = sr.top - tg.sc.scrollTop;
+    row = y < sr.top || y > sr.bottom ? null : [...tg.nat].find(([r, n]) => r.offsetParent && inside(st + n.top, n.h))?.[0];
+  } else {
+    row = document.elementFromPoint(x, y)?.closest(".imp-row");
+    const r = row?.getBoundingClientRect();
+    if (r && !inside(r.top, r.height)) row = null;
+  }
+  const o = row && tgItem(row)?.task;
+  return o && o !== t && !row.dataset.busy ? row : null;
+}
+function tgSetNest(row) {
+  if (row !== tg.over) { // neue Zeile: erst nach kurzem Verweilen
+    clearTimeout(tg.nestTimer); tg.over = row; tg.nestOk = false;
+    if (row) tg.nestTimer = setTimeout(() => { if (tg?.mode !== "drag" || tg.over !== row) return; tg.nestOk = true; navigator.vibrate?.(8); tgDragMove(tg.lx, tg.ly); }, NEST_MS);
+  }
+  const nest = tg.nestOk ? row : null;
+  if (nest === tg.nest) return;
+  tg.nest?.classList.remove("is-nest"); nest?.classList.add("is-nest"); tg.nest = nest;
+  tg.ghost.classList.toggle("is-nesting", !!nest);
+}
 function tgDragMove(x, y) {
   tg.lx = x; tg.ly = y;
   const from = tg.row.closest(".imp-box");
   // etwas unterhalb des Fingers, damit das Ziel sichtbar bleibt; Neigung wie im Plan je nach Lage in der Liste (links nach rechts, rechts nach links)
   applyGhost(tg, `translate(${x - tg.gx}px, ${y - tg.gy + 14}px)`, dragTilt(x, from.getBoundingClientRect()) * .4);
   const box = document.elementFromPoint(x, y)?.closest(".imp-box");
-  tg.slot = box === from ? tgSlot(from, x, y) : null;
+  tgSetNest(tgNest(box, from, x, y));
+  tg.slot = box === from && !tg.nest ? tgSlot(from, x, y) : null;
   tg.line.hidden = !tg.slot;
   tgOpenGap(tg.slot?.at);
   if (tg.slot) Object.assign(tg.line.style, { left: tg.slot.lx + "px", top: tg.slot.ly + "px", width: tg.slot.lw + "px" });
   if (box === from) tgAutoScroll(from, y); else tg.scrollV = 0;
-  const target = box && box !== from && !(box.dataset.box === META_LIST && tg.row.querySelector(".task-star.is-locked")) ? box : null; // ausgeblendete können nicht wichtig werden
+  const target = box && box !== from && !tg.nest && !(box.dataset.box === META_LIST && tg.row.querySelector(".task-star.is-locked")) ? box : null; // ausgeblendete können nicht wichtig werden
   if (target !== tg.target) { tg.target?.classList.remove("is-drop"); target?.classList.add("is-drop"); tg.target = target; }
 }
 function tgEndDrag(commit) {
-  const { row, ghost, target, slot } = tg;
+  const { row, ghost, target, slot, nest } = tg;
+  clearTimeout(tg.nestTimer); nest?.classList.remove("is-nest");
   target?.classList.remove("is-drop");
   row.classList.remove("is-drag-src");
   tg.line.remove(); tg.scrollV = 0; tgOpenGap(null);
+  const src = commit && nest && tgItem(row)?.task, into = src && tgItem(nest)?.task;
+  if (src && into && src !== into) { // in einen anderen Task: wird dessen Subtask, der Schatten schrumpft in die Zeile, sie leuchtet kurz auf
+    const key = nest.closest(".imp-box").dataset.box, before = snap(), rows = snapshotRows();
+    nestTask(into, src);
+    setTasks(TASKS.filter(x => x !== src));
+    saveTasks();
+    refreshTasks(rows);
+    offerUndo(T(src.due || src.repeat ? "Subtask von „{0}“, ohne Datum" : "Subtask von „{0}“", esc(into.title)), before);
+    const nrow = $view.querySelector(`.imp-box[data-box="${CSS.escape(key)}"] .imp-row[data-id="${CSS.escape(into.id)}"]`), nr = nrow?.getBoundingClientRect();
+    if (nrow) landed(nrow);
+    if (!nr || reduced()) return ghost.remove();
+    ghost.animate([{ transform: ghost.style.transform, opacity: .8 }, { transform: `translate(${nr.left}px, ${nr.top}px) scale(.45)`, opacity: 0 }], { duration: 260, easing: "ease-in", fill: "forwards" }).onfinish = () => ghost.remove();
+    return;
+  }
   if (commit && slot) { // umsortiert: der Schatten setzt sich gerade auf den neuen Platz, dort leuchtet die Zeile kurz auf
     const t = tgItem(row).task, key = row.closest(".imp-box").dataset.box, before = snap(), rows = snapshotRows();
     placeTask(t, slot.group, slot.idx);

@@ -303,6 +303,8 @@ export default {
   "Notiz": "הערה",
   "Subtask": "תת-משימה",
   "Subtasks": "תת-משימות",
+  "Subtask von „{0}“": "תת-משימה של “{0}”",
+  "Subtask von „{0}“, ohne Datum": "תת-משימה של “{0}”, ללא תאריך",
   "Subtask löschen": "מחיקת תת-משימה",
   "Subtask verschieben (Pfeiltasten)": "הזזת תת-משימה (מקשי החצים)",
   "{0} von {1} Subtasks erledigt": "{0} מתוך {1} תת-משימות הושלמו",

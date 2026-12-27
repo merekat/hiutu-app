@@ -59,6 +59,8 @@ export default {
   "Notiz": "Note",
   "Subtask": "Subtask",
   "Subtasks": "Subtasks",
+  "Subtask von „{0}“": "Subtask of “{0}”",
+  "Subtask von „{0}“, ohne Datum": "Subtask of “{0}”, date removed",
   "Subtask löschen": "Delete subtask",
   "Subtask verschieben (Pfeiltasten)": "Move subtask (arrow keys)",
   "{0} von {1} Subtasks erledigt": "{0} of {1} subtasks done",

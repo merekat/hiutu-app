@@ -58,7 +58,7 @@ import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db
 import { closeSettings, DESIGNS, openSettings, settingsOpen } from "settings";
 import { blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, shortAddr, takeShownTime, voiceCommand } from "sheet";
 import { clockTick, goTo, planTemplate, show, showList, trayTasks } from "shell";
-import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, planHours, setWeekOffset, T_START, twoLines, weekOffset } from "views";
+import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, monthCol, planHours, setWeekOffset, T_START, twoLines, weekHeadsHTML, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
 import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS } from "tasks";
 import { widgetData, widgetRows, widgetTasks } from "widget";
@@ -72,7 +72,7 @@ import { forSex, hasClass, noClass, tuSlot } from "wod";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
 import { enoughKnown, parseResultPage, findBtwb, heroNote, lbsKg, parseBtwbPage, parseResult, parseWod, rankList, wodHead, wodKind, wodLine } from "btwb";
-import { T, dirX, EN, HE } from "i18n";
+import { T, dirX, EN, HE, LOCALE } from "i18n";
 import { holidaysOn } from "holidays";
 
 const results = [];
@@ -348,6 +348,11 @@ function unitTests() {
   eq("Woche ab Montag", isoDay(withSetting("weekStart", 1, () => mondayOf(wed))), "2026-11-16");
   eq("Woche ab Sonntag", isoDay(withSetting("weekStart", 0, () => mondayOf(wed))), "2026-11-15");
   eq("Sonntag selbst (Woche ab Sonntag)", isoDay(withSetting("weekStart", 0, () => mondayOf(parseDay("2026-11-22")))), "2026-11-22");
+  const mCols = (ws, first) => withSetting("weekStart", ws, () => Array.from({ length: 7 }, (_, i) => monthCol(addDays(parseDay(first), i))).join(""));
+  eq("Monatsname: Mo bis Mi unter Sonntag, sonst unter Montag", mCols(1, "2026-11-16"), "6660000");
+  eq("Monatsname: Woche ab Sonntag", mCols(0, "2026-11-15"), "6660000");
+  const mName = now => { const x = document.createElement("div"); x.innerHTML = withSetting("weekStart", 1, () => weekHeadsHTML(parseDay("2026-09-28"), parseDay(now))); return [...x.querySelectorAll(".m-name")].map(n => n.textContent).join(); };
+  eq("Monatsname beim Monatswechsel: einmal, Monat des Tages darüber", [mName("2026-09-30"), mName("2026-10-01")].join(), [10, 9].map(m => new Date(2026, m - 1, 1).toLocaleDateString(LOCALE, { month: "long" })).join());
   const sunWeek = withSetting("weekStart", 0, () => eventsForWeek(mondayOf(wed)));
   check("Wochenmuster folgt dem echten Wochentag", sunWeek.some(e => e.title === "Meal Prep" && isoDay(e.day) === "2026-11-15"), "Meal Prep (sonntags) fehlt am Sonntag 15.11.");
 

@@ -10,8 +10,8 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="design.css">
 <style>
-/* Skizzen, oben umschaltbar: Monat und Jahr im Plan, Notiz im Termin, Anzahl der Tasks in den Listen (0 = aktuell, 1 bis 3 = Vorschläge, zweite Runde).
-   Frühere Skizzen stehen in der Git-Historie: Widgets „git show 6390931:sketch.html“, Teamup-Kontingent „git show 5f7a8f8:sketch.html“. */
+/* Skizzen, oben umschaltbar: Monat im Plan (unter Montag oder Sonntag, je nach heutigem Wochentag), Notiz im Termin (dritte Runde, Box bleibt gleich groß; 0 = aktuell, ab 1 = Vorschläge).
+   Frühere Skizzen stehen in der Git-Historie: Monat zweite Runde und Task-Anzahl „git show 127567d:sketch.html“, Widgets „git show 6390931:sketch.html“, Teamup-Kontingent „git show 5f7a8f8:sketch.html“. */
 html { height: auto; overflow: auto; background: var(--bg); }
 html:not([data-design="sonnenaufgang"]) body { display: block; height: auto; max-width: none; overflow: visible; padding: 16px 16px 60px; }
 .pg { max-width: 412px; margin: 0 auto; padding: 0; overflow: visible; }
@@ -19,168 +19,158 @@ html:not([data-design="sonnenaufgang"]) body { display: block; height: auto; max
 .pg-topic button { min-height: 44px; padding: 0 8px; border-radius: 12px; font-size: 14px; font-weight: 500; white-space: nowrap; color: var(--muted); }
 .pg-topic [aria-pressed="true"] { color: var(--seg-active); font-weight: 600; box-shadow: inset 0 -2px 0 var(--seg-active); border-radius: 0; }
 .pg-sw { display: flex; width: max-content; margin: 10px auto 10px; padding: 3px; border-radius: 12px; background: var(--seg-track); }
-.pg-sw button { min-width: 52px; height: 44px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.pg-sw button { min-width: 44px; height: 44px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--muted); }
 .pg-sw [aria-pressed="true"] { background: var(--seg-active); color: #fff; font-weight: 600; }
 .pg-t { margin: 0 0 14px; min-height: 56px; font-size: 13px; line-height: 1.45; color: var(--muted); text-align: center; text-wrap: balance; }
 .ln { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* Task-Anzahl */
-.pg .tasks { display: block; height: auto; overflow: visible; padding: 0; }
-/* 1: Kacheln, die Zahl ist das Größte darin */
-.k { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.k button { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 14px; min-height: 92px; padding: 12px 14px; border-radius: 18px; text-align: start; background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
-.k .wide { grid-column: 1 / -1; min-height: 0; }
-.k b { font-size: 28px; line-height: 1; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
-.k .n { grid-column: 1 / -1; font-size: 15px; font-weight: 500; color: var(--fg); }
-.k .wide .n { grid-column: 1; grid-row: 1; } .k .wide b { grid-column: 2; }
-.k small { font-size: 12px; color: var(--muted); }
-.k .is-0 { background: color-mix(in srgb, var(--c) 6%, var(--surface)); } .k .is-0 b, .k .is-0 .n { color: var(--muted); font-weight: 400; }
-/* 2: die Zeile füllt sich in der Farbe der Liste, die längste Liste ist voll */
-.f { display: flex; flex-direction: column; gap: 6px; }
-.f button { position: relative; display: flex; align-items: center; justify-content: space-between; height: 50px; padding: 0 16px; border-radius: 16px; overflow: hidden; background: color-mix(in srgb, var(--surface) 72%, transparent); font-size: 16px; font-weight: 500; color: var(--fg); }
-.f button::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--w); background: color-mix(in srgb, var(--c) 26%, var(--surface)); }
-.f span, .f b { position: relative; } .f b { font-weight: 600; font-variant-numeric: tabular-nums; }
-/* 3: ein Balken für alles, die Listen darunter nach Größe */
-.g3-h { display: flex; align-items: baseline; gap: 8px; margin: 0 4px 10px; } .g3-h b { font-size: 34px; font-weight: 600; line-height: 1; color: var(--fg); } .g3-h span { font-size: 14px; color: var(--muted); }
-.g3-bar { display: flex; gap: 3px; height: 30px; margin-bottom: 14px; }
-.g3-bar i { flex: var(--n) 1 0; min-width: 6px; border-radius: 6px; background: var(--c); }
-.g3-r { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 4px; border-bottom: 1px solid var(--line); font-size: 16px; color: var(--fg); }
-.g3-r i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); } .g3-r span { flex: 1; text-align: start; font-weight: 500; } .g3-r b { font-weight: 500; font-variant-numeric: tabular-nums; }
-
-/* Notiz im Termin */
-.nt { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 24px; background: var(--sheet); box-shadow: 0 10px 30px color-mix(in srgb, var(--fg) 12%, transparent); }
-.nt .sh-title { width: 100%; } .nt .sh-cals { overflow: hidden; }
-.nt textarea, .nt .ln-in { flex: 1; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 14px; line-height: 1.4; resize: none; outline: none; }
+/* Notiz im Termin: Nachbau des Termin-Menüs, alle Varianten gleich hoch */
+.nt { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; border-radius: 26px; background: var(--sheet); box-shadow: 0 10px 30px color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; }
+.nt .sh-title { width: 100%; } .nt .sh-iconrow { display: flex; align-items: center; gap: 8px; height: 38px; } .nt .sh-search { flex: none; width: 150px; } .nt .sh-strip { flex: 1; min-width: 0; margin-inline-start: 0; padding-inline-start: 1px; }
+.nt .sh-ic svg, .chip svg { width: 18px; height: 18px; } .nt .sh-notify-block { height: 58px; }
+/* Zeilen einer Notiz: eine Zeile = Notiz, ab zwei Zeilen Subtasks mit Kreis */
+.rows { overflow-y: auto; scrollbar-width: none; cursor: text; }
+.row { display: flex; align-items: flex-start; }
+.row i { flex: none; width: 16px; height: 16px; margin-block: 3px; margin-inline-end: 9px; border: 1.8px solid var(--seg-active); border-radius: 50%; } .rows:not(.is-list) i, .row.is-empty i { border-style: dashed; opacity: .55; } .rows:not(.is-list) i { display: none; }
+.row textarea { flex: 1; min-width: 0; height: 22px; padding: 0; border: 0; outline: 0; background: none; resize: none; overflow: hidden; font: inherit; font-size: 16px; line-height: 22px; color: var(--fg); }
 .nt ::placeholder { color: var(--muted); }
-/* 1: ein Feld für alles, Erkanntes steht als Zeile darunter */
-.one { border: var(--bw) solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--surface) 75%, transparent); }
-.one:focus-within { border-color: var(--seg-active); }
-.one input { width: 100%; padding: 11px 14px 6px; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 500; color: var(--fg); outline: none; }
-.one textarea { display: block; padding: 2px 14px 12px; min-height: 62px; }
-.got { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 10px; } .got:empty { display: none; }
-.got span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 10px; border-radius: 99px; font-size: 12px; background: var(--vx-where-b); color: var(--vx-where-f); }
-.got svg { flex: none; width: 13px; height: 13px; }
-/* 2: beschriftete Knöpfe, die beim Antippen zur Zeile werden */
-.add { display: flex; flex-wrap: wrap; gap: 6px; }
-.add button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 99px; font-size: 14px; font-weight: 500; color: var(--seg-active); background: color-mix(in srgb, var(--seg-active) 9%, transparent); }
-.add svg, .fld svg { flex: none; width: 17px; height: 17px; }
-.fld { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 75%, transparent); color: var(--muted); }
-/* 3: Liste zum Abhaken im Infofenster */
-.li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; font-size: 15px; color: var(--fg); width: 100%; text-align: start; }
-.li + .li, .li-add { border-top: 1px solid var(--line); }
-.li .a-check { flex: none; } .li.is-done span:last-child { color: var(--muted); text-decoration: line-through; }
-.lis { border-radius: 14px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
-.li-add { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; color: var(--seg-active); } .li-add svg { flex: none; width: 22px; height: 22px; padding: 3px; }
+.box { border: var(--bw) solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); transition: border-color .2s; } .box:focus-within { border-color: var(--seg-active); }
+/* 1: die Überschrift „Benachrichtigung“ bekommt „Notiz“ daneben; offen rutscht die Zeile nach oben, die Liste füllt den Platz der Felder */
+.sl { display: flex; flex-direction: column; } .sl-f { height: 117px; overflow: hidden; transition: height .3s cubic-bezier(.2, .8, .2, 1), opacity .2s; } .sl-f .sh-times + .sh-times { margin-top: 10px; }
+.sl-t { display: flex; gap: 18px; height: 21px; margin-bottom: 6px; } .sl-t button { position: relative; padding: 0; font-size: 11px; line-height: 21px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); } .sl-t button::after { content: ""; position: absolute; inset: -12px -8px; }
+.sl-t [aria-selected="true"] { color: var(--seg-active); font-weight: 600; } .sl-t .ok { margin-inline-start: auto; font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--seg-active); }
+.sl-p { height: 31px; transition: height .3s cubic-bezier(.2, .8, .2, 1); } .sl-p .rows { height: 100%; padding: 9px 12px; }
+.sl.is-open .sl-f { height: 0; opacity: 0; visibility: hidden; } .sl.is-open .sl-p { height: 148px; }
+/* 2: Notiz immer da, die Benachrichtigung steht als drittes Feld neben Von und Bis */
+.nt .three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .b2 { position: relative; height: 58px; padding: 5.5px 12px; } .n2 { height: 44px; padding-inline-end: 26px; scroll-snap-type: y mandatory; } .n2 .row { scroll-snap-align: start; } .b2[data-n]::after { content: attr(data-n); position: absolute; bottom: 7px; inset-inline-end: 11px; font-size: 13px; line-height: 22px; font-weight: 600; color: var(--seg-active); } /* genau zwei Zeilen, bei mehr steht rechts die Anzahl */
+/* 3: Icon-Zeile und Notiz teilen sich eine Zeile, Enter macht aus dem Text einen Chip */
+.n3 { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 6px; overflow-x: auto; scrollbar-width: none; }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border-radius: 99px; font-size: 13px; color: var(--fg); background: color-mix(in srgb, var(--seg-active) 12%, transparent); } .chip i { width: 12px; height: 12px; border: 1.6px solid var(--seg-active); border-radius: 50%; }
+.n3 input { flex: 1 0 130px; min-width: 0; height: 34px; padding: 0 6px; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; color: var(--fg); }
+@media (prefers-reduced-motion: reduce) { .sl-f, .sl-p { transition: none; } }
 
-/* Monat und Jahr im Plan */
+/* Monat im Plan */
 .mj { position: relative; height: 470px; overflow: hidden; display: flex; flex-direction: column; }
 .mj .gantt { height: auto; grid-template-rows: auto; }
 .mj .gantt.is-body { flex: 1; grid-template-rows: minmax(0, 1fr); }
 .mj .g-event { position: absolute; inset-inline: 0; }
-.tb { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; margin-bottom: 12px; border-radius: 16px; background: var(--seg-track); }
+.tb { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; margin-bottom: 14px; border-radius: 16px; background: var(--seg-track); }
 .tb span { display: grid; place-content: center; height: 42px; border-radius: 13px; font-size: 14px; font-weight: 500; color: var(--muted); text-align: center; line-height: 1.15; }
 .tb .on { background: var(--seg-active); color: #fff; font-weight: 600; } .tb small { font-size: 11px; font-weight: 500; opacity: .9; }
-/* 1: Monat an der Stelle des Pfeils, geschrieben wie die Wochentage */
-.mj .m1 { display: block; width: 100%; height: 15px; padding: 0; font: inherit; line-height: 13px; color: var(--seg-active); white-space: nowrap; }
-/* 2: die Zeile der Wochentage zeigt beim Blättern kurz Monat und Jahr */
-.m2 { position: absolute; top: 4px; left: 0; right: 0; height: 13px; line-height: 13px; font-size: 12px; font-weight: 600; text-align: center; color: var(--ink); opacity: 0; pointer-events: none; }
-.m2.l { text-align: start; padding-inline-start: 12px; } .m2.r { text-align: end; padding-inline-end: 12px; } .mj .gantt { position: relative; }
-.wd { display: inline-block; }
-/* 3: Monat neben dem Wochentag am Montag und am Monatsersten, Jahr am Sonntag */
-.m3 { color: var(--seg-active); margin-inline-start: 3px; } .m3.y { color: inherit; font-weight: 500; } .is-today .m3 { color: inherit; }
 .mj .g-head { white-space: nowrap; }
 .nav { display: flex; justify-content: center; gap: 8px; margin-top: 12px; } .nav button { min-height: 44px; padding: 0 16px; border-radius: 14px; font-size: 14px; font-weight: 500; color: var(--seg-active); background: color-mix(in srgb, var(--seg-active) 9%, transparent); }
-.nav[hidden] { display: none; }
+.nav[hidden], .pg-sw[hidden] { display: none; }
 </style>
 </head>
 <body>
 <main class="pg">
-<div class="pg-topic" role="group" aria-label="Thema"><button data-topic="month">Monat im Plan</button><button data-topic="note">Notiz im Termin</button><button data-topic="count">Task-Anzahl</button></div>
-<div class="pg-sw" role="group" aria-label="Variante"><button data-v="0">0</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div>
+<div class="pg-topic" role="group" aria-label="Thema"><button data-topic="month">Monat im Plan</button><button data-topic="note">Notiz im Termin</button></div>
+<div class="pg-sw" id="wd" role="group" aria-label="Heute ist"><button data-t="0">Mo</button><button data-t="1">Di</button><button data-t="2">Mi</button><button data-t="3">Do</button><button data-t="4">Fr</button><button data-t="5">Sa</button><button data-t="6">So</button></div>
+<div class="pg-sw" id="vs" role="group" aria-label="Variante"><button data-v="0">0</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div>
 <p class="pg-t" id="txt" aria-live="polite"></p>
 <div id="out"></div>
 <div class="nav" id="nav"><button data-w="-1">Woche zurück</button><button data-w="1">Woche vor</button></div>
 </main>
 <script type="module">
 const TEXT = {
-  month: ["Aktuell: Monat und Jahr stehen nirgends.",
-    "Der Monat ersetzt den Pfeil unter dem Donnerstag und öffnet wie er die Monatsansicht.",
-    "Beim Blättern zeigt die Zeile der Wochentage kurz Monat und Jahr, danach wieder Mo bis So. Blättere unten.",
-    "Der Monat steht klein neben „Mo“ und neben jedem Monatsersten, das Jahr neben „So“."],
+  month: "Oben wählst du, welcher Wochentag heute ist. Montag bis Mittwoch steht der Monat unter Sonntag, Donnerstag bis Sonntag unter Montag.",
   note: ["Aktuell: Ein Termin hat Ort und Link, aber keine Notiz.",
-    "Ein Feld für alles: Schreib unter den Titel, was dazugehört. Orte, Links und Nummern erkennt Hiutu selbst, die Symbole entfallen.",
-    "Beschriftete Knöpfe statt kleiner Symbole. Angetippt werden sie zur Zeile.",
-    "Liste im Infofenster, ohne „Bearbeiten“: Zeile tippen, Enter, abhaken. Gut für „mitnehmen“ und „ansprechen“."],
-  count: ["Aktuell: graue Zahl im Kreis hinter dem Namen.",
-    "Listen als Kacheln, die Zahl ist das Größte darin. Antippen öffnet die Liste.",
-    "Die Zeile füllt sich in der Farbe der Liste. Die längste Liste ist voll, der Rest im Verhältnis dazu.",
-    "Ein Balken zeigt, wo die Arbeit liegt. Darunter die Listen, die größte zuerst."] };
+    "„Notiz“ steht neben der Überschrift „Benachrichtigung“. Angetippt füllt die Liste den Platz der Felder. Enter beginnt die nächste Zeile.",
+    "Die Notiz ist immer zu sehen, wie bei Tasks. Dafür wird die Benachrichtigung zum dritten Feld neben Von und Bis.",
+    "Notiz neben dem Icon in einer Zeile. Enter macht aus dem Text einen Subtask, antippen holt ihn zum Ändern zurück. Das Icon öffnet die Icon-Suche."] };
 const $o = document.getElementById("out"), esc = t => t.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const svg = p => `<svg class="ln" viewBox="0 0 24 24">${p}</svg>`;
 const I = { pin: `<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0113 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>`, link: `<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`, note: `<path d="M5 7h14M5 12h14M5 17h9"/>`, tel: `<path d="M6 3.5h3l1.5 4.5-2 1.5a12 12 0 006 6l1.5-2 4.5 1.500v3a2 2 0 01-2 2A15.5 15.5 0 014 5.500a2 2 0 012-2z"/>`, plus: `<path d="M12 5v14M5 12h14"/>`, chev: `<path d="M6 9l6 6 6-6"/>`, tick: `<path d="M5 12.500l4.5 4.500L19 7.5"/>` };
 let v = 1, topic = "month";
 
-// ---------- Task-Anzahl ----------
-const LISTS = [["Alltag", "#4fb3bb", 12], ["Arbeit", "#8d93a3", 3], ["Sport", "#4471c4", 0], ["Finanzen", "#e5b30e", 5], ["Shopping", "#1fb0b4", 23], ["Geschenke", "#f0803c", 1]], STAR = "var(--star)", IMP = 4;
-function count() {
-  const max = Math.max(...LISTS.map(l => l[2])), sum = LISTS.reduce((a, l) => a + l[2], 0), all = [["Wichtig", STAR, IMP], ...LISTS];
-  if (v === 1) return `<div class="k">${all.map(([n, c, x], i) => `<button type="button" class="${i ? "" : "wide"}${x ? "" : " is-0"}" style="--c:${c}">${i ? `<b>${x}</b><span></span><span class="n">${n}</span>` : `<span class="n">${n}</span><b>${x}</b>`}</button>`).join("")}</div>`;
-  if (v === 2) return `<div class="f">${all.map(([n, c, x]) => `<button type="button" style="--c:${c};--w:${x ? Math.max(6, x / max * 100) : 0}%"><span>${n}</span><b>${x || ""}</b></button>`).join("")}</div>`;
-  if (v === 3) { const s = [...LISTS].sort((a, b) => b[2] - a[2]); return `<div class="g3-h"><b>${sum}</b><span>offen, davon ${IMP} wichtig</span></div><div class="g3-bar" aria-hidden="true">${s.filter(l => l[2]).map(([, c, x]) => `<i style="--c:${c};--n:${x}"></i>`).join("")}</div>${s.map(([n, c, x]) => `<button type="button" class="g3-r" style="--c:${c}"><i></i><span>${n}</span><b>${x}</b></button>`).join("")}`; }
-  return `<div class="tasks">${all.map(([n, c, x], i) => `<section class="task-card imp-box"><button type="button" class="imp-head">${i ? `<i class="imp-dot" style="--c:${c}"></i>` : `<svg class="imp-star" viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>`}<span class="imp-label">${n}${x ? `<small>${x}</small>` : ""}</span><svg class="imp-chev" viewBox="0 0 24 24">${I.chev}</svg></button></section>`).join("")}</div>`;
-}
 // ---------- Notiz im Termin ----------
-let free = "Versicherungskarte mitbringen\nPraxis in der Kantstraße 12\n030 1234567", fields = { note: null, pin: null, link: null }, items = [["Versicherungskarte", true], ["Nach Zahnreinigung fragen", false]];
-const found = t => [...(t.match(/https?:\/\/\S+|\bwww\.\S+/gi) || []).map(x => ["link", x]), ...(t.match(/[\p{L}.-]*(?:straße|str\.|platz|weg|allee)\s+\d+\w?/giu) || []).map(x => ["pin", x]), ...(t.match(/(?:\+|\b0)[\d /-]{6,}\d/g) || []).map(x => ["tel", x])];
-const gotHTML = () => found(free).map(([k, x]) => `<span>${svg(I[k])}${esc(x)}</span>`).join("");
-function note() {
-  const btn = (l, t) => `<button type="button" class="sh-fbtn"><span>${l}</span><b>${t}</b></button>`, F = { note: ["Notiz", "Notiz"], pin: ["Ort", "Adresse oder Raum"], link: ["Link", "https://"] };
-  const rest = `<div class="sh-times">${btn("Datum", "Do, 14. Jan")}${btn("Wiederholen", "Nie")}</div><div class="sh-times">${btn("Von", "09:00")}${btn("Bis", "10:00")}</div><button type="button" class="sh-save">Speichern</button>`;
-  if (v === 3) return `<div class="nt"><div class="dt-head"><span class="dt-ico" data-cal="Privat" style="color:var(--fg)"><svg class="ln" viewBox="0 0 24 24" width="24" height="24"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.500v4M16 2.500v4M3 10h18"/></svg></span><div class="dt-title"><b>Zahnarzt</b><span>Donnerstag, 14. Januar, 9:00 Uhr</span></div></div>
-    <div class="lis">${items.map(([t, d], i) => `<button type="button" class="li${d ? " is-done" : ""}" role="checkbox" aria-checked="${d}" data-li="${i}"><span class="a-check">${svg(I.tick)}</span><span>${esc(t)}</span></button>`).join("")}<label class="li-add">${svg(I.plus)}<input class="ln-in" data-new placeholder="Notiz" enterkeyhint="done" aria-label="Neue Notiz"></label></div></div>`;
-  if (v === 1) return `<div class="nt"><div class="one"><input value="Zahnarzt" aria-label="Titel"><textarea data-free rows="3" placeholder="Notiz, Ort, Link …" aria-label="Notiz, Ort, Link">${esc(free)}</textarea><div class="got">${gotHTML()}</div></div>${rest}</div>`;
-  const title = `<div class="sh-titlebox"><input class="sh-title" value="Zahnarzt" aria-label="Titel">${v === 0 ? `<div class="sh-tools"><button type="button" class="sh-tool" aria-label="Ort">${svg(I.pin)}</button><button type="button" class="sh-tool" aria-label="Link">${svg(I.link)}</button></div>` : ""}</div>`;
-  const open = Object.keys(F).filter(k => fields[k] !== null), shut = Object.keys(F).filter(k => fields[k] === null);
-  return `<div class="nt">${title}${v === 2 ? `${open.map(k => `<label class="fld">${svg(I[k])}<textarea data-fld="${k}" rows="${k === "note" ? 2 : 1}" placeholder="${F[k][1]}" aria-label="${F[k][0]}">${esc(fields[k])}</textarea></label>`).join("")}${shut.length ? `<div class="add">${shut.map(k => `<button type="button" data-add="${k}">${svg(I[k])}${F[k][0]}</button>`).join("")}</div>` : ""}` : ""}${rest}</div>`;
+// Regel wie readNote in subtasks.js: eine Zeile bleibt Notiz, ab zwei Zeilen ist jede ein Subtask
+let items = ["Versicherungskarte mitbringen", "Nach Zahnreinigung fragen"], draftLine = "", slOpen = false;
+const CAL = `<path d="M7 4v3M17 4v3M4 10h16M6 5.500h12a2 2 0 012 2V18a2 2 0 01-2 2H6a2 2 0 01-2-2V7.500a2 2 0 012-2z"/>`;
+const rowsHTML = () => `<div class="rows">${(items.length ? items : [""]).map(t => rowHTML(t)).join("")}</div>`;
+const rowHTML = t => `<div class="row"><i></i><textarea rows="1" maxlength="200" aria-label="Notiz">${esc(t)}</textarea></div>`;
+function fitRows() { // Kreise ab zwei Zeilen, Höhe je Zeile, Platzhalter nur im leeren Feld
+  const box = $o.querySelector(".rows"); if (!box) return;
+  const ta = [...box.querySelectorAll("textarea")];
+  box.classList.toggle("is-list", ta.length > 1);
+  ta.forEach(t => { t.parentNode.classList.toggle("is-empty", !t.value.trim()); t.placeholder = ta.length > 1 ? "Subtask" : "Notiz"; t.style.height = "22px"; t.style.height = t.scrollHeight + "px"; });
+  items = ta.map(t => t.value).filter(t => t.trim());
+  const b2 = $o.querySelector(".b2"); if (b2) items.length > 2 ? b2.dataset.n = items.length : delete b2.dataset.n;
+  const c = $o.querySelector("[data-sl]"); if (c) c.textContent = "Notiz" + (items.length > 1 ? ` · ${items.length}` : items.length ? " · 1" : "");
 }
-// ---------- Monat und Jahr im Plan ----------
+const chipsHTML = () => items.map((t, i) => `<button type="button" class="chip" data-chip="${i}"><i></i>${esc(t)}</button>`).join("") + `<input data-line enterkeyhint="enter" maxlength="200" value="${esc(draftLine)}" placeholder="${items.length ? "Subtask" : "Notiz"}" aria-label="Notiz oder Subtask">`;
+function lineBack() { const n = $o.querySelector(".n3"); n.innerHTML = chipsHTML(); const x = n.querySelector("input"); x.focus({ preventScroll: true }); n.scrollLeft = n.scrollWidth; }
+function note() {
+  const btn = (l, t) => `<button type="button" class="sh-fbtn"><span>${l}</span><b>${t}</b></button>`, chips = (a, on) => a.map((x, i) => `<button type="button" class="sh-chip${i === on ? " is-on" : ""}">${x}</button>`).join("");
+  const when = `<div class="sh-times">${btn("Datum", "Do, 14. Jan")}${btn("Wiederholen", "Nie")}</div>`, time = `<div class="sh-times">${btn("Von", "09:00")}${btn("Bis", "10:00")}</div>`, lead = chips(["Keine", "Zu Beginn", "10 Min", "30 Min", "1 Std"], 1);
+  const head = `<div class="sh-head"><div class="sh-seg"><button type="button" class="is-on">Termin</button><button type="button">Tasks</button></div></div>
+    <div class="sh-titlebox"><input class="sh-title" value="Zahnarzt" aria-label="Titel"><div class="sh-tools"><button type="button" class="sh-tool" aria-label="Ort">${svg(I.pin)}</button><button type="button" class="sh-tool" aria-label="Link">${svg(I.link)}</button></div></div>
+    <div class="sh-cals">${["Privat", "Arbeit", "Sport", "Reisen"].map((c, i) => `<button type="button" class="sh-chip is-cal${i ? "" : " is-on"}" data-cal="${c}" style="--c:var(--cal-${c.toLowerCase()})">${c}</button>`).join("")}</div>`;
+  const auto = `<button type="button" class="sh-ic sh-auto is-on" aria-label="Icon ändern"><span class="sh-auto-i">${svg(CAL)}</span></button>`;
+  const icons = `<div class="sh-iconrow"><label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg><input class="sh-q" placeholder="Icon suchen"></label><div class="sh-strip">${auto}${[I.tel, I.pin, I.link].map(p => `<button type="button" class="sh-ic" aria-label="Icon">${svg(p)}</button>`).join("")}</div></div>`;
+  const bell = `<div class="sh-notify-block"><div class="sh-lbl">Benachrichtigung</div><div class="sh-cals sh-opts">${lead}</div></div>`;
+  const mid = v === 1 ? `<div class="sl${slOpen ? " is-open" : ""}"><div class="sl-f">${when}${time}</div><div class="sl-t" role="tablist"><button type="button" role="tab" data-slx aria-selected="${!slOpen}">Benachrichtigung</button><button type="button" role="tab" data-sl aria-selected="${slOpen}">Notiz</button>${slOpen ? `<button type="button" class="ok" data-slx>Fertig</button>` : ""}</div><div class="sl-p">${slOpen ? `<div class="box" style="height:100%">${rowsHTML()}</div>` : `<div class="sh-cals sh-opts">${lead}</div>`}</div></div>${icons}`
+    : v === 2 ? `${when}<div class="sh-times three">${btn("Von", "09:00")}${btn("Bis", "10:00")}${btn("Meldung", "Zu Beginn")}</div><div class="box b2">${rowsHTML().replace('"rows"', '"rows n2"')}</div>${icons}`
+    : v === 3 ? `${when}${time}${bell}<div class="sh-iconrow">${auto}<div class="box n3">${chipsHTML()}</div></div>` : `${when}${time}${bell}${icons}`;
+  return `<div class="nt">${head}${mid}<button type="button" class="sh-save">Speichern</button></div>`;
+}
+function slide(open) { // Variante 1: neu zeichnen und vom alten Zustand aus gleiten
+  slOpen = open; draw();
+  const sl = $o.querySelector(".sl"); sl.classList.toggle("is-open", !open); sl.offsetHeight; sl.classList.toggle("is-open", open);
+  if (open) { const t = [...$o.querySelectorAll(".rows textarea")].pop(); t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); }
+}
+document.addEventListener("keydown", e => {
+  const t = e.target;
+  if (t.matches("[data-line]")) {
+    if (e.key === "Enter" && t.value.trim()) { e.preventDefault(); items.push(t.value.trim()); draftLine = ""; lineBack(); }
+    else if (e.key === "Backspace" && !t.value && items.length) { e.preventDefault(); draftLine = items.pop(); lineBack(); }
+    return;
+  }
+  if (!t.matches(".rows textarea")) return;
+  const row = t.parentNode;
+  if (e.key === "Enter") {
+    e.preventDefault(); if (!t.value.trim()) return;
+    const rest = t.value.slice(t.selectionEnd); t.value = t.value.slice(0, t.selectionStart);
+    row.insertAdjacentHTML("afterend", rowHTML(rest)); fitRows();
+    const n = row.nextElementSibling.lastElementChild; n.focus({ preventScroll: true }); n.setSelectionRange(0, 0); row.nextElementSibling.scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Backspace" && !t.selectionStart && !t.selectionEnd && row.previousElementSibling) {
+    e.preventDefault(); const p = row.previousElementSibling.lastElementChild, at = p.value.length; p.value += t.value; row.remove(); fitRows(); p.focus({ preventScroll: true }); p.setSelectionRange(at, at);
+  }
+});
+document.addEventListener("input", e => { if (e.target.matches(".rows textarea")) fitRows(); else if (e.target.matches("[data-line]")) draftLine = e.target.value; });
+// ---------- Monat im Plan ----------
 const M = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-let mon = new Date(2027, 0, 11);
+let mon = new Date(2027, 0, 11), today = 2; // today: 0 = Montag … 6 = Sonntag, in der Woche ab 11. Januar
 const add = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 function month() {
-  const days = Array.from({ length: 7 }, (_, i) => add(mon, i)), a = days[0], z = days[6], same = a.getMonth() === z.getMonth(), s3 = d => M[d.getMonth()].slice(0, 3);
+  const days = Array.from({ length: 7 }, (_, i) => add(mon, i)), at = today < 3 ? 6 : 0; // Spalte des Monatsnamens: heute Mo bis Mi = Sonntag, sonst Montag
   const tabs = `<div class="tb"><span>Agenda</span><span class="on">Plan</span><span>Tasks</span></div>`;
-  const WD = "Mo Di Mi Do Fr Sa So".split(" "), tag = (d, i) => v !== 3 ? "" : i === 0 || d.getDate() === 1 ? `<span class="m3">${s3(d)}</span>` : i === 6 ? `<span class="m3 y">${d.getFullYear()}</span>` : "";
-  const handle = v === 1 ? `<button type="button" class="m1" aria-label="Monatsansicht öffnen">${s3(days[3])} ${String(days[3].getFullYear()).slice(2)}</button>` : `<button class="month-handle" aria-label="Monatsansicht öffnen"><svg viewBox="0 0 24 24">${I.chev}</svg></button>`;
-  const heads = days.map((d, i) => `<div class="g-head${i > 4 ? " is-weekend" : ""}${+d === +new Date(2027, 0, 13) ? " is-today" : ""}${i === 3 ? " has-handle" : ""}"><span class="wd">${WD[i]}${tag(d, i)}</span><b>${d.getDate()}</b>${i === 3 ? handle : ""}</div>`).join("");
-  const now = days.findIndex(d => +d === +new Date(2027, 0, 13)); // nicht auf die Pille von heute schreiben
-  const long = same ? `${M[a.getMonth()]} ${a.getFullYear()}` : a.getFullYear() === z.getFullYear() ? `${M[a.getMonth()]} – ${M[z.getMonth()]} ${z.getFullYear()}` : `${M[a.getMonth()]} ${a.getFullYear()} – ${M[z.getMonth()]} ${z.getFullYear()}`;
+  const WD = "Mo Di Mi Do Fr Sa So".split(" ");
+  const handle = `<button class="month-handle" aria-label="Monatsansicht öffnen"><svg viewBox="0 0 24 24">${I.chev}</svg></button>`;
+  const heads = days.map((d, i) => `<div class="g-head${i > 4 ? " is-weekend" : ""}${+d === +new Date(2027, 0, 11 + today) ? " is-today" : ""}${i === 3 ? " has-handle" : ""}"><span class="wd">${WD[i]}</span><b>${d.getDate()}</b>${i === 3 ? handle : i === at ? `<span class="m-name">${M[d.getMonth()]}</span>` : ""}</div>`).join("");
   const k = Math.abs(Math.round(mon / 6048e5)) % 3, EV = [[0, 18, 26, "Sport"], [1, 8, 30, "Arbeit"], [2, 40, 14, "Privat"], [3, 22, 34, "Reisen"], [4, 60, 16, "Sport"]].map(([d, t, h, c]) => [(d + k) % 6, t, h, c]);
   const cols = days.map((d, i) => `<div class="g-col${i > 4 ? " is-weekend" : ""}">${EV.filter(e => e[0] === i).map(e => `<div class="g-event" data-cal="${e[3]}" style="top:${e[1]}%;height:${e[2]}%"></div>`).join("")}</div>`).join("");
-  return `<div class="mj">${tabs}<div class="gantt">${heads}${v === 2 ? `<div class="m2 ${now < 0 ? "" : now < 3 ? "r" : "l"}">${long}</div>` : ""}</div><div class="gantt is-body" style="--n:13"><div class="g-body">${[8, 10, 12, 14, 16, 18, 20].map((h, i) => `<span class="g-hour" style="top:${i * 2 / 13 * 100}%">${String(h).padStart(2, "0")}</span>`).join("")}${cols}</div></div></div>`;
-}
-function fade() { // nur Variante 2: Wochentage aus, Monat ein, nach gut einer Sekunde zurück
-  if (v !== 2 || topic !== "month") return;
-  const o = { duration: 1700, easing: "ease-in-out" };
-  $o.querySelector(".m2").animate([{ opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .82 }, { opacity: 0 }], o);
-  $o.querySelectorAll(".wd").forEach(w => w.animate([{ opacity: 1 }, { opacity: 0, offset: .1 }, { opacity: 0, offset: .86 }, { opacity: 1 }], o));
+  return `<div class="mj">${tabs}<div class="gantt">${heads}</div><div class="gantt is-body" style="--n:13"><div class="g-body">${[8, 10, 12, 14, 16, 18, 20].map((h, i) => `<span class="g-hour" style="top:${i * 2 / 13 * 100}%">${String(h).padStart(2, "0")}</span>`).join("")}${cols}</div></div></div>`;
 }
 function draw() {
-  document.querySelectorAll("[data-v]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === v));
+  document.querySelectorAll("[data-v]").forEach(b => { b.setAttribute("aria-pressed", +b.dataset.v === v); });
+  document.querySelectorAll("[data-t]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.t === today));
   document.querySelectorAll("[data-topic]").forEach(b => b.setAttribute("aria-pressed", b.dataset.topic === topic));
-  document.getElementById("txt").textContent = TEXT[topic][v]; document.getElementById("nav").hidden = topic !== "month";
-  $o.innerHTML = { count, note, month }[topic]();
+  const isM = topic === "month"; document.getElementById("txt").textContent = isM ? TEXT.month : TEXT.note[v];
+  for (const [id, on] of [["nav", isM], ["wd", isM], ["vs", !isM]]) document.getElementById(id).hidden = !on;
+  $o.innerHTML = { note, month }[topic](); if (topic === "note") fitRows();
 }
 document.addEventListener("click", e => {
   const q = a => e.target.closest(`[data-${a}]`); let b;
-  if ((b = q("v"))) { v = +b.dataset.v; draw(); fade(); }
+  if ((b = q("v"))) { v = +b.dataset.v; slOpen = false; draw(); }
+  else if ((b = q("t"))) { today = +b.dataset.t; draw(); }
   else if ((b = q("topic"))) { topic = b.dataset.topic; v = 1; draw(); }
-  else if ((b = q("w"))) { mon = add(mon, 7 * b.dataset.w); draw(); fade(); }
-  else if ((b = q("add"))) { fields[b.dataset.add] = ""; draw(); $o.querySelector(`[data-fld="${b.dataset.add}"]`).focus(); }
-  else if ((b = q("li"))) { items[b.dataset.li][1] = !items[b.dataset.li][1]; draw(); }
+  else if ((b = q("w"))) { mon = add(mon, 7 * b.dataset.w); draw(); }
+  else if (q("slx")) { if (slOpen) slide(false); }
+  else if (q("sl")) { if (!slOpen) slide(true); }
+  else if ((b = q("chip"))) { const i = +b.dataset.chip, rest = draftLine.trim(); draftLine = items.splice(i, 1)[0]; if (rest) items.push(rest); lineBack(); }
+  else if (e.target.matches(".rows, .row i")) [...$o.querySelectorAll(".rows textarea")].pop().focus();
 });
-document.addEventListener("input", e => { if (e.target.matches("[data-free]")) { free = e.target.value; $o.querySelector(".got").innerHTML = gotHTML(); } else if (e.target.matches("[data-fld]")) fields[e.target.dataset.fld] = e.target.value; });
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("[data-new]") && e.target.value.trim()) { items.push([e.target.value.trim(), false]); draw(); $o.querySelector("[data-new]").focus(); } });
 draw();
 </script>
 </body>

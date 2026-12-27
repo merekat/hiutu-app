@@ -4,7 +4,7 @@ import { agendaHTML } from "agenda";
 import { ALLDAY_CAL, calName, CAL_COLORS, CAL_ICONS } from "cals";
 import { addDays, esc, eventsForWeek, fmtDay, isWeekend, mins, mondayOf, ref, sameDay, startOfDay, longEnd, longPart } from "core";
 import { iconFor, iconHTML } from "icons";
-import { hebTag, T } from "i18n";
+import { hebTag, LOCALE, T } from "i18n";
 import { getSetting } from "store";
 import { tasksHTML } from "tasks";
 // ---------- Listenansicht (Seite 1 und 3) ----------
@@ -122,11 +122,14 @@ export const isPast = (e, now) => {
   const m = e.long && sameDay(e.day, longEnd(e)) ? mins(e.extra.end) : e.allDay ? 1440 : mins(e.reminder ? e.start : e.end);
   return new Date(e.day.getFullYear(), e.day.getMonth(), e.day.getDate(), 0, m) <= now;
 };
+// Spalte mit dem Monatsnamen: weit weg von heute, damit er nie unter der Pille steht. Heute in den ersten drei Spalten (Mo bis Mi) = letzte Spalte, sonst erste
+export const monthCol = now => Math.round((startOfDay(now) - mondayOf(now)) / 864e5) < 3 ? 6 : 0;
 // Die sieben Datumsköpfe einer Woche (auch für die mitlaufende Leiste beim Ziehen in der Datumszeile)
 export const weekHeadsHTML = (monday, now, withHandle = true) => Array.from({ length: 7 }, (_, i) => {
   const d = addDays(monday, i);
   const handle = withHandle && i === 3 ? `<button class="month-handle" aria-label="${T("Monatsansicht öffnen")}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>` : "";
-  return `<div class="g-head${sameDay(d, now) ? " is-today" : ""}${isWeekend(d) ? " is-weekend" : ""}${handle ? " has-handle" : ""}">${fmtDay(d)}<b>${d.getDate()}</b>${hebTag(d)}${handle}</div>`;
+  const month = i === monthCol(now) ? `<span class="m-name">${d.toLocaleDateString(LOCALE, { month: "long" })}</span>` : ""; // Monat des Tages, unter dem er steht
+  return `<div class="g-head${sameDay(d, now) ? " is-today" : ""}${isWeekend(d) ? " is-weekend" : ""}${handle ? " has-handle" : ""}">${fmtDay(d)}<b>${d.getDate()}</b>${hebTag(d)}${handle}${month}</div>`;
 }).join("");
 // Eine Tagesspalte des Gantt (Wochenansicht und Tagesplan beim Ziehen in der Agenda)
 export function ganttColHTML(evs, d, now, i, nowLine, minMin = 0) {

@@ -632,7 +632,7 @@ $view.addEventListener("wheel", e => {
 }, { passive: false });
 
 // Fläche der sieben Datumsköpfe (RTL: der erste Tag steht rechts)
-const headBox = heads => { const rs = [heads[0], heads[6]].map(x => x.getBoundingClientRect()), L = Math.min(rs[0].left, rs[1].left), R = Math.max(rs[0].right, rs[1].right); return { L, W: R - L, top: rs[0].top, h: rs[0].height }; };
+const headBox = heads => { const rs = [heads[0], heads[6]].map(x => x.getBoundingClientRect()), L = Math.min(rs[0].left, rs[1].left), R = Math.max(rs[0].right, rs[1].right); return { L, W: R - L, top: rs[0].top, h: Math.max(...heads.map(x => x.getBoundingClientRect().height)) }; }; // h: höchster Kopf, der von heute ist niedriger
 // Sprung in eine andere Woche (z. B. zurück zu heute): die Datumsköpfe gleiten dorthin, statt zu springen.
 // render zeichnet die neue Woche; die Leiste liegt darüber und läuft von der alten zur neuen Woche.
 function slideHeads(toOffset, render) {

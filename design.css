@@ -153,9 +153,6 @@ html:not([data-design="sonnenaufgang"]) .a-day, html:not([data-design="sonnenauf
 html:not([data-design="sonnenaufgang"]) .a-day b, html:not([data-design="sonnenaufgang"]) .g-head b { font-size: var(--ds-num-size); font-weight: var(--ds-num-weight); line-height: 24px; }
 html:not([data-design="sonnenaufgang"]) .a-day.is-sel, html:not([data-design="sonnenaufgang"]) .g-head.is-today { background: var(--ds-day-bg); color: var(--ds-day-soft); border-radius: var(--ds-r-day); box-shadow: var(--ds-day-shadow); }
 html:not([data-design="sonnenaufgang"]) .a-day.is-sel b, html:not([data-design="sonnenaufgang"]) .g-head.is-today b, html:not([data-design="sonnenaufgang"]) .g-head.is-today .month-handle { color: var(--ds-day-fg); }
-html:not([data-design="sonnenaufgang"]) .g-head.is-today.has-handle { background: none; box-shadow: none; } /* heute = Donnerstag mit Monatsgriff: Pille nur um Tag und Datum (style.css), Pfeil darunter */
-html:not([data-design="sonnenaufgang"]) .g-head.is-today.has-handle::before { background: var(--ds-day-bg); box-shadow: var(--ds-day-shadow); border-radius: var(--ds-r-day); }
-html:not([data-design="sonnenaufgang"]) .g-head.is-today.has-handle .month-handle { color: var(--ink); }
 html:not([data-design="sonnenaufgang"]) .a-day.is-today:not(.is-sel) b { color: var(--today-num); }
 
 /* Agenda: Termine als Flächen in der Kalenderfarbe */

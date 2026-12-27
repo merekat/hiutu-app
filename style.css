@@ -102,10 +102,7 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
 .g-head.is-weekend:not(.is-today) b { color: var(--ink-we); }
 .g-head.is-today { background: linear-gradient(135deg, var(--acc1), var(--acc2)); color: rgba(255, 255, 255, .8); border-radius: 16px; align-self: start; } /* heute: wie der gewählte Tag in der Agenda; nicht auf die Zeilenhöhe strecken (der Donnerstag trägt den Monatsgriff und macht die Zeile höher) */
 .g-head.is-today b { color: #fff; }
-.g-head.is-today.has-handle { background: none; z-index: 0; } /* heute = Donnerstag (trägt den Monatsgriff): Pille nur um Tag und Datum, der Pfeil darunter wie an den anderen Tagen */
-.g-head.is-today.has-handle::before { content: ""; position: absolute; inset: 0 0 15px; z-index: -1; border-radius: 16px; background: linear-gradient(135deg, var(--acc1), var(--acc2)); }
-.g-head.is-today.has-handle b { padding-bottom: 8px; } /* Pille so hoch wie an den anderen Tagen und in der Agenda */
-.g-head.is-today.has-handle .month-handle { color: var(--ink); }
+.g-head.is-today.has-handle { margin-bottom: 4px; } .g-head.is-today.has-handle .month-handle { height: 11px; color: #fff; } /* heute = Donnerstag: Die Pille umschließt den Pfeil und endet 4px über dem Raster, so bleiben Pfeil und Raster an derselben Stelle wie an den anderen Tagen */
 .g-chip .chip-ico { display: flex; align-items: center; justify-content: center; height: 1.1em; font-style: normal; font-size: 13px; line-height: 1; } /* Icon in der Box mittig (auch Bilder), nicht auf der Textlinie */
 .g-chip .chip-ico img { width: 1.2em; height: 1.2em; display: block; }
 .g-allday-cell { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; min-height: 4px; }
@@ -313,6 +310,9 @@ body:has(.tray:not([hidden])) .pick-hint { top: auto; bottom: 150px; } /* über 
 .g-head.has-handle { padding-bottom: 0; }
 .month-handle { display: flex; justify-content: center; width: 100%; height: 15px; padding: 0; color: var(--ink); touch-action: none; }
 .month-handle svg, .m-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.month-handle svg { transform: translateY(-3px); } /* näher ans Datum, ohne die Kopfhöhe zu ändern */
+/* Monatsname im Plan: klein und grau unter dem ersten oder letzten Tag der Woche (views.js monthCol), auf Höhe des Pfeils */
+.m-name { position: absolute; bottom: 4px; inset-inline: 0; display: flex; justify-content: center; font-size: 9px; font-weight: 400; line-height: 15px; color: var(--muted); opacity: .8; pointer-events: none; }
 
 /* Monatsansicht */
 .month { position: fixed; left: 0; right: 0; max-width: 900px; margin: 0 auto; z-index: 5; display: flex; flex-direction: column; padding: 4px 12px 6px; background: var(--bg); overflow: hidden; }

@@ -48,7 +48,7 @@ import { doneSubs, nestTask, readNote, subCount, subRows, toggleSub, writeNote }
 import { cutTime, detailOpen, leadText, openDetail, sameEntries, taskEvent } from "detail";
 import { wheelHTML } from "wheel";
 import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, signedUp, takeActions } from "notify";
-import { dnd, fingerLift, nearestCol, moveEvent, moveTask, nightMove } from "dnd";
+import { dnd, fingerLift, resizeGrip, nearestCol, moveEvent, moveTask, nightMove } from "dnd";
 import { agendaDay, agSuggestions, nestParents } from "agenda";
 import { freeSlots } from "panels";
 import { icalEntries, parseIcal } from "ical";
@@ -61,6 +61,7 @@ import { clockTick, goTo, planTemplate, show, showList, trayTasks } from "shell"
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, monthCol, planHours, setWeekOffset, T_START, twoLines, weekHeadsHTML, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
 import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS } from "tasks";
+import { taskDragging } from "task-gestures";
 import { widgetData, widgetRows, widgetTasks } from "widget";
 import { buildSearchIndex, searchHit, searchRefs } from "search";
 import { fixNames, guessVoice, mergeVoice, parseVoice, phonetic, voiceLang } from "voice";
@@ -934,15 +935,17 @@ async function uiTests() {
     const l = TASK_LISTS[0], tk = ["a", "b", "c"].map((x, i) => ({ id: "nz" + x, title: "Ziehen " + x, done: false, list: l, important: true, pos: -9e9 + i, ...(x === "c" ? { due: isoDay(new Date()) } : {}) }));
     const before = snap(), row = x => document.querySelector(`.imp-box[data-box="Wichtig"] .imp-row[data-id="nz${x}"]`);
     TASKS.push(...tk); show("future", 0, true); await sleep(50);
-    const drag = async wait => {
+    const drag = async (wait, right) => {
       const s = row("c").getBoundingClientRect(), z = row("a").getBoundingClientRect(), x = s.left + 80, ev = (type, y) => new PointerEvent(type, { bubbles: true, pointerType: "mouse", pointerId: 1, clientX: x, clientY: y, button: 0, buttons: 1 });
       row("c").querySelector(".task-title").dispatchEvent(ev("pointerdown", s.top + s.height / 2));
       for (const y of [s.top + s.height / 2 - 10, z.top + z.height / 2 - 2]) document.dispatchEvent(ev("pointermove", y));
       await sleep(wait); const lit = !!document.querySelector(".imp-row.is-nest");
+      if (right) document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", pointerId: 1, clientX: x, clientY: z.top + z.height / 2 - 2, button: 2, buttons: 3 }));
       document.dispatchEvent(ev("pointerup", z.top + z.height / 2 - 2));
       return lit;
     };
     try {
+      const s0 = snap(); await drag(0, true); await drag(500, true); if (snap() !== s0 || taskDragging() || document.querySelector(".row-line, .is-nest, .is-drag-src")) throw new Error("Rechtsklick bricht nicht ab"); await sleep(400);
       if (await drag(0) || !TASKS.some(t => t.id === "nzc") || !(tk[2].pos < tk[0].pos)) throw new Error("schnell: nicht umsortiert");
       tk[2].pos = -9e9 + 5; show("future", 0, true); await sleep(400);
       if (!await drag(500) || TASKS.some(t => t.id === "nzc") || readNote(TASKS.find(t => t.id === "nza").note).subs[0]?.t !== "Ziehen c") throw new Error("verweilen: kein Subtask");
@@ -1365,8 +1368,12 @@ async function uiTests() {
     document.dispatchEvent(ev("pointerup", { button: 0, buttons: 0, clientX: x + 30, clientY: y + 40 }));
     if (snap() !== before) throw new Error("Rechtsklick hat trotzdem etwas verändert");
   });
+  await step("Ende ändern: am Handy bei kurzen Terminen nie, bei langen an der Unterkante", () => {
+    const g = [resizeGrip(20, true), resizeGrip(40, true), resizeGrip(47, true), resizeGrip(120, true), resizeGrip(30, false), resizeGrip(120, false)].join();
+    if (g !== "0,0,7,14,10,14") throw new Error(g);
+  });
   await step("Ziehen am Handy: Termin und Ablegestelle über dem Finger", async () => {
-    if (fingerLift(300, 0, 10, 700, 800) !== 0 || fingerLift(300, 99, 10, 700, 800) !== 54 || fingerLift(300, 99, 200, 700, 800) !== 0 || fingerLift(795, 99, 0, 700, 800) !== 0) throw new Error("fingerLift");
+    if (fingerLift(300, 0, 10, 700, 800) !== 0 || fingerLift(300, 99, 10, 700, 800) !== 38 || fingerLift(300, 99, 200, 700, 800) !== 0 || fingerLift(795, 99, 0, 700, 800) !== 0) throw new Error("fingerLift");
     show("week", 0, true);
     EXTRA.push({ title: "Ziehtest", calendar: "Privat", date: isoDay(addDays(mondayOf(new Date()), 1)), start: "12:00", end: "13:00" }); saveExtra(); show("week", 0, true);
     const el = [...document.querySelectorAll(".g-event")].find(x => EVREFS[+x.dataset.ev]?.title === "Ziehtest");

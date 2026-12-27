@@ -70,11 +70,14 @@ export const markDragEnd = (clickGap = 400) => { lastDragEnd = Date.now(); suppr
 export const nearestCol = (rects, x) => { const d = rects.map(r => Math.abs(x - (r.left + r.right) / 2)); return d.indexOf(Math.min(...d)); };
 // Touch: Der Beginn liegt LIFT über dem Finger, sonst verdeckt der Finger den Termin und die Ablagestelle. Wer einen langen Termin weit unten greift, hat den Beginn ohnehin über dem Finger (grab).
 // Der Abstand wächst mit den ersten Pixeln der Bewegung (far): Halten ohne Ziehen ändert nichts. Zum unteren Bildschirmrand hin schrumpft er, sonst wären die späten Zeiten nicht erreichbar
-const LIFT = 64;
+const LIFT = 48;
 export function fingerLift(y, far, grab, bottom, screen) {
   const full = Math.max(0, LIFT - grab) * Math.min(1, far / 24), y0 = bottom - 120;
   return full * (1 - Math.max(0, Math.min(1, (y - y0) / Math.max(1, screen - 10 - y0))));
 }
+// Höhe der Griffzone an der Unterkante (Ende ändern). Am Handy gehören die oberen MOVE_MIN Pixel immer dem Verschieben: Kurze Termine trifft der Finger nicht genau genug, ihr Ende ändert man im Eingabefenster
+const MOVE_MIN = 40;
+export const resizeGrip = (h, touch) => touch ? Math.max(0, Math.min(14, h - MOVE_MIN)) : Math.min(14, h / 3);
 function dragTarget(x, y) {
   const body = $view.querySelector(".g-body");
   if (!body) return null;
@@ -350,7 +353,7 @@ document.addEventListener("pointerdown", e => {
   const ev = el && EVREFS[Number(el.dataset.ev)];
   if (!ev || ev.allDay || ev.feed) return; // Anmeldungen aus dem Teamup-Feed lassen sich nicht verschieben (nur in Teamup)
   const r = el.getBoundingClientRect(), vTop = Math.max(r.top, $view.querySelector(".g-body")?.getBoundingClientRect().top ?? r.top); // beginnt der Termin vor 8 Uhr, zählt nur der sichtbare Teil: gegriffen wird dort, sonst lägen Start und Finger Stunden auseinander
-  const resize = !ev.reminder && e.clientY > r.bottom - Math.min(14, r.height / 3); // Unterkante greifen
+  const resize = !ev.reminder && e.clientY > r.bottom - resizeGrip(r.bottom - vTop, e.pointerType === "touch"); // Unterkante greifen
   dnd = { ev, el, x0: e.clientX, y0: e.clientY, grabDx: e.clientX - r.left, grabDy: e.clientY - vTop, w: r.width, h: r.bottom - vTop,
     dur: ev.reminder ? 0 : mins(ev.end) - mins(ev.start), active: false, touch: e.pointerType === "touch",
     resize, top: r.top, h0: el.style.height };

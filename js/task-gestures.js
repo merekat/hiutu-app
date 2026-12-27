@@ -1,7 +1,7 @@
 // Tasks: eine Zeile in eine andere Listen-Box ziehen, innerhalb ihrer Box (und Gruppe) umsortieren oder in einen anderen Task schieben (wird dessen Subtask)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { esc, EXTRA, saveExtra, saveTasks, setTasks, snap, TASKS } from "core";
-import { applyGhost, dragTilt, lastDragEnd, markDragEnd } from "dnd";
+import { applyGhost, blockContext, dragTilt, lastDragEnd, markDragEnd } from "dnd";
 import { $view } from "dom";
 import { T } from "i18n";
 import { reduced } from "sheet";
@@ -41,8 +41,20 @@ addEventListener("pointermove", e => {
   }
   if (tg.mode === "drag") tgDragMove(e.clientX, e.clientY);
 });
-addEventListener("pointerup", () => tgEnd(true));
+addEventListener("pointerup", e => {
+  if (e.button === 2) return void tgCancel(); // die zweite Taste legt nie ab
+  if (tgAborted) { tgAborted = false; taskGestureUntil = Date.now() + 350; } // linke Taste erst nach dem Abbruch losgelassen: kein Klick auf die Zeile darunter
+  tgEnd(true);
+});
 addEventListener("pointercancel", () => tgEnd(false));
+// Rechtsklick oder Esc während des Ziehens bricht ab wie im Plan (dnd.js): die Zeile gleitet an ihren Platz zurück. Die zweite Maustaste kommt je nach Browser als pointermove, mousedown oder contextmenu an
+let tgAborted = false;
+const tgCancel = () => { if (tg?.mode !== "drag") return false; tgAborted = !tg.touch; blockContext(); tgEnd(false); return true; };
+addEventListener("pointerdown", e => { if (e.button === 2) tgCancel(); else tgAborted = false; }, true);
+addEventListener("pointermove", e => { if (e.buttons & 2) tgCancel(); }, true);
+addEventListener("mousedown", e => { if (e.button === 2) tgCancel(); }, true);
+addEventListener("contextmenu", e => { if (tg?.mode === "drag" && tg.touch) e.preventDefault(); else if (tgCancel() || tgAborted) e.preventDefault(); }, true); // langes Drücken am Handy löst auch contextmenu aus: das bricht nicht ab
+addEventListener("keydown", e => { if (e.key === "Escape" && tgCancel()) e.stopImmediatePropagation(); }, true);
 // Beim Ziehen per Touch darf die Seite nicht mitscrollen
 $view.addEventListener("touchmove", e => { if (tg?.mode === "drag") e.preventDefault(); }, { passive: false });
 

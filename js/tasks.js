@@ -64,7 +64,7 @@ export function openBox(key) {
 }
 // Hinter einer Linie mit Augen-Symbol (klappen erst auf Tipp auf): im Kalender ausgeblendete Aufgaben („Versteckt“) und solche, die nur im Kalender erscheinen sollen („Nur Kalender“, noList)
 export const listHidden = t => t.inCal === false || !!t.noList;
-const eyeOffSVG = `<svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M4.5 4.5l15 15"/></svg>`;
+const eyeOffSVG = `<svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/><path class="eye-x" pathLength="1" d="M4.5 4.5l15 15"/></svg>`; // aufgeklappt verschwindet der Strich (style.css .eye-x): offenes Auge
 function taskListHTML(key, tasks, state) {
   const vis = tasks.filter(t => !listHidden(t)), hid = tasks.filter(listHidden);
   const open = !!state[key + ":hidden"];

@@ -1050,6 +1050,17 @@ async function uiTests() {
       if (box.position !== "fixed" || box.bottom !== "0px") throw new Error("Fläche endet nicht am Bildschirmrand");
     } finally { btn.click(); tray.getAnimations().forEach(x => x.finish()); }
   });
+  await step("Versteckte Tasks: Auge zu durchgestrichen, aufgeklappt offen und gefärbt", async () => {
+    const was = localStorage.getItem("box-open"), add = [{ id: "ty1", title: "Sichtbar", list: "Alltag", done: false }, { id: "ty2", title: "Versteckt", list: "Alltag", done: false, inCal: false }];
+    TASKS.push(...add);
+    try {
+      localStorage.setItem("box-open", JSON.stringify({ Wichtig: false, Alltag: true })); show("future", 0, true);
+      const b = [...document.querySelectorAll('[data-box="Alltag"] .nocal-btn, [data-box="Alltag"] .nocal-head')].find(x => x.offsetWidth);
+      const look = () => { b.getAnimations({ subtree: true }).forEach(x => x.finish()); return [getComputedStyle(b.querySelector(".eye-x")).opacity, getComputedStyle(b).color]; };
+      const zu = look(); b.click(); const auf = look(); b.click(); const wieder = look();
+      if (zu[0] !== "1" || auf[0] !== "0" || wieder[0] !== "1" || zu[1] === auf[1]) throw new Error(JSON.stringify([zu, auf, wieder]));
+    } finally { add.forEach(t => TASKS.splice(TASKS.indexOf(t), 1)); was == null ? localStorage.removeItem("box-open") : localStorage.setItem("box-open", was); show("week", 0, true); }
+  });
   await step("Strg+1/2/3 wechselt den Reiter", () => {
     const sel = () => [...document.querySelectorAll('[role="tab"]')].findIndex(t => t.getAttribute("aria-selected") === "true");
     for (const n of [1, 3, 2]) {

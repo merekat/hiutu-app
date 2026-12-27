@@ -56,7 +56,7 @@ import { openIcs, previewRows } from "icsin";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
 import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings, settingsOpen } from "settings";
-import { blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, shortAddr, takeShownTime, voiceCommand } from "sheet";
+import { blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, reduced, shortAddr, takeShownTime, voiceCommand } from "sheet";
 import { clockTick, goTo, planTemplate, show, showList, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, monthCol, planHours, setWeekOffset, T_START, twoLines, weekHeadsHTML, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
@@ -1089,7 +1089,7 @@ async function uiTests() {
       click(".detail .dt-edit"); const sh = document.querySelector(".sheet:not(.detail)"), ins = () => [...sh.querySelectorAll(".ed-r input")];
       if (sh.querySelector(".tk-note").value !== "Text" || ins().map(x => x.value).join() !== "A chefkoch.de,B,C" || dirty()) throw new Error("Felder " + ins().map(x => x.value).join());
       ins()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); if (sh.hidden || ins().length !== 4) throw new Error("Enter legt keinen an");
-      ins()[2].value = "Neu"; ins()[2].dispatchEvent(new Event("input", { bubbles: true })); sh.querySelectorAll(".ed-x")[3].click();
+      ins()[2].value = "Neu"; ins()[2].dispatchEvent(new Event("input", { bubbles: true })); sh.querySelectorAll(".ed-x")[3].click(); if (ins().length !== 3 || !reduced() && !sh.querySelector(".ed-out")) throw new Error("Löschen klappt die Zeile nicht zu");
       if (!dirty()) throw new Error("Änderung nicht erkannt");
       click(".sheet:not(.detail) .sh-save"); await sleep(400);
       if (get().note !== "Text\n- A chefkoch.de\n- B\n- Neu" || badge() !== "1/3") throw new Error(get().note + badge());

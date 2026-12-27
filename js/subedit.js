@@ -18,7 +18,16 @@ export function initSubEdit(root, changed) {
     if (after) after.after(...els); else box.querySelector(".ed-add").before(...els);
     tell(box); els.at(-1).querySelector("input").focus();
   };
-  const drop = r => { const box = r.closest(".ed-box"), n = r.previousElementSibling || r.nextElementSibling, typing = r.contains(document.activeElement) && document.activeElement.matches("input"); r.remove(); tell(box); if (typing) n?.querySelector("input")?.focus(); };
+  // Gelöscht: die Zeile zählt sofort nicht mehr (ed-out statt ed-r), blendet aus und klappt zu; das Fenster schrumpft dabei mit
+  const drop = r => {
+    const box = r.closest(".ed-box"), all = [...box.querySelectorAll(".ed-r")], i = all.indexOf(r), n = all[i - 1] || all[i + 1], typing = r.contains(document.activeElement) && document.activeElement.matches("input"), h = getComputedStyle(r).height;
+    r.classList.replace("ed-r", "ed-out"); tell(box);
+    if (typing) n?.querySelector("input")?.focus();
+    r.inert = true;
+    if (calm() || !r.isConnected) return r.remove();
+    r.animate([{ height: h, opacity: 1 }, { height: h, opacity: 0, offset: .35 }, { height: "0px", borderBottomWidth: "0px", opacity: 0 }], { duration: 300, easing: "ease-in-out", fill: "forwards" }).onfinish = () => r.remove();
+    setTimeout(() => r.remove(), 600); // Absicherung, falls die Animation nicht zu Ende läuft (z. B. Tab im Hintergrund)
+  };
   root.addEventListener("input", e => { const box = e.target.closest(".ed-box"); if (box) tell(box); });
   root.addEventListener("click", e => {
     const x = e.target.closest(".ed-x"), a = e.target.closest(".ed-add");

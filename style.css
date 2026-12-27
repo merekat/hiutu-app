@@ -1038,11 +1038,12 @@ main.scroll::-webkit-scrollbar { display: none; }
 .sub-n svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* Subtasks bearbeiten (subedit.js) */
 .ed-box { border: var(--bw) solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); }
-.ed-box:focus-within { border-color: var(--seg-active); }
-.ed-r { display: flex; align-items: center; min-height: 40px; border-bottom: 1px solid var(--line); }
+.ed-box:has(input:focus) { border-color: var(--seg-active); } /* nur beim Schreiben, nicht beim Tippen auf Löschen oder den Griff */
+.ed-r, .ed-out { display: flex; align-items: center; min-height: 40px; border-bottom: 1px solid var(--line); }
+.ed-out { min-height: 0; overflow: hidden; } /* gelöschte Zeile klappt zu (subedit.js) */
 .ed-r.is-drag { position: relative; z-index: 2; border-radius: 10px; background: var(--sheet); box-shadow: 0 6px 18px rgba(40, 45, 80, .18); }
-.ed-r input { flex: 1; min-width: 0; height: 40px; padding: 0; border: 0; outline: none; background: none; font: inherit; font-size: 14px; color: var(--fg); text-overflow: ellipsis; }
-.ed-r.is-done input { color: var(--muted); text-decoration: line-through; }
+.ed-r input, .ed-out input { flex: 1; min-width: 0; height: 40px; padding: 0; border: 0; outline: none; background: none; font: inherit; font-size: 14px; color: var(--fg); text-overflow: ellipsis; }
+.is-done:is(.ed-r, .ed-out) input { color: var(--muted); text-decoration: line-through; }
 .ed-g, .ed-x { flex: none; display: grid; place-items: center; width: 38px; height: 40px; color: var(--muted); }
 .ed-g { cursor: grab; touch-action: none; }
 .ed-g svg { width: 16px; height: 16px; fill: currentColor; }

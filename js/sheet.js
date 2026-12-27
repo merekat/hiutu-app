@@ -13,7 +13,7 @@ import {
   CAL_ICONS,
   FIXED_CAL_ICON
 } from "cals";
-import { addDays, buildRepeat, closeLayer, esc, EVREFS, EXTRA, fmtDay, isNight, isoDay, isWeekend, layerClosed, layerOpen, leads, locKind, mins, mondayOf, OVERLAY, pad2, parseDay, parseRepeat, sameDay, saveExtra, saveTasks, setTasks, sheetIn, sheetOut, snap, splitLinks, TASKS, isLong } from "core";
+import { addDays, buildRepeat, closeLayer, esc, EVREFS, EXTRA, fmtDay, isNight, isoDay, isWeekend, layerClosed, layerOpen, leads, locKind, markup, mins, mondayOf, OVERLAY, pad2, parseDay, parseRepeat, sameDay, saveExtra, saveTasks, setTasks, sheetIn, sheetOut, snap, TASKS, isLong } from "core";
 import { detailOpen } from "detail";
 import { fmtMin } from "dnd";
 import { tabs } from "dom";
@@ -261,8 +261,8 @@ function markIcon(ic) { $sheet.querySelectorAll(".sh-ic").forEach(c => { c.class
 // ---------- Aufgabe bearbeiten („Bearbeiten“ in den Details): gleiches Menü wie bei Terminen und Erinnerungen ----------
 export const xSVG = `<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
 // Notizfeld (Aufgaben und Erinnerungen): wächst mit dem Text
-// Ein Textfeld kann einzelne Wörter nicht einfärben: hinter dem (durchsichtigen) Textfeld liegt ein Spiegel mit gleichem Text, in dem Links lila sind.
-const noteMirror = text => splitLinks(text || "").map(p => p.url ? `<span class="nl">${esc(p.t)}</span>` : esc(p.t)).join("") + (/\n$/.test(text || "") ? "\u200b" : "");
+// Ein Textfeld kann einzelne Wörter nicht einfärben: hinter dem (durchsichtigen) Textfeld liegt ein Spiegel mit gleichem Text, in dem Links lila sind und Markup sichtbar wird (ohne die Breite der Zeichen zu ändern, sonst stünde der Cursor daneben).
+const noteMirror = text => markup(text || "", p => `<span class="nl">${esc(p.t)}</span>`, true) + (/\n$/.test(text || "") ? "\u200b" : "");
 // is-low: Termin, unter der Benachrichtigung; is-high: Task ohne eigene Subtask-Felder (Termin und Task gleich hoch, Höhen in style.css)
 const noteHTML = d => `<div class="tk-notebox${d.type === "event" ? " is-low" : d.rows ? "" : " is-high"}"><div class="tk-note-mirror" aria-hidden="true">${noteMirror(d.note)}</div><textarea class="tk-note" placeholder="${T("Notiz")}" rows="2" maxlength="600">${esc(d.note || "")}</textarea></div>`;
 function fitNote(ta) { // Höhe wächst mit dem Text (bis 160 px, danach scrollt das Feld ohne sichtbaren Balken); Spiegel läuft mit

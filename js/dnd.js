@@ -30,13 +30,15 @@ import { searchOpen } from "search";
 import { settingsOpen } from "settings";
 import { openSheet, reduced, sheetOpen } from "sheet";
 import {
+  $tray,
   glideEvent,
   hideCoveredHours,
   planTask,
   goTo,
   planTemplate,
   shiftWeek,
-  show
+  show,
+  trayOpen
 } from "shell";
 import { nextDue } from "tasks";
 import { TEMPLATES } from "templates";
@@ -78,6 +80,8 @@ export function fingerLift(y, far, grab, bottom, screen) {
 // Höhe der Griffzone an der Unterkante (Ende ändern). Am Handy gehören die oberen MOVE_MIN Pixel immer dem Verschieben: Kurze Termine trifft der Finger nicht genau genug, ihr Ende ändert man im Eingabefenster
 const MOVE_MIN = 40;
 export const resizeGrip = (h, touch) => touch ? Math.max(0, Math.min(14, h - MOVE_MIN)) : Math.min(14, h / 3);
+// Offene Leiste (Vorlagen, Tasks) samt Menü darunter: Dort loslassen legt nichts ab, sondern bricht ab. Ohne offene Leiste geht die Zeit dort weiter (lateBeyond)
+const trayTop = () => trayOpen ? $tray.getBoundingClientRect().top : Infinity;
 function dragTarget(x, y) {
   const body = $view.querySelector(".g-body");
   if (!body) return null;
@@ -85,7 +89,7 @@ function dragTarget(x, y) {
   if (x < b.left - 24 || x > b.right + 24) return null; // seitlich außerhalb = abbrechen. Oben und unten nie: dort geht die Zeit weiter (earlyBeyond, lateBeyond)
   const cols = [...body.querySelectorAll(".g-col")];
   const i = nearestCol(cols.map(c => c.getBoundingClientRect()), x);
-  if (dnd.touch && !dnd.sticky) y -= fingerLift(y, dnd.far, dnd.grabDy, b.bottom, innerHeight);
+  if (dnd.touch && !dnd.sticky) y -= fingerLift(y, dnd.far, dnd.grabDy, b.bottom, Math.min(innerHeight, trayTop()));
   // Minute unter dem Finger minus Griffabstand. Kurz vor dem Ende des Rasters schrumpft der Griffabstand, damit auch lange oder unten gegriffene Termine
   // bis zum Ende des Plans (Einstellung, T_END) abgelegt werden können, ohne dass der Finger das Raster verlässt. Im Raster bleibt der Beginn zwischen
   // Anfang und Ende des Plans; über den Anfang geschoben folgt die Zeit weiter dem Finger (earlyBeyond), unter das Ende ebenso (lateBeyond), bis 0:00 bzw. 23:45.
@@ -178,13 +182,21 @@ function dragMove(x, y) {
   if (dnd.resize) return resizeMove(x, y);
   dnd.x = x; dnd.y = y; dnd.far = Math.max(dnd.far || 0, Math.hypot(x - dnd.x0, y - dnd.y0));
   const lift = 25; // der gezogene Chip (Ablage, Termin, Erinnerung) hängt unter dem Zielpunkt, damit er die Markierung im Kalender nicht verdeckt
-  const t = dnd.target = dragTarget(x, y);
+  dnd.home = y >= trayTop();
+  if (!dnd.home) dnd.left = true;
+  const t = dnd.target = dnd.home ? null : dragTarget(x, y);
   if (t && dnd.firstStart == null) dnd.firstStart = t.start; // Ausgangslage (bei Terminen vor 8 Uhr nicht der echte Start): dort loslassen = nichts ändern
   const snapped = dnd.touch && !!dnd.ev; // Touch: der Termin sitzt schon beim Ziehen an seiner neuen Stelle im Raster (unten), statt am Finger zu hängen
   if (!snapped) applyGhost(dnd, `translate(${x - dnd.grabDx}px, ${y - dnd.grabDy + lift}px) scale(1.05)`, dragTilt(x, t?.col.getBoundingClientRect()));
   else if (!t) dnd.ghost.style.transform = `translate(${x - dnd.w / 2}px, ${y - dnd.h - 40}px)`; // seitlich hinaus: Ablegen bricht ab
   dnd.ghost.classList.toggle("is-out", snapped && !t);
-  if (!t) { dnd.drop.remove(); dnd.drop2?.remove(); dnd.tip.hidden = true; }
+  if (!t) { dnd.drop.remove(); dnd.drop2?.remove(); dnd.tip.hidden = !(dnd.home && dnd.left);
+    if (!dnd.tip.hidden) { // zurück in der Leiste: sagen, was das Loslassen tut (nicht schon beim Aufnehmen)
+      dnd.tip.textContent = T("Abbrechen");
+      const hw = dnd.tip.offsetWidth / 2;
+      dnd.tip.style.transform = `translate(${Math.max(hw + 4, Math.min(innerWidth - hw - 4, x))}px, ${y - (dnd.touch ? 84 : 36)}px) translateX(-50%)`;
+    }
+  }
   else {
     if (dnd.drop.parentNode !== t.col) t.col.appendChild(dnd.drop);
     const vs = Math.min(Math.max(t.start, T_START * 60), T_END * 60), ve = Math.min(t.start + dnd.dur, 1440, T_END * 60), block = ve > vs; // sichtbarer Teil im Raster (vor 8 Uhr: oben abgeschnitten, ganz davor: nur eine Linie am oberen Rand)
@@ -209,7 +221,7 @@ function dragMove(x, y) {
     const cx = Math.max(hw + 4, Math.min(innerWidth - hw - 4, r.left + r.width / 2)); // immer mittig im Tag (nicht an der Mausposition), am Bildschirmrand begrenzt
     dnd.tip.style.transform = `translate(${cx}px, ${Math.max(4, Math.min(dr.top - th - 15, dnd.touch ? y - th - 70 : Infinity))}px) translateX(-50%)`; // ein Stück über dem Start, am Handy immer deutlich über dem Finger (sonst verdeckt er die Zeit)
   }
-  const dir = x < 16 ? -1 : x > innerWidth - 16 ? 1 : 0; // Rand halten = Woche wechseln
+  const dir = dnd.home ? 0 : x < 16 ? -1 : x > innerWidth - 16 ? 1 : 0; // Rand halten = Woche wechseln
   if (!dir) { dnd.edgeDir = 0; clearTimeout(dnd.edgeTimer); }
   else if (dnd.edgeDir !== dir) {
     dnd.edgeDir = dir;
@@ -386,6 +398,7 @@ document.addEventListener("pointerup", e => {
   if (e.button === 2) { rightCancel(); return; }
   if (dnd?.sticky && !dnd.armed) return;
   if (dnd && !dnd.active && !dnd.touch && (dnd.task || dnd.tpl) && dnd.scroll == null) { const d = dnd; dnd = null; lastPtr = [e.clientX, e.clientY]; return pickup({ task: d.task, tpl: d.tpl, from: d.el }); } // Klick ohne Ziehen: aufnehmen
+  if (dnd?.active && dnd.home) return cancelDrag(); // zurück in die Leiste gezogen
   endDrag(true);
 }); // die zweite Taste legt nie ab, sie bricht nur ab // aufgenommener Chip: erst der Klick in den Kalender legt ab
 document.addEventListener("pointercancel", () => endDrag(false));
@@ -529,6 +542,7 @@ document.addEventListener("pointerdown", e => {
   e.preventDefault(); e.stopImmediatePropagation();
   if (e.target.closest(".pick-hint")) return cancelDrag(); // "Abbrechen"
   dragMove(e.clientX, e.clientY);
+  if (dnd?.home) return cancelDrag(); // Klick in die Leiste
   if (dnd?.target) dnd.armed = true;
 }, true);
 document.addEventListener("click", e => { if (dnd?.sticky) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);

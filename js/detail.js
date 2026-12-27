@@ -29,7 +29,7 @@ import {
   sheetOut,
   shortLink,
   snap,
-  splitLinks,
+  markup,
   TASKS,
   longEnd,
   longText
@@ -67,7 +67,7 @@ let groupItems = null; // Sammeltermin im Plan: seine Termine (Liste); aus ihr g
 
 
 // Notiz mit anklickbaren, gekürzten Links; alles andere wird maskiert
-const linkify = text => splitLinks(text).map(p => p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(shortLink(p.url))}</a>` : esc(p.t)).join("");
+const linkify = text => markup(text, p => `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(shortLink(p.url))}</a>`);
 // Knopf "Beitreten" (grau wie die Zeilen der Details); als Link (href) oder als Teil einer Link-Zeile
 const joinHTML = href => `<${href ? `a href="${esc(href)}" target="_blank" rel="noopener noreferrer"` : "span"} class="dt-join"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>${T("Beitreten")}</${href ? "a" : "span"}>`;
 const COPY_BTN = `<button type="button" class="dt-copy" aria-label="${T("In die Zwischenablage kopieren")}" title="${T("Kopieren")}"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5v-.5a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2h.5"/></svg></button>`; // nur am Desktop sichtbar (style.css)
@@ -104,7 +104,7 @@ function placeRow(loc, of = "", locLink = "") {
 // Subtasks: Erledigtes steht unten, sobald das Fenster aufgeht; beim Abhaken bleibt die Zeile an ihrem Platz (tickSub)
 function subsHTML(e, subs) {
   const done = doneSubs(e.task || e.extra, e.occ), sorted = [...subs.filter(x => !done.has(x.key)), ...subs.filter(x => done.has(x.key))];
-  return `<div class="su-box">${sorted.map(x => `<button type="button" class="su-i" role="checkbox" aria-checked="${done.has(x.key)}" data-sub="${esc(x.key)}"><span class="su-t">${esc(x.t)}</span><span class="su-c"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>`).join("")}</div>`;
+  return `<div class="su-box">${sorted.map(x => `<button type="button" class="su-i" role="checkbox" aria-checked="${done.has(x.key)}" data-sub="${esc(x.key)}"><span class="su-t">${markup(x.t)}</span><span class="su-c"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>`).join("")}</div>`;
 }
 function tickSub(b) {
   const k = detailEv.task ? "task" : "extra", t = detailEv[k] = (k === "task" ? TASKS : EXTRA).find(x => x.id === detailEv[k].id) || detailEv[k]; // nach einem Abgleich ist es ein neues Objekt

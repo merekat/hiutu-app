@@ -15,6 +15,7 @@ import {
   addDays,
   buildRepeat,
   EVREFS,
+  markup,
   HOLD_MS,
   EXTRA,
   eventLink,
@@ -132,6 +133,12 @@ function unitTests() {
     eq("Notiz: Datum, Uhrzeit, IBAN, Mail sind nichts davon", ["Termin 02.01.2027", "02-01-2027", "IBAN DE02 1203 0000 0000 2020 51", "Um 09:30 Uhr, 0,5 l", "Bestellung 4711000", "Mail an a@b.de z.B. morgen"].map(n => readNote(n).refs.length), [0, 0, 0, 0, 0, 0]);
     eq("Notiz: Doppeltes nur einmal, Verschiedenes bleibt", ["- Anrufen 030 23125014\n- Fragen +49 30 23125014", "https://www.chefkoch.de/a/\nchefkoch.de/a\nchefkoch.de/b", "- Holen, Hauptstr. 3\n- Bringen, Hauptstraße 3, 10435 Berlin\n- Essen, Hauptstraße 31"].map(n => readNote(n).refs.map(x => x.v + (x.of ? " < " + x.of : ""))),
       [["030 23125014 < Anrufen, Fragen"], ["https://www.chefkoch.de/a/", "chefkoch.de/b"], ["Hauptstraße 3, 10435 Berlin < Holen, Bringen", "Hauptstraße 31 < Essen"]]);
+    eq("Markup: fett, kursiv, durchgestrichen, Überschrift, verschachtelt", ["a **b c** d", "*x* und _y_", "~~weg~~", "# Titel\nText", "**a *b* c**", "<b>**x**</b>"].map(s => markup(s)),
+      ["a <strong>b c</strong> d", "<em>x</em> und <em>y</em>", "<s>weg</s>", '<strong class="md-h">Titel</strong>\nText', "<strong>a <em>b</em> c</strong>", "&lt;b&gt;<strong>x</strong>&lt;/b&gt;"]);
+    eq("Markup: Rechnungen, Namen mit Unterstrich, einzelne Zeichen und Adressen bleiben", ["5*3*2", "2 * 3 * 4", "mein_datei_name", "** offen", "#5 holen", "a **b", "https://x.de/_a_/*b*"].map(s => markup(s)), ["5*3*2", "2 * 3 * 4", "mein_datei_name", "** offen", "#5 holen", "a **b", "https://x.de/_a_/*b*"]);
+    eq("Markup: im Notizfeld bleibt jedes Zeichen stehen", ["# A\n**b *c*** ~~d~~ x.de _e_"].map(s => { const d = document.createElement("div"); d.innerHTML = markup(s, undefined, true); return d.textContent; }), ["# A\n**b *c*** ~~d~~ x.de _e_"]);
+    eq("Markup: Zeile mit ** ist kein Subtask, mit * davor schon", ["**Wichtig** heute\n*leise*\n* Milch\n*Brot\n- **Eier** kaufen"].flatMap(n => [readNote(n).text, ...readNote(n).subs.map(x => x.t)]), ["**Wichtig** heute\n*leise*", "Milch", "Brot", "**Eier** kaufen"]);
+    eq("Markup: um Nummern, Links und Orte herum", ["**Anrufen 030 23125014**", "**030 23125014**", "**https://x.de/a**", "**Ort: Café Luzia**", "Karte **chefkoch.de/x**"].map(n => { const r = readNote(n); return r.text + "|" + r.refs.map(x => x.v); }), ["**Anrufen**|030 23125014", "|030 23125014", "|https://x.de/a", "|Café Luzia", "Karte|chefkoch.de/x"]);
     const t = { note: "Text\n- A\n- B 030 23125014\n- A" };
     toggleSub(t, "A"); toggleSub(t, "B"); const c1 = subCount(t);
     writeNote(t, "Text", [{ raw: "B2 030 23125014", done: true }, { raw: "  " }, { raw: "A", done: false }, { raw: "A", done: true }]);
@@ -1458,6 +1465,43 @@ async function uiTests() {
     if (bad || snap() !== before) throw new Error(bad || "Abbruch hat etwas verändert");
     for (let i = EXTRA.length - 1; i >= 0; i--) if (EXTRA[i].title === "Ziehtest") EXTRA.splice(i, 1);
     saveExtra(); show("week", 0, true);
+  });
+  await step("Agenda: Monatsname steht wie im Plan, nie unter der gewählten Pille", async () => {
+    show("today", 0, true); await sleep(450); // Klicksperre vom vorigen Ziehen abwarten
+    try {
+      for (let i = 0; i < 7; i++) {
+        document.querySelectorAll(".a-strip")[1].children[i].click(); await sleep(60);
+        const days = [...document.querySelectorAll(".a-strip")[1].children], at = days.findIndex(x => x.querySelector(".m-name")), sel = days.findIndex(x => x.classList.contains("is-sel"));
+        if (sel !== i || at !== (i < 3 ? 6 : 0)) throw new Error("Tag " + i + ": gewählt " + sel + ", Monat unter " + at);
+      }
+    } finally { document.querySelector(".a-day.is-today")?.click(); show("week", 0, true); }
+  });
+  await step("Ziehen aus der Leiste: zurück in die Leiste bricht ab, auch über dem Menü", async () => {
+    show("week", 0, true);
+    const btn = document.getElementById("bar-tpl"), tray = document.querySelector(".tray"), before = snap();
+    if (tray.hidden) btn.click();
+    try {
+      tray.getAnimations().forEach(x => x.finish());
+      for (const mode of ["Leiste", "Menü", "Plan"]) {
+        const chip = tray.querySelector(".task-chip"), r = chip.getBoundingClientRect(), g = document.querySelector(".g-body").getBoundingClientRect(), x = innerWidth / 2;
+        const ev = (type, cx, cy, o) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 1, clientX: cx, clientY: cy, ...o });
+        chip.dispatchEvent(ev("pointerdown", r.left + 20, r.top + 10, { button: 0, buttons: 1 }));
+        await sleep(HOLD_MS + 150);
+        if (!dnd?.active) throw new Error("Ziehen startete nicht");
+        if (dnd.target || !document.querySelector(".g-tip").hidden) throw new Error("Halten in der Leiste zielt schon in den Plan");
+        document.dispatchEvent(ev("pointermove", x, g.top + g.height / 2, { buttons: 1 }));
+        if (!dnd.target) throw new Error("kein Ziel im Plan");
+        const y = mode === "Leiste" ? r.top + 10 : mode === "Menü" ? innerHeight - 20 : g.top + g.height / 2;
+        document.dispatchEvent(ev("pointermove", x, y, { buttons: 1 }));
+        if (mode !== "Plan" && (dnd.target || document.querySelector(".g-drop") || document.querySelector(".g-tip").textContent !== T("Abbrechen"))) throw new Error(mode + ": zielt weiter in den Plan");
+        document.dispatchEvent(ev("pointerup", x, y, { button: 0 }));
+        await sleep(350);
+        if (dnd || document.querySelector(".g-ghost, .g-tip, .is-dragging-src")) throw new Error(mode + ": Reste des Ziehens");
+        if ((snap() === before) !== (mode !== "Plan")) throw new Error(mode + (mode === "Plan" ? ": nicht eingeplant" : ": trotzdem eingeplant"));
+      }
+      [...document.querySelectorAll(".undo:not(.is-note) button")].pop().click(); await sleep(400);
+      if (snap() !== before) throw new Error("Rückgängig");
+    } finally { if (!tray.hidden) btn.click(); tray.getAnimations().forEach(x => x.finish()); }
   });
   await step("Details: langer Titel, Mehr und Weniger, Task und Termin", async () => {
     const long = "Bei der Hausverwaltung wegen der Nebenkostenabrechnung nachfragen, warum die Heizkosten doppelt so hoch sind wie im Vorjahr, und um eine korrigierte Abrechnung bis Ende Januar bitten", b = () => document.querySelector(".detail .dt-title b"), lines = () => Math.round(b().offsetHeight / parseFloat(getComputedStyle(b()).lineHeight));

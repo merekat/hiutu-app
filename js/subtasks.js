@@ -2,7 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Gespeichert ist nur der Text (note am Task bzw. Termin, Subtasks als Zeilen mit Strich) und, was abgehakt ist: task.subs = { on: Tag des Vorkommens (nur Serien), done: [Schlüssel] }. Bei Serien beginnt so jedes Vorkommen ohne Haken.
 import { isMapsUrl, LINK_RE } from "core";
-const BUL = /^\s*(?:[-–—•*]\s*|\d{1,2}[.)]\s+)(?=\S)/;
+const BUL = /^\s*(?:(?:[-–—•]|\*(?!\*|[^\s*][^*]*\*))\s*|\d{1,2}[.)]\s+)(?=\S)/;
 // Ort: Straße mit Hausnummer (dazu PLZ und Stadt), Karten-Link oder „Ort: …“. Reine Namen („Café Luzia“) sind ohne Stichwort nicht zu erkennen
 const CITY = "(?:,?\\s+\\d{5}(?:\\s+\\p{Lu}[\\p{L}-]+)?|,\\s+\\p{Lu}[\\p{L}-]+)?";
 const STREET = [
@@ -13,6 +13,7 @@ const STREET = [
 const PLACE = new RegExp(`(?<![\\p{L}\\d])(?:(?:Ort|Adresse|Treffpunkt|Place|Address|Location|מקום|כתובת):\\s*(.+)$|(${STREET}))`, "gu");
 // Telefon: beginnt mit + oder 0 oder steht hinter „Tel.“, „Handy“ …; kein Datum (02-01-2027), keine IBAN (Vierergruppe oder „DE02“ davor)
 const PHONE = /(?<!\d{4}[\s\/-])(?<!\p{L}{2}\d\d\s)(?<![\p{L}\d.,:])(?:(?:Tel(?:efon)?|Handy|Mobil|Nummer|Phone|Mobile|Cell|טלפון|טל'|נייד)\.?:?\s*(\+?\(?\d[\d\s()\/-]{3,}\d)|((?:\+|\(?0)[\d\s()\/-]{5,}\d))(?![\d.,:]\d|\d)/giu;
+const MARKS = /(?:\*\*|~~|\*)+$/; // Markup hinter einem Link, Ort oder einer Nummer („**Tel. 030 …**“) gehört zum Text
 const DATE = /^\d{1,2}([\s\/-])\d{1,2}\1\d{4}$/;
 export const dialNumber = v => v.replace(/\(0\)/, "").replace(/[^\d+]/g, "").replace(/(?!^)\+/g, "");
 // Eine Zeile: Links, Nummern und Orte am Ende wandern aus dem Text; mitten im Satz bleibt der Satz stehen. refs = [{ kind: "link" | "phone" | "place", v, of: Subtask }]
@@ -21,12 +22,14 @@ function pull(raw) {
   let t = raw.slice(bullet.length);
   const take = (m, kind, v) => {
     refs.push({ kind, v, at: m.index });
-    if (!/[^\s.,;:!?)]/.test(t.slice(m.index + m[0].length))) t = t.slice(0, m.index).replace(/(?:[\s,;:(–-]+|\s(?:in|bei|an|am|auf|unter|im|at|on)(?:\s(?:der|dem|die|the))?\s*)+$/u, "");
+    const tail = (m[0].match(MARKS)?.[0] || "") + t.slice(m.index + m[0].length);
+    if (!/[^\s.,;:!?)*~]/.test(tail)) t = t.slice(0, m.index).replace(/(?:[\s,;:(–-]+|\s(?:in|bei|an|am|auf|unter|im|at|on)(?:\s(?:der|dem|die|the))?\s*)+$/u, "") + tail.replace(/[^*~]/g, "");
   };
   const scan = (re, fn) => [...t.matchAll(re)].reverse().forEach(fn);
-  scan(LINK_RE, m => { const v = m[0].replace(/[.,;:!?)\]]+$/, ""); take(m, isMapsUrl(v) ? "place" : "link", v); });
+  scan(LINK_RE, m => { const v = m[0].replace(/[.,;:!?)\]*~]+$/, ""); take(m, isMapsUrl(v) ? "place" : "link", v); });
   scan(PHONE, m => { const v = (m[1] || m[2]).trim(), n = dialNumber(v).replace("+", "").length; if (n <= 15 && n >= (m[1] ? 5 : 7) && !DATE.test(v)) take(m, "phone", v); });
-  scan(PLACE, m => take(m, "place", (m[1] || m[2]).trim()));
+  scan(PLACE, m => take(m, "place", (m[1] || m[2]).trim().replace(MARKS, "").trim()));
+  if (refs.length) t = t.replace(/^(\*\*|~~|\*)\s*\1$|\*{4}|~{4}/g, ""); // leere Hüllen, deren Inhalt herausgenommen wurde
   t = t.trim();
   refs.sort((a, b) => a.at - b.at);
   return { raw, bullet: !!bullet, bare: raw.slice(bullet.length), text: t, refs: refs.map(({ kind, v }) => ({ kind, v, of: bullet ? t : "" })) };

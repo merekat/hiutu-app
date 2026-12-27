@@ -207,6 +207,20 @@ export function splitLinks(text) {
     return url ? [{ t: m[1], url: url.href }, ...(m[2] ? [{ t: m[2] }] : [])] : [{ t: part }];
   });
 }
+// Markup in Notizen: **fett**, *kursiv* oder _kursiv_, ~~durchgestrichen~~, „# Überschrift“. link(p) zeichnet die Links; keep: Zeichen bleiben stehen, nur blass (Notizfeld beim Schreiben)
+const MD = /(\*\*|~~)(?=\S)(.+?)(?<=\S)\1|(?<![\p{L}\p{N}*])(\*)(?=[^\s*])([^*]+?)(?<=\S)\*(?![\p{L}\p{N}*])|(?<![\p{L}\p{N}_])(_)(?=[^\s_])([^_]+?)(?<=\S)_(?![\p{L}\p{N}_])/u;
+export function markup(text, link = p => esc(p.t), keep = false) {
+  const urls = [], src = splitLinks(text).map(p => p.url ? String.fromCharCode(0xE000 + urls.push(p) - 1) : p.t).join(""); // Links als ein Zeichen: Sterne und Striche in Adressen sind kein Markup
+  const leaf = s => s.split(/([\uE000-\uE3FF])/).map((x, i) => i % 2 && urls[x.charCodeAt(0) - 0xE000] ? link(urls[x.charCodeAt(0) - 0xE000]) : esc(x)).join("");
+  const sign = s => keep ? `<span class="md-s">${s}</span>` : "";
+  const inline = s => {
+    const m = MD.exec(s);
+    if (!m) return leaf(s);
+    const c = m[1] || m[3] || m[5], tag = c === "**" ? "strong" : c === "~~" ? "s" : "em";
+    return leaf(s.slice(0, m.index)) + `<${tag}>${sign(c)}${inline(m[2] || m[4] || m[6])}${sign(c)}</${tag}>` + inline(s.slice(m.index + m[0].length));
+  };
+  return src.split("\n").map(l => { const h = /^(#{1,3}\s+)(\S.*)$/.exec(l); return h ? `<strong class="md-h">${sign(h[1])}${inline(h[2])}</strong>` : inline(l); }).join("\n");
+}
 // Kurzform für die Anzeige: nur der Host (ohne www.), "/…" wenn es mehr Pfad gibt
 export function shortLink(href) {
   try { const u = new URL(href); return u.host.replace(/^www\./, "") + (u.pathname.length > 1 || u.search || u.hash ? "/…" : ""); } catch { return href; }

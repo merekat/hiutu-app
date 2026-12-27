@@ -322,7 +322,7 @@ body:has(#bar-tpl.is-active, #bar-plan.is-active) .bar::after { opacity: 1; }
 .month-handle { display: flex; justify-content: center; width: 100%; height: 15px; padding: 0; color: var(--ink); touch-action: none; }
 .month-handle svg, .m-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
 .month-handle svg { transform: translateY(-3px); } /* näher ans Datum, ohne die Kopfhöhe zu ändern */
-/* Monatsname im Plan: klein und grau unter dem ersten oder letzten Tag der Woche (views.js monthCol), auf Höhe des Pfeils */
+/* Monatsname in Plan und Agenda: klein und grau unter dem ersten oder letzten Tag der Woche (views.js monthCol), auf Höhe des Pfeils */
 .m-name { position: absolute; bottom: 4px; inset-inline: 0; display: flex; justify-content: center; font-size: 9px; font-weight: 400; line-height: 15px; color: var(--muted); opacity: .8; pointer-events: none; }
 
 /* Monatsansicht */
@@ -1038,11 +1038,15 @@ main.scroll::-webkit-scrollbar { display: none; }
 .tk-note, .tk-note-mirror { display: block; width: 100%; padding: 9px 12px; border: var(--bw) solid transparent; border-radius: 12px; font: inherit; font-size: 13px; line-height: 1.35; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; box-sizing: border-box; }
 .tk-note-mirror { position: absolute; inset: 0; overflow: hidden; color: var(--fg); pointer-events: none; }
 .tk-note-mirror .nl { color: var(--seg-active); } /* Links: nur lila, nicht unterstrichen */
+.tk-note-mirror strong { font-weight: inherit; -webkit-text-stroke: .6px currentColor; } /* fett ohne breitere Buchstaben: Text und Cursor liegen im Feld darüber */
+.tk-note-mirror .md-s { color: var(--muted); font-style: normal; -webkit-text-stroke: 0; }
 .tk-note::-webkit-scrollbar { display: none; } /* scrollbar ohne sichtbaren Balken */
 .tk-note:focus { border-color: var(--seg-active); }
 .tk-note::placeholder { color: #a5a5ae; }
 .tk-note::selection { background: rgba(142, 42, 115, .22); color: transparent; }
 .dt-notetxt { white-space: pre-wrap; }
+.dt-notetxt strong { font-weight: 700; }
+.dt-notetxt .md-h { font-size: 1.1em; }
 .dt-notetxt a { color: var(--seg-active); text-decoration: none; overflow-wrap: anywhere; }
 /* Subtasks in den Details (detail.js): eine graue Fläche, feine Linien, grauer Haken rechts */
 .su-box { --su: color-mix(in srgb, var(--ink) 48%, var(--sheet)); padding-inline: 14px 12.5px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
@@ -1151,6 +1155,7 @@ body.is-overbar .bar { z-index: 32; }
 .a-day.is-today:not(.is-sel) b { color: var(--today-num); }
 .a-day.is-sel { background: linear-gradient(135deg, var(--acc1), var(--acc2)); color: rgba(255, 255, 255, .8); border-radius: 16px; } /* so hoch wie der heutige Tag im Plan */
 .a-day.is-sel b { color: #fff; }
+.a-day .m-name { bottom: auto; top: calc(100% - 12px); } /* auf derselben Höhe wie im Plan; ragt unter den Tag, damit die Pillen gleich hoch bleiben */
 @media (min-width: 700px) { .a-day { font-size: 13px; } .a-day b { font-size: 20px; } }
 /* Ganztägiges und Tasks ohne Uhrzeit: eine kompakte Zeile */
 .a-row { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 12px 0 4px; } /* Ganztägiges über die volle Breite, mehrere untereinander */

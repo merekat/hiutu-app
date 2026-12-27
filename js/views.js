@@ -124,12 +124,13 @@ export const isPast = (e, now) => {
 };
 // Spalte mit dem Monatsnamen: weit weg von heute, damit er nie unter der Pille steht. Heute in den ersten drei Spalten (Mo bis Mi) = letzte Spalte, sonst erste
 export const monthCol = now => Math.round((startOfDay(now) - mondayOf(now)) / 864e5) < 3 ? 6 : 0;
+// Monat des Tages, unter dem er steht (Plan und Agenda). pill: Tag mit der Pille (Plan: heute, Agenda: der gewählte Tag)
+export const monthName = (d, i, pill) => i === monthCol(pill) ? `<span class="m-name">${d.toLocaleDateString(LOCALE, { month: "long" })}</span>` : "";
 // Die sieben Datumsköpfe einer Woche (auch für die mitlaufende Leiste beim Ziehen in der Datumszeile)
 export const weekHeadsHTML = (monday, now, withHandle = true) => Array.from({ length: 7 }, (_, i) => {
   const d = addDays(monday, i);
   const handle = withHandle && i === 3 ? `<button class="month-handle" aria-label="${T("Monatsansicht öffnen")}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>` : "";
-  const month = i === monthCol(now) ? `<span class="m-name">${d.toLocaleDateString(LOCALE, { month: "long" })}</span>` : ""; // Monat des Tages, unter dem er steht
-  return `<div class="g-head${sameDay(d, now) ? " is-today" : ""}${isWeekend(d) ? " is-weekend" : ""}${handle ? " has-handle" : ""}">${fmtDay(d)}<b>${d.getDate()}</b>${hebTag(d)}${handle}${month}</div>`;
+  return `<div class="g-head${sameDay(d, now) ? " is-today" : ""}${isWeekend(d) ? " is-weekend" : ""}${handle ? " has-handle" : ""}">${fmtDay(d)}<b>${d.getDate()}</b>${hebTag(d)}${handle}${monthName(d, i, now)}</div>`;
 }).join("");
 // Eine Tagesspalte des Gantt (Wochenansicht und Tagesplan beim Ziehen in der Agenda)
 export function ganttColHTML(evs, d, now, i, nowLine, minMin = 0) {

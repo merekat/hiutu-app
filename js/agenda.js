@@ -33,6 +33,7 @@ import { offerUndo, showNote } from "undo";
 import {
   ganttColHTML,
   isPast,
+  monthName,
   pct,
   shortTitle,
   SPAN,
@@ -57,7 +58,7 @@ export const agendaDurShort = m => m < 60 ? `${m} ${T("min")}` : m % 60 ? `${Mat
 function agendaStrip(mon, now, sel) {
   return `<div class="a-strip">${Array.from({ length: 7 }, (_, i) => {
     const d = addDays(mon, i), off = Math.round((startOfDay(d) - startOfDay(now)) / 864e5);
-    return `<button type="button" tabindex="-1" class="a-day${off === sel ? " is-sel" : ""}${off === 0 ? " is-today" : ""}${isWeekend(d) ? " is-weekend" : ""}" data-a-off="${off}">${fmtDay(d)}<b>${d.getDate()}</b>${hebTag(d)}</button>`;
+    return `<button type="button" tabindex="-1" class="a-day${off === sel ? " is-sel" : ""}${off === 0 ? " is-today" : ""}${isWeekend(d) ? " is-weekend" : ""}" data-a-off="${off}">${fmtDay(d)}<b>${d.getDate()}</b>${hebTag(d)}${monthName(d, i, addDays(now, sel))}</button>`;
   }).join("")}</div>`;
 }
 

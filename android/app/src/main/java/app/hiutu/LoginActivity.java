@@ -15,9 +15,9 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
-// Anmeldeseite von BTWB in einem eigenen Fenster (BtwbPlugin.java). Oben steht, wofür die Anmeldung da ist; nach der Anmeldung schließt sich das Fenster selbst.
-// Hell in jedem Design, weil auch die Seite von BTWB hell ist. Es wird nichts aus der Seite gelesen, nur „Angemeldet bleiben“ vorausgewählt.
-public class BtwbLoginActivity extends Activity {
+// Anmeldeseite eines Dienstes in einem eigenen Fenster (BtwbPlugin.java, TeamupPlugin.java). Oben steht, wofür die Anmeldung da ist; nach der Anmeldung schließt sich das Fenster selbst.
+// Hell in jedem Design, weil auch die Seiten hell sind. Extras: host, url (Startseite), done (JS-Ausdruck je geladener Seite, true = angemeldet). Eingaben liest niemand.
+public class LoginActivity extends Activity {
     private WebView web;
 
     @Override
@@ -48,20 +48,19 @@ public class BtwbLoginActivity extends Activity {
         head.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(cancel);
         box.addView(head);
+        String host = getIntent().getStringExtra("host");
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
-                if (!url.startsWith(BtwbPlugin.HOST)) return;
-                String path = url.substring(BtwbPlugin.HOST.length()).replaceFirst("[?#].*", "");
-                if (path.startsWith("/signin") || path.startsWith("/session")) v.evaluateJavascript("var r=document.getElementById('remember_me');if(r)r.checked=true", null);
-                else if (!path.matches("/(forgot|password|reset|signup|register|users/new).*")) { CookieManager.getInstance().flush(); setResult(RESULT_OK); finish(); }
+                if (!url.startsWith(host + "/")) return;
+                v.evaluateJavascript(getIntent().getStringExtra("done"), r -> { if ("true".equals(r) && !isFinishing()) { CookieManager.getInstance().flush(); setResult(RESULT_OK); finish(); } });
             }
         });
         box.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(box);
-        web.loadUrl(BtwbPlugin.HOST + "/signin");
+        web.loadUrl(getIntent().getStringExtra("url"));
     }
 
     @Override

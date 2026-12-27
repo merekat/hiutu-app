@@ -1,7 +1,7 @@
 // Rückgängig: Hinweis mit Knopf (5 Sekunden), Strg+Z und Esc. Merkt bis zu 40 Schritte.
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { EVREFS, isoDay, restoreSnap, snap } from "core";
-import { detailOpen } from "detail";
+import { detailOpen, undoDetail } from "detail";
 import { $view, tabs } from "dom";
 import { T } from "i18n";
 import { monthOpen } from "month";
@@ -84,6 +84,7 @@ function doUndo() {
     });
   }
   show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+  undoDetail(prev.before, prev.after); // offene Details zeigen den alten Stand wieder
   animateRowChanges(rowsBefore);
   if (!reduced() && $view.querySelector(".gantt")) { // Einträge gleiten von ihrer alten an die wiederhergestellte Position, wiederkehrende (z. B. „Done“ rückgängig) federn auf
     const fresh = [...$view.querySelectorAll(".g-event")].map(el => ({ el, ...evInfo(el), n: el.getBoundingClientRect() })).filter(x => x.k);

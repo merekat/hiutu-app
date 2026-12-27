@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
         a.registerPlugin(CopyPlugin.class); // eigenes Plugin (Zwischenablage, detail.js)
         a.registerPlugin(SpeechPlugin.class); // eigenes Plugin (Spracheingabe: Androids Spracherkennung, dictate.js)
         a.registerPlugin(TaskAlarmsPlugin.class); // eigenes Plugin (Tasks mit Uhrzeit: Alarme und Knöpfe, notify.js)
+        a.registerPlugin(TeamupPlugin.class); // eigenes Plugin (direkt anmelden, Beta, tubook.js)
         a.registerPlugin(BtwbPlugin.class); // eigenes Plugin (Anmeldung bei Beyond the Whiteboard, btwb.js)
     }
 

@@ -8,6 +8,11 @@ const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const WD = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
+// Kennung eines Termins einer Serie wie bei Google: Beginn in Weltzeit, ganztägig nur der Tag
+export const instKey = (d, allDay) => allDay ? isoOf(d).replaceAll("-", "") : d.toISOString().replace(/[-:]|\.\d+/g, "");
+// Titel ohne Emojis: Hiutu zeigt sein eigenes Symbol. Zeichen wie © ™ ↔ bleiben; ein Titel nur aus Emojis bleibt, wie er ist
+export const noEmoji = s => s.replace(/(?![©®™‼⁉\u2194-\u21AA])[\p{Extended_Pictographic}\p{Regional_Indicator}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u20E3]/gu, "").replace(/ {2,}/g, " ").trim() || s;
+
 // Kalender unter einer Adresse abrufen (Text). Fremde Adressen darf nur die Android-Hülle lesen (natives HTTP), im Browser sperren Google, Microsoft und Apple (CORS).
 // Fehler: "net" (nicht erreichbar oder gesperrt), "status 404", "noical" (kein Kalender)
 export async function fetchIcal(url) {
@@ -105,7 +110,7 @@ export function parseIcal(text) {
     const val = /QUOTED-PRINTABLE/i.test(head) ? unQp(sp[2], /CHARSET=([^;]+)/i.exec(head)?.[1]) : sp[2];
     if (alarm) { if (name === "TRIGGER") { const m = dur(val); if (m != null && m <= 0 && !cur.alarms.includes(-m)) cur.alarms.push(-m); } continue; }
     if (name === "UID") cur.uid = val;
-    else if (name === "SUMMARY") cur.title = unesc(val);
+    else if (name === "SUMMARY") cur.title = noEmoji(unesc(val));
     else if (name === "LOCATION") cur.loc = unesc(val).trim();
     else if (name === "DESCRIPTION") cur.desc = unesc(val);
     else if (name === "URL") cur.url = val.trim();
@@ -116,7 +121,7 @@ export function parseIcal(text) {
     else if (name === "DTSTART") { const w = when(val, tz); if (w) { cur.s = w.d; cur.allDay = w.allDay; } }
     else if (name === "DTEND") { const w = when(val, tz); if (w) cur.e = w.d; }
     else if (name === "DURATION") cur.dur = dur(val);
-    else if (name === "RECURRENCE-ID") { const w = when(val, tz); if (w) cur.rid = isoOf(w.d); }
+    else if (name === "RECURRENCE-ID") { const w = when(val, tz); if (w) { cur.rid = isoOf(w.d); cur.ridAt = instKey(w.d, /^\d{8}$/.test(val.trim())); } }
     else if (name === "EXDATE") val.split(/[,;]/).forEach(x => { const w = when(x, tz); if (w) cur.exdates.push(isoOf(w.d)); });
     else if (name === "RRULE") cur.rrule = !/FREQ=/i.test(val) ? oldRule(val) : Object.fromEntries(val.split(";").map(p => p.split("=")).filter(p => p.length === 2).map(([k, v]) => [k.toUpperCase(), v]));
   }
@@ -185,12 +190,12 @@ function mapRule(ev, r) {
 
 // Ereignisse -> Einträge der App (EXTRA). Wiederholungen, die die App 1:1 kennt, bleiben Serien; andere werden bis ahead Tage voraus in Einzeltermine aufgelöst.
 // Ältere Einzeltermine (mehr als back Tage vorbei) fallen weg. Jeder Eintrag trägt ics (Kennung), damit ein zweiter Import nichts doppelt anlegt.
-export function icalEntries(events, calendar, { today = new Date(), back = 365, ahead = 366 } = {}) {
+export function icalEntries(events, calendar, { today = new Date(), back = 365, ahead = 366, inst = false } = {}) {
   const t0 = dayOf(today), from = addD(t0, -back), to = addD(t0, ahead), fromIso = isoOf(from);
   const out = [], st = { single: 0, series: 0, resolved: 0, expanded: 0, old: 0 };
   const repl = new Map(); // uid -> Tage, die ein geänderter Einzeltermin ersetzt
   events.filter(e => e.rid).forEach(e => { if (!repl.has(e.uid)) repl.set(e.uid, []); repl.get(e.uid).push(e.rid); });
-  const base = ev => ({ title: ev.title, calendar, loc: ev.loc || undefined, link: ev.link, notify: ev.alarms.length ? (ev.alarms.length === 1 ? ev.alarms[0] : [...ev.alarms].sort((a, b) => b - a)) : undefined });
+  const base = ev => ({ ...(inst && (ev.ridAt || ev.rrule) ? { inst: ev.ridAt || true } : {}), title: ev.title, calendar, loc: ev.loc || undefined, link: ev.link, notify: ev.alarms.length ? (ev.alarms.length === 1 ? ev.alarms[0] : [...ev.alarms].sort((a, b) => b - a)) : undefined });
   const parts = (ev, n = 0) => { // Einträge ohne Wiederholung für den um n Tage verschobenen Termin; über Mitternacht oder mehrere Tage bleibt es ein Eintrag (isNight, isLong in core.js)
     const sh = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes()), s = sh(ev.s), e = sh(ev.e), b = base(ev), id = `${ev.uid}|${isoOf(s)}`;
     if (ev.allDay) { const last = addD(e, -1); return [{ ...b, ics: id, allDay: true, date: isoOf(s), dateEnd: isoOf(last < s ? s : last) }]; }

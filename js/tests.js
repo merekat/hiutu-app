@@ -53,7 +53,7 @@ import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOT
 import { dnd, fingerLift, resizeGrip, nearestCol, moveEvent, moveTask, nightMove } from "dnd";
 import { agendaDay, agSuggestions, nestParents, tp } from "agenda";
 import { freeSlots } from "panels";
-import { icalEntries, parseIcal } from "ical";
+import { icalEntries, noEmoji, parseIcal } from "ical";
 import { openIcs, previewRows } from "icsin";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
 import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
@@ -70,8 +70,9 @@ import { fixNames, guessVoice, mergeVoice, parseVoice, phonetic, voiceLang } fro
 import { CORPUS } from "voice-corpus";
 import { dictateText, endDictation, startDictation } from "dictate";
 import { kept, serviceOn, serviceRivals, setService } from "services";
-import { addSub, cleanUrl, loadSubs, provider, removeSub, storeIcal, subEntries, subInfo, subList, subName } from "abo";
-import { classKind, FEED, feedUrl, loadClasses, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
+import { addSub, cleanUrl, editUrl, loadSubs, provider, removeSub, storeIcal, subEntries, subInfo, subList, subName } from "abo";
+import { unbook, book, bookLogin, bookSignIn, bookSignOut, bookState, decide, parseSession } from "tubook";
+import { classKind, FEED, feedUrl, loadClasses, parseIcs, patchFeed, setClassesDay, setFeed, teamupAppUrl } from "teamup";
 import { forSex, hasClass, noClass, tuSlot } from "wod";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
@@ -734,6 +735,7 @@ function unitTests() {
     "BEGIN:VEVENT", "UID:d", "DTSTART:20261121T233000", "DTEND:20261122T003000", "SUMMARY:Nacht", "END:VEVENT",
     "BEGIN:VEVENT", "UID:e", "DTSTART:20261118T080000", "DTEND:20261118T090000", "SUMMARY:Mit Alarm", "BEGIN:VALARM", "TRIGGER:-PT15M", "END:VALARM", "END:VEVENT",
     "END:VCALENDAR"].join("\r\n");
+  eq("Import: Titel ohne Emojis, Zeichen und Ziffern bleiben", ["🏨 Stay at Grand Palace", "Flug ✈️ BER ↔ MUC", "🇩🇪 Tag 3 👨‍👩‍👧 #1", "🎂", "Bier™ & Co"].map(noEmoji), ["Stay at Grand Palace", "Flug BER ↔ MUC", "Tag 3 #1", "🎂", "Bier™ & Co"]);
   const ie = icalEntries(parseIcal(ICAL), "Privat", { today: parseDay("2026-11-16") }), ib = t => ie.entries.filter(x => x.title === t);
   eq("Import: Wochenserie bleibt Serie", [ib("Wöchentlich").length, ib("Wöchentlich")[0]?.repeat, ib("Wöchentlich")[0]?.skip], [1, "weekly", ["2026-11-23"]]);
   eq("Import: 14-tägig bleibt Serie", ib("Alle zwei Wochen").map(x => [x.date, x.repeat]), [["2026-11-17", "2w"]]);
@@ -1222,6 +1224,11 @@ async function uiTests() {
       if (sh.querySelector(".tk-note").value !== "Karte" || sh.querySelectorAll(".ed-r").length !== 2) throw new Error("Bearbeiten zeigt die Subtasks nicht");
       sh.querySelector(".sh-title").value = "Notiztest 2"; click(".sheet .sh-save"); click('.sheet [data-scope="all"]'); await sleep(400);
       if (x().title !== "Notiztest 2" || x().note !== "Karte\n- Bilder\n- Pass" || x().subs?.done.join() !== "Pass") throw new Error("Gespeichert: " + JSON.stringify(x()));
+      const subs = () => [...document.querySelectorAll(".detail .su-i")].map(r => r.dataset.sub).join(); // Subtask löschen, Details wieder öffnen, Rückgängig: er steht wieder im offenen Fenster
+      openSheet(x(), null, occ, true); sh.querySelectorAll(".ed-r .ed-x")[1].click(); await sleep(350); click(".sheet .sh-save"); click('.sheet [data-scope="all"]'); await sleep(400);
+      openDetail(ev(), true); if (subs() !== "Bilder") throw new Error("nicht gelöscht: " + subs());
+      click(".undo button"); if (subs() !== "Bilder,Pass" || document.querySelector(".detail").hidden) throw new Error("Rückgängig fehlt in den Details: " + subs());
+      click('.detail [data-sub="Bilder"]'); if (!x().subs?.done.includes("Bilder")) throw new Error("Details hängen am alten Eintrag");
     } finally { closeLayers(); EXTRA.splice(0, EXTRA.length, ...JSON.parse(all)[0]); saveExtra(); }
   });
   await step("Tasks-Widget: Tipp auf den Listennamen klappt genau diese Liste auf", () => {
@@ -1513,18 +1520,68 @@ async function uiTests() {
       if (at("Aboserie", addDays(day, 14)).length !== 1) throw new Error("Serie fehlt");
       setSetting("subs", [{ ...subList()[0], notify: true }]); if (at("Abotermin")[0].notify !== 30) throw new Error("Erinnerung");
       const n = EXTRA.length; moveEvent(e, day, 600 + 60); if (EXTRA.length !== n || at("Abotermin")[0].start !== "10:00") throw new Error("ließ sich verschieben");
-      openDetail(e, true); const box = document.querySelector(".detail"); if (box.querySelector(".dt-edit, .dt-del") || !box.textContent.includes("Verein")) throw new Error("Details"); closeLayers();
+      openDetail(e, true); const box = document.querySelector(".detail"); if (!box.querySelector(".dt-del").disabled || !box.querySelector(".dt-edit").disabled || !box.textContent.includes("Verein")) throw new Error("Details"); closeLayers();
       if (await err(addSub("https://verein.example/kal.ics", "Arbeit")) !== "twice" || await err(addSub("kein link", "Arbeit")) !== "url") throw new Error("falsche Adressen angenommen");
       body = ics(["u1", "Abotermin", d + "T120000", d + "T130000"], ["u3", "Aboserie", d + "T080000", d + "T083000", "RRULE:FREQ=WEEKLY\r\nEXDATE:" + d + "T080000\r\n"]);
       await loadSubs(true); if (at("Abotermin").map(x => x.start).join() !== "12:00" || at("Aboserie").length) throw new Error("Änderung kam nicht an");
       const v = localStorage.getItem("ical-cache"); await loadSubs(true); if (localStorage.getItem("ical-cache") !== v) throw new Error("schreibt ohne Änderung");
       for (body of [null, "404", "<html>"]) { await loadSubs(true); if (at("Abotermin").length !== 1 || subInfo(s).status.ok) throw new Error("Fehler löscht den Stand"); }
-      if (await err(addSub("https://andere.example/a.ics", "Arbeit")) !== "noical") throw new Error("HTML angenommen");
-      body = null; const b2 = await addSub("https://gesperrt.example/a.ics", "Arbeit"); if (subInfo(b2).n !== null || subList().length !== 2) throw new Error("im Browser gesperrt: nicht abonniert"); // die Handy-App holt es
+      body = "404"; for (const u of ["https://calendar.google.com/calendar/ical/x/public/basic.ics", "https://calendar.google.com/calendar/embed?src=x"]) if (await err(addSub(u, "Arbeit")) !== "public") throw new Error("öffentliche Google-Adresse: kein Hinweis");
+      const G = { id: "g", url: "https://calendar.google.com/calendar/ical/abc%40group.calendar.google.com/private-b/basic.ics" }, eid = (ics, x = {}) => editUrl(G, { day: new Date(2026, 11, 27), extra: { ics, start: "17:00", ...x } }), dec = u => atob(u.split("/eventedit/")[1] || "");
+      if (dec(eid("ev1@google.com|2026-12-27")) !== "ev1 abc@g" || dec(eid("ev1@google.com|serie", { inst: true })) !== "ev1_" + new Date(2026, 11, 27, 17).toISOString().replace(/[-:]|\.000/g, "") + " abc@g" || dec(eid("ev1@google.com|x", { inst: "20261220" })) !== "ev1_20261220 abc@g" || dec(eid("ev1@google.com|serie", { inst: true, allDay: true })) !== "ev1_20261227 abc@g") throw new Error("Google: Link zum Termin");
+      if (eid("fremd|2026-12-27") !== "https://calendar.google.com/calendar/r/day/2026/12/27" || editUrl({ url: "https://verein.example/a.ics" }, { day, extra: {} })) throw new Error("Link zum Bearbeiten");
+      body = "<html>"; if (await err(addSub("https://andere.example/a.ics", "Arbeit")) !== "noical") throw new Error("HTML angenommen");
+      body = null; const b2 = await (async (...x) => { const now = Date.now; Date.now = () => parseInt(s.id.slice(4), 36); try { return await addSub(...x); } finally { Date.now = now; } })("https://gesperrt.example/a.ics", "Arbeit"); if (b2.id === s.id) throw new Error("zwei Abos mit gleicher ID"); if (subInfo(b2).n !== null || subList().length !== 2) throw new Error("im Browser gesperrt: nicht abonniert"); // die Handy-App holt es
       storeIcal(b2.id, ics(["v1", "Vom Handy", d + "T160000", d + "T170000"])); if (at("Vom Handy").length !== 1) throw new Error("Abgleich zeigt nichts");
+      openSettings(false, "svc-ical"); const S = q => document.querySelector(".settings " + q), row = id => S(`[data-fold="abo:${id}"]`);
+      if (S("[data-abo-cal]") || S(".st-foldbody") || !(S('[data-f="aboUrl"]').compareDocumentPosition(row(s.id)) & 4)) throw new Error("Einstellungen: nicht zugeklappt oder falsche Reihenfolge");
+      row(s.id).click(); if (document.querySelectorAll(".settings .st-foldbody").length !== 1) throw new Error("Aufklappen");
+      S('[data-abo-cal="Reisen"]').click(); if (subList().map(x => x.cal).join() !== "Reisen,Arbeit" || !S("[data-abo-cal]")) throw new Error("Kalender gilt nicht nur für dieses Abo");
+      Object.assign(S("[data-abo-name]"), { value: "Perk" }).dispatchEvent(new Event("change", { bubbles: true })); row(b2.id).click(); if (subName(subList()[0]) !== "Perk" || !row(s.id).textContent.includes("Perk")) throw new Error("Name im Titel");
+      closeSettings();
       const back = removeSub(s.id); if (at("Abotermin").length) throw new Error("entfernt, aber noch da"); back(); if (at("Abotermin").length !== 1) throw new Error("Rückgängig");
       setSetting("svc-ical", false); if (subEntries().length || at("Abotermin").length) throw new Error("ausgeschaltet, aber noch da");
     } finally { window.fetch = real; subList().forEach(s => removeSub(s.id)); ["subs", "svc-ical"].forEach((k, i) => setSetting(k, keep[i])); restoreSnap(before); show("week", 0, true); }
+  });
+  await step("Direkt bei Teamup anmelden: prüft zuerst, sendet nur einmal, sonst bleibt der Link", async () => {
+    const feed0 = FEED, before = snap(), keep = ["teamupDirect", "teamupStudio", "teamupUrl"].map(k => getSetting(k, undefined)), cap = window.Capacitor, day = addDays(mondayOf(new Date()), 8), k = isoDay(day), at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 11).getTime();
+    const page = user => `<script>x(JSON.parse("${JSON.stringify({ current_provider: 7, user: user ? { id: 1 } : null, current_customer: user ? { id: 42 } : null, access_token: "tok" }).replace(/"/g, "\\u0022")}"))</` + "script>";
+    const opt = (id, price = 0, r = []) => ({ customer_membership: id, on_allotment_price: { decimal: price }, restrictions: r }), elig = (o = [opt(5)], g = []) => ({ global_restrictions: g.map(code => ({ code })), membership_options: o });
+    let user = true, sent = [], el = elig(), onPost = () => { el = elig([], ["already_attending"]); return { status: 200, text: "{}" }; }, n = 100;
+    const Teamup = { login: async () => ({ ok: true }), logout: async () => {}, request: async o => { if (!o.body) return { status: 200, text: page(user) }; if (/register$/.test(o.path)) { sent.push([o.path, o.body, o.headers.Authorization, o.headers["Teamup-Provider-ID"]].join(" ")); return onPost(); } return { status: 200, text: JSON.stringify(el) }; } };
+    const cls = (more = {}) => { const c = { id: ++n, name: "WOD", start: at, n: 3, max: 14, wait: 0, opens: 1, closes: 0, cancel: at - 36e5, ...more }; setClassesDay(k, [c]); return c; };
+    const e = { title: "Crossfit", calendar: "Sport", day, date: k, start: "11:00", end: "12:00", status: "planned" }, box = () => document.querySelector(".detail .tu-join"), why = async (c = cls()) => { const r = await book(c); return r.state + ":" + (r.why || ""); };
+    try {
+      if (decide(elig([opt(1), opt(2)])).why !== "choice" || decide(elig([opt(1, 9)])).why !== "paid" || decide(elig([opt(1, 0, [{}])])).why !== "paid" || decide(elig([opt(1)], ["event_full"])).why !== "full" || decide(elig([{ customer_membership: 1, restrictions: [] }])).why !== "paid" || decide(elig([opt(1), opt(2, 0, [{}])])).membership !== 1) throw new Error("Entscheidung");
+      if (parseSession("<html>") !== null || parseSession(page(true)).customer !== 42 || parseSession(page(false)).user) throw new Error("Sitzung");
+      setSetting("teamupStudio", "https://goteamup.com/p/7-box/c/schedule"); setSetting("teamupDirect", undefined);
+      window.Capacitor = { isNativePlatform: () => true, Plugins: { Teamup } };
+      user = false; if (await bookSignIn({}) || bookLogin()) throw new Error("ohne Nutzer angemeldet");
+      user = true; if (!await bookSignIn({})) throw new Error("Anmeldung");
+      let c = cls(); openDetail(e, true); if (box().querySelector("[data-book]") || !box().querySelector("a.dt-link")) throw new Error("ohne Schalter kein Link"); closeLayers();
+      setSetting("teamupDirect", true); openDetail(e, true); const btn = box().querySelector("[data-book]"); if (!btn) throw new Error("Knopf fehlt");
+      btn.click(); btn.click(); await sleep(60);
+      if (sent.length !== 1 || sent[0] !== `/api/v2/events/${c.id}/register {"customer":42,"customer_membership":5} Token tok 7`) throw new Error("gesendet: " + sent.join(" | "));
+      if (bookState(c.id).state !== "ok" || !box().textContent.includes(T("Angemeldet"))) throw new Error("nicht bestätigt");
+      await book(c); if (sent.length !== 1) throw new Error("noch einmal gesendet"); closeLayers(); patchFeed("e" + c.id, null);
+      sent = []; el = elig(); onPost = () => ({ status: 0, text: "" }); if (await why() !== "link:unknown" || sent.length !== 1) throw new Error("Abbruch");
+      onPost = () => ({ status: 400, text: "" }); if (await why() !== "link:refused") throw new Error("abgelehnt");
+      sent = []; el = elig([opt(1), opt(2)]); if (await why() !== "link:choice" || await why(cls({ cancel: 1 })) !== "link:late" || sent.length) throw new Error("trotzdem gesendet");
+      cls(); openDetail(e, true); box().querySelector("[data-book]").click(); await sleep(60); if (!box().querySelector("a.dt-link small")) throw new Error("Rückfall auf den Link fehlt"); closeLayers();
+      // Abmelden: Rückfrage, einmal senden, Stand gleich im Feed
+      setSetting("teamupUrl", "https://example.invalid/feed.ics"); user = true; sent = []; el = elig([], ["already_attending"]); onPost = () => { el = elig(); return { status: 200, text: "{}" }; }; c = cls();
+      EXTRA.push({ id: "tu-ab", title: "Crossfit", calendar: "Sport", date: k, start: "11:00", end: "12:00" }); setFeed([{ uid: "e" + c.id, title: "WOD", s: at, e: at + 36e5, loc: "", allDay: false }]);
+      const mine = () => eventsForWeek(mondayOf(day)).find(x => x.title === "Crossfit" && x.day && isoDay(x.day) === k && x.start === "11:00"), tap = q => box().querySelector(q).click();
+      if (!mine().booked) throw new Error("Beispiel nicht angemeldet");
+      setSetting("teamupDirect", false); openDetail(mine(), true); if (box()) throw new Error("Abmelden ohne Schalter"); closeLayers(); setSetting("teamupDirect", true);
+      openDetail(mine(), true); tap('[data-leave="ask"]'); if (sent.length || !box().querySelector(".tu-ask")) throw new Error("Rückfrage fehlt");
+      tap('[data-leave=""]'); if (box().querySelector(".tu-ask")) throw new Error("Doch nicht"); tap('[data-leave="ask"]'); tap('[data-leave="go"]'); await sleep(80);
+      if (sent.length !== 1 || !sent[0].startsWith(`/api/v2/events/${c.id}/unregister {"customer":42} `)) throw new Error("abgemeldet: " + sent);
+      if (mine().booked || mine().status !== "planned" || !box().querySelector("[data-book]") || !document.querySelector(".detail .dt-title").textContent.includes(T("unbestätigt"))) throw new Error("Stand nach dem Abmelden: " + JSON.stringify([mine().booked, mine().status, box()?.textContent, document.querySelector(".detail .dt-title")?.textContent]));
+      onPost = () => { el = elig([], ["already_attending"]); return { status: 200, text: "{}" }; }; tap("[data-book]"); await sleep(80); if (!mine().booked || !box().querySelector("[data-leave]")) throw new Error("wieder angemeldet"); closeLayers();
+      sent = []; onPost = () => ({ status: 0, text: "" }); const u = await unbook(c); if (u.why !== "unknown" || sent.length !== 1 || !mine().booked) throw new Error("Abbruch beim Abmelden");
+      user = false; if (await why() !== "link:login" || !bookLogin().lost) throw new Error("abgelaufen");
+    } finally { await bookSignOut().catch(() => {}); window.Capacitor = cap; setClassesDay(k, null); setFeed(feed0); ["teamupDirect", "teamupStudio", "teamupUrl"].forEach((x, i) => setSetting(x, keep[i])); restoreSnap(before); closeLayers(); }
   });
   await step("Kein Kurs zur Uhrzeit: Tipp auf eine Kurszeit verschiebt und schließt die Details", async () => {
     const before = snap(), day = addDays(mondayOf(new Date()), 1), at = () => EXTRA.find(x => x.title === "Kurstest")?.start;

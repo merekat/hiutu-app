@@ -16,14 +16,15 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 // Freiwillige Anmeldung bei Beyond the Whiteboard (btwb.js): Nur angemeldet zeigt BTWB, wer bei den Männern und wer bei den Frauen steht.
-// Das Passwort tippt der Nutzer auf der Seite von BTWB ein (BtwbLoginActivity); Hiutu liest und speichert es nicht, nur das Cookie der Anmeldung bleibt wie im Browser.
+// Das Passwort tippt der Nutzer auf der Seite von BTWB ein (LoginActivity); Hiutu liest und speichert es nicht, nur das Cookie der Anmeldung bleibt wie im Browser.
 @CapacitorPlugin(name = "Btwb")
 public class BtwbPlugin extends Plugin {
     static final String HOST = "https://www.beyondthewhiteboard.com";
 
     @PluginMethod
     public void login(PluginCall call) {
-        Intent i = new Intent(getContext(), BtwbLoginActivity.class);
+        Intent i = new Intent(getContext(), LoginActivity.class);
+        i.putExtra("host", HOST).putExtra("url", HOST + "/signin").putExtra("done", "(()=>{var r=document.getElementById('remember_me');if(r)r.checked=true;return !/^\\/(signin|session|forgot|password|reset|signup|register|users\\/new)/.test(location.pathname)})()");
         i.putExtra("info", call.getString("info", "")).putExtra("cancel", call.getString("cancel", "×")).putExtra("rtl", call.getBoolean("rtl", false));
         startActivityForResult(call, i, "loginDone");
     }

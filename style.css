@@ -640,6 +640,7 @@ body:has(#bar-tpl.is-active, #bar-plan.is-active) .bar::after { opacity: 1; }
 .tu-alt { padding: 0; border: 0; background: none; font: inherit; color: var(--seg-active); font-weight: 500; cursor: pointer; } /* Kein Kurs um …: Kurszeiten des Tages, ein Klick verschiebt den Termin dorthin */
 .dt-row { display: flex; align-items: center; gap: 12px; padding: 9px 11px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 60%, transparent); font-size: 14px; color: var(--fg); text-decoration: none; }
 .dt-row svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+button.dt-row { width: 100%; border: 0; font: inherit; font-size: 14px; text-align: start; cursor: pointer; } /* direkt anmelden (wod.js) */
 .dt-row div { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; }
 .dt-row small { font-size: 12px; color: var(--muted); }
 .dt-link { color: var(--seg-active); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } /* lange drücken kopiert (detail.js): ohne Textauswahl und Menü des Systems */
@@ -752,7 +753,7 @@ body:has(#bar-tpl.is-active, #bar-plan.is-active) .bar::after { opacity: 1; }
 [data-ev] { cursor: pointer; }
 /* Detailansicht: Aktionen */
 .dt-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
-.dt-edit, .dt-del, .dt-remove { padding: 7px 4px; border-radius: 10px; font-size: 14px; font-weight: 500; }
+.dt-edit, .dt-del, .dt-remove, .dt-ext, .bt-soft, .bt-red { padding: 7px 4px; border-radius: 10px; font-size: 14px; font-weight: 500; }
 /* Abhaken: großer Kreis wie bei Erinnerungs-Apps, füllt sich beim Tippen und zeichnet den Haken */
 .dt-check { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-inline-end: calc(var(--edge, 16px) - 12px); padding: 0; border: 0; background: none; } /* Task: Haken rechts im Kopf der Details, mittig über den Kreisen der Subtasks (.su-box) */
 .dt-circle { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--ink); transition: background .3s, border-color .3s, transform .3s cubic-bezier(.3, 1.6, .5, 1); } /* Ring wie die Haken in den Tasks-Listen */
@@ -760,8 +761,13 @@ body:has(#bar-tpl.is-active, #bar-plan.is-active) .bar::after { opacity: 1; }
 .dt-check:active .dt-circle { transform: scale(.92); }
 .dt-check.is-done .dt-circle { background: linear-gradient(135deg, var(--acc1), var(--acc2)); border-color: transparent; transform: scale(1.08); }
 .dt-check.is-done .dt-circle svg { stroke-dashoffset: 0; }.dt-remove { color: var(--muted); background: rgba(120, 90, 110, .1); }
-.dt-edit { color: var(--seg-active); background: color-mix(in srgb, var(--seg-active) 10%, transparent); }
-.dt-del { color: #c0394f; background: rgba(192, 57, 79, .09); }
+.dt-actions :disabled { color: var(--muted); background: rgba(120, 90, 110, .1); opacity: .55; cursor: default; } /* abonnierter Termin */
+.dt-ext { text-align: center; text-decoration: none; }
+.tu-ask { display: flex; flex-direction: column; gap: 10px; padding: 11px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 60%, transparent); font-size: 14px; } /* Rückfrage beim Abmelden (wod.js) */
+.tu-ask b { display: block; font-weight: 500; }
+.tu-ask small { font-size: 12px; color: var(--muted); }
+.dt-edit, .dt-ext, .bt-soft { color: var(--seg-active); background: color-mix(in srgb, var(--seg-active) 10%, transparent); }
+.dt-del:not(:disabled), .bt-red { color: #c0394f; background: rgba(192, 57, 79, .09); }
 .dt-ask { font-size: 13px; color: var(--muted); padding: 2px 2px 0; }
 .dt-choices { display: flex; flex-direction: column; gap: 6px; }
 .dt-choices button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 11px 14px; border-radius: 14px; text-align: start; font-size: 14px; color: #c0394f; background: rgba(192, 57, 79, .08); }
@@ -1572,7 +1578,7 @@ body.is-overbar .bar { z-index: 32; }
 .pn-drow { display: flex; align-items: center; gap: 10px; padding-block: 8px; padding-inline: 12px 6px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 72%, transparent); }
 .ii-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border-radius: 14px; text-align: start; background: color-mix(in srgb, var(--surface) 72%, transparent); } /* Import-Vorschau (icsin.js) */
 .ii-row .pn-txt { flex: 1; } .ii-row .pn-title { white-space: normal; } .ii-row .pn-txt small { color: var(--muted); } .ii-row .pn-txt .ii-like { color: var(--fg); font-weight: 500; }
-.ii-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -6px 0 0; } .ii-file span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ii-file .st-link { flex: none; }
+.ii-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; } .ii-file span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ii-file .st-link { flex: none; }
 .ii-list .pn-sec { margin-top: 16px; } .ii-list > .pn-sec:first-child { margin-top: 0; }
 .sh-save:disabled { opacity: .45; }
 .sh-dayrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 5px; }
@@ -1612,13 +1618,26 @@ body.is-overbar .bar { z-index: 32; }
 .st-tnadd .st-num { width: 64px; padding: 6px 10px; text-align: start; font-size: 14px; -moz-appearance: textfield; appearance: textfield; }
 .st-tnadd .st-num::-webkit-inner-spin-button, .st-tnadd .st-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .st-seg-sm button { flex: none; padding: 5px 10px; font-size: 13px; }
+/* Zeile zum Aufklappen (foldHTML): offen ist die ganze Karte eine Fläche */
+.st-fold { border-radius: 14px; background: color-mix(in srgb, var(--surface) 72%, transparent); }
+.st-fold > .st-row { background: none; }
+.st-fold .st-dot { flex: none; }
+.st-fold .st-row .st-chev { transition: transform .2s; transform: rotate(90deg); }
+.st-fold.is-open .st-row .st-chev { transform: rotate(-90deg); }
+.st-foldx { flex: none; display: grid; place-items: center; width: 44px; height: 38px; margin: -4px -13px -4px -8px; margin-inline: -8px -13px; }
+.st-foldname { flex: 1; min-width: 0; padding: 7px 10px; font-weight: 600; }
+.st-foldbody { display: flex; flex-direction: column; gap: 14px; padding: 2px 12px 12px; }
+.st-foldset b { font-size: 14px; font-weight: 600; color: var(--fg); }
+.st-foldset .st-chips { margin-top: 8px; }
+.st-foldset.is-line { display: flex; align-items: center; gap: 12px; }
+.st-foldbody .bt-soft, .st-foldbody .bt-red { padding-block: 10px; }
 .st-flat { box-shadow: none; } /* Knöpfe im Fluss der Einstellungen (Hinzufügen, Abgleichen, Importieren) ohne Schlagschatten */
 .st-save-sm { padding: 7px 14px; border-radius: 12px; font-size: 14px; box-shadow: none; }
 .st-chip.is-cal { padding: 4px 8px; gap: 4px; font-size: 12px; font-weight: 400; white-space: nowrap; background: var(--c); color: var(--cfg, var(--fg)); border-color: transparent; } /* Kalenderwahl in Größe und Fläche wie im Plus-Menü (.sh-chip.is-cal) */
 .st-chip.is-cal.is-on { background: var(--c); color: var(--cfg, var(--fg)); border-color: var(--cfg, var(--fg)); } /* gewählt = Rand in der Schriftfarbe */
 .st-calrow .st-dot { flex: none; }
 .st-calrow .st-switch { width: 38px; height: 22px; } .st-calrow .st-switch i { width: 16px; height: 16px; } .st-calrow .st-switch[aria-checked="true"] i { transform: translateX(16px); } /* kleiner Schalter in den Zeilen */
-.pn-list + .pn-hint { margin-top: 12px; }
+.pn-list + .pn-hint, .st-list + .pn-hint { margin-top: 12px; }
 .st-ask { flex-wrap: wrap; gap: 8px 10px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #c0394f 35%, transparent); } /* Rückfrage beim Löschen, in der Zeile */
 .st-ask .st-txt { flex: 1 1 240px; min-width: 0; } .st-ask .st-link { margin-inline-start: auto; } /* schmal: Knöpfe rechts in der zweiten Zeile */
 .st-ask .st-del { padding: 8px 14px; }

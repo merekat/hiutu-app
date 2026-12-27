@@ -6,6 +6,8 @@ import { addDays, esc, eventsForWeek, EVREFS, isoDay, parseDay } from "core";
 import { dirX, LANG, LOCALE, T, tr } from "i18n";
 import { iconHTML } from "icons";
 import { fitTitleLines } from "shell";
+import { refreshDetail } from "detail";
+import { book, bookOn, bookState, clearBook, unbook } from "tubook";
 import { classesOn, classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
 
 const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
@@ -15,6 +17,7 @@ const INFO = svg(`<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>`)
 const SPIN = `<svg class="wod-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-9-9"/></svg>`;
 const PPL = svg(`<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.4.1 4.3 1.7 4.9 4.8"/>`);
 const JOIN = svg(`<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.7-3.7 3.3-6 6.5-6 1.6 0 3 .5 4.1 1.5M18.5 14v6M15.5 17h6"/>`); // Person mit Plus: anmelden
+const LEAVE = svg(`<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.7-3.7 3.3-6 6.5-6 1.6 0 3 .5 4.1 1.5M15.5 17h6"/>`); // Person mit Minus: abmelden
 const WAIT = svg(`<path d="M20.5 11A8.5 8.5 0 1012 20.5"/><path d="M12 7v5l3 2M18.5 15v6M15.5 18h6"/>`); // Uhr mit Plus: auf die Warteliste
 const CALX = svg(`<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18M9.5 13.5l5 5M14.5 13.5l-5 5"/>`); // Kalender mit Kreuz: kein Kurs zu der Zeit
 const LOCK = svg(`<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 017 0v3"/>`); // Schloss: Anmeldung noch zu
@@ -49,14 +52,33 @@ function noClassHTML(day, start, list) {
   return `<div class="dt-row is-off">${CALX}<div>${T("Kein Kurs um {0} Uhr", esc(start))}<small>${alt ? T("Verschieben auf {0} Uhr", alt) : T("An diesem Tag gibt es keinen Kurs")}</small></div></div>`;
 }
 // Unbestätigt: Anmelden (mit freien Plätzen), voll: Warteliste, vor dem Öffnen grau mit Restzeit, nach Anmeldeschluss nichts; ohne passenden Kurs der Hinweis oben
-function joinHTML(c, day, start, kind) {
+const spots = n => tr({ de: `Noch ${n} ${n === 1 ? "Platz" : "Plätze"} frei`, en: `${n} ${n === 1 ? "spot" : "spots"} left`, he: n === 1 ? "נשאר מקום אחד" : `נשארו ${n} מקומות` });
+// Warum die direkte Anmeldung nicht ging (tubook.js); der Link bleibt der Ausweg
+const whyNot = w => ({ late: T("Die Absagefrist ist vorbei, darum fragt Teamup noch einmal nach."), full: T("Der Kurs ist inzwischen voll."), limit: T("Dein Limit an Anmeldungen ist erreicht."), choice: T("Mehrere Mitgliedschaften passen, wähle in Teamup eine aus."), paid: T("Keine Mitgliedschaft deckt den Kurs ohne Aufpreis ab."), login: T("Deine Anmeldung in Hiutu ist abgelaufen. Erneuere sie in den Einstellungen unter Teamup."), net: T("Teamup ist gerade nicht erreichbar."), refused: T("Teamup hat die Anmeldung abgelehnt."), unknown: T("Unklar, ob die Anmeldung geklappt hat.") })[w] || T("Teamup braucht noch eine Angabe von dir.");
+// Angemeldet und „In Hiutu anmelden“ an: Abmelden mit Rückfrage (sketch.html, Variante 1)
+const LEAVE_TXT = tr({ de: "Abmelden", en: "Cancel registration", he: "ביטול ההרשמה" }); // T("Abmelden") ist das Abmelden vom Konto
+let askOut = 0;
+function leaveHTML(c) {
+  if (!c || c.start <= Date.now()) return "";
+  const b = bookState(c.id), late = c.cancel && Date.now() >= c.cancel, by = c.cancel ? new Date(c.cancel).toLocaleString(LOCALE, { weekday: "short", hour: "2-digit", minute: "2-digit" }).replace(".,", ",") : "";
+  if (b?.state === "busy") return `<div class="dt-row is-off" role="status">${SPIN}<div>${T("Meldet dich bei Teamup ab …")}</div></div>`;
+  if (b?.state === "link" && b.out) return `<a class="dt-row dt-link" href="${classLink(c.id)}" target="_blank" rel="noopener">${LEAVE}<div>${b.why === "unknown" ? T("In Teamup nachsehen") : T("In Teamup abmelden")}<small role="status">${b.why === "unknown" ? T("Unklar, ob die Abmeldung geklappt hat.") : b.why === "refused" ? T("Teamup hat die Abmeldung abgelehnt.") : whyNot(b.why)}</small></div></a>`;
+  if (askOut === c.id) return `<div class="tu-ask"><div><b>${T("Vom Kurs abmelden?")}</b><small>${late ? T("Die Absagefrist ist vorbei, die Einheit bekommst du nicht zurück.") : by ? T("Kostenlos bis {0}. Der Termin bleibt unbestätigt stehen.", by) : T("Der Termin bleibt unbestätigt stehen.")}</small></div><div class="dt-actions"><button type="button" class="bt-soft" data-leave="">${T("Doch nicht")}</button><button type="button" class="bt-red" data-leave="go">${LEAVE_TXT}</button></div></div>`;
+  return `<button type="button" class="dt-row dt-link" data-leave="ask">${LEAVE}<div><span>${LEAVE_TXT}${late || by ? `<span class="dt-aside"> · ${late ? T("Absagefrist vorbei") : T("kostenlos bis {0}", by)}</span>` : ""}</span></div></button>`;
+}
+function joinHTML(c, day, start, kind, booked = false) {
+  if (booked) return leaveHTML(c);
   const now = Date.now();
   if (!c) { const list = day && classesOn(day, kind); return list ? noClassHTML(day, start, list) : ""; } // erst wenn der Tag geladen ist
   if (c.closes && now >= c.closes) return "";
   if (c.opens && now < c.opens) return `<div class="dt-row is-off" aria-disabled="true">${LOCK}<div>${T("Anmeldung {0} möglich", until(c.opens))}</div></div>`;
-  const free = c.max - c.n;
+  const free = c.max - c.n, b = bookState(c.id);
+  if (b?.state === "ok") return `<div class="dt-row" role="status">${JOIN}<div>${T("Angemeldet")}<small>${T("Von Teamup bestätigt")}</small></div></div>`;
+  if (b?.state === "busy") return `<div class="dt-row is-off" role="status">${SPIN}<div>${T("Meldet dich bei Teamup an …")}</div></div>`;
+  if (b) return `<a class="dt-row dt-link" href="${classLink(c.id)}" target="_blank" rel="noopener">${JOIN}<div>${b.why === "unknown" ? T("In Teamup nachsehen") : T("In Teamup anmelden")}<small role="status">${whyNot(b.why)}</small></div></a>`;
+  if (free > 0 && bookOn()) return `<button type="button" class="dt-row dt-link" data-book="${c.id}">${JOIN}<div><span>${T("Direkt anmelden")}<span class="dt-aside"> · ${spots(free)}</span></span></div></button>`;
   return `<a class="dt-row dt-link" href="${classLink(c.id)}" target="_blank" rel="noopener">${free <= 0 ? `${WAIT}<div>${T("Auf die Warteliste setzen")}</div>`
-    : `${JOIN}<div><span>${T("Anmelden")}<span class="dt-aside"> · ${tr({ de: `Noch ${free} ${free === 1 ? "Platz" : "Plätze"} frei`, en: `${free} ${free === 1 ? "spot" : "spots"} left`, he: free === 1 ? "נשאר מקום אחד" : `נשארו ${free} מקומות` })}</span></span></div>`}</a>`;
+    : `${JOIN}<div><span>${T("Anmelden")}<span class="dt-aside"> · ${spots(free)}</span></span></div>`}</a>`;
 }
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 // Teamup-Kursart eines Termins: Crossfit und Endurance (wie beim Workout), dazu Yoga (ohne Workout, sonst gleich: Belegung, Anmelden, Status)
@@ -84,11 +106,13 @@ function markNoClass(k) {
 }
 export function joinSlot(e) {
   const kind = tuKind(e);
-  if (!kind || !studioId() || e.status !== "planned" || !e.day || !e.start) return "";
+  const booked = !!(e.booked || e.feed) && bookOn();
+  if (!kind || !studioId() || !(booked || e.status === "planned") || !e.day || !e.start) return "";
   const day = dayOf(e.day), [h, m] = e.start.split(":").map(Number);
   if (new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m || 0) < new Date()) return ""; // vorbei: nichts mehr anzumelden
   queueMicrotask(() => loadClasses([day]));
-  return `<div class="tu-join" data-day="${isoDay(day)}" data-start="${esc(e.start)}" data-kind="${kind}">${joinHTML(classFor(day, e.start, kind), day, e.start, kind)}</div>`;
+  const c0 = classFor(day, e.start, kind); askOut = 0; if (c0) clearBook(c0.id); // neu geöffnet: neuer Versuch erlaubt
+  return `<div class="tu-join" data-day="${isoDay(day)}" data-start="${esc(e.start)}" data-kind="${kind}"${booked ? " data-booked" : ""}>${joinHTML(c0, day, e.start, kind, booked)}</div>`;
 }
 // Ein Teil: Buchstabe (nur bei mehreren), Art mit Dauer, Besonderes, Übungen (Wiederholungen, Name, Last), Hinweis
 // Zwei Angaben in einer Zeile („60/42,5 kg“, „15/12 Row Calories“, „250/200 m“): erst Männer, dann Frauen. Mit Auswahl bleibt nur die passende; ist die zweite größer, ist es kein solches Paar
@@ -315,7 +339,19 @@ onWod(k => redraw(k));
 onClasses(k => {
   markNoClass(k);
   document.querySelectorAll(`.tu-occ[data-day="${k}"]`).forEach(el => { const c = classFor(parseDay(k), el.dataset.start, el.dataset.kind), html = chipHTML(c); if (c) el.parentElement.querySelector(".dt-cut")?.remove(); if (el.innerHTML !== html) el.innerHTML = html; });
-  document.querySelectorAll(`.tu-join[data-day="${k}"]`).forEach(el => { const day = parseDay(k), html = joinHTML(classFor(day, el.dataset.start, el.dataset.kind), day, el.dataset.start, el.dataset.kind); if (el.innerHTML !== html) el.innerHTML = html; });
+  drawJoin(k);
+});
+function drawJoin(k) {
+  document.querySelectorAll(`.tu-join[data-day="${k}"]`).forEach(el => { const day = parseDay(k), html = joinHTML(classFor(day, el.dataset.start, el.dataset.kind), day, el.dataset.start, el.dataset.kind, "booked" in el.dataset); if (el.innerHTML !== html) el.innerHTML = html; });
+}
+document.addEventListener("click", ev => { // Direkt an- und abmelden (Beta)
+  const b = ev.target.closest?.("[data-book], [data-leave]"), box = b?.closest(".tu-join"); if (!box) return;
+  const k = box.dataset.day, c = classFor(parseDay(k), box.dataset.start, box.dataset.kind);
+  const drawn = r => { drawJoin(k); if (r.state === "ok" || r.state === "out") refreshDetail(); };
+  if (!c) return;
+  if (String(c.id) === b.dataset.book) book(c, drawn);
+  else if (b.dataset.leave === "go") { askOut = 0; unbook(c, drawn); }
+  else if ("leave" in b.dataset) { askOut = b.dataset.leave ? c.id : 0; drawJoin(k); }
 });
 // Plan und Agenda: Workouts der sichtbaren Tage im Hintergrund vorladen, damit die Details sie gleich zeigen (Agenda: die ganze Woche des gewählten Tags)
 export function preloadView(root) {

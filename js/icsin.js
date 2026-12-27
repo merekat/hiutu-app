@@ -5,6 +5,7 @@ import { ALLDAY_CAL, CAL_COLORS, calName, writableCals } from "cals";
 import { closeLayer, closeLayers, esc, eventsForWeek, EXTRA, isLong, isNight, isoDay, layerClosed, layerOpen, mins, mondayOf, OVERLAY, parseDay, saveExtra, sheetIn, snap } from "core";
 import { tabs } from "dom";
 import { LOCALE, T } from "i18n";
+import { iconFor, iconHTML } from "icons";
 import { icalEntries, icalText, looksIcal, parseIcal } from "ical";
 import { searchWhen } from "search";
 import { reduced, xSVG } from "sheet";
@@ -68,7 +69,7 @@ function close() {
 }
 const dm = iso => parseDay(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 const whenOf = x => x.allDay && x.dateEnd > x.date ? `${dm(x.date)} – ${dm(x.dateEnd)} · ${T("ganztägig")}` : searchWhen({ day: parseDay(x.date), occ: x.date, extra: x, repeat: x.repeat, allDay: !!x.allDay, long: isLong(x), night: isNight(x), start: x.start, end: x.end });
-const rowHTML = (r, i) => `<li><button type="button" class="ii-row${r.on ? " is-done" : ""}" role="checkbox" aria-checked="${r.on}" data-i="${i}"><span class="a-check">${checkSVG}</span>
+const rowHTML = (r, i) => `<li><button type="button" class="ii-row${r.on ? " is-done" : ""}" role="checkbox" aria-checked="${r.on}" data-i="${i}"><span class="a-check">${checkSVG}</span><span class="s-ico"></span>
   <span class="pn-txt"><b class="pn-title">${esc(r.x.title)}</b><small>${whenOf(r.x)}</small>${r.x.loc ? `<small>${esc(r.x.loc)}</small>` : ""}${r.like ? `<small class="ii-like">${T("Zur selben Zeit: {0}", esc(r.like))}</small>` : ""}</span></button></li>`;
 function render(name) {
   const part = (is, title) => { const l = rows.map((r, i) => [r, i]).filter(([r]) => r.is === is); return l.length ? `${title ? `<p class="pn-sec">${title}</p>` : ""}<ul class="pn-list">${l.map(([r, i]) => rowHTML(r, i)).join("")}</ul>` : ""; };
@@ -82,7 +83,7 @@ function render(name) {
 }
 function mark() { // Häkchen, Kalender und Knopf nachführen, ohne die Liste neu zu bauen
   const n = rows.filter(r => r.on).length, go = $in.querySelector("[data-go]"), all = $in.querySelector("[data-all]");
-  $in.querySelectorAll("[data-i]").forEach(b => { const on = rows[b.dataset.i].on; b.classList.toggle("is-done", on); b.setAttribute("aria-checked", on); });
+  $in.querySelectorAll("[data-i]").forEach(b => { const on = rows[b.dataset.i].on; b.classList.toggle("is-done", on); b.setAttribute("aria-checked", on); const ico = b.querySelector(".s-ico"); ico.dataset.cal = cal; ico.style.setProperty("--c", CAL_COLORS[cal]); ico.innerHTML = iconHTML(iconFor({ title: rows[b.dataset.i].x.title, calendar: cal })); }); // Symbol wie im Kalender, folgt dem gewählten Kalender
   $in.querySelectorAll("[data-chip]").forEach(b => { b.classList.toggle("is-on", b.dataset.chip === cal); b.setAttribute("aria-pressed", b.dataset.chip === cal); });
   go.disabled = !n; go.textContent = !n ? T("Nichts ausgewählt") : n === 1 ? T("1 Termin eintragen") : T("{0} Termine eintragen", n);
   if (all) all.textContent = n === rows.length ? T("Keine auswählen") : T("Alle auswählen");

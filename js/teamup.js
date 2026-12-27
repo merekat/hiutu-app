@@ -60,6 +60,16 @@ export const feedStatus = () => status; // { at, ok, n } oder { at, ok: false, e
 
 // Fehler von fetchIcal als Text
 export const icalError = m => /^status /.test(m) ? T("Antwort {0}", m.slice(7)) : m === "noical" ? T("Unter der Adresse liegt kein Kalender") : m === "net" ? T("nicht erreichbar") : m;
+// Direkt an- oder abgemeldet (tubook.js): Der Feed zieht womöglich erst später nach. Bis er es bestätigt, höchstens eine halbe Stunde, gilt der neue Stand. entry null = abgemeldet
+const ahead = new Map(), store = () => { try { localStorage.setItem("teamup-feed", JSON.stringify(FEED)); } catch {} };
+export function patchFeed(uid, entry) { ahead.set(uid, { entry, until: Date.now() + 30 * 60e3 }); setFeed(withAhead(FEED)); store(); listeners.forEach(fn => fn()); }
+function withAhead(list) {
+  for (const [uid, a] of ahead) {
+    if (Date.now() > a.until) { ahead.delete(uid); continue; }
+    list = list.filter(x => x.uid !== uid); if (a.entry) list = [...list, a.entry];
+  }
+  return list;
+}
 // Feed abrufen (höchstens alle 5 Minuten, außer force). Bei Fehler bleibt der letzte Stand stehen.
 export function loadFeed(force = false) {
   const url = feedUrl();
@@ -69,8 +79,7 @@ export function loadFeed(force = false) {
   lastTry = Date.now();
   busy = (async () => {
     try {
-      setFeed(parseIcs(await fetchIcal(url)));
-      try { localStorage.setItem("teamup-feed", JSON.stringify(FEED)); } catch {}
+      setFeed(withAhead(parseIcs(await fetchIcal(url)))); store();
       status = { at: Date.now(), ok: true, n: FEED.length };
     } catch (e) {
       status = { at: Date.now(), ok: false, err: icalError(e.message) };
@@ -142,7 +151,7 @@ export function loadClasses(days) {
         if (x.status && x.status !== "active") continue;
         const s = ms(x.starts_at), k = isoOf(new Date(s));
         if (classes[k]?.list.some(y => y.id === x.id)) continue;
-        classes[k]?.list.push({ id: x.id, name: x.name || "", start: s, n: x.attending_count || 0, max: x.max_occupancy || 0, wait: x.waiting_count || 0, opens: ms(x.registrations_open_at), closes: ms(x.registrations_close_at) });
+        classes[k]?.list.push({ id: x.id, name: x.name || "", start: s, end: ms(x.ends_at), n: x.attending_count || 0, max: x.max_occupancy || 0, wait: x.waiting_count || 0, opens: ms(x.registrations_open_at), closes: ms(x.registrations_close_at), cancel: ms(x.late_cancel_deadline) });
       }
       try { localStorage.setItem(CLASSES, JSON.stringify(Object.fromEntries(Object.entries(classes).filter(([k]) => kept(k))))); } catch {} // ältere Tage bleiben nur bis zum Neustart im Speicher
       keys.forEach(k => clFailed.delete(k));

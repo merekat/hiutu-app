@@ -37,7 +37,7 @@ import {
 import { fmtMin, gridDay, moveEvent, SNAP, suppressClickUntil, trimEvent } from "dnd";
 import { $view, tabs } from "dom";
 import { LOCALE, RTL, T, tr } from "i18n";
-import { subList, subName } from "abo";
+import { editUrl, provider, subList, subName } from "abo";
 import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
 import { renderSearch, resetSearchIndex, searchIndex, searchOpen } from "search";
@@ -102,10 +102,12 @@ function placeRow(loc, of = "", locLink = "") {
   const info = locUrl(loc);
   return `<a class="dt-row dt-link" href="${info ? esc(info.url) : locLink && safeUrl(locLink) ? esc(safeUrl(locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(loc)}" target="_blank" rel="noopener" data-copy="${esc(loc.trim())}">${svg(LOC_SVG.place)}<div>${esc(shortAddr(info ? info.label : loc))}${under(of)}</div>${COPY_BTN}</a>`;
 }
-// Termin aus einem abonnierten Kalender: Herkunft statt Löschen und Bearbeiten
-function aboRow(e) {
-  const s = subList().find(x => x.id === e.extra.sub);
-  return row(`<path d="M5 12a7 7 0 0 1 12-4.9L19 9M19 5v4h-4M19 12a7 7 0 0 1-12 4.9L5 15M5 19v-4h4"/>`, `${s ? esc(subName(s)) : T("Kalender-Abos")}<small>${T("Abonniert, nur lesen. Ändern kannst du ihn dort.")}</small>`);
+// Termin aus einem abonnierten Kalender: Herkunft als Zeile; Löschen geht nicht, Bearbeiten führt dorthin, wo er geführt wird
+const subOf = e => subList().find(x => x.id === e.extra.sub);
+const aboRow = e => { const s = subOf(e); return s ? row(LOC_SVG.link, T("Abonnierter Kalender „{0}“", esc(subName(s)))) : ""; };
+function aboActions(e) {
+  const s = subOf(e), url = s && editUrl(s, e);
+  return `<div class="dt-actions"><button type="button" class="dt-del" disabled>${T("Löschen")}</button>${url ? `<a class="dt-ext" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${T("In {0} bearbeiten", provider(s.url))}</a>` : `<button type="button" class="dt-edit" disabled>${T("Bearbeiten")}</button>`}</div>`;
 }
 // Subtasks: Erledigtes steht unten, sobald das Fenster aufgeht; beim Abhaken bleibt die Zeile an ihrem Platz (tickSub)
 function subsHTML(e, subs) {
@@ -166,7 +168,7 @@ function detailHTML(e) {
       <button type="button" data-del="all">${T("Alle Termine")}</button>` : `<button type="button" data-del="group">${T("Alle Termine dieser Serie")}<small>${T("„{0}“ · {1} Einträge", esc(shortTitle(e)), sameEntries(e.extra).length)}</small></button>`}
     </div>
     <button type="button" class="dt-cancel">${T("Abbrechen")}</button>` : `<div class="dt-rows">${rows}</div>
-    ${e.holiday || e.ro ? "" : e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove${e.task && !e.start ? " dt-plan" : ""}">${!e.task ? T("Entfernen") : e.start ? T("Entplanen") : T("Planen")}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">${T("Bearbeiten")}</button>` : ""}</div>`
+    ${e.holiday ? "" : e.ro ? aboActions(e) : e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove${e.task && !e.start ? " dt-plan" : ""}">${!e.task ? T("Entfernen") : e.start ? T("Entplanen") : T("Planen")}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">${T("Bearbeiten")}</button>` : ""}</div>`
       : e.extra ? `<div class="dt-actions"><button type="button" class="dt-del">${T("Löschen")}</button><button type="button" class="dt-edit">${T("Bearbeiten")}</button></div>`
       : e.feed ? `<div class="dt-actions"><button type="button" class="dt-del dt-fdel">${T("Löschen")}</button><button type="button" class="dt-edit dt-fedit">${T("Bearbeiten")}</button></div>` // aus dem Teamup-Feed: Löschen erklärt nur, Bearbeiten legt einen eigenen Termin darüber
       : !e.task ? `<div class="dt-actions"><button type="button" class="dt-del dt-pdel">${T("Löschen")}</button><button type="button" class="dt-edit dt-pedit">${T("Bearbeiten")}</button></div>` : ""}`}`;
@@ -198,6 +200,42 @@ function stateText(e) {
   const [h, m] = String(e.end || e.start || "").split(":").map(Number), past = e.day && !isNaN(h) && new Date(e.day.getFullYear(), e.day.getMonth(), e.day.getDate(), h, m || 0) < new Date();
   if (past && !booked && !feedActive()) return ""; // ohne Feed weiß die App nicht, ob man da war
   return " · " + (booked ? (past ? T("teilgenommen") : T("angemeldet")) : past ? T("nicht teilgenommen") : T("unbestätigt"));
+}
+// Offene Details neu zeichnen, wenn sich der Termin von außen geändert hat (an- oder abgemeldet, wod.js), dazu die Ansicht dahinter
+export function refreshDetail() {
+  if (!detailOpen || !detailEv?.day || detailMode !== "view" || groupItems) return;
+  show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+  const e = eventsForWeek(mondayOf(detailEv.day)).find(x => x.day && isoDay(x.day) === isoDay(detailEv.day) && x.start === detailEv.start && x.title === detailEv.title);
+  if (e) { detailEv = e; drawDetail(detailHTML(e)); }
+}
+// Rückgängig bei offenen Details: den wiederhergestellten Eintrag zeigen, zurückgekehrte Subtasks klappen auf. before/after: Zustände aus snap()
+export function undoDetail(before, after) {
+  if (!detailOpen || detailMode === "scope") return;
+  const [bx, , bt] = JSON.parse(before), [ax, , at] = JSON.parse(after);
+  const now = (e, k) => { // derselbe Eintrag im heutigen Stand; ein bearbeiteter Termin kann eine neue ID haben, dann ist es der eine, den das Rückgängig zurückgebracht hat
+    const list = k === "task" ? TASKS : EXTRA, [b, a] = k === "task" ? [bt, at] : [bx, ax], was = new Map(a.map(x => [x.id, JSON.stringify(x)]));
+    const back = b.filter(x => was.get(x.id) !== JSON.stringify(x)), id = list.some(x => x.id === e[k].id) ? e[k].id : back.length === 1 ? back[0].id : null, t = list.find(x => x.id === id);
+    if (!t) return null;
+    const day = e.day && isoDay(e.day), at0 = d => d ? eventsForWeek(mondayOf(d)).filter(x => x[k] === t) : [], near = at0(e.day), date = t.due || t.date;
+    return near.find(x => x.day && isoDay(x.day) === day) || near[0] || at0(date && parseDay(date))[0] || (k === "task" ? taskEvent(t) : null);
+  };
+  const fresh = e => e.task ? now(e, "task") : e.extra && !e.extra.sub ? now(e, "extra") : e;
+  if (!detailEv) { // Liste eines Sammeltermins
+    groupItems = groupItems.map(fresh).filter(Boolean);
+    return groupItems.length ? drawDetail(groupHTML(groupItems)) : closeDetail();
+  }
+  const e = fresh(detailEv);
+  if (!e) return closeDetail(); // das Anlegen wurde zurückgenommen
+  if (groupItems) groupItems = groupItems.map(x => x === detailEv ? e : fresh(x)).filter(Boolean);
+  const rows = () => [...$detail.querySelectorAll(".su-i")], had = new Set(rows().map(r => r.dataset.sub)), hadBox = had.size > 0, h0 = $detail.offsetHeight, y = $detail.scrollTop;
+  swapRun++; $detail.style.height = $detail.style.overflow = "";
+  detailEv = e; detailMode = "view"; drawDetail(detailHTML(e)); $detail.scrollTop = y;
+  if (reduced()) return;
+  const o = { duration: 420, easing: "cubic-bezier(.2, .8, .2, 1)" }, box = $detail.querySelector(".su-box");
+  const back = hadBox ? rows().filter(r => !had.has(r.dataset.sub)) : box ? [box] : [], h1 = $detail.offsetHeight;
+  if (!back.length) { if (h0 !== h1) $detail.animate([{ height: h0 + "px", overflow: "hidden" }, { height: h1 + "px", overflow: "hidden" }], o); return; }
+  back.forEach(r => { const h = r.offsetHeight + "px"; r.animate([{ height: 0, minHeight: 0, paddingBlock: 0, opacity: 0, overflow: "hidden" }, { height: h, minHeight: 0, opacity: 1, overflow: "hidden" }], o); });
+  back[0].scrollIntoView({ block: "nearest" });
 }
 function drawDetail(html) { $detail.innerHTML = html; fitTitle(); }
 // Langer Titel: höchstens zwei Zeilen, dahinter „Mehr“ in derselben Textzeile; Tipp auf den Titel klappt ihn auf und zu. Der Text wird so gekürzt, dass „Mehr“ noch hineinpasst

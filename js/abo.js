@@ -4,10 +4,11 @@
 // subs = [{ id, url, cal: Kalender-ID, name?: eigener Name, notify?: Erinnerungen übernehmen }]
 // Google, Microsoft und Apple sperren den Abruf aus Webseiten (CORS, bei Google am 2026-12-27 geprüft): Dort ruft nur die Android-App ab (auch im Hintergrund, SyncJob.java),
 // andere Geräte bekommen den Zwischenspeicher "ical-cache" über den Abgleich. Er wird nur geschrieben, wenn sich an den Terminen etwas geändert hat.
-import { fetchIcal, icalEntries, parseIcal } from "ical";
+import { fetchIcal, icalEntries, instKey, parseIcal } from "ical";
 import { serviceOn } from "services";
 import { bumpData, DATA_V, getSetting, onStoreReload, readStore, saveLocal, setSetting } from "store";
 
+const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export const CACHE = "ical-cache", BACK = 60, AHEAD = 366, MAX = 1500; // so weit zurück und voraus (Tage), höchstens so viele Einträge je Abo (Firestore: 1 MB je Dokument)
 const STATUS = "ical-status", FRESH = 5 * 60e3; // Stand des letzten Abrufs, nur auf diesem Gerät
 export const subList = () => getSetting("subs", []);
@@ -36,6 +37,21 @@ export function cleanUrl(v) {
   return /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(u) ? u : "";
 }
 export const provider = url => { let h = ""; try { h = new URL(url).hostname; } catch {} return /(^|\.)google\.com$/.test(h) ? "Google" : /(^|\.)(outlook|office365|office)\.\w+$|(^|\.)live\.com$/.test(h) ? "Outlook" : /(^|\.)icloud\.com$/.test(h) ? "iCloud" : h.replace(/^www\./, ""); };
+// Google: die öffentliche Adresse (…/public/basic.ics) und die Links zum Ansehen (embed, r) stehen direkt neben der richtigen; sie gehen nur bei öffentlichen Kalendern bzw. gar nicht
+export const wrongGoogle = url => provider(url) === "Google" && !/\/private-[^/]+\//.test(url);
+// Dort lässt sich der Termin ändern. Google: der Termin selbst, wenn er bei Google angelegt ist (UID …@google.com), sonst der Tag; andere: der Kalender des Anbieters; "" ohne bekannte Webseite
+// eid = base64("Terminkennung Kalender"), bei Serien mit dem einzelnen Termin (inst, ical.js). Am Rechner gleich die Bearbeitung; Googles Android-App kennt dafür keinen Link und zeigte nur die Woche, dort öffnet sich der Termin (am Gerät geprüft 2026-12-27)
+function googleEid(s, e) {
+  const id = /^([^@|]+)@google\.com\|/.exec(e.extra.ics || "")?.[1], cal = /\/ical\/([^/]+)\//.exec(s.url)?.[1], x = e.extra;
+  if (!id || !cal) return "";
+  const at = x.inst === true ? instKey(new Date(`${e.occ || isoOf(e.day)}T${x.allDay ? "00:00" : x.start}`), x.allDay) : x.inst;
+  try { return btoa(`${id}${at ? "_" + at : ""} ${decodeURIComponent(cal).replace(/@group\.calendar\.google\.com$/, "@g").replace(/@gmail\.com$/, "@m")}`).replace(/=+$/, ""); } catch { return ""; }
+}
+export function editUrl(s, e) {
+  const p = provider(s.url), d = e.day, eid = p === "Google" && googleEid(s, e);
+  if (eid) return window.Capacitor?.isNativePlatform?.() ? `https://calendar.google.com/calendar/event?eid=${eid}` : `https://calendar.google.com/calendar/r/eventedit/${eid}`;
+  return p === "Google" ? `https://calendar.google.com/calendar/r/day/${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}` : p === "iCloud" ? "https://www.icloud.com/calendar" : p === "Outlook" ? (/live\.com/.test(s.url) ? "https://outlook.live.com/calendar/" : "https://outlook.office.com/calendar/") : "";
+}
 export const subName = s => s.name || stored(s.id)?.name || provider(s.url);
 export const subInfo = s => ({ n: stored(s.id)?.items.length ?? null, status: status[s.id] || null }); // n null: noch nie geladen
 
@@ -49,7 +65,7 @@ export function subEntries() {
 // Kalendertext in den Zwischenspeicher; true = etwas hat sich geändert
 export function storeIcal(id, text, today = new Date()) {
   const ev = parseIcal(text), at = x => x.dateEnd || x.date, t0 = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  let items = icalEntries(ev, undefined, { today, back: BACK, ahead: AHEAD }).entries.map(({ calendar, ...x }) => x).sort((a, b) => (a.date + (a.start || "") + a.ics).localeCompare(b.date + (b.start || "") + b.ics));
+  let items = icalEntries(ev, undefined, { today, back: BACK, ahead: AHEAD, inst: true }).entries.map(({ calendar, ...x }) => x).sort((a, b) => (a.date + (a.start || "") + a.ics).localeCompare(b.date + (b.start || "") + b.ics));
   if (items.length > MAX) items = [...items.filter(x => x.repeat || at(x) >= t0), ...items.filter(x => !x.repeat && at(x) < t0).reverse()].slice(0, MAX); // zu viele: Serien und Kommendes zuerst
   return writeCache(id, JSON.stringify({ name: ev.name || undefined, items }));
 }
@@ -77,8 +93,9 @@ export async function addSub(input, cal) {
   if (!url) throw new Error("url");
   if (subList().some(s => s.url === url)) throw new Error("twice");
   let text = null;
-  try { text = await fetchIcal(url); } catch (e) { if (e.message !== "net" || window.Capacitor?.isNativePlatform?.()) throw e; }
-  const s = { id: "abo-" + Date.now().toString(36), url, cal };
+  try { text = await fetchIcal(url); } catch (e) { if (e.message !== "net" && wrongGoogle(url)) throw new Error("public"); if (e.message !== "net" || window.Capacitor?.isNativePlatform?.()) throw e; }
+  let n = Date.now(); while (subList().some(s => s.id === "abo-" + n.toString(36))) n++; // zwei Abos in derselben Millisekunde
+  const s = { id: "abo-" + n.toString(36), url, cal };
   if (text != null) storeIcal(s.id, text);
   setStatus(s.id, text != null ? { at: Date.now(), ok: true } : { at: Date.now(), ok: false, err: "net" });
   setSetting("subs", [...subList(), s]);

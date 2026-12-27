@@ -267,7 +267,7 @@ const startsOn = (x, first, s) => s >= first && (!x.until || isoDay(s) <= x.unti
 export const occurrenceStart = (x, first, span, d) => { for (let k = 0; k <= span; k++) { const s = addDays(d, -k); if (startsOn(x, first, s)) return s; } return null; };
 
 // Kalender der Teamup-Einträge (Einstellung "teamupCal": Name oder Kennung), sonst Sport
-const feedCal = () => { const n = String(getSetting("teamupCal", FEED_CAL)).trim().toLowerCase(); return calOrder().find(id => id.toLowerCase() === n || calName(id).toLowerCase() === n) || FEED_CAL; };
+export const feedCal = () => { const n = String(getSetting("teamupCal", FEED_CAL)).trim().toLowerCase(); return calOrder().find(id => id.toLowerCase() === n || calName(id).toLowerCase() === n) || FEED_CAL; };
 
 // Einträge (Format von EXTRA) in die Woche legen: Wiederholungen, mehrere Tage, über Mitternacht. more: Zusätze für jeden Termin (abonnierte Kalender)
 function placeEntries(list, monday, out, more) {

@@ -11,6 +11,7 @@ import {
   renameCalendar
 } from "cals";
 import {
+  feedCal,
   adoptFeed,
   addDays,
   buildRepeat,
@@ -968,7 +969,7 @@ async function uiTests() {
       try {
         const off = fields(); click(tgl); const on = fields(); click(tgl);
         if (off || !on || fields()) throw new Error([off, on, fields()].join());
-        if (id === "teamup") { click(tgl); const keep = getSetting("quota", undefined), S = k => document.querySelector(".settings " + k); try {
+        if (id === "teamup") { click(tgl); { const was = getSetting("teamupCal", undefined); try { click('.settings [data-tu-cal="Reisen"]'); if (feedCal() !== "Reisen" || document.querySelector(".settings [data-tu-cal].is-on")?.dataset.tuCal !== "Reisen") throw new Error("Kalender für Teamup-Termine"); } finally { setSetting("teamupCal", was); } } const keep = getSetting("quota", undefined), S = k => document.querySelector(".settings " + k); try {
           click('.settings [data-qm="limit"]'); if (!S("[data-lim]") || !S(".st-from")) throw new Error("Limit fehlt"); click('.settings [data-qper="week"]'); if (S(".st-from")) throw new Error("Monatsbeginn bei Woche");
           click('.settings [data-act="limAdd"]'); if (document.querySelectorAll(".settings [data-lim]").length !== 2) throw new Error("zweites Limit"); click('.settings [data-act="limDel"]'); if (document.querySelectorAll(".settings [data-lim]").length !== 1) throw new Error("Limit nicht entfernt");
           click('.settings [data-qm="card"]'); click('.settings [data-act="cardCal"]'); click(".settings .st-cardcal [data-date]"); if (S(".st-cardcal") || !S('[data-act="cardNo"]')) throw new Error("Ablaufdatum"); click('.settings [data-qm="free"]'); if (S(".st-lim")) throw new Error("unbegrenzt zeigt Limits");

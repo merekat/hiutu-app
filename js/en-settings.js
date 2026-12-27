@@ -209,7 +209,7 @@ export default {
   "Eigene Titel, die bis zur Anmeldung offen sind": "Own titles that stay open until booked",
   "Importierte Termine mit diesen Titeln (z. B. aus Google) zeigt die App transparent, bis Teamup eine passende Anmeldung liefert. Mehrere mit Komma.": "Imported events with these titles (e.g. from Google) are shown faded until Teamup provides a matching booking. Separate several with commas.",
   "Kalender für Teamup-Termine": "Calendar for Teamup events",
-  "Name des Kalenders, in dem die Anmeldungen stehen und den die eigenen Termine oben haben müssen.": "Name of the calendar that holds the bookings and that your own events above must have.",
+  "Hier stehen deine Anmeldungen. Eigene Termine, die Teamup bestätigen soll, müssen auch in diesem Kalender liegen.": "Your bookings go here. Your own events that Teamup should confirm must be in this calendar too.",
   "Teamup-Studio für Links": "Teamup studio for links",
   "Adresse des Stundenplans deines Studios. Daraus baut die App den Link zu jedem Teamup-Termin.": "Address of your studio’s timetable. The app builds the link to each Teamup event from it.",
   "Meldung zum Anmeldestart": "Notify when sign-up opens",

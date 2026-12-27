@@ -19,6 +19,7 @@ import {
   writableCals
 } from "cals";
 import {
+  feedCal,
   parseDay, addDays,
   closeLayer,
   esc,
@@ -185,6 +186,8 @@ async function showOverlay() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) showOverlay(); });
 // Einstellungs-Bausteine: Auswahl-Reihe (seg), Zahl/Zeit/Text-Feld, Schalter
 const seg = (key, opts, def) => { const cur = JSON.stringify(getSetting(key, def)); return `<div class="st-seg" data-sseg="${key}">${opts.map(([l, v]) => `<button type="button" class="${JSON.stringify(v) === cur ? "is-on" : ""}" data-v="${esc(JSON.stringify(v))}">${l}</button>`).join("")}</div>`; };
+// Kalender wählen: Chips in Kalenderfarbe, attr = data-Attribut mit der Kalender-ID (Klick-Handler unten)
+const calChips = (sel, attr) => `<div class="st-chips">${writableCals().map(c => `<button type="button" class="st-chip is-cal${c === sel ? " is-on" : ""}" aria-pressed="${c === sel}" ${attr}="${esc(c)}" data-cal="${esc(c)}" style="--c:${calColor(c)}">${esc(calName(c))}</button>`).join("")}</div>`;
 // Der eine Baustein für Eingabefelder mit Vorschlagsliste: Verhalten je Feld in COMBOS, nie <datalist> oder <select> (die zeichnet das System, nicht das Design)
 const comboIn = (id, attrs) => `<div class="st-combo"><input class="st-in" data-combo="${id}" ${attrs} autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="sugg-${id}"><div class="st-sugg" id="sugg-${id}" role="listbox" hidden></div></div>`;
 // Zeile zum Aufklappen: geschlossen Titel und Kurzfassung, offen darunter der Rest. edit: Feld, das offen an der Stelle des Titels steht. Von jeder Gruppe (Teil vor dem Doppelpunkt) ist höchstens eine offen
@@ -484,7 +487,7 @@ const PAGES = {
       ${list.length ? `<p class="st-sec">${T("Abonnierte Kalender")}</p>
       <div class="st-list">${list.map(s => `<div data-abo="${esc(s.id)}">${foldHTML("abo:" + s.id, `<b>${esc(subName(s))}</b><small>${short(s)}</small>`, `
         <p class="pn-hint">${line(s)}</p>
-        <div class="st-foldset"><b>${T("Kalender in Hiutu")}</b><div class="st-chips">${writableCals().map(c => `<button type="button" class="st-chip is-cal${c === s.cal ? " is-on" : ""}" aria-pressed="${c === s.cal}" data-abo-cal="${esc(c)}" data-cal="${esc(c)}" style="--c:${calColor(c)}">${esc(calName(c))}</button>`).join("")}</div></div>
+        <div class="st-foldset"><b>${T("Kalender in Hiutu")}</b>${calChips(s.cal, "data-abo-cal")}</div>
         <div class="st-foldset is-line"><span class="st-txt"><b>${T("Erinnerungen übernehmen")}</b><small>${T("Hiutu meldet sich so, wie es im abonnierten Kalender eingestellt ist.")}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${!!s.notify}" aria-label="${T("Erinnerungen übernehmen")}" data-act="aboNotify"><i></i></button></div>
         <div class="dt-actions"><button type="button" class="bt-soft" data-act="aboFetch">${T("Jetzt abrufen")}</button><button type="button" class="bt-red" data-act="aboDel">${T("Abo entfernen")}</button></div>`, dot(s), `<input class="st-in st-foldname" data-abo-name value="${esc(subName(s))}" placeholder="${esc(subName({ ...s, name: "" }))}" maxlength="40" enterkeyhint="done" aria-label="${T("Name")}" autocomplete="off">`)}</div>`).join("")}</div>` : ""}`);
   },
@@ -501,7 +504,7 @@ const PAGES = {
       <div class="st-list">
         ${setBox(T("Teamup-Kalenderadresse"), T("Teamup › Registrierungen › Kalenderexport: die private Adresse hier einfügen. Die App holt daraus deine Anmeldungen (WOD, Yoga …). Die Adresse bleibt nur in diesem Browser. Ohne Adresse zeigt die App Platzhalter."), `<input class="st-in" data-sk="teamupUrl" data-kind="text" placeholder="https://goteamup.com/users/ical/…" value="${esc(getSetting("teamupUrl", ""))}" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="pn-hint">${esc(feedLine())}</p>${feedUrl() ? `<div class="st-actions"><button type="button" class="st-link" data-act="teamupFetch">${T("Jetzt abrufen")}</button></div>` : ""}`)}
         ${setBox(T("Teamup-Studio für Links"), T("Adresse des Stundenplans deines Studios. Daraus baut die App den Link zu jedem Teamup-Termin."), `<input class="st-in" data-sk="teamupStudio" data-kind="text" value="${esc(getSetting("teamupStudio", TEAMUP_STUDIO))}" autocomplete="off" autocapitalize="off" spellcheck="false">`)}
-        ${setBox(T("Kalender für Teamup-Termine"), T("Name des Kalenders, in dem die Anmeldungen stehen und den die eigenen Termine oben haben müssen."), `<input class="st-in" data-sk="teamupCal" data-kind="text" value="${esc(getSetting("teamupCal", "Sport"))}" autocomplete="off">`)}
+        ${setBox(T("Kalender für Teamup-Termine"), T("Hier stehen deine Anmeldungen. Eigene Termine, die Teamup bestätigen soll, müssen auch in diesem Kalender liegen."), calChips(feedCal(), "data-tu-cal"))}
       </div>
       ${planHTML(QUOTAS["svc-teamup"])}
       <p class="st-sec">${T("Termine bestätigen")}</p>
@@ -821,6 +824,7 @@ $set.addEventListener("click", e => {
   if (QUOTAS[page] && planClick(t, act)) return;
   const fd = t.closest("[data-fold]"); if (fd) return toggleFold(fd.dataset.fold);
   const abo = t.closest("[data-abo]")?.dataset.abo, ac = t.closest("[data-abo-cal]");
+  const tc = t.closest("[data-tu-cal]"); if (tc) { setSetting("teamupCal", tc.dataset.tuCal); refreshViews(); return keepScroll(); }
   if (ac) { changeSub(abo, { cal: ac.dataset.aboCal }); refreshViews(); return keepScroll(); }
   if (act === "aboAdd") { addAbo(); return; }
   if (act === "aboNotify") { changeSub(abo, { notify: !subList().find(s => s.id === abo)?.notify || undefined }); refreshViews(); return keepScroll(); }

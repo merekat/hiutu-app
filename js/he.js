@@ -208,7 +208,7 @@ export default {
   "Eigene Titel, die bis zur Anmeldung offen sind": "כותרות שלי שנשארות פתוחות עד ההרשמה",
   "Importierte Termine mit diesen Titeln (z. B. aus Google) zeigt die App transparent, bis Teamup eine passende Anmeldung liefert. Mehrere mit Komma.": "אירועים מיובאים עם הכותרות האלה (למשל מ-Google) מוצגים שקופים עד ש-Teamup מספק הרשמה מתאימה. אפשר להזין כמה כותרות, מופרדות בפסיקים.",
   "Kalender für Teamup-Termine": "יומן לאירועי Teamup",
-  "Name des Kalenders, in dem die Anmeldungen stehen und den die eigenen Termine oben haben müssen.": "שם היומן שבו נמצאות ההרשמות ושלאירועים שלי שלמעלה חייב להיות.",
+  "Hier stehen deine Anmeldungen. Eigene Termine, die Teamup bestätigen soll, müssen auch in diesem Kalender liegen.": "כאן נמצאות ההרשמות שלך. גם אירועים שלך ש‑Teamup אמור לאשר צריכים להיות ביומן הזה.",
   "Teamup-Studio für Links": "סטודיו Teamup לקישורים",
   "Adresse des Stundenplans deines Studios. Daraus baut die App den Link zu jedem Teamup-Termin.": "כתובת מערכת השעות של הסטודיו. ממנה האפליקציה בונה את הקישור לכל אירוע Teamup.",
   "Meldung zum Anmeldestart": "התראה כשההרשמה נפתחת",

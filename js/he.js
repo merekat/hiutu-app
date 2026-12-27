@@ -292,6 +292,7 @@ export default {
   "Von": "מ",
   "Bis": "עד",
   "Bis (nächster Tag)": "עד (למחרת)",
+  "+1 Tag": "+1 יום",
   "Ganztägig": "כל היום",
   "Anzeigen": "הצגה",
   "Überall": "בכל מקום",

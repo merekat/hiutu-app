@@ -96,9 +96,18 @@ const DE = {
   atStart: "zur startzeit|zum start|zum beginn|pünktlich|zu beginn",
   note: "notiz|anmerkung|hinweis",
   // Subtasks: jedes dieser Wörter beginnt in der Notiz eine neue Zeile mit Strich; many = Mehrzahl (dort trennt auch das Komma); lead = was davor dazugehört
-  sub: "(?:sub|sab|sup|unter|teil)[- ]?(?:tasks?|aufgaben?)|unterpunkte?|teilschritte?|unterschritte?|stichpunkte?|spiegelstriche?", subMany: "s|aufgaben|punkte|schritte|striche",
+  sub: "(?:sub|sab|sup|unter|teil)[- ]?(?:tasks?|aufgaben?)|unterpunkte?|teilschritte?|unterschritte?|zwischenschritte?|stichpunkte?|listenpunkte?|aufzählungspunkte?|checkpunkte?|unterthemen|unterthema|spiegelstriche?|checkbox(?:en)?", subMany: "s|aufgaben|punkte|schritte|striche|themen|boxen",
   subLead: "und|dann|danach|noch|mit|als|den|dem|der|die|das|ein|eine[nmr]?|weitere[nmrs]?|nächste[nmrs]?|neue[nmrs]?|erste[nmrs]?|zweite[nmrs]?|dritte[nmrs]?|letzte[nmrs]?|folgende[nmrs]?|füge|mache?|erstelle", subTail: "hinzu|dazu",
-  newline: "enter(?:[- ]?taste)?|(?:neue|nächste) zeile|zeilenumbruch|(?:neuer|nächster) (?:punkt|absatz)|bindestrich", lineStart: "enter|(?:neue|nächste) zeile|zeilenumbruch",
+  newline: "enter(?:[- ]?taste)?|(?:neue|nächste) zeile|zeilenumbruch|(?:neuer|nächster|weiterer|noch ein) (?:punkt|absatz)|bindestrich", lineStart: "enter|(?:neue|nächste) zeile|zeilenumbruch|(?:neuer|nächster|weiterer|noch ein) punkt",
+  // Aufzählungen ohne das Wort „Subtask“ (parseOne, „Subtasks ohne Stichwort“): own = Wort mit „liste“, ist ohne anderen Titel selbst der Titel; drop = nur Stichwort;
+  // shop = Titel, hinter dem direkt Dinge aufgezählt werden; intro = Einleitung, braucht einen Titel davor; did = Tätigkeit direkt vor den Dingen („folgende Sachen mitbringen Milch, …“), kein Eintrag; buy = Tätigkeit dahinter („Milch, Brot und Eier kaufen“); step = Reihenfolge (strong zählt auch ohne Titel davor)
+  enum: { own: "(?:einkaufs|pack|besorgungs|material|zutaten|wunsch|gäste|merk|putz|shopping|to-?do-?)liste|zutaten", drop: "check-?\\s?liste|to-?do-?liste|(?:(?:und zwar|wir|ich|brauchen|brauche|müssen|muss|noch|bitte|bringe?|nimm|besorge?|kaufe?) )*(?:folgende[ns]? (?:sachen|dinge|punkte|schritte|zutaten|aufgaben|themen|lebensmittel|produkte)|folgendes|diese (?:sachen|dinge))(?: mit)?|(?:liste )?mit (?:den |folgenden )(?:sachen|dingen|punkten|schritten|zutaten|aufgaben|themen)",
+    shop: "(?:lebensmittel |groß|wochen|wochenend)?(?:einkaufen|einkauf|einkäufe)|besorgungen|supermarkt|drogerie|baumarkt|rewe|edeka|aldi|lidl|penny|kaufland|rossmann|dm|(?:koffer|rucksack|tasche|sporttasche) packen",
+    did: "(?:(?:müssen|sollen|sind|muss|soll|bitte|noch|zu|wir|ich) )*(?:mitbringen|mitnehmen|mitzubringen|mitzunehmen|besorgen|kaufen|einkaufen|holen|einpacken|packen|erledigen|machen|brauchen|(?:erledigt|gekauft|besorgt|gemacht|eingepackt|mitgebracht) werden|nicht vergessen)|dabei haben", we: "wir|ich|müssen|muss|sollen|soll|wollen|will|möchten?|noch|bitte", buy: "einkaufen|kaufen|besorgen|holen|mitbringen|mitnehmen|einpacken",
+    intro: "(?:(?:bitte|noch) )*(?:mitbringen|mitnehmen|einpacken|besorgen|nicht vergessen)|denke? (?:bitte )?an|vergiss nicht|auf die liste (?:kommen|kommt|müssen|muss|sollen|soll)|und zwar|nämlich|wie folgt|das heißt|(?:dazu|dafür|dabei|da|es|das) (?:gehören|gehört|fehlen|fehlt)(?: noch)?|(?:dazu|dafür|dabei)? ?(?:brauchen wir|brauche ich|wir brauchen|ich brauche|man braucht|muss ich|müssen wir)(?: noch)?|(?:das )?besteht aus|bestehend aus|(?:zu erledigen|zu tun|zu besorgen|mitzubringen|mitzunehmen)(?: (?:sind|ist|wären|wäre))?|auf der liste (?:stehen|steht)",
+    first: "zuerst|zunächst|als erstes|als allererstes", strong: "erstens|zweitens|drittens|viertens|fünftens|sechstens|siebtens|achtens|neuntens|zehntens", next: "als (?:zweites|drittes|viertes|nächstes|letztes)|dann|danach|anschließend|im anschluss|zum schluss|zuletzt|schließlich|zu guter letzt",
+    count: "(?:punkt|schritt|aufgabe) (?:nummer )?(?:eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|\\d{1,2})|(?:erster|zweiter|dritter|vierter|fünfter|letzter) (?:punkt|schritt)|(?:erste|zweite|dritte|vierte|fünfte|letzte) (?:aufgabe|sache)",
+    and: "und|sowie|plus|außerdem", lead: "und|dann|danach|noch|auch|außerdem|sowie|die|der|das|den", tail: "bitte|usw|und so weiter|und so|etc", bad: "mit|bei|beim|für|im|in|am|an|auf|zu|zum|zur|nach|von|vom|um|bis|ab|und|oder|gehen|ist|sind|nicht|kein|keine|wegen|ohne|aus", of: "für|zum|zur|nach", noun: true },
   noteLead: "und als|als|unter|in die|in der|mit der|mit|und die|die|eine|einer", noteIs: "ist|lautet|soll sein|schreibe mir auf|schreib mir auf|schreibe auf|schreib auf|dazu",
   link: "link|webseite|website|url|internetseite",
   dot: "punkt",
@@ -174,9 +183,13 @@ const EN = {
   noNotify: "no notification|no notifications|without notification|no reminder|without reminder|no alert|don't remind me|do not remind me|don't notify me",
   atStart: "at start time|at the start time|at the start|at start|on time",
   note: "note|notes",
-  sub: "(?:sub|sab|sup)[- ]?(?:tasks?|items?)|check ?list items?|bullet(?: ?points?)?", subMany: "s",
+  sub: "(?:sub|sab|sup)[- ]?(?:tasks?|items?)|check ?list items?|list items?|action items?|bullet(?: ?points?)?", subMany: "s",
   subLead: "and|then|also|with|as|a|an|the|another|next|new|first|second|third|last|following|add|create", subTail: "to it",
-  newline: "enter(?!\\s+(?:the|a|an|my|your|in|into|at)\\b)|(?:new|next) line|line break", lineStart: "(?:new|next) line|line break",
+  newline: "enter(?!\\s+(?:the|a|an|my|your|in|into|at)\\b)|(?:new|next) line|line break|(?:new|next|another) (?:point|item)", lineStart: "(?:new|next) line|line break|(?:new|next|another) (?:point|item)",
+  enum: { own: "(?:shopping|grocery|packing|guest|wish) list|ingredients", drop: "check ?list|to-? ?do list|(?:(?:with|we|i|you|need|please|bring|get|buy|pack|to) )*the following(?: (?:items|things|steps|points|tasks))?|with (?:these|the) (?:items|things|steps|points)",
+    shop: "(?:go )?(?:grocery |food )?shopping|groceries|supermarket|drugstore|pack (?:my |the )?(?:bag|bags|suitcase|backpack)", did: "(?:to |please )?(?:bring|buy|get|pack|do)", intro: "(?:please )?bring(?: along)?|(?:don'?t forget|remember)(?!\\s+to\\b)|namely|as follows|(?:we|i|you) need(?!\\s+to\\b)|which includes|including|consisting of|consists of|things to (?:do|bring|pack|buy|get)(?: are)?",
+    first: "first|first of all|to start", strong: "firstly|secondly|thirdly|fourthly", next: "second|third|fourth|then|next|after that|afterwards|finally|lastly", count: "(?:step|point|item|task) (?:number )?(?:one|two|three|four|five|six|seven|eight|nine|ten|\\d{1,2})|(?:first|second|third|fourth|fifth|last) (?:step|point|item|task|thing)",
+    and: "and|plus|also", lead: "and|then|also|the", tail: "please|etc|and so on", bad: "with|at|for|in|on|to|from|by|and|or|is|are|not|no|until|because|without", of: "for|to" },
   noteLead: "and as a|and as|as a|as|with a|with|add a|and the|the", noteIs: "is|says|should say",
   link: "link|website|url",
   dot: "dot",
@@ -248,6 +261,9 @@ const HE = {
   sub: "תת[- ]?משימות|תת[- ]?משימה|משימות משנה|משימת משנה|סעיף", subMany: "משימות|משימות משנה",
   subLead: "ו|ואז|עוד|עם|הוסף|תוסיף", subTail: "נוספת",
   newline: "אנטר|שורה חדשה|שורה הבאה|ירידת שורה", lineStart: "אנטר|שורה חדשה|שורה הבאה",
+  enum: { own: "רשימת (?:קניות|אריזה|מוזמנים|ציוד)|מצרכים", drop: "צ'?ק ?ליסט|רשימת (?:מטלות|משימות)|(?:(?:צריך|צריכה|צריכים|להביא|לקנות) )*(?:את )?הדברים הבאים", shop: "קניות|סופר|סופרמרקט|לארוז (?:מזוודה|תיק)", did: "להביא|לקנות", intro: "להביא|לקנות|לא לשכוח|כלומר|(?:אנחנו )?צריכים|(?:צריך|צריכה) (?:להביא|לקנות)|כולל|שכולל",
+    first: "קודם|קודם כל|בהתחלה", strong: "ראשית|שנית|שלישית|רביעית", next: "אחר כך|ואז|אחרי זה|לבסוף|בסוף", count: "(?:שלב|סעיף|נקודה) (?:אחת|אחד|שתיים|שניים|שלוש|ארבע|חמש|\\d{1,2})",
+    and: "וגם|גם", lead: "ואז|גם|וגם", tail: "בבקשה|וכו'?|וכדומה", bad: "עם|אצל|של|על|לא|או|בשעה|עד", of: "ל", vav: true },
   link: "קישור|אתר|לינק",
   dot: "נקודה",
   imp: "חשוב|דחוף",
@@ -331,12 +347,13 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
     const gap = k >= 0 && end < taken ? low.slice(end).match(new RegExp(noteStop.source, "iu"))[0].length : 0;
     return [...cutLines(m.index, end).parts, [end - m.index, end - m.index + gap, "kind"]];
   });
-  if (lines.length) {
+  const writeLines = (noteText = f.note) => {
     lines.sort((a, b) => a.at - b.at);
     const said = lines.filter(x => x.n), nums = said.map(x => num(/^(?:nummer\s+|number\s+)?(\S+)\s/iu.exec(x.t)?.[1] || "")); // „Subtask eins Milch, Subtask zwei Brot“: die Nummern zählen nur
     if (said.length > 1 && nums.every((n, i) => n === i + 1)) said.forEach(x => { x.t = x.t.replace(/^(?:nummer\s+|number\s+)?\S+\s+/iu, ""); });
-    f.note = [f.note, ...lines.map(x => "- " + x.t[0].toUpperCase() + x.t.slice(1))].filter(Boolean).join("\n");
-  } else if (f.note === "") delete f.note;
+    f.note = [noteText, ...lines.map(x => "- " + x.t[0].toUpperCase() + x.t.slice(1))].filter(Boolean).join("\n");
+  };
+  if (lines.length) writeLines(); else if (f.note === "") delete f.note;
   // Link
   each(`${B}(${W.link})${E}(?:\\s+(?:ist|lautet|is)${E})?\\s*:?\\s*([\\p{L}\\p{N}][\\p{L}\\p{N}\\-_/:.?=&%#~]*(?:\\s+(?:${W.dot})\\s+[\\p{L}]{2,})*)`, m => {
     let v = m[2].replace(re(`\\s+(?:${W.dot})\\s+`), ".").replace(/[.,;]+$/, "");
@@ -396,18 +413,19 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
     if (W.wdRange && days.length === 2 && re(`${B}(?:${W.wdRange})${E}`).test(m[1])) { const out = []; for (let d = days[0]; ; d = (d + 1) % 7) { out.push(d); if (d === days[1] || out.length > 7) break; } days = out; } // „Montag bis Freitag“
     f.rep = days.length === 1 ? "weekly" : `1w:${[...new Set(days)].sort().join("")}`;
     f.date ??= isoDay(days.map(d => nextWd(today, d, false)).sort((a, b) => a - b)[0]); // erster Termin der Serie
-    return [[0, m[0].length, "when"]];
+    const at = m[0].length - m[1].length, gap = /\s*$/.exec(m[0].slice(0, at))[0].length; // „jeden“ gehört zum Wiederholen, der Wochentag zum Datum
+    return [[0, at - gap, "rep"], [at, m[0].length, "when"]];
   });
-  if (Object.keys(W.wdPl).length) each(`${B}(${alt(W.wdPl)})${E}`, m => { f.rep = "weekly"; f.date ??= isoDay(nextWd(today, W.wdPl[m[1]], true)); return [[0, m[0].length, "when"]]; });
-  if (W.monthly) each(`${B}${W.monthly}${E}`, m => { f.rep = "monthly"; const t = new Date(today); f.date ??= isoDay(t.getDate() === 1 ? t : new Date(t.getFullYear(), t.getMonth() + 1, 1)); return [[0, m[0].length, "when"]]; }); // „am ersten jedes Monats“
-  each(`${B}(?:${W.noRep})${E}`, m => { f.rep = "none"; return [[0, m[0].length, "when"]]; }); // „keine Wiederholung“: ausdrücklich nie
+  if (Object.keys(W.wdPl).length) each(`${B}(${alt(W.wdPl)})${E}`, m => { f.rep = "weekly"; f.date ??= isoDay(nextWd(today, W.wdPl[m[1]], true)); return [[0, m[0].length, "rep"]]; });
+  if (W.monthly) each(`${B}${W.monthly}${E}`, m => { f.rep = "monthly"; const t = new Date(today); f.date ??= isoDay(t.getDate() === 1 ? t : new Date(t.getFullYear(), t.getMonth() + 1, 1)); return [[0, m[0].length, "rep"]]; }); // „am ersten jedes Monats“
+  each(`${B}(?:${W.noRep})${E}`, m => { f.rep = "none"; return [[0, m[0].length, "rep"]]; }); // „keine Wiederholung“: ausdrücklich nie
   each(`${B}(?:${W.every})\\s+(?:${NUM}\\s+)?(${alt(W.repUnit)})${E}`, m => {
     const u = W.repUnit[m[2]], n = m[1] ? num(m[1]) : 1;
     if (u.length === 1) { if (!(n > 0)) return false; f.rep = `${n}${u}`; }
     else f.rep = u;
-    return [[0, m[0].length, "when"]];
+    return [[0, m[0].length, "rep"]];
   });
-  if (Object.keys(W.repWord).length) each(`${B}(${alt(W.repWord)})${E}(?:\\s+(?:${W.repTail || "\\0"})${E})?`, m => { f.rep = W.repWord[m[1]]; return [[0, m[0].length, "when"]]; });
+  if (Object.keys(W.repWord).length) each(`${B}(${alt(W.repWord)})${E}(?:\\s+(?:${W.repTail || "\\0"})${E})?`, m => { f.rep = W.repWord[m[1]]; return [[0, m[0].length, "rep"]]; });
   if (W.allDay) each(`${B}(?:${W.allDay})${E}`, m => { f.allDay = true; return [[0, m[0].length, "when"]]; });
   if (W.nextWeek) each(`${B}(?:${W.nextWeek})${E}`, m => { f.date ??= isoDay(nextWd(today, 1, false)); return [[0, m[0].length, "when"]]; }); // Montag der nächsten Woche, ein Wochentag danach gilt
   // Datum: heute/morgen, „am Freitag“, „am 24. Dezember“, „am 24.12.“, „in 3 Tagen“
@@ -585,6 +603,69 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
   const neg = m => re(`(?:${W.neg || "\\0"})\\s+(?:(?:ein|eine|einen|a|an)\\s+)?$`, "iu").test(low.slice(Math.max(0, m.index - 14), m.index)); // „kein Termin“ heißt Task
   if (W.eventIn) each(`${B}(?:${W.eventIn})${E}`, m => { const t = neg(m) ? "task" : "event"; if (/^(termin|appointment|event)$/.test(m[0])) { if (!f.type) kind = t; } else kind = f.type = t; return [[0, m[0].length, "kind"]]; }); // „es ist ein Termin“; f.type = ausdrücklich gesagt, schlägt jede Vermutung, auch in späteren Aufnahmen irgendwo im Satz
   if (W.taskIn) each(`${B}(?:${W.taskIn})${E}`, m => { kind = f.type = neg(m) ? "event" : "task"; return [[0, m[0].length, "kind"]]; });
+  // Subtasks ohne Stichwort: „Einkaufen Milch, Brot und Eier“, „Umzug und zwar …“, „Packliste …“, „Umzug erstens … zweitens …“, „zuerst … dann …“, „Notiz Milch, Brot, Eier“.
+  // Läuft nach Datum, Uhrzeit usw. (die beenden die Aufzählung) und vor dem Ort. Ohne „Termin“, Ende oder Dauer wird daraus ein Task
+  if (W.enum && !lines.length) {
+    const L = W.enum, hard = () => claims.filter(([, , g]) => g !== "kind"), skip = a => { for (let go = true; go;) { go = false; a += /^[\s,.;:]*/.exec(low.slice(a))[0].length; const c = claims.find(([x, y]) => x <= a && y > a); if (c) { a = c[1]; go = true; } } return a; }; // „Einkaufen am Samstag Milch, Brot“: Datum dazwischen überspringen
+    const stop = a => { const k = low.slice(a).search(noteStop), p = low.slice(a).search(/[.!?](?=\s|$)/); return Math.min(src.length, k >= 0 ? a + k : Infinity, p >= 0 ? a + p : Infinity, ...claims.filter(([x]) => x > a).map(([x]) => x)); };
+    const headed = a => { let t = "", i = 0; [...claims].sort((x, y) => x[0] - y[0]).forEach(([x, y]) => { if (x < a) { if (x > i) t += src.slice(i, x) + " "; i = Math.max(i, y); } }); t += i < a ? src.slice(i, a) : ""; return t.toLowerCase().split(/[^\p{L}\p{N}]+/u).some(w => w && !W.filler.includes(w)); }; // steht vor a schon ein Titel?
+    const trim = (a, b) => { // Eintrag ohne „und“, „noch“ am Anfang und „bitte“, „usw.“ am Ende
+      for (let m; (m = re(`^(?:[\\s,.;:]+|(?:${L.lead})${E}\\s*)`, "iu").exec(src.slice(a, b))) && m[0];) a += m[0].length;
+      for (let m; (m = re(`(?:[\\s,.;:]+|\\s(?:${L.tail}|${L.lead}))$`, "iu").exec(src.slice(a, b))) && m[0];) b -= m[0].length;
+      return [a, b];
+    };
+    const cap = w => /^[\p{Lu}\d]/u.test(w), words = ([a, b]) => src.slice(a, b).split(/\s+/).filter(Boolean);
+    // Aufzählung in [a, b] teilen: an Komma und „und“; ohne Komma im Deutschen auch vor jedem Hauptwort („Milch Brot Eier“, die Erkennung setzt oft kein Komma)
+    const split = (a, b, verbs) => {
+      const parts = [], sep = re(`\\s*(?:;|,(?!\\d))\\s*(?:(?:${L.and})\\s+)?|\\s+(?:${L.and})\\s+${L.vav ? "|\\s+ו(?=[\u0590-\u05FF]{2})" : ""}`, "giu"); let i = a;
+      for (const m of src.slice(a, b).matchAll(sep)) { parts.push([i, a + m.index]); i = a + m.index + m[0].length; }
+      parts.push([i, b]);
+      let out = parts.map(([x, y]) => trim(x, y)).filter(([x, y]) => x < y);
+      if (L.noun && !src.slice(a, b).includes(",")) {
+        const cut = out.flatMap(([x, y]) => { const ws = [...src.slice(x, y).matchAll(/\S+/gu)], r = []; let from = x; ws.forEach((w, k) => { if (cap(w[0]) && !/^\d/.test(w[0]) && k < ws.length - 1) { r.push([from, x + w.index + w[0].length]); from = x + ws[k + 1].index; } }); return [...r, [from, y]]; });
+        if (cut.length > 2 && cut.every(p => cap(words(p).at(-1)))) out = cut;
+      }
+      const w0 = (words(out[0] || [0, 0])[0] || "").toLowerCase();
+      if (out.length < 2 || re(`^(?:${L.bad})$`, "iu").test(w0) || out.some(p => words(p).length > 6)) return null;
+      return L.noun && !verbs && !out.every(p => words(p).some(cap)) ? null : out; // Dinge haben im Deutschen ein Hauptwort: „Einkaufsliste schreiben und abschicken“ ist keine Aufzählung
+    };
+    const put = (items, n = false) => items.forEach(([a, b]) => { if (a < b && free(a, b)) { lines.push({ at: a, t: src.slice(a, b), n }); claim(a, b, "note"); } });
+    const lead = (a, b) => { if (free(a, b)) claim(a, b, "kind"); };
+    // Zwischenräume, Kommas und „und“ zwischen den Einträgen sind blass
+    const glue = (a, b) => { let i = a; claims.filter(([x, y]) => x >= a && y <= b).sort((x, y) => x[0] - y[0]).forEach(([x, y]) => { if (x > i) lead(i, x); i = Math.max(i, y); }); if (i < b) lead(i, b); };
+    // 1. Reihenfolge: „erstens … zweitens …“, „Punkt eins … Punkt zwei …“, „zuerst … dann …“
+    const marks = [...low.matchAll(re(`${B}(?:(?:${L.lead})\\s+)*(?:(${L.strong})|(${L.count})|(${L.first})|(${L.next}))${E}[\\s:,]*`))].filter(m => !hard().some(([x, y]) => m.index < y && m.index + m[0].length > x)), k0 = marks.findIndex(m => m[1] || m[2] || m[3]);
+    if (k0 >= 0) {
+      const run = marks.slice(k0), m0 = run[0], runs = run.map((m, k) => { const a = m.index + m[0].length, b = Math.min(stop(a), run[k + 1]?.index ?? Infinity); return [m, trim(a, b)]; }).filter(([, [a, b]]) => a < b);
+      if (runs.length && (m0[1] || runs.length > 1 && (m0[2] || headed(m0.index)))) runs.forEach(([m, p]) => { lead(m.index, m.index + m[0].length); put([p]); });
+    }
+    // 2. Aufzählung hinter Einleitung, Listenwort oder Einkauf
+    const list = (pattern, fn) => { if (!lines.length) for (const m of low.matchAll(re(`${B}(?:${pattern})${E}`))) { if (lines.length || hard().some(([x, y]) => m.index < y && m.index + m[0].length > x)) continue; const from = fn(m); if (from == null) continue; const at = skip(from), did = re(`^(?:${L.did})${E}`, "iu").exec(src.slice(at)), a = did ? skip(at + did[0].length) : at, b = stop(a);
+      if (re(`^(?:${L.and})${E}`, "iu").test(src.slice(a))) continue; // „Kuchen mitbringen und …“: neue Tätigkeit, keine Aufzählung
+      const items = split(a, b, m.verbs), named = did && m.key === false; if (!items) continue; // named: „Folgende Sachen einkaufen Milch, …“ ohne Titel davor: die Tätigkeit wird der Titel
+      if (m.key || named) glue(m.index, m.index + m[0].length); if (did && !named) glue(at, at + did[0].length);
+      const last = items.at(-1), tail = L.buy && items.slice(0, -1).every(p => cap(words(p).at(-1))) && re(`\\s+(?:${L.buy})$`, "iu").exec(src.slice(...last)); if (tail) last[1] -= tail[0].length; // „Wocheneinkauf Milch, Brot und Eier mitbringen“
+      put(items); glue(a, b); } };
+    // „Am Samstag Milch, Brot und Eier kaufen“: ab drei Dingen; ohne anderen Titel ist die Tätigkeit der Titel
+    if (!lines.length && L.buy) for (const m of low.matchAll(re(`\\s+(?:${L.buy})${E}`))) {
+      const b = m.index, from = Math.max(0, ...hard().filter(([x]) => x < b).map(([, y]) => y)), pre = re(`^(?:[\\s,.;:]|(?:${L.we})${E})*`, "iu").exec(src.slice(from, b))[0].length, a = from + pre;
+      const items = a < b && src.slice(a, b).includes(",") && split(a, b);
+      if (lines.length || !items || items.length < 3 || !items.every(p => words(p).filter(cap).length === 1 && cap(words(p).at(-1)))) continue;
+      for (const x of low.slice(0, a).matchAll(re(`${B}(?:${L.we})${E}`))) lead(x.index, x.index + x[0].length); // „Wir müssen am Samstag …“ ist kein Titel
+      if (headed(from)) lead(b, b + m[0].length); if (pre) glue(from, a); put(items); glue(a, b);
+    }
+    const own = m => { const a = m.index + m[0].length, x = re(`^\\s+(?:${L.of})\\s+(?:(?:den|die|das|der|dem|meine[nr]?|the|my|our)\\s+)?([\\p{L}-]+)`, "iu").exec(src.slice(a)); return a + (x && (cap(x[1]) || !L.noun) ? x[0].length : 0); }; // „Packliste für Rom Zahnbürste, …“: „für Rom“ gehört zum Titel
+    list(L.drop, m => { m.key = headed(m.index); m.verbs = true; return m.key ? m.index + m[0].length : own(m); });
+    list(L.intro, m => { m.key = m.verbs = true; return headed(m.index) ? m.index + m[0].length : null; });
+    list(L.own, own);
+    list(L.shop, m => m.index + m[0].length);
+    // 3. „Notiz Milch, Brot und Eier“: ab drei Dingen; ein Satz („Karte, Ausweis und Geld mitnehmen“) bleibt Notiz
+    if (!lines.length && noted && L.noun && f.note && !f.note.includes("\n")) {
+      const at = src.lastIndexOf(f.note), items = at >= 0 && f.note.includes(",") && split(at, at + f.note.length);
+      if (items?.length > 2 && items.every(p => words(p).length < 4 && cap(words(p).at(-1)))) { items.forEach(([a, b]) => lines.push({ at: a, t: src.slice(a, b), n: false })); f.note = ""; }
+    }
+    if (lines.length) { writeLines(f.note); if (!f.type && !f.end && !f.dur) kind = "task"; }
+  }
   // Ort (nur bei Terminen sinnvoll; Tasks haben keinen): „bei Doktor Weber, Hauptstraße 12“ bis zum nächsten erkannten Stück
   const isTask = () => kind === "task";
   const streetRe = W.street ? `(?:[\\p{L}-]*\\s?(?:${W.street})\\.?)` : null, isStreet = v => !!streetRe && re(`^${streetRe}(?:\\s+\\d+\\s?[a-z]?)?${E}`, "iu").test(v.trim());
@@ -662,7 +743,7 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
   delete f.pm; delete f.am;
   if (f.title && lang !== "he") f.title = f.title.replace(lang === "en" ? /\s+as$/i : /\s+als$/i, ""); // „Einkaufen … als Erinnerung“
   if (f.loc) f.loc = f.loc.replace(/(^|\s)(frau|herrn?|dr\.?|doktor|mrs?\.?|ms\.?)\s+(\p{Ll})/giu, (_, a, t, c) => a + t[0].toUpperCase() + t.slice(1) + " " + c.toUpperCase()); // „bei Frau feste“: Namen groß
-  if (!kind && lines.length) kind = "task"; // Subtasks hat nur ein Task
+  if (!kind && lines.length && !f.end && !f.dur) kind = "task"; // Aufzählung ohne Ende und Dauer: eher ein Task
   if (!kind) {
     const tw = (f.title || "").split(/\s+/), last = tw.at(-1) || "", first = (tw[0] || "").toLowerCase();
     const inf = lang === "de" && tw.length > 1 && last === last.toLowerCase() && /(en|ern|eln)$/.test(last) && !(W.eventVerbs || []).includes(last); // „Müll rausbringen“, „Blumen gießen“

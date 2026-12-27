@@ -71,7 +71,7 @@ const $sIn = $search.querySelector("#search-in"), $sList = $search.querySelector
 // Alle Termine -12 bis +40 Wochen um heute, mehrtägige nur einmal
 export function buildSearchIndex() {
   const seen = new Set(), out = [], m0 = mondayOf(new Date()), t0 = new Date(new Date().setHours(0, 0, 0, 0));
-  const entry = e => ({ e, title: e.title.toLowerCase(), words: [calName(e.calendar), e.loc].filter(Boolean).join(" ").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean) });
+  const entry = e => ({ e, title: e.title.toLowerCase(), words: [calName(e.calendar), e.loc, e.extra?.note].filter(Boolean).join(" ").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean) });
   // Wiederkehrender Termin: ein Treffer je Serie, das nächste kommende Vorkommen; liegt keins mehr vorn, das letzte. Einzeln herausgelöste Vorkommen sind eigene Einträge und bleiben eigene Treffer
   const series = new Map();
   for (let w = -12; w <= 40; w++) eventsForWeek(addDays(m0, w * 7)).forEach(e => {

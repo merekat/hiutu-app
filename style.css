@@ -424,10 +424,28 @@ body:has(.tray:not([hidden])) .pick-hint { top: auto; bottom: 150px; } /* über 
 .sheet input[type="date"], .sheet input[type="time"] { font-size: 13px; padding: 6px 9px; border-radius: 12px; }
 
 .sh-lbl { font-size: 11px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
-.sh-times { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.sh-allday > * { grid-area: 1 / 1 / 2 / -1; } /* ganztägig: Hinweis so hoch wie die Von/Bis-Felder (unsichtbares Feld gibt die Höhe), die Box springt nicht */
-.sh-allday > .sh-fbtn { visibility: hidden; }
-.sh-allday > .sh-note { display: flex; align-items: center; }
+.sh-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+/* Datum mit Wiederholen als Knopf darin; gewählte Wiederholung steht in Flieder an der Stelle von „Datum“ */
+.dt-f { position: relative; min-width: 0; }
+.dt-f .sh-fbtn { padding-inline-end: 40px; }
+.dt-f .sh-fbtn span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt-f .is-rep { color: var(--vx-where-f); }
+.dt-f .sh-tool.is-set::after { inset-inline-end: 1px; }
+.is-vx .dt-f .sh-tools { translate: -7px 0; } [dir="rtl"] .is-vx .dt-f .sh-tools { translate: 7px 0; } /* gesprochen etwas nach innen: Platz für den Haken an der Ecke */
+.is-vx .sh-titlebox .sh-tools { translate: -14px 0; } [dir="rtl"] .is-vx .sh-titlebox .sh-tools { translate: 14px 0; }
+/* Uhrzeit eines Termins: Beginn und Ende in einem Feld (sheet.js, timeField) */
+.tm.sh-fbtn { display: grid; grid-template-columns: auto 1fr; gap: 0; padding: 0; }
+.tm button { display: flex; flex-direction: column; gap: 1px; align-items: flex-start; min-width: 0; padding: 6px 11px; text-align: start; border-radius: inherit; }
+.tm span { white-space: nowrap; }
+.tm [data-panel="start"] { padding-inline-end: 0; } .tm [data-panel="start"] span { width: 0; } .tm [data-panel="start"] b { min-width: 2.7em; } /* feste Breite: der Strich bleibt beim Größentausch stehen */
+.tm [data-panel="end"] { padding-inline-start: 7px; } .tm [data-panel="end"] span { padding-inline-start: 19px; } /* „+1 Tag“ steht über der Zeit, nicht über dem Strich */
+.tm-dash { flex: none; width: 12px; height: 1.5px; margin-inline-end: 7px; border-radius: 1px; background: var(--muted); }
+.tm.sh-fbtn b { overflow: visible; display: flex; align-items: center; height: 1.4em; line-height: 1.4; }
+.tm small { font-size: 1em; line-height: 1; transform-origin: 0 50%; } [dir="rtl"] .tm small { transform-origin: 100% 50%; }
+.tm .is-low small { font-size: .88em; color: var(--muted); }
+.tm [aria-expanded="true"] :is(b, small) { color: var(--seg-active); }
+.tm.is-ask [data-panel="end"] { display: none; } /* „Um wie viel Uhr?“ braucht das ganze Feld */
+.tm-day { padding-inline-end: 52px; } .tm-day .st-switch { position: absolute; inset-inline-end: 9px; top: 50%; translate: 0 -50%; }
 
 .sh-strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px 1px 4px; margin: 0 calc(-1 * var(--edge, 16px)); padding-inline-start: 16px; padding-inline-end: 16px; scrollbar-width: none; }
 .sh-strip::-webkit-scrollbar { display: none; }
@@ -563,6 +581,7 @@ body:has(.tray:not([hidden])) .pick-hint { top: auto; bottom: 150px; } /* über 
   animation: sh-pop .22s cubic-bezier(.2, .9, .25, 1);
 }
 .sh-anchor > .rp.is-custom { width: 100%; animation: none; }
+.sh-anchor > .rp.is-rep { inset-inline: 0 auto; } .rp.is-rep .rp-i { padding-block: 7px; } /* Wiederholen: unter dem Datum; sechs Einträge passen so ins Fenster */
 .rc-head { display: flex; align-items: center; gap: 4px; padding: 2px 4px 0; font-size: 14px; color: var(--fg); }
 .rc-head .st-back { margin-inline-start: 0; }
 .rc { display: flex; flex-direction: column; gap: 8px; padding: 6px 6px 6px; }
@@ -769,13 +788,13 @@ body.is-dnd, body.is-dnd * { cursor: grabbing !important; }
 
 /* Ort und Link: Icons rechts im Titelfeld */
 .sh-titlebox { position: relative; }
-.sh-titlebox .sh-title { padding-inline-end: 78px; }
+.sh-titlebox .sh-title { padding-inline-end: 78px; } .is-vx .sh-titlebox .sh-title { padding-inline-end: 88px; }
 .sh-tools { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; }
 .sh-tool { position: relative; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); transition: background .2s, color .2s; }
 .sh-tool svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .sh-tool.is-open { background: var(--vx-where-b); color: var(--vx-where-f); } /* Ort und Link: Flieder wie in der Spracheingabe */
 .sh-tool.is-set { color: var(--vx-where-f); }
-.sh-tool.is-set::after { content: ""; position: absolute; top: 4px; inset-inline-end: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--vx-where-d); }
+.sh-tool.is-set::after { content: ""; position: absolute; top: 4px; inset-inline-end: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--vx-where-d); }
 /* Subfenster für Ort und Link */
 .sh-anchor > .ip {
   position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 6; padding-block: 10px; padding-inline: 12px 10px; border-radius: 16px;
@@ -817,7 +836,6 @@ body.is-dnd, body.is-dnd * { cursor: grabbing !important; }
 .tasks .task-check svg { width: 11px; height: 11px; }
 
 /* Aufgabe bearbeiten (Menü) */
-.sh-titlebox .tk-title { padding-inline-end: 12px; }
 .tk-del { padding: 7px 4px; border-radius: 10px; font-size: 14px; font-weight: 500; }
 .tasks .imp-row .task-title { font-size: 14px; flex: 1; padding: 6px 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* Titel immer einzeilig, zu lange enden mit „…“ */
 
@@ -855,7 +873,6 @@ main.scroll::-webkit-scrollbar { display: none; }
 @media (max-width: 480px) { .imp-dot { width: 10px; height: 10px; margin-inline-end: 7px; } } /* Schmal: Listenpunkt etwas kleiner, Textstart bleibt gleich */
 
 /* Aufgaben-Menü: nur Schließen oben, Stern rechts im Titelfeld */
-.sh-titlebox .tk-title { padding-inline-end: 38px; } /* Titel läuft bis dicht an den Stern */
 .tk-star svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .tk-star.is-on { color: var(--star, var(--today)); }
 .tk-star.is-on svg { fill: currentColor; }
@@ -865,15 +882,9 @@ main.scroll::-webkit-scrollbar { display: none; }
 .tk-top .sh-anchor { flex: 1; min-width: 0; }
 .tk-top .sh-x { position: static; flex: none; width: 38px; height: 38px; }
 
-.sh-titlebox.no-tools .sh-title { padding-inline-end: 12px; } /* Erinnerung: keine Ort-/Link-Knöpfe */
-
-.sh-titlebox.no-tools.has-star .sh-title { padding-inline-end: 38px; } /* Erinnerung: Stern rechts im Titelfeld */
-
 .tk-clears { display: flex; justify-content: space-between; gap: 14px; } /* beide da: rechter rechtsbündig */
 
 .tk-nodate { display: block; width: 100%; margin-top: 6px; padding: 9px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); border: var(--bw) solid var(--line); font-size: 14px; color: #c0394f; }
-
-.tk-cal.is-off b { color: var(--muted); }
 
 /* Erledigen-Animation: Haken füllt sich im Violett des Toggles und zeichnet sich */
 .tasks .task[data-busy] .task-check { background: var(--seg-active); border-color: var(--seg-active); transition: background .25s, border-color .25s; }
@@ -901,25 +912,19 @@ main.scroll::-webkit-scrollbar { display: none; }
 
 /* Im Kalender ausgeblendet = nicht wichtig: Stern gesperrt */
 .tasks .imp-row .task-star.is-locked { visibility: hidden; }
-/* ausgeblendet = nicht wichtig: der Stern schrumpft weg bzw. federt zurück, das Titelfeld gleitet mit */
+/* Stern im Titelfeld neben dem Auge (sheet.js, taskTools); ausgeblendet = nicht wichtig: er schrumpft weg bzw. federt zurück */
 .tk-star {
-  position: absolute;
-  inset-inline-end: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border: 0;
   background: none;
   padding: 0;
   display: grid;
   place-items: center;
-  color: var(--ink-faint);
+  color: var(--muted);
   transition: opacity .2s, transform .35s cubic-bezier(.3, 1.6, .5, 1), color .2s;
 }
-.tk-star.is-locked { opacity: 0; transform: translateY(-50%) scale(.3); pointer-events: none; }
-.sh-titlebox .sh-title { transition: padding-right .3s cubic-bezier(.2, .8, .2, 1), border-color .2s; }
-.sh-titlebox:has(.tk-star.is-locked) .sh-title { padding-inline-end: 12px; }
+.tk-star.is-locked { opacity: 0; transform: scale(.3); pointer-events: none; }
 
 .tasks .task[data-busy] .task-check svg { stroke-dasharray: 22; animation: task-tick .3s .1s ease-out backwards; opacity: 1; }
 /* Fehlertext und „… entfernen“-Links bündig mit dem Text in den Feldern darüber (Innenabstand 11px + Rand 1.5px) */
@@ -1099,6 +1104,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 /* Termin- und Tasks-Menü exakt gleich hoch: "Benachrichtigung" (Termin) und das leere Notizfeld (Tasks) sind je ein Block von 58 px */
 .sh-notify-block { height: 58px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
 .tk-note { position: relative; max-height: 160px; resize: none; overflow-y: auto; background: transparent; color: transparent; caret-color: var(--fg); border-color: var(--line); outline: none; scrollbar-width: none; min-height: 58px; }
+.is-high .tk-note { min-height: 114.5px; } .is-low .tk-note { min-height: 49px; } .is-low :is(.tk-note, .tk-note-mirror) { padding-block: 4px; } /* Termin und Task gleich hoch */
 
 /* Altlasten: Planen */
 .pn-plan { flex: none; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--seg-active); background: color-mix(in srgb, var(--seg-active) 10%, transparent); } /* dezent: Text-Pille rechts neben dem Titel */
@@ -1658,7 +1664,6 @@ html.is-overlay .sheet.is-voice { transition: none; } /* über dem Startbildschi
 @keyframes sh-shake { 15% { transform: translateX(-5px); } 30% { transform: translateX(5px); } 45% { transform: translateX(-4px); } 60% { transform: translateX(3px); } 75% { transform: translateX(-2px); } 100% { transform: none; } }
 .sh-cals:has(.vx-ok), .sh-strip:has(.vx-ok) { padding-top: 8px; margin-top: -6px; } /* Platz für die Plakette (Sprechblase und danach von Hand weiter) */
 .sh-cals:has(.is-on) .sh-chip:not(.is-on, .is-open) { filter: grayscale(1); opacity: .5; transition: filter .4s, opacity .4s; } /* Plus- und Aufgaben-Menü (getippt wie gesprochen): neben der Auswahl sind die übrigen Kalender, Listen und Vorlaufzeiten ausgegraut; „+ Andere Zeit“ nur, solange sein Fenster offen ist, normal */
-.sheet.is-voice .tk-note { min-height: 58px; }
 .vx-tail { position: fixed; z-index: 32; width: 28px; height: 12px; background: var(--sheet); clip-path: path('M0 0 H28 C21 0 17.5 12 14 12 C10.5 12 7 0 0 0 Z'); pointer-events: none; }
 .vx-tail[hidden] { display: none; }
 /* Mitlaufender Text: erkannte Teile als weiche Pillen, Farbe nach Funktion */
@@ -1669,7 +1674,7 @@ html.is-overlay .sheet.is-voice { transition: none; } /* über dem Startbildschi
 .vx-txt .vx-gone { padding: 0; margin: 0; font-weight: 400; color: var(--muted); text-decoration: line-through; } /* durch Korrektur gestrichen („nicht X, sondern …“, „statt X“) */
 .vx-txt .vx-title { background: var(--vx-title-b); color: var(--vx-title-f); font-weight: 600; }
 .vx-txt .vx-when { background: var(--cal-sport); color: var(--calfg-sport); }
-.vx-txt .vx-where { background: var(--vx-where-b); color: var(--vx-where-f); }
+.vx-txt :is(.vx-where, .vx-rep) { background: var(--vx-where-b); color: var(--vx-where-f); }
 .vx-txt .vx-imp { background: color-mix(in srgb, var(--star, var(--seg-active)) 15%, var(--sheet)); color: var(--star, var(--seg-active)); font-weight: 600; }
 .vx-txt .vx-show, .vx-txt .vx-icon { background: var(--cal-arbeit); color: var(--calfg-arbeit); }
 .vx-txt .vx-note { background: var(--vx-note-b); color: var(--vx-note-f); }
@@ -1698,9 +1703,9 @@ html.is-overlay .sheet.is-voice { transition: none; } /* über dem Startbildschi
 .sh-chip .vx-ok svg, .sh-ic .vx-ok svg { width: 10px; height: 10px; }
 .sh-chip .vx-ok.is-auto, .sh-ic .vx-ok.is-auto { width: auto; height: 14px; font-size: 8px; line-height: 14px; padding: 0 5px; }
 @keyframes vx-pop { from { transform: scale(0); } }
-.vx-src { font-size: 10px; font-weight: 500; color: var(--muted); }
+.tm .vx-auto { position: relative; top: -16px; display: inline-block; flex: none; box-sizing: content-box; margin-inline-start: -15px; padding: 0 4px; border: 2px solid var(--sheet); border-radius: 999px; background: var(--seg-track); color: var(--muted); font-size: 7.5px; font-weight: 600; font-style: normal; line-height: 10px; letter-spacing: 0; animation: vx-pop .35s cubic-bezier(.2, .9, .25, 1.5); } /* Ende ergänzt, nicht gesagt: an der Ecke oben rechts der Endzeit */
+.tm.is-next .vx-auto { margin-inline-start: 4px; } /* mit „+1 Tag“ darüber ein Stück weiter */
+.sh-opts:has(.is-auto) { padding-top: 12px; margin-top: -10px; } .sh-opts .vx-ok.is-auto { top: -10px; inset-inline-end: -10px; height: 10px; padding: 0 4px; font-size: 7.5px; line-height: 10px; } /* Benachrichtigung: gleich groß, verdeckt das Wort im Chip nicht */
 .sh-fbtn.is-ask, .sh-titlebox.is-ask .sh-title { border-color: var(--vx-rec); box-shadow: 0 0 0 3px color-mix(in srgb, var(--vx-rec) 14%, transparent); transition: none; } /* ohne Übergang: beim Sprechen wird das Feld oft neu gezeichnet, sonst flimmert der Rahmen */
 .sh-fbtn.is-ask b { color: var(--vx-rec); font-weight: 400; }
 .sh-titlebox.is-ask .sh-title::placeholder { color: var(--vx-rec); }
-.sh-tool.is-said { background: var(--vx-where-b); color: var(--vx-where-f); }
-.sh-tool.is-said::after { display: none; }

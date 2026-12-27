@@ -124,8 +124,8 @@ const J0 = o => JSON.stringify(o), reloadStoreT = k => reloadStore(k);
 function unitTests() {
   { // Notiz eines Tasks: Subtasks, Links, Orte, Telefonnummern (subtasks.js)
     const R = n => { const r = readNote(n); return [r.text, r.subs.map(x => x.t).join("|"), r.refs.map(x => `${x.kind}:${x.v}${x.of ? " < " + x.of : ""}`).join("|")].join(" // "); };
-    eq("Notiz: Subtasks aus Strichen, Nummern, Zeilen", ["Für Samstag\n- A\n- B", "1. Eins\n2) Zwei", "Milch\nBrot", "Milch - Brot - Eier", "Nur ein Satz", "Bus 9:30 - 10:15", ""].map(R),
-      ["Für Samstag // A|B // ", " // Eins|Zwei // ", " // Milch|Brot // ", " // Milch|Brot|Eier // ", "Nur ein Satz //  // ", "Bus 9:30 - 10:15 //  // ", " //  // "]);
+    eq("Notiz: Subtasks aus Strichen und Nummern, lose Zeilen bleiben Text", ["Für Samstag\n- A\n- B", "1. Eins\n2) Zwei", "Milch\nBrot", "Milch - Brot - Eier", "Nur ein Satz", "Bus 9:30 - 10:15", ""].map(R),
+      ["Für Samstag // A|B // ", " // Eins|Zwei // ", "Milch\nBrot //  // ", " // Milch|Brot|Eier // ", "Nur ein Satz //  // ", "Bus 9:30 - 10:15 //  // ", " //  // "]);
     eq("Notiz: Links, Orte, Nummern", ["- Kuchen abholen, Kastanienallee 12, 10435 Berlin", "Rezept drucken\nchefkoch.de/x", "Treffen in der Berliner Straße 5a, Köln", "Ort: Café Luzia", "Paket zur Hauptstr. 3 bringen", "https://maps.app.goo.gl/abc", "Papa anrufen +49 211 123456", "Tel. 12345", "Hauptstraße 5, 01069 Dresden, 030 23125014", "meet at 12 Main Street, London", "רחוב הרצל 5, תל אביב"].map(R),
       [" // Kuchen abholen // place:Kastanienallee 12, 10435 Berlin < Kuchen abholen", "Rezept drucken //  // link:chefkoch.de/x", "Treffen //  // place:Berliner Straße 5a, Köln", " //  // place:Café Luzia", "Paket zur Hauptstr. 3 bringen //  // place:Hauptstr. 3", " //  // place:https://maps.app.goo.gl/abc", "Papa anrufen //  // phone:+49 211 123456", " //  // phone:12345", " //  // place:Hauptstraße 5, 01069 Dresden|phone:030 23125014", "meet //  // place:12 Main Street, London", " //  // place:רחוב הרצל 5, תל אביב"]);
     eq("Notiz: Datum, Uhrzeit, IBAN, Mail sind nichts davon", ["Termin 02.01.2027", "02-01-2027", "IBAN DE02 1203 0000 0000 2020 51", "Um 09:30 Uhr, 0,5 l", "Bestellung 4711000", "Mail an a@b.de z.B. morgen"].map(n => readNote(n).refs.length), [0, 0, 0, 0, 0, 0]);
@@ -136,9 +136,9 @@ function unitTests() {
     writeNote(t, "Text", [{ raw: "B2 030 23125014", done: true }, { raw: "  " }, { raw: "A", done: false }, { raw: "A", done: true }]);
     eq("Subtasks: Haken, gleiche Texte einzeln, umbenannt bleibt erledigt", [c1, t.note, t.subs.done, subCount(t)], [[2, 3], "Text\n- B2 030 23125014\n- A\n- A", ["B2", "A\n2"], [2, 3]]);
     const again = (note, rest) => { const x = { note }; writeNote(x, rest, subRows(x)); return x.note; };
-    eq("Subtasks: neue Zeilen im Notizfeld werden weitere Subtasks", [again("A\nB", "C\nD"), again("Text\n- A", "Text\nC\nD"), again("Text\n- A", "Neuer Text"), again("- A", "nur Text"), again("- A", "- C"), again("- A", "Text\nhttps://x.de/a"), again("Text\n- A", "Neu\nC")],
-      ["- A\n- B\n- C\n- D", "- A\n- Text\n- C\n- D", "Neuer Text\n- A", "nur Text\n- A", "- A\n- C", "Text\nhttps://x.de/a\n- A", "- A\n- Neu\n- C"]);
-    eq("Subtasks: ältere Notiz mit losen Zeilen über den Strichen", readNote("C\nD\n- A").subs.map(x => x.t), ["C", "D", "A"]);
+    eq("Subtasks: neue Zeilen mit Strich im Notizfeld werden weitere Subtasks, lose bleiben Notiz", [again("- A\n- B", "- C\nD"), again("Text\n- A", "Text\nC\nD"), again("Text\n- A", "Neuer Text"), again("- A", "nur Text"), again("- A", "- C"), again("- A", "Text\nhttps://x.de/a"), again("Text\n- A", "Neu\nC")],
+      ["D\n- A\n- B\n- C", "Text\nC\nD\n- A", "Neuer Text\n- A", "nur Text\n- A", "- A\n- C", "Text\nhttps://x.de/a\n- A", "Neu\nC\n- A"]);
+    eq("Subtasks: lose Zeilen über den Strichen bleiben Notiz", [readNote("C\nD\n- A").text, readNote("C\nD\n- A").subs.map(x => x.t)], ["C\nD", ["A"]]);
     writeNote(t, "", []); eq("Subtasks: alle gelöscht", [t.note, t.subs, subCount(t)], [undefined, undefined, null]);
     const s = { note: "- A\n- B", repeat: "daily", due: "2026-12-26" }; toggleSub(s, "A", "2026-12-26"); const d0 = [...doneSubs(s, "2026-12-26")]; s.due = "2026-12-27";
     eq("Subtasks: Serie beginnt beim nächsten Mal neu", [d0, [...doneSubs(s)], subCount(s)], [["A"], [], [0, 2]]);
@@ -205,6 +205,8 @@ function unitTests() {
     { // Prüfliste (voice-corpus.js): Anteil der Sätze, die ganz richtig erkannt werden; darf nicht sinken
       const cals = ["Privat", "Arbeit", "Sport", "Reisen", "Seminare", "Geburtstage"].map(c => [c, c]), lists = TASK_LISTS.map(l => [l, l]);
       const bad = CORPUS.filter(([t, want, o = {}]) => { const r = P(t, o.lang || "de", { cals, lists }), got = { ...r.f, kind: r.kind }; return Object.keys(want).some(k => JSON.stringify(got[k]) !== JSON.stringify(want[k])); });
+      const from = CORPUS.findIndex(([t]) => t === "Einkaufen Milch, Brot und Eier"), lists0 = CORPUS.slice(from).filter(([t, want, o = {}]) => { const r = P(t, o.lang || "de", { cals, lists }); return r.f.note !== want.note || r.f.title !== want.title || r.kind !== want.kind || r.segs.map(x => x.t).join("") !== t; });
+      eq("Sprache: Subtasks ohne das Wort „Subtask“ (alle Sätze am Ende der Prüfliste)", lists0.map(x => x[0]), []);
       const rate = 1 - bad.length / CORPUS.length;
       check(`Sprache: Prüfliste ${Math.round(rate * 100)} % von ${CORPUS.length} Sätzen`, rate >= .9, bad.slice(0, 5).map(x => x[0]).join(" | "));
     }
@@ -1098,6 +1100,26 @@ async function uiTests() {
       if (had == null) localStorage.removeItem("box-open"); else localStorage.setItem("box-open", had);
     }
   });
+  await step("Termin: Notiz mit Subtasks speichern, abhaken und bearbeiten", async () => {
+    const n0 = EXTRA.length, all = snap(), sh = document.querySelector(".sheet:not(.detail)");
+    try {
+      openSheet(null, { slot: true, title: "Notiztest", date: isoDay(new Date()), start: "22:00", end: "01:00" }, null, true);
+      if (sh.querySelector(".tm [data-panel=end] span").textContent !== T("+1 Tag")) throw new Error("„+1 Tag“ fehlt");
+      click('.sheet [data-panel="repeat"]'); click('.sheet [data-rp="weekly"]');
+      if (!sh.querySelector(".dt-f .is-rep") || !sh.querySelector('[data-panel="repeat"].is-set')) throw new Error("Wiederholung nicht am Datum");
+      const n = sh.querySelector(".tk-note"); n.value = "Karte\n- Bilder\n- Pass"; n.dispatchEvent(new Event("input", { bubbles: true }));
+      click(".sheet:not(.detail) .sh-save"); await sleep(400);
+      const x = () => EXTRA[EXTRA.length - 1], occ = x().date;
+      if (EXTRA.length !== n0 + 1 || x().note !== "Karte\n- Bilder\n- Pass") throw new Error("Notiz: " + x()?.note);
+      const ev = () => ({ ...eventsForWeek(mondayOf(new Date())).find(e => e.extra === x() && !e.cont) });
+      openDetail(ev(), true); click('.detail [data-sub="Pass"]');
+      if (x().subs?.done.join() !== "Pass" || x().subs.on !== occ) throw new Error("Haken: " + JSON.stringify(x().subs));
+      closeLayers(); openSheet(x(), null, occ, true);
+      if (sh.querySelector(".tk-note").value !== "Karte" || sh.querySelectorAll(".ed-r").length !== 2) throw new Error("Bearbeiten zeigt die Subtasks nicht");
+      sh.querySelector(".sh-title").value = "Notiztest 2"; click(".sheet .sh-save"); click('.sheet [data-scope="all"]'); await sleep(400);
+      if (x().title !== "Notiztest 2" || x().note !== "Karte\n- Bilder\n- Pass" || x().subs?.done.join() !== "Pass") throw new Error("Gespeichert: " + JSON.stringify(x()));
+    } finally { closeLayers(); EXTRA.splice(0, EXTRA.length, ...JSON.parse(all)[0]); saveExtra(); }
+  });
   await step("Tasks-Widget: Tipp auf den Listennamen klappt genau diese Liste auf", () => {
     const had = localStorage.getItem("box-open"), k = TASK_LISTS[1];
     const opened = () => [...document.querySelectorAll(".imp-box.is-open")].map(b => b.dataset.box).join();
@@ -1122,19 +1144,20 @@ async function uiTests() {
     await sleep(500);
     dictateText("Erinnere mich an Fenster putzen");
     if (document.querySelector('.sheet [data-panel="date"].is-ask')) throw new Error("Task fragt nach dem Datum, obwohl es freiwillig ist");
-    if (document.querySelector('.sheet [data-panel="date"] .vx-ok')) throw new Error("Task ohne Datum trägt eine Plakette am Datum");
+    if (document.querySelector('.sheet .dt-f .vx-ok')) throw new Error("Task ohne Datum trägt eine Plakette am Datum");
     dictateText("Erstelle einen Reminder mit dem Titel Test um 12 Uhr");
-    if (!document.querySelector('.sheet [data-panel="date"] .vx-ok.is-auto')) throw new Error("ergänztes Datum ohne Auto-Plakette");
+    if (!document.querySelector('.sheet .dt-f .vx-ok.is-auto')) throw new Error("ergänztes Datum ohne Auto-Plakette");
     for (const [t, n] of [["0 Uhr", 1], ["23:59 Uhr", 0]]) { // Uhrzeit heute schon vorbei: morgen
       dictateText("Erstelle einen Reminder mit dem Titel Test um " + t);
       const w = addDays(new Date(), n).getDate(), b = document.querySelector('.sheet [data-panel="date"] b').textContent;
       if (!new RegExp("(^|\\D)" + w + "(\\D|$)").test(b)) throw new Error(t + ": Datum " + b + " statt Tag " + w);
     }
     dictateText("Erstelle einen Reminder mit dem Titel Test morgen um 12 Uhr");
-    if (!document.querySelector('.sheet [data-panel="date"] .vx-ok:not(.is-auto)')) throw new Error("gesagtes Datum ohne Haken");
+    if (!document.querySelector('.sheet .dt-f .vx-ok:not(.is-auto)')) throw new Error("gesagtes Datum ohne Haken");
     dictateText("Termin Fenster putzen");
     if (!document.querySelector('.sheet [data-panel="date"].is-ask')) throw new Error("Termin fragt nicht nach dem Datum");
     dictateText("Morgen um 15 Uhr Sprachtest bei Praxis Weber eine Stunde vorher erinnern");
+    if (!document.querySelector(".sheet .tm .vx-auto") || !document.querySelector('.sheet [data-notify="60"] .vx-ok')) throw new Error("Ende ohne „auto“ oder Vorlauf ohne Haken");
     endDictation();
     const sh = document.querySelector(".sheet.is-vx");
     if (!sh) throw new Error("keine Sprechblase");

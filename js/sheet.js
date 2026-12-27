@@ -68,7 +68,6 @@ export function repeatText(r) {
   const base = c.n === 1 ? UNITS[c.unit][2] : tr({ de: `Alle ${c.n} ${UNITS[c.unit][1]}`, en: `Every ${c.n} ${UNITS[c.unit][1].toLowerCase()}`, he: `כל ${c.n} ${UNITS[c.unit][1]}` });
   return c.days ? `${base}: ${WD_ORDER.filter(k => c.days.includes(k)).map(k => WD_SHORT[k]).join(", ")}` : c.last ? `${base}: ${T("letzter Tag")}` : base;
 }
-const repeatLabel = v => repeatText(v) || T("Nie");
 const PRESET_RULE = { daily: "1d", weekly: "1w", monthly: "1m", yearly: "12m" };
 // Klick im Wiederholen-Fenster (Vorgabe, "Eigene", Zahl, Einheit, Wochentag): ändert den Entwurf; true = war einer davon
 function rpClick(d, t) {
@@ -99,6 +98,7 @@ export const NOTIFS = [["", T("Keine")], [0, T("Startzeit")], [5, T("5 Min.")], 
 export const NOTIFS_DAY = [["", T("Keine")], [0, T("Um 9 Uhr")], [-60, T("Um 10 Uhr")], [1440, T("Am Vortag")], [10080, T("1 Woche vorher")]];
 // Wechsel zwischen ganztägig und mit Uhrzeit: Zeiten, die es dort nicht gibt, werden zu „Startzeit“ bzw. „Um 9 Uhr“
 const isSpan = d => !!d.timed && d.dateEnd > d.date && d.calendar !== ALLDAY_CAL; // mehrere Tage mit Uhrzeit (core.js, isLong)
+const nightEnd = d => !isSpan(d) && isNight({ start: d.start, end: d.end }); // Ende vor dem Beginn: über Mitternacht
 const isDay = d => !!d.dateEnd && !isSpan(d); // ganztägig
 const fitNotify = d => {
   if (d.type !== "event" || d.notify == null) return;
@@ -138,7 +138,7 @@ const fmtRange = d => {
   if (!d.dateEnd || d.dateEnd === d.date) return fmtDate(d.date);
   const a = parseDay(d.date), b = parseDay(d.dateEnd), mon = x => x.toLocaleDateString(LOCALE, { month: "short" });
   return tr({
-    de: a.getMonth() === b.getMonth() ? `${a.getDate()}.–${b.getDate()}. ${mon(b)}` : `${a.getDate()}. ${mon(a)} – ${b.getDate()}. ${mon(b)}`,
+    de: a.getMonth() === b.getMonth() ? `${a.getDate()}.–${b.getDate()}. ${mon(b)}` : `${a.getDate()}.${a.getMonth() + 1}. – ${b.getDate()}.${b.getMonth() + 1}.`,
     en: a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${mon(b)}` : `${a.getDate()} ${mon(a)} – ${b.getDate()} ${mon(b)}`,
     he: a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${mon(b)}` : `${a.getDate()} ${mon(a)} – ${b.getDate()} ${mon(b)}`
   });
@@ -207,7 +207,7 @@ const ipHTML = k => `<div class="ip">
   <div class="ip-row"><input class="ip-in" data-k="${k}" placeholder="${k === "loc" ? T("Adresse, Telefon oder Link") : "https://…"}" value="${esc(draft[k])}" maxlength="${k === "loc" ? 120 : 300}" autocomplete="off"${k === "link" ? " inputmode=\"url\"" : ""}><button type="button" class="ip-ok">${T("Fertig")}</button></div>
 </div>`;
 
-// Kleines Fenster für die Wiederholung (nichts vorausgewählt; die gewählte Option erneut antippen = nie)
+// Kleines Fenster für die Wiederholung (die gewählte Option erneut antippen = nie)
 const rpHTML = () => {
   const c = parseRepeat(draft.repeat), wd = draft.date ? parseDay(draft.date).getDay() : 1;
   if (c && draft.rpView === "custom") return `<div class="rp is-custom"><div class="rc-head"><button type="button" class="st-back" data-rpc="back" tabindex="-1" aria-label="${T("Zurück")}"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${T("Eigene")}</b></div>
@@ -217,7 +217,7 @@ const rpHTML = () => {
       ${c.unit === "m" ? `<div class="rc-d"><button type="button" class="rc-chip${c.last ? " is-on" : ""}" data-rpc="last" tabindex="-1">${T("Letzter Tag des Monats")}</button></div>` : ""}
       ${c.unit === "w" ? `<div class="rc-d">${WD_ORDER.map(k => `<button type="button" class="rc-chip${(c.days || [wd]).includes(k) ? " is-on" : ""}" data-rpc="w${k}" tabindex="-1">${WD_SHORT[k]}</button>`).join("")}</div>` : ""}
     </div></div>`;
-  return `<div class="rp">${REPEATS.map(([v, l]) => `<button type="button" class="rp-i${draft.repeat === v ? " is-on" : ""}" data-rp="${v}" tabindex="-1">${l}</button>`).join("")}<button type="button" class="rp-i${c ? " is-on" : ""}" data-rpc="own" tabindex="-1">${T("Eigene")}</button></div>`;
+  return `<div class="rp is-rep"><button type="button" class="rp-i${draft.repeat ? "" : " is-on"}" data-rp="" tabindex="-1">${T("Nie")}</button>${REPEATS.map(([v, l]) => `<button type="button" class="rp-i${draft.repeat === v ? " is-on" : ""}" data-rp="${v}" tabindex="-1">${l}</button>`).join("")}<button type="button" class="rp-i${c ? " is-on" : ""}" data-rpc="own" tabindex="-1">${T("Eigene")}</button></div>`;
 };
 
 // Eigene Uhrzeitwahl (Rädchen) statt des Browser-Pickers
@@ -225,7 +225,7 @@ const rpHTML = () => {
 addEventListener("resize", () => placeTp());
 function placeTp() {
   if (!draft) return;
-  const tp = $sheet.querySelector(".sh-anchor > .tp"), b = tp && $sheet.querySelector(`[data-panel="${draft.panel}"]`);
+  const tp = $sheet.querySelector(".sh-anchor > .tp"), p = tp && $sheet.querySelector(`[data-panel="${draft.panel}"]`), b = p?.closest(".tm") || p;
   if (!b || b.offsetParent !== tp.parentElement) return;
   Object.assign(tp.style, { left: b.offsetLeft + "px", right: "auto", width: b.offsetWidth + "px" });
 }
@@ -263,11 +263,11 @@ export const xSVG = `<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></
 // Notizfeld (Aufgaben und Erinnerungen): wächst mit dem Text
 // Ein Textfeld kann einzelne Wörter nicht einfärben: hinter dem (durchsichtigen) Textfeld liegt ein Spiegel mit gleichem Text, in dem Links lila sind.
 const noteMirror = text => splitLinks(text || "").map(p => p.url ? `<span class="nl">${esc(p.t)}</span>` : esc(p.t)).join("") + (/\n$/.test(text || "") ? "\u200b" : "");
-const noteHTML = d => `<div class="tk-notebox"><div class="tk-note-mirror" aria-hidden="true">${noteMirror(d.note)}</div><textarea class="tk-note" placeholder="${T("Notiz")}" rows="2" maxlength="600">${esc(d.note || "")}</textarea></div>`;
-const NOTE_H = 58; // leeres Notizfeld = gleiche Höhe wie der Block "Benachrichtigung" im Termin-Menü (beide Menüs gleich hoch)
+// is-low: Termin, unter der Benachrichtigung; is-high: Task ohne eigene Subtask-Felder (Termin und Task gleich hoch, Höhen in style.css)
+const noteHTML = d => `<div class="tk-notebox${d.type === "event" ? " is-low" : d.rows ? "" : " is-high"}"><div class="tk-note-mirror" aria-hidden="true">${noteMirror(d.note)}</div><textarea class="tk-note" placeholder="${T("Notiz")}" rows="2" maxlength="600">${esc(d.note || "")}</textarea></div>`;
 function fitNote(ta) { // Höhe wächst mit dem Text (bis 160 px, danach scrollt das Feld ohne sichtbaren Balken); Spiegel läuft mit
   ta.style.height = "auto";
-  ta.style.height = Math.max(NOTE_H, Math.min(ta.scrollHeight + 2, 160)) + "px";
+  ta.style.height = Math.max(parseFloat(getComputedStyle(ta).minHeight) || 0, Math.min(ta.scrollHeight + 2, 160)) + "px";
   const m = ta.previousElementSibling;
   if (m) m.scrollTop = ta.scrollTop;
 }
@@ -276,13 +276,11 @@ function taskSheetHTML() {
   const bad = d.showErr && d.noDate && !d.noTime; // Uhrzeit ohne Datum (erst nach einem Speichern-Versuch sichtbar)
   const chip = l => `<button type="button" class="sh-chip${d.list === l ? " is-on" : ""}" data-tlist="${l}" style="--lc:${TASK_COLORS[l]}"><i style="--c:${TASK_COLORS[l]}"></i>${esc(listName(l))}</button>`;
   return `<div class="sh-grab"></div>
-    <div class="tk-top"><div class="sh-anchor"><div class="sh-titlebox"><input class="sh-title tk-title" enterkeyhint="done" placeholder="${T("Titel")}" value="${esc(d.title)}" maxlength="80" autocomplete="off"><button type="button" class="tk-star${d.important ? " is-on" : ""}${d.inCal ? "" : " is-locked"}" data-timp aria-label="${T("Wichtig")}" aria-pressed="${d.important}">${starSVG}</button></div></div><button type="button" class="sh-x" tabindex="-1" aria-label="${T("Schließen")}">${xSVG}</button></div>
+    <div class="tk-top"><div class="sh-anchor"><div class="sh-titlebox"><input class="sh-title tk-title" enterkeyhint="done" placeholder="${T("Titel")}" value="${esc(d.title)}" maxlength="80" autocomplete="off">${taskTools(d, "data-timp")}</div>${d.panel === "show" ? showHTML() : ""}</div><button type="button" class="sh-x" tabindex="-1" aria-label="${T("Schließen")}">${xSVG}</button></div>
     <div class="sh-cals">${TASK_LISTS.map(chip).join("")}</div>
     <div class="sh-anchor"><div class="sh-times">
-      <button type="button" class="sh-fbtn${d.panel === "date" ? " is-open" : ""}${bad && d.noDate ? " is-bad" : ""}" data-panel="date"><span>${T("Fällig")}</span><b>${d.noDate ? T("Kein Datum") : fmtRange(d)}</b></button>
-      <button type="button" class="sh-fbtn${d.panel === "repeat" ? " is-open" : ""}" data-panel="repeat"><span>${T("Wiederholen")}</span><b>${repeatLabel(d.repeat)}</b></button>
-    </div>${d.panel === "date" ? dpHTML() + (d.noDate ? "" : `<button type="button" class="tk-nodate" data-tclear>${T("Kein Datum")}</button>`) : d.panel === "repeat" ? rpHTML() : ""}</div>
-    <div class="sh-anchor"><div class="sh-times"><button type="button" class="sh-fbtn${d.panel === "start" ? " is-open" : ""}" data-panel="start"><span>${T("Uhrzeit")}</span><b>${d.noTime ? T("Keine") : d.start}</b></button>${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : d.panel === "show" ? showHTML() : ""}</div>
+      ${dateField(d, T("Fällig"), bad)}${timeField(d)}
+    </div>${d.panel === "date" ? dpHTML() + (d.noDate ? "" : `<button type="button" class="tk-nodate" data-tclear>${T("Kein Datum")}</button>`) : d.panel === "repeat" ? rpHTML() : d.panel === "start" ? tpHTML("start") : ""}</div>
     ${bad ? `<div class="tk-err">${T("Zur Uhrzeit fehlt das Datum.")}</div>` : ""}
     <div class="tk-clears"><button type="button" class="tk-clear${d.noDate ? " is-gone" : ""}" data-tclear>${T("Datum entfernen")}</button><button type="button" class="tk-clear${d.noTime ? " is-gone" : ""}" data-tclear-time>${T("Uhrzeit entfernen")}</button></div>
     ${noteHTML(d)}${d.rows ? subEditHTML(d.rows) : ""}
@@ -372,7 +370,7 @@ function taskSheetClick(e) {
   if (tpi) return pickRow(tpi);
   if (t.closest(".tp-ok")) { syncDraft(); takeShownTime(d); d.panel = null; return renderSheet(hadErr); }
   if (t.closest("[data-tclear]")) { syncDraft(); d.noDate = d.noTime = true; return d.panel || hadErr ? (d.panel = null, renderSheet(true)) : patchWhen(); }
-  const fb = t.closest(".sh-fbtn[data-panel]");
+  const fb = t.closest("[data-panel]");
   if (fb) {
     syncDraft();
     const p = fb.dataset.panel;
@@ -390,17 +388,39 @@ function taskSheetClick(e) {
 // "Im Kalender": ob eine Erinnerung bzw. Aufgabe mit Uhrzeit im Kalender erscheint (aus = nur in den Tasks-Listen)
 // Datum, Uhrzeit oder Wiederholen geleert, ohne offenes Feld: nur die Werte austauschen statt neu zu zeichnen (kein Springen, kein Flackern)
 function patchWhen() {
-  const d = draft, b = p => $sheet.querySelector(`.sh-fbtn[data-panel="${p}"] b`);
+  const d = draft, b = p => $sheet.querySelector(`[data-panel="${p}"] b`);
   if (b("date")) b("date").textContent = d.noDate ? T("Kein Datum") : fmtRange(d);
   if (b("start")) b("start").textContent = d.noTime ? T("Keine") : d.start;
-  if (b("repeat")) b("repeat").textContent = repeatLabel(d.repeat);
+  showRepeat();
   $sheet.querySelector("[data-tclear]:not(.tk-nodate)")?.classList.toggle("is-gone", d.noDate);
   $sheet.querySelector("[data-tclear-time]")?.classList.toggle("is-gone", d.noTime);
 }
 // Wo ein Task erscheint: überall (Kalender und Liste), nur im Kalender (in der Liste hinter dem Augen-Symbol, noList) oder versteckt (inCal: false: nicht im Kalender, in der Liste hinter dem Augen-Symbol, wie früher „Nein“)
 const SHOWS = [["all", T("Überall")], ["cal", T("Nur Kalender")], ["list", T("Versteckt")]];
 const showOf = d => !d.inCal ? "list" : d.noList ? "cal" : "all";
-const calBtn = d => `<button type="button" class="sh-fbtn tk-cal${d.panel === "show" ? " is-open" : ""}${d.inCal ? "" : " is-off"}" data-panel="show"><span>${T("Anzeigen")}</span><b>${SHOWS.find(([v]) => v === showOf(d))[1]}</b></button>`;
+// Rechts im Titel eines Tasks, an derselben Stelle wie Ort und Link beim Termin: Auge (Anzeigen) und Stern (Wichtig; attr = data-timp bzw. data-rimp)
+const taskTools = (d, attr) => { const v = showOf(d); return `<div class="sh-tools"><button type="button" class="sh-tool${d.panel === "show" ? " is-open" : ""}${v === "all" ? "" : " is-set"}" data-panel="show" aria-label="${T("Anzeigen")}: ${SHOWS.find(([k]) => k === v)[1]}" aria-expanded="${d.panel === "show"}"><svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/>${v === "list" ? `<path d="M4.5 4.5l15 15"/>` : ""}</svg></button><button type="button" class="tk-star${d.important ? " is-on" : ""}${d.inCal ? "" : " is-locked"}" ${attr} aria-label="${T("Wichtig")}" aria-pressed="${!!d.important}">${starSVG}</button></div>`; };
+// Datum mit Wiederholen als Knopf darin; eine gewählte Wiederholung ersetzt die kleine Zeile über dem Datum
+const repeatOf = d => d.type === "event" && d.calendar === ALLDAY_CAL ? "yearly" : d.repeat; // Geburtstage: immer jährlich
+const dateField = (d, label, bad = false) => { const rep = repeatText(repeatOf(d)); return `<div class="dt-f"><button type="button" class="sh-fbtn${d.panel === "date" ? " is-open" : ""}${bad && d.noDate ? " is-bad" : ""}" data-panel="date"><span data-lbl="${label}"${rep ? ` class="is-rep"` : ""}>${rep || label}</span><b>${d.type !== "event" && d.noDate ? T("Kein Datum") : fmtRange(d)}</b></button>
+      <div class="sh-tools"><button type="button" class="sh-tool${d.panel === "repeat" ? " is-open" : ""}${rep ? " is-set" : ""}" data-panel="repeat" aria-label="${T("Wiederholen")}: ${rep || T("Nie")}" aria-expanded="${d.panel === "repeat"}"><svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 00-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 004-4v-1"/></svg></button></div></div>`; };
+function showRepeat() { // Wiederholung geändert, ohne neu zu zeichnen
+  const rep = repeatText(repeatOf(draft)), l = $sheet.querySelector('[data-panel="date"] span'), b = $sheet.querySelector('[data-panel="repeat"]');
+  if (l) { l.textContent = rep || l.dataset.lbl; l.classList.toggle("is-rep", !!rep); }
+  if (b) { b.classList.toggle("is-set", !!rep); b.setAttribute("aria-label", `${T("Wiederholen")}: ${rep || T("Nie")}`); }
+}
+// Uhrzeit: Task eine Zeit, Termin Beginn und Ende in einem Feld (die Zeit, die gerade gestellt wird, ist groß, die andere kleiner und grau; Ruhe: Beginn groß), ganztägig ein Schalter
+const bigTime = d => d.panel === "end" ? "end" : "start";
+const endDay = d => nightEnd(d) ? T("+1 Tag") : "\u00a0";
+function timeField(d) {
+  if (d.type !== "event") return `<button type="button" class="sh-fbtn${d.panel === "start" ? " is-open" : ""}" data-panel="start"><span>${T("Uhrzeit")}</span><b>${d.noTime ? T("Keine") : d.start}</b></button>`;
+  if (isDay(d)) {
+    const n = Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1, bday = d.calendar === ALLDAY_CAL;
+    return `<div class="sh-fbtn tm-day"><span>${bday ? T("Uhrzeit") : T("Ganztägig")}</span><b>${bday ? T("Ganztägig") : n > 1 ? T("{0} Tage", n) : T("1 Tag")}</b>${bday ? "" : daySwitch(d)}</div>`;
+  }
+  const btn = (k, name, label, pre = "") => `<button type="button" data-panel="${k}"${bigTime(d) === k ? "" : ` class="is-low"`} aria-label="${name} ${d[k]}" aria-expanded="${d.panel === k}"><span>${label}</span><b>${pre}<small>${d[k]}</small></b></button>`;
+  return `<div class="sh-fbtn tm${d.panel === "start" || d.panel === "end" ? " is-open" : ""}${nightEnd(d) ? " is-next" : ""}">${btn("start", T("Von"), T("Uhrzeit"))}${btn("end", nightEnd(d) ? T("Bis (nächster Tag)") : T("Bis"), endDay(d), `<i class="tm-dash" aria-hidden="true"></i>`)}</div>`;
+}
 const showHTML = () => `<div class="rp" role="radiogroup" aria-label="${T("Anzeigen")}">${SHOWS.map(([v, l]) => `<button type="button" class="rp-i${showOf(draft) === v ? " is-on" : ""}" role="radio" aria-checked="${showOf(draft) === v}" data-show="${v}" tabindex="-1">${l}</button>`).join("")}</div>`;
 function showClick(d, t) {
   const b = t.closest("[data-show]");
@@ -410,8 +430,9 @@ function showClick(d, t) {
   d.panel = null;
   return true;
 }
-// Zeile „Ganztägig · 4 Tage“ mit Schalter: aus = mit Uhrzeiten
-const dayRow = d => { const n = Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1; return `<div class="sh-note sh-dayrow"><span>${T("Ganztägig")}${n > 1 ? ` · ${T("{0} Tage", n)}` : ""}</span><button type="button" class="st-switch" role="switch" aria-checked="${isDay(d)}" data-allday aria-label="${T("Ganztägig")}"><i></i></button></div>`; };
+// Mehrere Tage mit Uhrzeit: Zeile „Ganztägig · 4 Tage“ mit Schalter unter den Feldern
+const daySwitch = d => `<button type="button" class="st-switch" role="switch" aria-checked="${isDay(d)}" data-allday aria-label="${T("Ganztägig")}"><i></i></button>`;
+const dayRow = d => { const n = Math.round((parseDay(d.dateEnd) - parseDay(d.date)) / 864e5) + 1; return `<div class="sh-note sh-dayrow"><span>${T("Ganztägig")}${n > 1 ? ` · ${T("{0} Tage", n)}` : ""}</span>${daySwitch(d)}</div>`; };
 function sheetHTML() {
   if (draft.panel !== "repeat") draft.rpView = null; // Custom-Ansicht gilt nur, solange das Wiederholen-Fenster offen ist
   if (draft.type === "task") return taskSheetHTML();
@@ -425,10 +446,6 @@ function sheetHTML() {
     </div>
     <button type="button" class="dt-cancel">${T("Zurück")}</button>`;
   const chip = c => `<button type="button" class="sh-chip is-cal${d.calendar === c ? " is-on" : ""}" data-pick="${c}" data-cal="${c}" style="--c:${CAL_COLORS[c]}">${esc(calName(c))}</button>`; // ganzer Chip in der Kalenderfarbe
-  const fbtn = (panel, label, val) => `<button type="button" class="sh-fbtn${d.panel === panel ? " is-open" : ""}" data-panel="${panel}"><span>${label}</span><b>${val}</b></button>`;
-  const timeBlock = rem
-    ? `<div class="sh-anchor"><div class="sh-times">${fbtn("start", T("Uhrzeit"), d.noTime ? T("Keine") : d.start)}${calBtn(d)}</div>${d.panel === "start" ? tpHTML("start") : d.panel === "show" ? showHTML() : ""}</div>`
-    : (isDay(d) ? `<div class="sh-times sh-allday"><span class="sh-fbtn" aria-hidden="true"><span>&nbsp;</span><b>&nbsp;</b></span>${d.calendar === ALLDAY_CAL ? `<div class="sh-note">${T("Ganztägig")}</div>` : dayRow(d)}</div>` : `<div class="sh-anchor"><div class="sh-times">${fbtn("start", T("Von"), d.start)}${fbtn("end", endLabel(d), d.end)}</div>${d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>${isSpan(d) ? dayRow(d) : ""}`);
   return `<div class="sh-grab"></div>
     <div class="sh-head">
       <div class="sh-seg">
@@ -438,20 +455,20 @@ function sheetHTML() {
       <button type="button" class="sh-x" tabindex="-1" aria-label="${T("Schließen")}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     ${d.voice && !d.voice.manual ? voiceLiveHTML() : ""}
-    <div class="sh-anchor"><div class="sh-titlebox${rem ? " no-tools has-star" : ""}">
+    <div class="sh-anchor"><div class="sh-titlebox">
       <input class="sh-title" enterkeyhint="done" placeholder="${T("Titel")}" value="${esc(d.title)}" maxlength="60" autocomplete="off">
-      ${rem ? `<button type="button" class="tk-star${d.important ? " is-on" : ""}${d.inCal ? "" : " is-locked"}" data-rimp aria-label="${T("Wichtig")}" aria-pressed="${!!d.important}">${starSVG}</button>` : `<div class="sh-tools">
+      ${rem ? taskTools(d, "data-rimp") : `<div class="sh-tools">
         <button type="button" class="sh-tool${d.panel === "loc" ? " is-open" : ""}${d.loc.trim() ? " is-set" : ""}" data-more="loc" aria-label="${T("Ort")}"><svg viewBox="0 0 24 24">${LOC_SVG[locKind(d.loc)]}</svg></button>
         <button type="button" class="sh-tool${d.panel === "link" ? " is-open" : ""}${d.link.trim() ? " is-set" : ""}" data-more="link" aria-label="${T("Link")}"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/></svg></button>
       </div>`}
-    </div>${!rem && (d.panel === "loc" || d.panel === "link") ? ipHTML(d.panel) : ""}</div>
+    </div>${!rem && (d.panel === "loc" || d.panel === "link") ? ipHTML(d.panel) : rem && d.panel === "show" ? showHTML() : ""}</div>
     ${rem ? `<div class="sh-cals">${TASK_LISTS.map(l => `<button type="button" class="sh-chip${d.list === l ? " is-on" : ""}" data-tlist="${l}" style="--lc:${TASK_COLORS[l]}"><i style="--c:${TASK_COLORS[l]}"></i>${esc(listName(l))}</button>`).join("")}</div>` : `<div class="sh-cals">${writableCals().map(chip).join("")}</div>`}
-    <div class="sh-anchor"><div class="sh-times">${fbtn("date", T("Datum"), rem && d.noDate ? T("Kein Datum") : fmtRange(d)).replace("sh-fbtn", rem && d.showErr && d.noDate && !d.noTime ? "sh-fbtn is-bad" : "sh-fbtn")}${fbtn("repeat", T("Wiederholen"), repeatLabel(d.calendar === ALLDAY_CAL ? "yearly" : d.repeat))}</div>${d.panel === "date" ? dpHTML() : d.panel === "repeat" && d.calendar !== ALLDAY_CAL ? rpHTML() : ""}</div>
-    ${timeBlock}
+    <div class="sh-anchor"><div class="sh-times">${dateField(d, T("Datum"), rem && d.showErr && !d.noTime)}${timeField(d)}</div>${d.panel === "date" ? dpHTML() : d.panel === "repeat" && (rem || d.calendar !== ALLDAY_CAL) ? rpHTML() : d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>
+    ${!rem && isSpan(d) ? dayRow(d) : ""}
     ${rem && d.showErr && d.noDate && !d.noTime ? `<div class="tk-err">${T("Zur Uhrzeit fehlt das Datum.")}</div>` : ""}
     ${rem ? "" : `<div class="sh-notify-block sh-anchor"><div class="sh-lbl">${T("Benachrichtigung")}</div>
     <div class="sh-cals sh-opts">${notifChips(d)}</div>${d.panel === "nc" ? ncPopHTML() : ""}</div>`}
-    ${rem ? noteHTML(d) : ""}
+    ${noteHTML(d)}${d.rows ? subEditHTML(d.rows) : ""}
     <div class="sh-iconrow"><label class="sh-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="sh-q" enterkeyhint="done" placeholder="${T("Icon suchen")}" value="${esc(d.query)}" autocomplete="off"></label>
     <div class="sh-strip">${stripHTML()}</div></div>
     <button type="button" class="sh-save">${T("Speichern")}</button>`;
@@ -461,8 +478,8 @@ function sheetHTML() {
 // Fokus über das Neuzeichnen retten (sonst springt Tab danach wieder zum Titel): in einem Auswahlfenster gewesen → zurück auf dessen Knopf, sonst dasselbe Feld
 let renderedPanel = null, sheetFresh = [];
 const focusables = () => [...$sheet.querySelectorAll("button, input, textarea")];
-const panelOwner = p => $sheet.querySelector(`.sh-fbtn[data-panel="${p}"], [data-more="${p}"]`);
-const endLabel = d => !isSpan(d) && isNight({ start: d.start, end: d.end }) ? T("Bis (nächster Tag)") : T("Bis"); // Ende vor dem Beginn: über Mitternacht
+const panelOwner = p => $sheet.querySelector(`[data-panel="${p}"], [data-more="${p}"]`);
+let shownBig = "start"; // welche der beiden Zeiten zuletzt groß war
 function renderSheet(animate = false) {
   const h0 = $sheet.offsetHeight, rowScroll = [...$sheet.querySelectorAll(".sh-cals")].map(r => r.scrollLeft); // Chip-Reihen (Kalender, Benachrichtigung) bleiben, wo sie waren
   const a = document.activeElement, spot = a && a !== $sheet && $sheet.contains(a) ? (a.closest(".dp, .rp, .tp, .ip") ? { panel: renderedPanel } : { i: focusables().indexOf(a) }) : null;
@@ -470,15 +487,15 @@ function renderSheet(animate = false) {
   fitNotify(draft);
   const flat = el => el.outerHTML.replace(/ tabindex="-?\d+"/g, "").replace(/ class=""/g, ""); // Tab-Stopps (rovingChips) und Leerklassen zählen nicht als Änderung
   const rowKey = el => { const r = el.matches(".sh-cals") ? el : el.querySelector(":scope > .sh-cals"); return r ? [...r.querySelectorAll(".sh-chip")].map(c => c.dataset.pick ?? c.dataset.tlist ?? c.dataset.notify ?? c.dataset.nc).join("|") + (el.querySelector(".nc-pop") ? "+pop" : "") : null; }; // Chip-Reihe: gleiche Chips = dieselbe Reihe, auch wenn die Auswahl wechselte
-  const timesKey = el => { const b = el.querySelectorAll(":scope > .sh-times > .sh-fbtn"); return b.length ? [...b].map(x => x.dataset.panel).join("|") : null; }; // Feldreihe (Datum/Wiederholen, Von/Bis): gleiche Felder = dieselbe Reihe
-  const beforeTimes = new Set([...$sheet.children].map(timesKey).filter(Boolean)), beforeBtns = new Set([...$sheet.querySelectorAll(".sh-times > .sh-fbtn")].map(flat));
+  const timesKey = el => el.querySelector(":scope > .sh-times > .dt-f") ? "when" : null; // Feldreihe (Datum, Uhrzeit): nur das geänderte Feld blendet ein
+  const beforeTimes = new Set([...$sheet.children].map(timesKey).filter(Boolean)), beforeBtns = new Set([...$sheet.querySelectorAll(".sh-times > *")].map(flat));
   const before = new Set([...$sheet.children].map(flat)), beforeRows = new Set([...$sheet.children].map(rowKey).filter(Boolean));
   $sheet.innerHTML = sheetHTML();
   fitDashes();
   // Neu oder verändert = animiert; Gleichgebliebenes (und Kopf, Icon-Suche, Icon-Leiste, Speichern-Knopf) bleibt ruhig. Im Titel-Block nur Werkzeuge bzw. Stern.
   sheetFresh = [...$sheet.children].slice(1).filter(el => !before.has(flat(el)) && !beforeRows.has(rowKey(el)) && !el.matches(".sh-head, .sh-iconrow, .sh-save"))
-    .flatMap(el => el.querySelector(".sh-title") ? [...el.querySelectorAll(".sh-tools, .tk-star")]
-      : beforeTimes.has(timesKey(el)) ? [...el.querySelectorAll(":scope > .sh-times > .sh-fbtn")].filter(b => !beforeBtns.has(flat(b))).concat([...el.children].filter(c => !c.matches(".sh-times"))) // nur das geänderte Feld (z. B. Wiederholen → Jährlich), nicht das Datum daneben
+    .flatMap(el => el.querySelector(".sh-title") ? [...el.querySelectorAll(".sh-tools")]
+      : beforeTimes.has(timesKey(el)) ? [...el.querySelectorAll(":scope > .sh-times > *")].filter(b => !beforeBtns.has(flat(b))).concat([...el.children].filter(c => !c.matches(".sh-times"))) // nur das geänderte Feld (z. B. die Uhrzeit), nicht das Datum daneben
       : [el]);
   rovingChips();
   if (spot) (spot.panel ? panelOwner(spot.panel) : focusables()[spot.i])?.focus({ preventScroll: true });
@@ -490,6 +507,10 @@ function renderSheet(animate = false) {
   initWheels($sheet, applyTime, col => draft.panel && col._panel === draft.panel); // Rad eines schon ersetzten Felds (z. B. nach dem Wechsel Von → Bis) schreibt nichts mehr
   markTimeCol();
   placeTp();
+  if (shownBig !== bigTime(draft)) { // Größen der beiden Zeiten tauschen: gleitend statt springend
+    shownBig = bigTime(draft);
+    if (!reduced()) $sheet.querySelectorAll(".tm small").forEach(x => x.animate([{ transform: `scale(${x.closest(".is-low") ? 1 / .88 : .88})` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.3, 1.6, .5, 1)" }));
+  }
   if (draft.voice) decorateVoice();
   if (!animate || reduced()) return;
   const h1 = $sheet.offsetHeight;
@@ -512,8 +533,9 @@ function applyTime(col, idx) {
     draft.end = fmtMin((mins(draft.start) + (dur || 60)) % 1440);
   }
   [...col.children].forEach((c, i) => c.classList.toggle("is-sel", i === idx));
-  ["start", "end"].forEach(k => { const b = $sheet.querySelector(`.sh-fbtn[data-panel="${k}"] b`); if (b) b.textContent = draft[k]; });
-  const endLbl = $sheet.querySelector(`.sh-fbtn[data-panel="end"] span`); if (endLbl) endLbl.textContent = endLabel(draft);
+  ["start", "end"].forEach(k => { const b = $sheet.querySelector(`.tm [data-panel="${k}"] small`) || $sheet.querySelector(`[data-panel="${k}"] b`); if (b) b.textContent = draft[k]; });
+  const tm = $sheet.querySelector(".tm");
+  if (tm) { tm.classList.toggle("is-next", nightEnd(draft)); tm.querySelector('[data-panel="end"] span').textContent = endDay(draft); if (which === "end") tm.querySelector(".vx-auto")?.remove(); } // von Hand gestellt: nicht mehr „auto“
 }
 
 function syncDraft() { const t = $sheet.querySelector(".sh-title"); if (t) draft.title = t.value; }
@@ -535,6 +557,7 @@ export function openSheet(x = null, pre = null, occ = null, instant = false) {
     const span = x.dateEnd ? Math.round((parseDay(x.dateEnd) - parseDay(x.date)) / 864e5) : 0;
     Object.assign(draft, { occ, date: occ, dateEnd: x.dateEnd ? isoDay(addDays(parseDay(occ), span)) : null });
   }
+  if (x && !x.reminder) { const rows = subRows(x, occ || x.date); if (rows.length) Object.assign(draft, { rows, note: readNote(x.note).rest }); } // hat Subtasks: im Notizfeld steht nur der übrige Text
   if (pre) Object.assign(draft, pre);
   draft.noDate = draft.noTime = !x && !draft.slot; // „Tasks“ im Plus-Menü: Datum und Uhrzeit nur, wenn im Kalender an eine Stelle getippt wurde (slot); Plus-Knopf: leer
   if (draft.calendar === ALLDAY_CAL && draft.type === "event" && !draft.dateEnd) { draft.dateEnd = draft.date; draft.autoAllDay = true; if (!x) bdayNotify(draft, true); }
@@ -690,9 +713,9 @@ export function voiceApply(res, texts) {
   } else {
     said("imp", f.imp, () => { d.important = true; });
     said("show", f.show, () => { d.inCal = f.show !== "list"; d.noList = f.show === "cal"; if (!d.inCal) d.important = false; });
-    said("note", f.note, () => { d.note = f.note; });
     said("list", f.list, () => { d.list = f.list; });
   }
+  said("note", f.note, () => { d.note = f.note; });
   const ic = f.icon && searchIcons(f.icon)[0];
   said("icon", ic, () => { d.icon = ic; });
   // Ergänzen: frühere Einträge gleichen Titels, sonst Wortlisten
@@ -703,6 +726,7 @@ export function voiceApply(res, texts) {
     auto("cal", g.cal, () => { d.calendar = g.cal; });
     auto("loc", g.loc, () => { d.loc = g.loc; });
     auto("notify", g.notify != null, () => { d.notify = g.notify; });
+    if (!("notify" in v.auto)) auto("notify", v.said.start && d.notify === 0, () => {}, ""); // „Startzeit“ folgt aus der gesagten Uhrzeit
     const dur = f.dur || g.dur || 60;
     if (v.said.start && !v.said.end && free("end")) { d.end = fmtMin((mins(d.start) + dur) % 1440); if (f.dur) v.said.end = 1; else v.auto.end = fmtLead(dur); }
     if (d.calendar === ALLDAY_CAL && !d.dateEnd) { d.dateEnd = d.date; d.autoAllDay = true; if (!v.said.notify) bdayNotify(d, true); }
@@ -724,11 +748,12 @@ export function voiceApply(res, texts) {
 $sheet.addEventListener("click", () => { if (draft?.voice) requestAnimationFrame(() => { if (draft?.voice && sheetOpen) decorateVoice(); }); });
 function decorateVoice() {
   const v = draft.voice, rem = draft.type === "reminder";
+  $sheet.querySelector(".vx-auto")?.remove();
   const had = new Set([...$sheet.querySelectorAll(".vx-ok")].map(x => { const h = x.parentNode; x.remove(); return h; })); // wer schon eine Plakette hatte, bekommt sie ohne erneutes Aufploppen
   const el = {
-    title: $sheet.querySelector(".sh-titlebox"), date: $sheet.querySelector('.sh-fbtn[data-panel="date"]'), repeat: $sheet.querySelector('.sh-fbtn[data-panel="repeat"]'),
-    start: $sheet.querySelector('.sh-fbtn[data-panel="start"]'), end: $sheet.querySelector('.sh-fbtn[data-panel="end"]'), notify: $sheet.querySelector("[data-notify].is-on"),
-    show: $sheet.querySelector('.sh-fbtn[data-panel="show"]'), note: $sheet.querySelector(".tk-notebox"), icon: $sheet.querySelector(".sh-ic.is-on:not(.sh-auto)"),
+    title: $sheet.querySelector(".sh-titlebox"), date: $sheet.querySelector(".dt-f"), // Wiederholen, Ort, Link und Anzeigen zeigen sich selbst (Flieder mit Punkt), ohne Haken
+    start: $sheet.querySelector('.tm, .sh-fbtn[data-panel="start"]'), notify: $sheet.querySelector("[data-notify].is-on"),
+    note: $sheet.querySelector(".tk-notebox"), icon: $sheet.querySelector(".sh-ic.is-on:not(.sh-auto)"),
     cal: $sheet.querySelector(rem ? "[data-tlist].is-on" : "[data-pick].is-on"), list: $sheet.querySelector("[data-tlist].is-on"),
   };
   const add = (k, auto) => {
@@ -744,17 +769,23 @@ function decorateVoice() {
     b.innerHTML = auto != null ? T("auto") : okSVG;
     if (auto) b.title = auto;
     host.append(b);
-    if (auto && k === "end") host.querySelector("b")?.insertAdjacentHTML("beforeend", ` <small class="vx-src">${esc(auto)}</small>`);
   };
-  Object.keys(v.said).forEach(k => add(k === "list" ? "cal" : k));
+  const said = new Set(Object.keys(v.said).map(k => k === "list" ? "cal" : k === "end" ? "start" : k)); // Beginn und Ende stehen in einem Feld: ein Haken
+  said.forEach(k => add(k));
   Object.entries(v.auto).forEach(([k, h]) => add(k === "list" ? "cal" : k, h));
+  if ("end" in v.auto && !rem) { // Ende ergänzt: „auto“ an der Ecke der Endzeit
+    $sheet.querySelector('.tm [data-panel="end"] b')?.insertAdjacentHTML("beforeend", `<em class="vx-auto"${v.okShown?.has("end~") ? ` style="animation: none"` : ""} title="${esc(v.auto.end)}">${T("auto")}</em>`);
+    (v.okShown ||= new Set()).add("end~");
+  }
   // nächstes offenes Pflichtfeld fragt (Tasks brauchen nur einen Titel, das Datum ist dort freiwillig)
   const ask = !draft.title.trim() ? "title" : !rem && !v.said.date && !v.touched.has("date") && !v.said.repeat ? "date" : !rem && !v.said.start && !v.touched.has("start") ? "start" : null;
   if (ask === "title") { const t = $sheet.querySelector(".sh-title"); t.placeholder = T("Was?"); el.title?.classList.add("is-ask"); }
-  else if (ask && el[ask]) { el[ask].classList.add("is-ask"); el[ask].querySelector("b").textContent = ask === "date" ? T("Welcher Tag?") : T("Um wie viel Uhr?"); }
+  else if (ask && draft.panel !== "start" && draft.panel !== "end") {
+    const f = ask === "date" ? $sheet.querySelector('[data-panel="date"]') : el.start, x = f?.querySelector("small") || f?.querySelector("b");
+    if (x && !f.matches(".tm-day")) { f.classList.add("is-ask"); x.textContent = ask === "date" ? T("Welcher Tag?") : T("Um wie viel Uhr?"); }
+  }
   $sheet.querySelectorAll(".sh-cals .is-on").forEach(c => { const row = c.parentElement, x = c.offsetLeft - row.offsetLeft; if (x < row.scrollLeft || x + c.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = x - 16; }); // gewählter Kalender bzw. Liste ins Bild
   const live = $sheet.querySelector(".vx-live"); if (live) live.scrollTop = live.scrollHeight; // neuester Text bleibt sichtbar
-  $sheet.querySelectorAll(".sh-tool[data-more]").forEach(b => b.classList.toggle("is-said", !!((v.said[b.dataset.more] || v.auto[b.dataset.more]) && String(draft[b.dataset.more] || "").trim()))); // von Hand geleert: nicht mehr eingefärbt
 }
 
 // Verwerfen nur nach Rückfrage: Tipp daneben, Zurück oder Wegwischen schließt ein Menü mit Eingaben nicht einfach („✕“ und Speichern schon)
@@ -852,7 +883,8 @@ function saveDraft() {
   const ex = d.editing;
   if (ex?.repeat && !d.scope && EXTRA.includes(ex)) { d.ask = true; return renderSheet(); } // Serie: erst fragen, welche Termine
   voiceSaved(d);
-  const entry = { title: d.title.trim(), calendar: rem ? "Erinnerungen" : d.calendar, date: d.date, dateEnd: rem ? undefined : d.dateEnd || undefined, repeat: !rem && d.calendar === ALLDAY_CAL ? "yearly" : d.repeat || undefined, notify: rem ? 0 : d.notify ?? undefined, loc: rem ? undefined : d.loc.trim() || undefined, locLink: !rem && d.editing?.locLink && d.editing.loc === d.loc.trim() ? d.editing.locLink : undefined, link: rem ? undefined : d.link.trim() || undefined, allDay: !rem && isDay(d), reminder: rem, list: rem ? d.list : undefined, important: rem && d.important && d.inCal ? true : undefined, note: rem ? d.note.trim() || undefined : undefined, inCal: rem && !d.inCal ? false : undefined, start: d.start, end: d.end, icon: d.icon || (rem || FIXED_CAL_ICON[d.calendar] ? undefined : queryIcon()) || undefined , feedUid: rem ? undefined : d.feedUid || ex?.feedUid || undefined }; // feedUid: zu welcher Teamup-Anmeldung der Termin gehört (auch nach dem Bearbeiten)
+  const entry = { title: d.title.trim(), calendar: rem ? "Erinnerungen" : d.calendar, date: d.date, dateEnd: rem ? undefined : d.dateEnd || undefined, repeat: !rem && d.calendar === ALLDAY_CAL ? "yearly" : d.repeat || undefined, notify: rem ? 0 : d.notify ?? undefined, loc: rem ? undefined : d.loc.trim() || undefined, locLink: !rem && d.editing?.locLink && d.editing.loc === d.loc.trim() ? d.editing.locLink : undefined, link: rem ? undefined : d.link.trim() || undefined, allDay: !rem && isDay(d), reminder: rem, list: rem ? d.list : undefined, important: rem && d.important && d.inCal ? true : undefined, note: d.note.trim() || undefined, inCal: rem && !d.inCal ? false : undefined, start: d.start, end: d.end, icon: d.icon || (rem || FIXED_CAL_ICON[d.calendar] ? undefined : queryIcon()) || undefined , feedUid: rem ? undefined : d.feedUid || ex?.feedUid || undefined }; // feedUid: zu welcher Teamup-Anmeldung der Termin gehört (auch nach dem Bearbeiten)
+  if (!rem && d.rows) { if (d.scope === "one") entry.repeat = undefined; writeNote(entry, d.note, d.rows, d.date); } // Subtasks samt Haken; bei Serien gelten die Haken nur für diesen Tag
   const at = d.editing ? EXTRA.indexOf(d.editing) : -1;
   const occ = d.occ || ex?.date;
   if (at >= 0 && ex.repeat && d.scope === "one") { // nur dieses Vorkommen: aus der Serie nehmen, als eigener Eintrag ablegen
@@ -1091,11 +1123,11 @@ $sheet.addEventListener("click", e => {
     markIcon(ic);
     return;
   }
-  const fb = t.closest(".sh-fbtn");
+  const fb = t.closest("[data-panel]");
   if (fb) {
     syncDraft();
     const p = fb.dataset.panel;
-    if (p === "repeat" && draft.calendar === ALLDAY_CAL) return; // Geburtstage: immer jährlich, nichts zu wählen
+    if (p === "repeat" && draft.type === "event" && draft.calendar === ALLDAY_CAL) return; // Geburtstage: immer jährlich, nichts zu wählen
     draft.panel = draft.panel === p ? null : p;
     if (p === "date") { const d = parseDay(draft.date); draft.calView = new Date(d.getFullYear(), d.getMonth(), 1); }
     return renderSheet();
@@ -1119,7 +1151,7 @@ wheelInput($sheet);
 // Aufgaben-Menü und „Tasks“ im Plus-Menü: Rechtsklick (Handy: lange drücken) auf Datum, Uhrzeit oder Wiederholen leert das jeweilige Feld
 $sheet.addEventListener("contextmenu", e => { // Handy: langes Drücken löst ebenfalls contextmenu aus
   if (draft?.type !== "task" && draft?.type !== "reminder") return;
-  const fb = e.target.closest(".sh-fbtn[data-panel]");
+  const fb = e.target.closest("[data-panel]");
   if (!fb) return;
   e.preventDefault();
   syncDraft();
@@ -1188,14 +1220,14 @@ function refreshDp() {
   t.innerHTML = dpHTML();
   dp.replaceChildren(...t.firstElementChild.childNodes);
 }
-const setFbtn =(panel, text) => { const b = $sheet.querySelector(`.sh-fbtn[data-panel="${panel}"] b`); if (b) b.textContent = text; };
+const setFbtn =(panel, text) => { const b = $sheet.querySelector(`[data-panel="${panel}"] b`); if (b) b.textContent = text; };
 function markTimeCol() { $sheet.querySelectorAll(".tp-col").forEach(c => c.classList.toggle("is-active", c.dataset.k === (draft.tpCol || "h"))); }
 document.addEventListener("keydown", e => {
   if (!sheetOpen || !draft || !["start", "end", "date", "repeat"].includes(draft.panel)) return;
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.matches("input, textarea")) return;
   const k = e.key, arrow = k.startsWith("Arrow");
   if (!arrow && k !== "Enter") return;
-  if (k === "Enter" && e.target.closest?.("button") && !e.target.closest(".sh-fbtn")) return; // Enter auf „Fertig“, „Kein Datum“ usw. führt den Knopf aus
+  if (k === "Enter" && e.target.closest?.("button") && !e.target.closest(".sh-fbtn, [data-panel]")) return; // Enter auf „Fertig“, „Kein Datum“ usw. führt den Knopf aus
   e.preventDefault(); e.stopPropagation();
   const p = draft.panel;
   if (k === "Enter") { syncDraft(); draft.panel = null; return renderSheet(); }
@@ -1218,7 +1250,7 @@ document.addEventListener("keydown", e => {
     const vals = ["", ...REPEATS.map(r => r[0])], i = Math.max(0, vals.indexOf(draft.repeat));
     draft.repeat = vals[Math.max(0, Math.min(vals.length - 1, i + (k === "ArrowDown" ? 1 : -1)))];
     $sheet.querySelectorAll(".rp-i").forEach(b => b.classList.toggle("is-on", b.dataset.rp === draft.repeat));
-    setFbtn("repeat", repeatLabel(draft.repeat));
+    showRepeat();
   }
 }, true);
 

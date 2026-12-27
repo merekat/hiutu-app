@@ -102,20 +102,20 @@ function placeRow(loc, of = "", locLink = "") {
 }
 // Subtasks: Erledigtes steht unten, sobald das Fenster aufgeht; beim Abhaken bleibt die Zeile an ihrem Platz (tickSub)
 function subsHTML(e, subs) {
-  const done = doneSubs(e.task, e.occ), sorted = [...subs.filter(x => !done.has(x.key)), ...subs.filter(x => done.has(x.key))];
+  const done = doneSubs(e.task || e.extra, e.occ), sorted = [...subs.filter(x => !done.has(x.key)), ...subs.filter(x => done.has(x.key))];
   return `<div class="su-box">${sorted.map(x => `<button type="button" class="su-i" role="checkbox" aria-checked="${done.has(x.key)}" data-sub="${esc(x.key)}"><span class="su-t">${esc(x.t)}</span><span class="su-c"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l4 4 7.5-8.5"/></svg></span></button>`).join("")}</div>`;
 }
 function tickSub(b) {
-  const t = detailEv.task = TASKS.find(x => x.id === detailEv.task.id) || detailEv.task; // nach einem Abgleich ist es ein neues Objekt
+  const k = detailEv.task ? "task" : "extra", t = detailEv[k] = (k === "task" ? TASKS : EXTRA).find(x => x.id === detailEv[k].id) || detailEv[k]; // nach einem Abgleich ist es ein neues Objekt
   const on = toggleSub(t, b.dataset.sub, detailEv.occ);
-  saveTasks();
+  if (k === "task") saveTasks(); else saveExtra();
   b.setAttribute("aria-checked", String(on));
   $view.querySelectorAll(".imp-row .sub-n").forEach(n => { if (n.closest(".imp-row").dataset.id === t.id) n.outerHTML = subBadge(t); }); // „2/5“ in der Liste dahinter
   if (!on || reduced()) return;
   const c = b.querySelector(".su-c"), ring = (el, px, o) => el.animate([{ boxShadow: "0 0 0 0 color-mix(in srgb, var(--ink) 30%, transparent)" }, { boxShadow: `0 0 0 ${px}px color-mix(in srgb, var(--ink) 0%, transparent)` }], { easing: "ease-out", ...o });
   c.animate([{ transform: "scale(1)" }, { transform: "scale(1.3)", offset: .4 }, { transform: "scale(1)" }], { duration: 300, easing: "ease-out" });
   ring(c, 8, { duration: 420 });
-  if (![...$detail.querySelectorAll(".su-i")].some(x => x.getAttribute("aria-checked") === "false")) ring($detail.querySelector(".dt-circle"), 12, { duration: 800, delay: 300, iterations: 2 }); // alles erledigt: der Task selbst bleibt offen, sein Kreis macht auf sich aufmerksam
+  if (k === "task" && ![...$detail.querySelectorAll(".su-i")].some(x => x.getAttribute("aria-checked") === "false")) ring($detail.querySelector(".dt-circle"), 12, { duration: 800, delay: 300, iterations: 2 }); // alles erledigt: der Task selbst bleibt offen, sein Kreis macht auf sich aufmerksam
 }
 function detailHTML(e) {
   e = withLink(e);
@@ -125,7 +125,7 @@ function detailHTML(e) {
   const lead = e.notify == null ? "" : leadText(e.notify);
   const rp = e.repeat || e.task?.repeat, rpText = rp ? repeatText(rp) || T("Wiederkehrend") : "";
   const whenLine = [when, when ? rpText.replace(/^\p{Lu}/u, c => c.toLowerCase()) : rpText].filter(Boolean).map(esc).join(" · "); // „18:00 – 19:00 Uhr · wöchentlich“
-  const note = e.task ? readNote(e.task.note) : { text: e.extra?.note || "", subs: [], refs: [] }; // Notiz der Aufgabe bzw. Erinnerung
+  const note = readNote((e.task || e.extra)?.note); // Notiz des Tasks bzw. Termins
   const rows = [
     e.reminder ? "" : wodSlot(e), // Workout of the Day (bzw. Yoga-Kurs) ganz oben, vor dem Datum (wod.js)
     note.text ? row(`<path d="M5 7h14M5 12h14M5 17h9"/>`, `<span class="dt-notetxt">${linkify(note.text)}</span>`) : "", // Notiz steht über dem Done-Feld
@@ -135,7 +135,7 @@ function detailHTML(e) {
     !e.reminder && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, esc(lead)) : "", // ohne Benachrichtigung keine Zeile
     e.link ? linkRow(e.link) : "",
     e.loc && locPhone(e.loc) ? phoneRow(e.loc.trim()) : e.loc ? placeRow(e.loc, "", e.locLink) : "",
-    note.refs.map(r => r.kind === "phone" ? phoneRow(r.v, r.of) : r.kind === "place" ? placeRow(r.v, r.of) : linkRow(r.v, r.of)).join("") // aus der Notiz eines Tasks (subtasks.js)
+    note.refs.map(r => r.kind === "phone" ? phoneRow(r.v, r.of) : r.kind === "place" ? placeRow(r.v, r.of) : linkRow(r.v, r.of)).join("") // aus der Notiz (subtasks.js)
   ].join("");
   const ico = e.reminder ? (e.icon || CAL_ICONS.Tasks) : iconFor(e);
   return `<div class="sh-grab"></div>
@@ -364,7 +364,7 @@ $detail.addEventListener("click", e => {
   if (groupItems && gi && !t.closest("a")) { detailEv = groupItems[+gi.dataset.gi]; detailMode = "view"; swapDetail(detailHTML(detailEv)); return; }
   if (t.closest(".dt-title.can-open")) return toggleTitle();
   const su = t.closest(".su-i");
-  if (su && detailEv?.task) return tickSub(su);
+  if (su && (detailEv?.task || detailEv?.extra)) return tickSub(su);
   const chk = t.closest(".dt-check");
   if (detailEv && chk) { // Haken füllt sich und zeichnet sich, dann verschwindet die Erinnerung
     if (chk.classList.contains("is-done")) return;

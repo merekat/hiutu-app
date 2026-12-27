@@ -1,6 +1,6 @@
-// Notiz eines Tasks lesen: Subtasks, Links, Orte und Telefonnummern (ohne Oberfläche; gezeichnet in detail.js, bearbeitet in subedit.js)
+// Notiz eines Tasks oder Termins lesen: Subtasks, Links, Orte und Telefonnummern (ohne Oberfläche; gezeichnet in detail.js, bearbeitet in subedit.js)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
-// Gespeichert ist nur der Text (task.note, Subtasks als Zeilen mit Strich) und, was abgehakt ist: task.subs = { on: Tag des Vorkommens (nur Serien), done: [Schlüssel] }. Bei Serien beginnt so jedes Vorkommen ohne Haken.
+// Gespeichert ist nur der Text (note am Task bzw. Termin, Subtasks als Zeilen mit Strich) und, was abgehakt ist: task.subs = { on: Tag des Vorkommens (nur Serien), done: [Schlüssel] }. Bei Serien beginnt so jedes Vorkommen ohne Haken.
 import { isMapsUrl, LINK_RE } from "core";
 const BUL = /^\s*(?:[-–—•*]\s*|\d{1,2}[.)]\s+)(?=\S)/;
 // Ort: Straße mit Hausnummer (dazu PLZ und Stadt), Karten-Link oder „Ort: …“. Reine Namen („Café Luzia“) sind ohne Stichwort nicht zu erkennen
@@ -46,13 +46,13 @@ function mergeRefs(refs) {
   return out.map(({ kind, v, ofs }) => ({ kind, v, of: [...new Set(ofs.filter(Boolean))].join(", ") }));
 }
 // text = Notiz ohne Subtasks und ohne herausgenommene Links/Orte/Nummern; subs = [{ t: Anzeige, raw: wie getippt, key }]; rest = übrige Zeilen, wie getippt (fürs Bearbeiten)
-// Zeilen mit Strich, Punkt, Stern oder Nummer sind Subtasks. Ab zwei Zeilen ohne solche Zeichen zählt jede; eine einzelne neben Strichen ist Notiztext. In einer Zeile: „Milch - Brot - Eier“
+// Nur Zeilen mit Strich, Punkt, Stern oder Nummer am Anfang sind Subtasks; Zeilen ohne solche Zeichen bleiben Notiztext, auch mehrere. In einer Zeile: „Milch - Brot - Eier“
 const cache = new Map(); // Listen zeichnen oft neu, der Text ändert sich selten
 export function readNote(note) {
   const src = note || "";
   if (cache.has(src)) return cache.get(src);
-  const got = src.split("\n").map(x => x.trim()).filter(Boolean).map(pull), live = got.filter(x => x.text), marked = live.filter(x => x.bullet);
-  const own = marked.length && live.length - marked.length < 2 ? marked : live.length > 1 ? live : [], dash = own.length || live.length !== 1 ? [] : live[0].text.split(/\s+[-–—]\s+/), cut = dash.length > 2, seen = new Map();
+  const got = src.split("\n").map(x => x.trim()).filter(Boolean).map(pull), live = got.filter(x => x.text), own = live.filter(x => x.bullet);
+  const dash = own.length || live.length !== 1 ? [] : live[0].text.split(/\s+[-–—]\s+/), cut = dash.length > 2, seen = new Map();
   const subs = (cut ? dash.map(t => ({ t, raw: t })) : own.map(x => ({ t: x.text, raw: x.bare }))).map(x => { const n = (seen.get(x.t) || 0) + 1; seen.set(x.t, n); return { ...x, key: n > 1 ? `${x.t}\n${n}` : x.t }; }); // gleiche Texte zählen einzeln
   const left = got.filter(x => !own.includes(x) && !(cut && x === live[0]));
   const lost = cut ? live[0].refs.map(r => r.v) : []; // Link am Ende von „Milch - Brot - Eier …“: bleibt beim Bearbeiten in der Notiz
@@ -72,13 +72,13 @@ export function toggleSub(t, key, occ) {
 function setDone(t, done, occ) { const on = dayKey(t, occ); t.subs = done.length ? { ...(on !== undefined ? { on } : {}), done } : undefined; }
 export const subCount = t => { const { subs } = readNote(t.note); if (!subs.length) return null; const d = doneSubs(t); return [subs.filter(x => d.has(x.key)).length, subs.length]; };
 // Bearbeiten: Zeilen { raw, done } lesen und zurückschreiben; ein umbenannter Subtask bleibt erledigt
-export const subRows = t => { const d = doneSubs(t); return readNote(t.note).subs.map(x => ({ raw: x.raw, done: d.has(x.key) })); };
-// Notizfeld neben vorhandenen Subtasks: gleiche Regel wie bei einem neuen Task. Eine Zeile bleibt Notiz, ab zwei Zeilen wird jede ein weiterer Subtask (hinten angehängt)
-export function writeNote(t, text, list) {
+export const subRows = (t, occ) => { const d = doneSubs(t, occ); return readNote(t.note).subs.map(x => ({ raw: x.raw, done: d.has(x.key) })); };
+// Notizfeld neben vorhandenen Subtasks: gleiche Regel wie bei einem neuen Task. Zeilen mit Strich werden weitere Subtasks (hinten angehängt), der Rest bleibt Notiz
+export function writeNote(t, text, list, occ) { // occ: Tag des Vorkommens, zu dem die Haken gehören (Termine; Tasks: ihr Fälligkeitstag)
   const { rest, subs: more } = readNote(text), rows = [...list, ...more.map(x => ({ raw: x.raw, done: false }))], keep = rows.map(r => ({ ...r, raw: r.raw.trim().replace(BUL, "") })).filter(r => r.raw);
   t.note = [rest.trim(), ...keep.map(r => "- " + r.raw)].filter(Boolean).join("\n") || undefined;
   const shown = keep.filter(r => pull("- " + r.raw).text), subs = readNote(t.note).subs.slice(-shown.length || Infinity);
-  setDone(t, subs.filter((x, i) => shown[i]?.done).map(x => x.key));
+  setDone(t, subs.filter((x, i) => shown[i]?.done).map(x => x.key), occ);
 }
 // Task src wird Subtask von t: Titel als neue Zeile (seine Notiz dahinter, Links und Nummern bleiben so antippbar), danach seine eigenen Subtasks samt Haken. Datum, Wiederholung und Uhrzeit von src entfallen
 export function nestTask(t, src) {

@@ -48,6 +48,7 @@ export default {
   "Von": "From",
   "Bis": "To",
   "Bis (nächster Tag)": "To (next day)",
+  "+1 Tag": "+1 day",
   "Ganztägig": "All day",
   "Anzeigen": "Show",
   "Überall": "Everywhere",

@@ -919,7 +919,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 .nocal.is-open .nocal-btn { background: color-mix(in srgb, var(--seg-active) 14%, transparent); color: var(--seg-active); }
 .eye-x { stroke-dasharray: 1; transition: stroke-dashoffset .2s ease-out, opacity 0s; } /* Strich durchs Auge: zu = durchgestrichen, aufgeklappt = offenes Auge */
 [aria-expanded="true"] > svg > .eye-x { stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset .2s ease-out, opacity 0s .2s; }
-@media (prefers-reduced-motion: reduce) { .eye-x { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .eye-x, .tasks .nocal-body { transition: none; } }
 .nocal-head { display: none; } /* Schalter für ausgeblendete Aufgaben im Kopf: nur auf kleinen Displays (siehe unten) */
 .nocal-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s cubic-bezier(.2, .8, .2, 1); }
 .nocal.is-open .nocal-body { grid-template-rows: 1fr; }

@@ -78,6 +78,24 @@ const markMore = () => $view.querySelectorAll(".tasks > .imp-box").forEach(b => 
   b.classList.toggle("more-down", !!sc && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2);
   b.classList.toggle("more-up", !!sc && sc.scrollTop > 1);
 });
+// Versteckte Aufgaben über den Schalter im Kopf aufgeklappt (Handy): Reicht die Liste nicht bis dorthin, zu ihnen blättern; eine Zeile darüber bleibt als Zusammenhang stehen.
+// Der Abschnitt wächst noch (.nocal-body, .3s), deshalb Bild für Bild auf die Endlage zu: scrollTo würde am jetzigen Listenende anhalten. Berühren bricht ab
+function revealHidden(box, wrap) {
+  const sc = box.querySelector(".imp-body > div"), body = wrap.querySelector(".nocal-body"), from = sc.scrollTop;
+  const full = sc.scrollHeight - body.offsetHeight + body.firstElementChild.scrollHeight, room = (parseFloat(box.style.maxHeight) || Infinity) - (box.offsetHeight - sc.clientHeight); // Endhöhe des Inhalts, höchste sichtbare Höhe
+  const top = wrap.getBoundingClientRect().top - sc.getBoundingClientRect().top + from, to = Math.min(top - 40, full - Math.min(full, room));
+  if (to <= from) return; // schon ganz zu sehen
+  if (reduced()) { sc.scrollTop = to; return; } // ohne Bewegung: der Abschnitt ist sofort offen (style.css)
+  const t0 = performance.now(), dur = 380, stop = new AbortController();
+  ["touchstart", "wheel", "pointerdown"].forEach(n => sc.addEventListener(n, () => stop.abort(), { passive: true, signal: stop.signal }));
+  const step = now => {
+    if (stop.signal.aborted || !wrap.classList.contains("is-open")) return stop.abort();
+    const p = Math.min(1, Math.max(0, now - t0) / dur);
+    sc.scrollTop = from + (to - from) * (1 - (1 - p) ** 3);
+    if (p < 1 || body.getAnimations().length) requestAnimationFrame(step); else stop.abort();
+  };
+  requestAnimationFrame(step);
+}
 const cutWatch = new ResizeObserver(markMore);
 $view.addEventListener("scroll", markMore, true); // auch das Blättern innerhalb der Liste (scroll steigt nicht auf, daher capture)
 export const taskOf = el => { const c = el.closest(".imp-row[data-id]"); return c && TASKS.find(x => x.id === c.dataset.id); };
@@ -89,6 +107,7 @@ $view.addEventListener("click", e => {
     box.querySelectorAll(".nocal-btn, .nocal-head").forEach(b => b.setAttribute("aria-expanded", String(open)));
     st[wrap.dataset.nocal + ":hidden"] = open;
     try { localStorage.setItem("box-open", JSON.stringify(st)); } catch {}
+    if (open && nb.matches(".nocal-head")) revealHidden(box, wrap);
     return;
   }
   const head = e.target.closest(".imp-head");

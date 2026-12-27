@@ -1061,6 +1061,20 @@ async function uiTests() {
       if (zu[0] !== "1" || auf[0] !== "0" || wieder[0] !== "1" || zu[1] === auf[1]) throw new Error(JSON.stringify([zu, auf, wieder]));
     } finally { add.forEach(t => TASKS.splice(TASKS.indexOf(t), 1)); was == null ? localStorage.removeItem("box-open") : localStorage.setItem("box-open", was); show("week", 0, true); }
   });
+  await step("Versteckte Tasks: Schalter im Kopf blättert in langer Liste dorthin, in kurzer nicht", async () => {
+    const was = localStorage.getItem("box-open"), mk = n => [...Array(n)].map((_, i) => ({ id: "tv" + i, title: "Zeile " + i, list: "Alltag", done: false })).concat([{ id: "tvh", title: "Versteckt", list: "Alltag", done: false, inCal: false }]);
+    const keep = TASKS.splice(0);
+    try {
+      for (const n of [60, 1]) {
+        TASKS.splice(0, TASKS.length, ...mk(n)); localStorage.setItem("box-open", JSON.stringify({ Wichtig: false, Alltag: true })); show("future", 0, true);
+        await new Promise(r => setTimeout(r, 120));
+        const box = document.querySelector('[data-box="Alltag"]'), sc = box.querySelector(".imp-body > div");
+        box.querySelector(".nocal-head").click(); await new Promise(r => setTimeout(r, 700));
+        const v = box.querySelector('[data-id="tvh"]').getBoundingClientRect(), s = sc.getBoundingClientRect();
+        if (v.top < s.top || v.bottom > s.bottom + 1 || (n === 1 && sc.scrollTop) || (n === 60 && !sc.scrollTop)) throw new Error(n + ": " + [v.top, v.bottom, s.top, s.bottom, sc.scrollTop].map(Math.round));
+      }
+    } finally { TASKS.splice(0, TASKS.length, ...keep); was == null ? localStorage.removeItem("box-open") : localStorage.setItem("box-open", was); show("week", 0, true); }
+  });
   await step("Strg+1/2/3 wechselt den Reiter", () => {
     const sel = () => [...document.querySelectorAll('[role="tab"]')].findIndex(t => t.getAttribute("aria-selected") === "true");
     for (const n of [1, 3, 2]) {

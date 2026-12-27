@@ -121,7 +121,7 @@ body { background: linear-gradient(180deg, var(--g1) 0%, var(--g2) 42%, var(--g3
 [data-cal="Sport"] { --c: var(--cal-sport) !important; --cdot: var(--caldot-sport, var(--cal-sport)); --cfg: var(--calfg-sport); color: var(--calfg-sport); }
 [data-cal="Arbeit"] { --c: var(--cal-arbeit) !important; --cdot: var(--caldot-arbeit, var(--cal-arbeit)); --cfg: var(--calfg-arbeit); color: var(--calfg-arbeit); }
 [data-cal="Privat"] { --c: var(--cal-privat) !important; --cdot: var(--caldot-privat, var(--cal-privat)); --cfg: var(--calfg-privat); color: var(--calfg-privat); }
-.task-chip[data-cal] { color: var(--fg); }
+.task-chip[data-cal] { color: var(--cfg, var(--fg)); }
 [data-cal="Seminare"] { --c: var(--cal-seminare) !important; --cdot: var(--caldot-seminare, var(--cal-seminare)); --cfg: var(--calfg-seminare); color: var(--calfg-seminare); }
 [data-cal="Reisen"] { --c: var(--cal-reisen) !important; --cdot: var(--caldot-reisen, var(--cal-reisen)); --cfg: var(--calfg-reisen); color: var(--calfg-reisen); }
 [data-cal="Geburtstage"] { --c: var(--cal-geburtstage) !important; --cdot: var(--caldot-geburtstage, var(--cal-geburtstage)); --cfg: var(--calfg-geburtstage); color: var(--calfg-geburtstage); }
@@ -207,7 +207,7 @@ html:not([data-design="sonnenaufgang"]) .imp-box.is-locked, html:not([data-desig
 html:not([data-design="sonnenaufgang"]) .bar { background: var(--ds-bar-bg); box-shadow: var(--ds-bar-shadow); border-radius: var(--ds-r-bar); backdrop-filter: none; -webkit-backdrop-filter: none; }
 html:not([data-design="sonnenaufgang"]) .bar-btn { border-radius: min(calc(var(--ds-r-bar) - 6px), 14px); }
 html:not([data-design="sonnenaufgang"]) .bar-add { background: var(--ds-fab-bg); color: var(--ds-fab-fg); box-shadow: var(--ds-fab-shadow); border-radius: var(--ds-r-fab); }
-html:not([data-design="sonnenaufgang"]) .task-chip { border-radius: var(--ds-r-task); box-shadow: none; } /* Ablage (Tasks und Vorlagen): ohne Rand, wie die Einträge im Plan */
+html:not([data-design="sonnenaufgang"]) .task-chip { box-shadow: none; } /* Ablage (Tasks und Vorlagen): ohne Rand, wie die Einträge im Plan */
 html:not([data-design="sonnenaufgang"]) .task-chip:not([data-tpl]):not(.is-imp) { background: var(--ds-task-bg, var(--surface)); color: var(--ds-task-fg, var(--fg)); } /* Tasks: grau wie im Plan, wichtige rosé (siehe .is-imp) */
 
 .dt-title i[data-cal] { background: var(--cdot, var(--c)); } /* Kalenderpunkt der Detailansicht: Mittelton (--caldot-…), wo das Design einen hat */

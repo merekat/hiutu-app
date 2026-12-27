@@ -259,22 +259,22 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
 .g-event.has-ico:not(.is-reminder):not(.is-short) .txt { flex: 1; min-width: 0; }
 
 /* Wochenplanung: Aufgaben-Ablage über der Leiste */
-.tray { flex: none; margin: 4px 10px 0; }
+/* Eigene Reihe über dem Menü auf derselben Fläche, nur durch eine Linie getrennt (Schattenlinie statt Rand: das Menü wird beim Öffnen nicht 1 px höher) */
+.tray { flex: none; width: calc(100% - 20px); max-width: var(--max); margin: 8px auto 0; background: var(--ds-bar-bg, rgba(255, 255, 255, .72)); border-radius: var(--ds-r-bar, 22px) var(--ds-r-bar, 22px) 0 0; box-shadow: 0 -10px 22px -14px rgba(40, 60, 110, .28); }
+body .tray:not([hidden]) + .bar { border-start-start-radius: 0; border-start-end-radius: 0; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 13%, transparent), 0 12px 22px -12px rgba(40, 60, 110, .28); }
 .tray[hidden] { display: none; }
 .tray-empty { flex: 1 0 100%; max-width: 440px; margin-inline: auto; min-height: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; } /* leere Ablage: reine Auskunft, kein Bedienelement; gleiche Höhe wie mit Aufgaben */
 .tray-empty svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.tray-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 6px; }
+.tray-row { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; margin-inline-end: 76px; padding-block: 10px; padding-inline: 12px 26px; --fade: to right; -webkit-mask-image: linear-gradient(var(--fade), #000 calc(100% - 26px), transparent); mask-image: linear-gradient(var(--fade), #000 calc(100% - 26px), transparent); } /* endet vor dem Plus-Knopf und blendet dort weich aus */
+[dir="rtl"] .tray-row { --fade: to left; }
 .tray-row::-webkit-scrollbar { display: none; }
-.task-chip { flex: none; height: 34px; border-radius: 999px; font-size: 13px; white-space: nowrap; display: flex; align-items: center; gap: 6px; padding-block: 0; padding-inline: 10px 13px; background: var(--surface); color: var(--fg); box-shadow: 0 2px 8px rgba(90, 40, 90, .12); touch-action: pan-x; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.task-chip { flex: none; height: 34px; border-radius: 999px; font-size: 13px; white-space: nowrap; display: flex; align-items: center; gap: 7px; padding-block: 0; padding-inline: 12px 14px; font-weight: 500; background: var(--surface); color: var(--fg); box-shadow: 0 2px 8px rgba(90, 40, 90, .12); touch-action: pan-x; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .task-chip i { font-style: normal; font-size: 14px; line-height: 1; }
 .task-chip i img { width: 16px; height: 16px; display: block; }
 .task-chip.is-dragging-src { opacity: .3; }
-.task-chip[data-tpl] { padding-inline-start: 10px; background: var(--c); color: #1a1a1a; } /* Templates in Kalenderfarbe wie die Termine im Plan */
+.task-chip[data-tpl] { background: var(--c); color: #1a1a1a; } /* Templates in Kalenderfarbe wie die Termine im Plan */
 .task-chip small { font-size: 11px; color: var(--muted); margin-inline-start: 2px; }
 body:has(.tray:not([hidden])) .pick-hint { top: auto; bottom: 150px; } /* über der offenen Ablage */
-@media (min-width: 700px) { /* breit: Vorlagen-Leiste mittig; die automatischen Ränder halten sie beim Überlaufen trotzdem von links scrollbar */
-  .tray-row > :first-child { margin-inline-start: auto; } .tray-row > :last-child { margin-inline-end: auto; }
-  }
 
 /* Rückgängig-Hinweis */
 .undo { position: fixed; left: 50%; top: var(--undo-top, calc(10px + env(safe-area-inset-top))); /* undo.js setzt --undo-top: über Leiste und Plus, in Reichweite des Daumens */ transform: translate(-50%, 0); z-index: 50; display: flex; align-items: center; gap: 14px; padding-block: 8px; padding-inline: 16px 8px; border-radius: 999px; overflow: hidden; background: var(--sheet); color: var(--fg); font-size: 13px; font-weight: 500; white-space: nowrap; box-shadow: 0 10px 30px color-mix(in srgb, var(--fg) 16%, transparent), 0 0 0 1px var(--rim); } /* helle Pille wie die Menüs */
@@ -1697,7 +1697,9 @@ html.is-overlay .sheet.is-voice { transition: none; } /* über dem Startbildschi
 .vx-ok[data-g="show"] { background: var(--caldot-arbeit, var(--muted)); }
 .vx-ok[data-g="note"] { background: var(--vx-note-d); }
 .sh-chip.is-cal .vx-ok:not(.is-auto) { background: color-mix(in oklab, var(--c) 35%, var(--cfg, var(--fg))); } /* Kalender: Haken in einer dunklen Fassung der Kalenderfarbe */
+.sh-chip.is-cal[data-cal="Reisen"] .vx-ok:not(.is-auto) { background: var(--caldot-reisen, var(--c)); } /* Gelb wird abgedunkelt zu Ocker: Goldton wie Rand und Kalenderpunkt */
 .sh-chip[data-tlist] .vx-ok:not(.is-auto) { background: color-mix(in srgb, var(--lc) 65%, var(--fg)); color: var(--sheet); } /* Liste: wie die Schrift des gewählten Chips */
+.sh-chip[data-tlist="Finanzen"] .vx-ok:not(.is-auto) { background: var(--lc); } /* ebenso: reines Gold statt Ocker */
 .vx-ok.is-auto { width: auto; height: 16px; padding: 0 6px; border-radius: 999px; background: var(--seg-track); color: var(--muted); font-size: 9px; font-weight: 600; line-height: 16px; }
 .sh-chip .vx-ok, .sh-ic .vx-ok { top: -8px; inset-inline-end: -7px; width: 14px; height: 14px; }
 .sh-chip .vx-ok svg, .sh-ic .vx-ok svg { width: 10px; height: 10px; }

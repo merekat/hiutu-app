@@ -74,7 +74,7 @@ const DE = {
   rel: { heute: 0, morgen: 1, "übermorgen": 2, "am kommenden tag": 1, "am nächsten tag": 1, "am folgenden tag": 1, "nächsten tag": 1, "kommenden tag": 1, "in zwei tagen": 2 },
   relPart: "früh|morgen|vormittag|mittag|nachmittag|abend|nacht", relAm: "früh|morgen|vormittag|mittag",
   every: "jeden|jede|jedes|alle",
-  repWord: { "täglich": "daily", "wöchentlich": "weekly", monatlich: "monthly", "jährlich": "yearly" }, repTail: "wiederholen|wiederholt|wiederholend",
+  repWord: { "täglich": "daily", "wöchentlich": "weekly", monatlich: "monthly", "jährlich": "yearly" }, repTail: "wiederholen|wiederholt|wiederholend", repPre: "(?:(?:und|der|die|das|er|sie|es|soll|sollte)\\s+)*sich", // „der sich alle zwei Tage wiederholt“
   chatter: "die uhrzeit ist|uhrzeit ist|uhrzeit|die anfangszeit ist|anfangszeit ist|anfangszeit|die startzeit ist|startzeit ist|wie ich sagte|wie ich schon sagte|wie gesagt|ich sage dir|ich sag dir|sag ich dir|ich sage mal|sagen wir mal|sagen wir|und zwar|na ja|nun ja|ach ja|ach so|ähm|äh|öhm|hm|okay|ok|genau|eigentlich|irgendwie|sozusagen|quasi|bitte|danke|ich hätte gern|ich hätte gerne|ich möchte|ich will|mach mal|mach bitte|trag ein|trage ein|eintragen|bitte eintragen|leg an|lege an|anlegen|erstelle|erstell|speicher|speichern|neuer eintrag|einen neuen|eine neue|trag mal ein|trag bitte ein|trag mir ein|trage mir ein|trag mal|kannst du mir bitte|kannst du bitte|kannst du mir|kannst du|könntest du|würdest du|mach mir bitte|mach mir|einen eintrag für|einen eintrag|eintrag für|setz mir bitte|setz mir|setze mir|noch schnell|wir treffen uns|ich treffe mich|ich habe|ich hab|wir haben|es gibt",
   noRep: "keine wiederholung|ohne wiederholung|nicht wiederholen|wiederholen nie|wiederholung nie|nur einmal|einmalig",
   repUnit: { tag: "daily", woche: "weekly", monat: "monthly", jahr: "yearly", tage: "d", wochen: "w", monate: "m", morgen: "daily", abend: "daily", werktag: "1w:12345", wochentag: "1w:12345" },
@@ -96,8 +96,8 @@ const DE = {
   atStart: "zur startzeit|zum start|zum beginn|pünktlich|zu beginn",
   note: "notiz|anmerkung|hinweis",
   // Subtasks: jedes dieser Wörter beginnt in der Notiz eine neue Zeile mit Strich; many = Mehrzahl (dort trennt auch das Komma); lead = was davor dazugehört
-  sub: "(?:sub|sab|sup|unter|teil)[- ]?(?:tasks?|aufgaben?)|unterpunkte?|teilschritte?|unterschritte?|zwischenschritte?|stichpunkte?|listenpunkte?|aufzählungspunkte?|checkpunkte?|unterthemen|unterthema|spiegelstriche?|checkbox(?:en)?", subMany: "s|aufgaben|punkte|schritte|striche|themen|boxen",
-  subLead: "und|dann|danach|noch|mit|als|den|dem|der|die|das|ein|eine[nmr]?|weitere[nmrs]?|nächste[nmrs]?|neue[nmrs]?|erste[nmrs]?|zweite[nmrs]?|dritte[nmrs]?|letzte[nmrs]?|folgende[nmrs]?|füge|mache?|erstelle", subTail: "hinzu|dazu",
+  sub: "(?:sub|sab|sup|unter|teil)[- ]?(?:tasks?|tas|aufgaben?)|unterpunkte?|teilschritte?|unterschritte?|zwischenschritte?|stichpunkte?|listenpunkte?|aufzählungspunkte?|checkpunkte?|unterthemen|unterthema|spiegelstriche?|checkbox(?:en)?", subMany: "s|aufgaben|punkte|schritte|striche|themen|boxen",
+  subLead: "und|dann|danach|noch|mit|zwei|drei|vier|fünf|sechs|als|den|dem|der|die|das|ein|eine[nmr]?|weitere[nmrs]?|nächste[nmrs]?|neue[nmrs]?|erste[nmrs]?|zweite[nmrs]?|dritte[nmrs]?|letzte[nmrs]?|folgende[nmrs]?|füge|mache?|erstelle", subTail: "hinzu|dazu",
   newline: "enter(?:[- ]?taste)?|(?:neue|nächste) zeile|zeilenumbruch|(?:neuer|nächster|weiterer|noch ein) (?:punkt|absatz)|bindestrich", lineStart: "enter|(?:neue|nächste) zeile|zeilenumbruch|(?:neuer|nächster|weiterer|noch ein) punkt",
   // Aufzählungen ohne das Wort „Subtask“ (parseOne, „Subtasks ohne Stichwort“): own = Wort mit „liste“, ist ohne anderen Titel selbst der Titel; drop = nur Stichwort;
   // shop = Titel, hinter dem direkt Dinge aufgezählt werden; intro = Einleitung, braucht einen Titel davor; did = Tätigkeit direkt vor den Dingen („folgende Sachen mitbringen Milch, …“), kein Eintrag; buy = Tätigkeit dahinter („Milch, Brot und Eier kaufen“); step = Reihenfolge (strong zählt auch ohne Titel davor)
@@ -123,6 +123,7 @@ const DE = {
   // Auftrag an die App („soll einen Reminder einrichten“, „stell mir eine Erinnerung“, „Task anlegen“): Verb und Hauptwort zusammen, nie im Titel. „Drucker einrichten“ bleibt ein Titel
   order: { lead: "du sollst|sollst du|sollst|er soll|soll|ich brauche|brauche|ich will|ich möchte|ich hätte gern|kannst du|könntest du|würdest du|richte|stelle?|setze?|mache?|lege?|erstelle?|erstell|füge?|gib", fill: "mir|uns|bitte|mal|noch|jetzt|dann|ein|eine|einen|einer|nen|ne|neue|neuen|neuer|neues",
     task: "reminder|remainder|rimeinder|remeinder|rimainder|erinnerung|task|aufgabe|todo|to-do", event: "termin|kalendereintrag", any: "eintrag", tail: "einrichten|erstellen|anlegen|setzen|stellen|hinzufügen|eintragen|machen|hinzu|ein|an" },
+  taskAlias: "(?:erstelle?|erstell|lege?|füge)\\s+(?:(?:mir|bitte|mal)\\s+)*(?:einen|nen|ein)\\s+(?:tag|test|tasks)(?!\\s+(?:für|zum|zur|über|von)(?![\\p{L}\\p{N}]))(?=\\s+\\S)", // „Task“ verhört als „Tag“ oder „Test“ („erstelle einen Test Sign in“, Protokoll 27.12.)
   // „… und trage das in Coding ein“, „pack es unter Sport“, „das kommt in Privat“, „in Coding eintragen“: Kalender bzw. Liste nur beim Namen. Ohne so ein Verb bleibt der Name im Titel („Vortrag in Coding“)
   into: { verb: "trage?|pack|packe|schreibe?|setze?|stecke?|speichere?|füge?|lege?|tue?|mache?|nimm|verschiebe?|sortiere?|ordne|(?:das|es|er|sie)\\s+(?:soll|sollte|kommt|gehört|muss)|(?:der|die)\\s+(?:termin|eintrag|aufgabe|task|erinnerung)\\s+(?:soll|sollte|kommt|gehört|muss)|soll|kommt|gehört",
     obj: "das|es|ihn|sie|dies|den|die|der|diese[ns]?|termin|eintrag|aufgabe|task|reminder|erinnerung|ganze|bitte|mal|dann|noch|auch|direkt|gleich", prep: "in|unter|bei|zu|zum|nach|auf", tail: "ein|rein|hinein|hinzu|ab|dazu|eintragen|reinpacken|packen|reinschreiben|speichern|eingetragen werden|gespeichert werden|rein bitte|ein bitte|bitte", inf: "eintragen|reintragen|reinpacken|reinschreiben|einsortieren|abspeichern|ablegen|eintragen bitte" },
@@ -135,7 +136,7 @@ const DE = {
   inner: ["zu"], // auch mitten im Titel weg („Brot zu kaufen“ → „Brot kaufen“)
   // Korrektur: was danach kommt, ersetzt das passende Feld; „nicht X, sondern Y“ und „Y statt X“ streichen X
   cmdSave: "okay speichern|ok speichern|okay dann speichern|dann speichern|jetzt speichern|bitte speichern|speichern bitte|und speichern|so speichern|so passt das speichern|passt speichern|fertig speichern|gut speichern|alles klar speichern|speichern|speicher das|speichere das|speicher das ab|speichere das ab|speicher ab|speichere ab|abspeichern|eintrag speichern|termin speichern|task speichern|aufgabe speichern|den eintrag speichern|den termin speichern|speicher es|speichere es|trag das ein|trag es ein|trag ihn ein|eintragen bitte|ich bestätige|leg das an|leg es an|anlegen bitte|passt so|das wars|das war's|das ist alles",
-  cmdDrop: "verwerfen|verwirf das|verwirf es|verwirf|eintrag verwerfen|termin verwerfen|alles verwerfen|lösch das|lösche das|lösch es|lösche es|lösch den eintrag|lösche den eintrag|eintrag löschen|termin löschen|task löschen|alles löschen|abbrechen bitte|okay abbrechen|ok abbrechen|dann abbrechen|vergiss es|vergiss das|vergiss den eintrag|nicht speichern|bitte nicht speichern|doch nicht speichern|doch nicht|nein doch nicht|lass es|lass das|lass gut sein|weg damit|schmeiß das weg|schmeiß weg|neu anfangen|noch mal von vorne|nochmal von vorne|von vorne",
+  cmdDrop: "(?:löschen[\\s,.]+)+löschen|verwerfen|verwirf das|verwirf es|verwirf|eintrag verwerfen|termin verwerfen|alles verwerfen|lösch das|lösche das|lösch es|lösche es|lösch den eintrag|lösche den eintrag|eintrag löschen|termin löschen|task löschen|alles löschen|abbrechen bitte|okay abbrechen|ok abbrechen|dann abbrechen|vergiss es|vergiss das|vergiss den eintrag|nicht speichern|bitte nicht speichern|doch nicht speichern|doch nicht|nein doch nicht|lass es|lass das|lass gut sein|weg damit|schmeiß das weg|schmeiß weg|neu anfangen|noch mal von vorne|nochmal von vorne|von vorne",
   corr: "ich sagte doch|ich sagte|ich hab gesagt|ich habe gesagt|sie sagte|ich meinte|ich meine|ich wollte sagen|ich korrigiere|korrigiere|korrektur|nein nein|nein|nee|ne doch|doch lieber|lieber doch|besser gesagt|genauer gesagt|vielmehr|beziehungsweise|bzw|das war falsch|das ist falsch|falsch|stimmt nicht|das stimmt nicht|quatsch|sorry|entschuldigung|verzeihung|ach nein|äh nein|oh nein|halt|stopp|moment|warte|gemeint war|gemeint ist|richtig ist|es muss heißen|muss heißen|es heißt|streich das|vergiss das|ich verbessere|verbesserung|ach so nein|also doch|das heißt|oder besser|oder nein|oder doch|oder nicht",
   not: "nicht|kein|keine|keinen", but: "sondern", neg: "kein|keine|keinen|nicht",
   allDay: "ganztägig|ganztags|den ganzen tag", nextWeek: "nächste woche|kommende woche|nächster woche",
@@ -313,7 +314,7 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
   const pos = (m, i) => { const at = m[0].lastIndexOf(m[i]); return [at, at + m[i].length]; };
 
   // Zeilen der Notiz: „Subtask“ (und Verwandte) oder „Enter“ beginnt eine neue mit Strich. a = Anfang im Text; liefert die Stücke für die Pillen und den Text vor dem ersten Subtask
-  const lines = [], MARK = `${B}(?:(?:${W.subLead})\\s+)*(?:(${W.sub})|(${W.newline}))${E}[\\s:,.;]*`;
+  const lines = [], MARK = `${B}(?:(?:${W.subLead})\\s+)*(?:(${W.sub})|(${W.newline})${W.enum?.strong ? `|(?:${W.enum.strong})` : ""})${E}[\\s:,.;]*`;
   const cutLines = (a, end) => {
     const marks = [...low.slice(a, end).matchAll(re(MARK))], parts = [], head = marks[0]?.index ?? end - a;
     let before = src.slice(a, a + head).replace(/[\s,.;:]+$/, "");
@@ -378,6 +379,7 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
     each(`${B}${and}(?:(?:bitte|please|dann|then)\\s+)?(?:${I.verb})\\s+(?:(?:${I.obj})\\s+)*${to}${N}(\\s+(?:${I.tail})${E})?`, take);
     if (I.inf) each(`${B}${and}(?:(?:das|es|bitte)\\s+)*${to}${N}(\\s+(?:${I.inf})${E})`, take);
   }
+  if (W.taskAlias) each(`${B}(?:${W.taskAlias})`, m => { kind = f.type = "task"; return [[0, m[0].length, "kind"]]; });
   if (W.order) {
     const O = W.order, noun = `(${O.task}|${O.event}|${O.any})${E}`, fill = `(?:(?:${O.fill})\\s+)*`, is = (k, w) => re(`^(?:${k})$`, "iu").test(w);
     const take = m => {
@@ -426,6 +428,10 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
     return [[0, m[0].length, "rep"]];
   });
   if (Object.keys(W.repWord).length) each(`${B}(${alt(W.repWord)})${E}(?:\\s+(?:${W.repTail || "\\0"})${E})?`, m => { f.rep = W.repWord[m[1]]; return [[0, m[0].length, "rep"]]; });
+  if (W.repPre && f.rep) for (const [a, b, g] of [...claims]) if (g === "rep") { // „der sich“ davor und „wiederholt“ dahinter gehören dazu, nicht in den Titel
+    const x = re(`${B}(?:${W.repPre})\\s+$`, "iu").exec(low.slice(0, a)), z = re(`^\\s+(?:${W.repTail})${E}`, "iu").exec(low.slice(b));
+    if (x && free(x.index, a)) claim(x.index, a, "kind"); if (z && free(b, b + z[0].length)) claim(b, b + z[0].length, "kind");
+  }
   if (W.allDay) each(`${B}(?:${W.allDay})${E}`, m => { f.allDay = true; return [[0, m[0].length, "when"]]; });
   if (W.nextWeek) each(`${B}(?:${W.nextWeek})${E}`, m => { f.date ??= isoDay(nextWd(today, 1, false)); return [[0, m[0].length, "when"]]; }); // Montag der nächsten Woche, ein Wochentag danach gilt
   // Datum: heute/morgen, „am Freitag“, „am 24. Dezember“, „am 24.12.“, „in 3 Tagen“
@@ -668,11 +674,13 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
   }
   // Ort (nur bei Terminen sinnvoll; Tasks haben keinen): „bei Doktor Weber, Hauptstraße 12“ bis zum nächsten erkannten Stück
   const isTask = () => kind === "task";
+  if (W.listIn) each(`${B}(?:${W.listIn})[\\s.,]*$`, m => [[0, m[0].length, "kind"]]); // „… in der Liste“, Satz endet vor dem Namen
   const streetRe = W.street ? `(?:[\\p{L}-]*\\s?(?:${W.street})\\.?)` : null, isStreet = v => !!streetRe && re(`^${streetRe}(?:\\s+\\d+\\s?[a-z]?)?${E}`, "iu").test(v.trim());
   if (!isTask()) each(`${B}(${W.place})\\s+`, m => {
     const a = m.index + m[0].length;
     const next = Math.min(src.length, ...claims.filter(([x]) => x >= a).map(([x]) => x));
     let val = src.slice(a, next);
+    if (re(`^(?:(?:der|die|das|the)\\s+)?(?:${[W.titleKw, "liste", "list", "kalender", "calendar"].filter(Boolean).join("|")})${E}`, "iu").test(val)) return /^(?:liste|list|kalender|calendar)(?:\s+\S+)?$/i.test(val.trim()) ? [[0, m[0].length + val.length, "kind"]] : false; // „… an der Titel ist …“, „im Kalender Xyz“ mit unbekanntem Namen: kein Ort
     const first = val.trim()[0] || "";
     if ((lang === "de" || lang === "en") && !/[\p{Lu}\d]/u.test(first) && !isStreet(val)) return false; // Ort beginnt groß, mit Ziffer oder ist eine Straße („bei Edeka“, „in der burgsdorfstraße 2“, nicht „bei schönem Wetter“)
     val = val.replace(/[\s,.;:]+$/, "");
@@ -713,7 +721,7 @@ function parseOne(text, { today = new Date(), lang = LANG, cals = [], lists = []
     let lo = 0, hi = wl.length;
     while (lo < hi && fill(wl[lo][0]) && (W.edgeOnly.includes(wl[lo][0].toLowerCase()) || !W.edgeOnly.length || true)) lo++;
     const dangling = w => W.place.split("|").includes(w.toLowerCase()); // „… bei“ am Ende (Satz noch nicht fertig gesprochen): kein Titel
-    while (hi > lo && (fill(wl[hi - 1][0]) || dangling(wl[hi - 1][0]))) hi--;
+    while (hi > lo && (fill(wl[hi - 1][0]) || dangling(wl[hi - 1][0])) && !(/^in$/i.test(wl[hi - 1][0]) && /^(sign|log|check)$/i.test(wl[hi - 2]?.[0] || ""))) hi--; // „Sign in“ ist ein Titel
     const keep = new Set(wl.slice(lo, hi).filter(w => !(W.inner.includes(w[0].toLowerCase()) || (fill(w[0]) && !W.edgeOnly.includes(w[0].toLowerCase())))));
     words.forEach(w => {
       const g = keep.has(w) ? "title" : isWord(w) ? "kind" : "";

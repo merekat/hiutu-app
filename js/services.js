@@ -1,10 +1,12 @@
 // Integrationen (Einstellungen › Automatismen): welche Dienste es gibt und welche gewählt sind. Ab Werk ist keiner gewählt.
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Schicht: direkt über store, keine Oberfläche. Neuer Dienst: Eintrag hier, Seite "svc-{id}" und Zeile in settings.js; sein Modul fragt serviceOn, bevor es etwas abruft oder zeigt.
+import { T } from "i18n";
 import { getSetting, setSetting } from "store";
 // had: Einstellungen, an denen man eine Einrichtung aus der Zeit vor der Auswahl erkennt (der Dienst gilt dann als gewählt)
 // not: Dienste, die sich nicht zusammen verwenden lassen (gilt in beide Richtungen): Einschalten schaltet sie aus
 export const SERVICES = [
+  { id: "ical", name: T("Kalender-Abos"), had: [], not: [] },
   { id: "teamup", name: "Teamup", had: ["teamupUrl", "teamupStudio"], not: [] },
   { id: "btwb", name: "Beyond the Whiteboard", had: ["btwbKey"], not: [] }
 ];

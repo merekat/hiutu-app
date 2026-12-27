@@ -3,6 +3,7 @@
 // Schicht: direkt über core, importiert nur store (keine Oberfläche). Wer nach einem Abruf neu zeichnen will, meldet sich mit onFeed an (start.js).
 // Die Adresse ist ein Geheimnis: sie liegt nur in den Einstellungen (settings-v1, "teamupUrl") dieses Browsers, nie im Code.
 import { T } from "i18n";
+import { fetchIcal, parseIcal } from "ical";
 import { bumpData, getSetting } from "store";
 import { kept, serviceOn } from "services";
 
@@ -17,34 +18,8 @@ export const FEED_CAL = "Sport";
 export const TEAMUP_STUDIO = ""; // ohne Vorgabe: Adresse des Stundenplans in den Einstellungen (teamupStudio), z. B. https://goteamup.com/p/…/c/schedule
 export const teamupLink = (uid, day) => { const id = /^e?(\d+)$/.exec(uid || "")?.[1], base = String(getSetting("teamupStudio", TEAMUP_STUDIO)).trim(); return id && /^https?:\/\/\S+$/i.test(base) ? `${base}?e=${id}&date=${day}` : undefined; };
 
-// iCal-Text -> [{ uid, title, s, e, loc, allDay }] (s/e in ms). Zeiten mit Z sind UTC, ohne Z lokale Zeit (TZID wird nicht ausgewertet: Teamup liefert UTC).
-export function parseIcs(text) {
-  const lines = String(text).replace(/\r\n?/g, "\n").replace(/\n[ \t]/g, "").split("\n"); // gefaltete Zeilen zusammenfügen
-  const out = [];
-  let cur = null;
-  const unesc = v => v.replace(/\\([nN,;\\])/g, (_, c) => c.toLowerCase() === "n" ? "\n" : c);
-  const date = v => {
-    let m = /^(\d{4})(\d\d)(\d\d)$/.exec(v);
-    if (m) return { t: new Date(+m[1], m[2] - 1, +m[3]).getTime(), allDay: true };
-    m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)?(Z)?$/.exec(v);
-    if (!m) return null;
-    const a = [+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)];
-    return { t: m[7] ? Date.UTC(...a) : new Date(...a).getTime() };
-  };
-  for (const line of lines) {
-    if (line === "BEGIN:VEVENT") { cur = {}; continue; }
-    if (line === "END:VEVENT") { if (cur && cur.s != null) out.push({ uid: cur.uid || "", title: cur.title || "", s: cur.s, e: cur.e ?? cur.s + 36e5, loc: cur.loc || "", allDay: !!cur.allDay }); cur = null; continue; }
-    if (!cur) continue;
-    const i = line.indexOf(":"); if (i < 0) continue;
-    const name = line.slice(0, i).split(";")[0].toUpperCase(), val = line.slice(i + 1);
-    if (name === "UID") cur.uid = val;
-    else if (name === "SUMMARY") cur.title = unesc(val).trim();
-    else if (name === "LOCATION") cur.loc = unesc(val).trim();
-    else if (name === "DTSTART") { const d = date(val); if (d) { cur.s = d.t; cur.allDay = d.allDay; } }
-    else if (name === "DTEND") { const d = date(val); if (d) cur.e = d.t; }
-  }
-  return out;
-}
+// iCal-Text -> [{ uid, title, s, e, loc, allDay }] (s/e in ms). Gelesen wird wie bei jeder Kalenderdatei (ical.js).
+export const parseIcs = text => parseIcal(text).map(x => ({ uid: x.uid, title: x.title, s: x.s.getTime(), e: x.e.getTime(), loc: x.loc, allDay: !!x.allDay }));
 
 // Aktueller Stand der Anmeldungen (Zwischenspeicher in localStorage, damit auch offline etwas da ist). Zuweisung nur über setFeed.
 export let FEED = [];
@@ -83,6 +58,8 @@ const listeners = [];
 export const onFeed = fn => { listeners.push(fn); };
 export const feedStatus = () => status; // { at, ok, n } oder { at, ok: false, err }
 
+// Fehler von fetchIcal als Text
+export const icalError = m => /^status /.test(m) ? T("Antwort {0}", m.slice(7)) : m === "noical" ? T("Unter der Adresse liegt kein Kalender") : m === "net" ? T("nicht erreichbar") : m;
 // Feed abrufen (höchstens alle 5 Minuten, außer force). Bei Fehler bleibt der letzte Stand stehen.
 export function loadFeed(force = false) {
   const url = feedUrl();
@@ -92,15 +69,11 @@ export function loadFeed(force = false) {
   lastTry = Date.now();
   busy = (async () => {
     try {
-      const r = await fetch(url, { cache: "no-store" });
-      if (!r.ok) throw new Error(T("Antwort {0}", r.status));
-      const text = await r.text();
-      if (!/BEGIN:VCALENDAR/.test(text)) throw new Error("keine Kalenderdatei");
-      setFeed(parseIcs(text));
+      setFeed(parseIcs(await fetchIcal(url)));
       try { localStorage.setItem("teamup-feed", JSON.stringify(FEED)); } catch {}
       status = { at: Date.now(), ok: true, n: FEED.length };
     } catch (e) {
-      status = { at: Date.now(), ok: false, err: e instanceof TypeError ? T("nicht erreichbar") : e.message };
+      status = { at: Date.now(), ok: false, err: icalError(e.message) };
     } finally { busy = null; }
     listeners.forEach(fn => fn());
   })();

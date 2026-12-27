@@ -32,7 +32,7 @@ import org.json.JSONObject;
 
 // Abgleich im Hintergrund (Phase 5, Versuch): Android startet den Auftrag etwa alle 15 Minuten, auch wenn Hiutu zu ist. Er lädt die App in eine unsichtbare WebView
 // unter derselben Adresse wie die Hülle (https://localhost): gleicher Speicher, gleiche Anmeldung, gleiche Planung, keine doppelte Logik.
-// Capacitor selbst braucht eine Activity; darum ersetzt SHIM die zwei Plugins, die notify.js zum Planen braucht. Den Ablauf steuert js/background.js.
+// Capacitor selbst braucht eine Activity; darum ersetzt SHIM die zwei Plugins, die notify.js zum Planen braucht, und das HTTP für abonnierte Kalender (ical.js fetchIcal). Den Ablauf steuert js/background.js.
 public class SyncJob extends JobService {
     static final int JOB_ID = 5005;
     static final long PERIOD_MS = 15 * 60000L, LIMIT_MS = 90000L;
@@ -40,8 +40,10 @@ public class SyncJob extends JobService {
     static volatile boolean appVisible = false; // MainActivity: offen gleicht die App selbst ab
     private static SyncJob running;
 
-    private static final String SHIM = "if (location.origin === 'https://localhost' && window === top) { const ok = v => Promise.resolve(v), no = () => ok({}); window.Capacitor = { isNativePlatform: () => true, Plugins: {"
+    private static final String SHIM = "if (location.origin === 'https://localhost' && window === top) { const ok = v => Promise.resolve(v), no = () => ok({}), wait = {}; let n = 0;"
+        + " window.hiutuHttp = (id, status, data) => { wait[id]({ status, data }); delete wait[id]; }; window.Capacitor = { isNativePlatform: () => true, Plugins: {"
         + " LocalNotifications: { checkPermissions: () => ok({ display: HiutuBg.granted() ? 'granted' : 'denied' }), requestPermissions: () => ok({ display: 'denied' }), getPending: () => ok({ notifications: [] }), cancel: no, schedule: no, createChannel: no, registerActionTypes: no, addListener: no },"
+        + " CapacitorHttp: { get: x => new Promise(r => { wait[++n] = r; HiutuBg.get(n, x.url); }) },"
         + " TaskAlarms: { schedule: x => { HiutuBg.schedule(JSON.stringify(x)); return ok({}); }, widget: x => { HiutuBg.widget(JSON.stringify(x)); return ok({}); }, takeQueue: () => ok({ actions: JSON.parse(HiutuBg.takeQueue()) }) } } }; }";
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -146,6 +148,27 @@ public class SyncJob extends JobService {
         @JavascriptInterface public void widget(String json) {
             if (params == null) return;
             try { AgendaWidget.accept(SyncJob.this, new JSONObject(json)); } catch (Exception e) { android.util.Log.w("HiutuSync", e); }
+        }
+        // Adresse ohne CORS lesen (abonnierte Kalender); status 0 = nicht erreichbar
+        @JavascriptInterface public void get(int id, String url) {
+            new Thread(() -> {
+                int status = 0; String text = "";
+                try {
+                    if (!url.startsWith("https://") && !url.startsWith("http://")) throw new java.io.IOException("Adresse");
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    c.setConnectTimeout(15000); c.setReadTimeout(20000);
+                    try {
+                        status = c.getResponseCode();
+                        if (status < 400) try (InputStream in = c.getInputStream()) {
+                            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(); byte[] b = new byte[16384];
+                            for (int n; (n = in.read(b)) > 0; ) { out.write(b, 0, n); if (out.size() > 20_000_000) throw new java.io.IOException("zu groß"); }
+                            text = out.toString("UTF-8");
+                        }
+                    } finally { c.disconnect(); }
+                } catch (Exception e) { status = 0; text = ""; }
+                String js = "hiutuHttp(" + id + "," + status + "," + JSONObject.quote(text).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")";
+                main.post(() -> { if (web != null) web.evaluateJavascript(js, null); });
+            }).start();
         }
         @JavascriptInterface public void done(String json) { finish(json); }
     }

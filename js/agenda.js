@@ -129,6 +129,20 @@ export function agSuggestions(day, n = 4, minBlock = 30) {
   }
   return out.sort((a, b) => a.start - b.start);
 }
+// Solange der Vorschlagsmodus läuft, bleiben die gezeigten Vorschläge stehen: Wer einen hinzufügt, behält die übrigen samt Uhrzeit. Erst wenn alle weg sind, kommen neue
+let agHeld = null;
+function agShown(day, n = 4, minBlock = 30) {
+  const key = [isoDay(day), n, minBlock].join("|"), nowD = new Date();
+  if (agHeld?.key === key) {
+    const cands = new Set(agCands().map(t => t.id)), slots = freeSlots(sameDay(day, nowD) ? nowD : new Date(day.getFullYear(), day.getMonth(), day.getDate(), T_START, 0));
+    const used = TASKS.filter(k => !k.done && k.time && k.due === isoDay(day)).map(k => mins(k.time));
+    const left = agHeld.list.filter(({ id, start }) => cands.has(id) && slots.some(([a, b]) => start >= a && start < b) && !used.some(u => Math.abs(u - start) < minBlock)); // Zeit vorbei oder inzwischen belegt: fällt weg
+    if (left.length) return left.map(({ id, start }) => ({ task: TASKS.find(t => t.id === id), start }));
+  }
+  const list = agSuggestions(day, n, minBlock);
+  agHeld = { key, list: list.map(({ task, start }) => ({ id: task.id, start })) };
+  return list;
+}
 function agSchedule(task, start) {
   const before = snap();
   Object.assign(task, { due: isoDay(agendaDay()), time: fmtMin(start), planned: true, carried: undefined });
@@ -156,7 +170,7 @@ export function agendaHTML(now) {
   const nm = now.getHours() * 60 + now.getMinutes();
   // Termine und Tasks mit Uhrzeit untereinander, nach Beginn sortiert; Tasks ohne Uhrzeit folgen am Ende
   const items = all.filter(e => !e.allDay && e.start).map(e => ({ e, s: mins(e.start), t: e.reminder ? mins(e.start) : mins(e.end), task: !!e.reminder }));
-  if (agMode) agSuggestions(day).forEach(({ task, start }) => items.push({ e: { title: task.title, calendar: "Tasks", start: fmtMin(start), end: fmtMin(start), reminder: true, allDay: false, day, icon: task.icon }, s: start, t: start, task: true, sugg: task }));
+  if (agMode) agShown(day).forEach(({ task, start }) => items.push({ e: { title: task.title, calendar: "Tasks", start: fmtMin(start), end: fmtMin(start), reminder: true, allDay: false, day, icon: task.icon }, s: start, t: start, task: true, sugg: task }));
   items.sort((a, b) => a.s - b.s || (a.task ? 1 : 0) - (b.task ? 1 : 0) || b.t - a.t); // bei gleichem Beginn: Termine vor Tasks, der längere (umfassende) Termin zuerst
   const nextIdx = isToday ? items.findIndex(it => it.s > nm && !it.sugg) : -1; // der nächste Eintrag
   // Verschachtelung wie im Plan: ein Termin, der während eines anderen beginnt, ist dessen Kind, auch wenn er über dessen Ende hinausragt (gleicher Beginn zählt nur, wenn der andere länger ist)
@@ -521,7 +535,7 @@ document.addEventListener("pointerdown", e => {
   let task = null, ev = null, occEv = null;
   if (chip.dataset.sugg) task = TASKS.find(t => t.id === chip.dataset.sugg);
   else if (chip.dataset.task) task = TASKS.find(t => t.id === chip.dataset.task);
-  else { const x = EVREFS[+chip.dataset.ev]; if (x && !x.allDay && x.start) { if (x.task) { task = x.task; occEv = x; } else ev = x; } }
+  else { const x = EVREFS[+chip.dataset.ev]; if (x && !x.allDay && x.start && !x.ro) { if (x.task) { task = x.task; occEv = x; } else ev = x; } }
   if (!task && !ev) return;
   const r = chip.getBoundingClientRect(), touch = e.pointerType === "touch";
   tp = { task, ev, occEv, dur: ev ? mins(ev.end) - mins(ev.start) : 0, chip, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, grabDx: e.clientX - r.left, grabDy: r.height / 2, w: r.width, h: r.height, active: false, touch };
@@ -544,7 +558,7 @@ document.addEventListener("pointerup", () => planDragEnd(true));
 document.addEventListener("pointercancel", () => planDragEnd(false));
 document.addEventListener("touchmove", e => { if (tp?.active && e.cancelable) e.preventDefault(); }, { passive: false });
 // Rechtsklick während des Ziehens bricht ab (wie Esc); wie im Plan fangen alle drei Ereignisse die zweite Maustaste ab
-const planRight = () => { if (tp?.active) { blockContext(800); planDragEnd(false); return true; } return false; };
+export const planRight = () => { if (tp?.active) { blockContext(800); planDragEnd(false); return true; } return false; };
 document.addEventListener("pointerdown", e => { if (e.button === 2) planRight(); }, true);
 document.addEventListener("pointermove", e => { if (e.buttons & 2) planRight(); }, true);
 document.addEventListener("mousedown", e => { if (e.button === 2) planRight(); }, true);
@@ -553,7 +567,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && tp?.active
 
 // ---------- Platz 3 der Leiste in der Agenda: Tasks einfügen = Vorschläge in der Zeitleiste ein-/ausblenden ----------
 function agSetMode(on) {
-  agMode = on;
+  agMode = on; agHeld = null;
   const fromGrid = false; // Vorschläge gibt es in Liste und Raster: 2 und 3 lassen sich kombinieren
   const b = document.getElementById("bar-agtasks");
   b.classList.toggle("is-active", on);
@@ -567,7 +581,7 @@ document.getElementById("bar-agtasks").addEventListener("click", () => agSetMode
 // Der Tipp selbst geht normal weiter (Karte öffnen, Reiter wechseln …).
 document.addEventListener("click", e => {
   if (!agMode || sheetOpen || detailOpen || panelOpen || searchOpen || monthOpen || Date.now() < suppressClickUntil) return;
-  if (e.target.closest(".a-sadd, .g-event.is-sugg, #bar-agtasks")) return;
+  if (e.target.closest(".a-sadd, .g-event.is-sugg, #bar-agtasks, .undo")) return; // „Rückgängig“ holt den Vorschlag zurück, die übrigen bleiben
   setTimeout(() => { if (agMode) agSetMode(false); }, 0); // erst danach: der Tipp selbst wirkt normal weiter (z. B. öffnet der gerade eingeplante Task seine Details)
 }, true);
 document.addEventListener("keydown", e => { // Esc beendet den Vorschlagsmodus (nachrangig: offene Fenster und Ziehen schließen zuerst)
@@ -604,7 +618,7 @@ export function agGridAfter() {
   if (agMode) { // Vorschläge (Platz 3) auch im Raster: gestrichelte Pillen an ihrer Uhrzeit; Tipp übernimmt, Ziehen verschiebt, Kreuz verwirft
     const col = g.querySelector(".g-col"), pxMin = g.querySelector(".g-body").getBoundingClientRect().height / SPAN;
     const block = Math.max(30, Math.ceil(32 / Math.max(pxMin, .1) / 15) * 15); // Pillenhöhe samt Luft in Minuten: Vorschläge überdecken sich nicht
-    agSuggestions(agendaDay(), 4, block).forEach(({ task, start }) => {
+    agShown(agendaDay(), 4, block).forEach(({ task, start }) => {
       const el = Object.assign(document.createElement("div"), { className: "g-event is-reminder has-ico is-sugg" + (task.important ? " is-imp" : ""), innerHTML: `<i class="ico">${iconHTML(task.icon || iconFor({ calendar: "Tasks", title: task.title }))}</i><span class="txt">${esc(task.title)}</span><button type="button" class="a-sadd">${T("Hinzufügen")}</button>` });
       Object.assign(el.dataset, { sugg: task.id, s: start, cal: "Tasks" });
       el.style.top = pct(start) + "%";

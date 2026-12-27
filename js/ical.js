@@ -1,6 +1,6 @@
 // iCal-Import (.ics, auch das ältere vCalendar .vcs): Datei lesen und in Einträge der App umsetzen
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
-// Reine Funktionen ohne Oberfläche und ohne Imports. Vorschau und Eintragen: icsin.js.
+// Ohne Oberfläche und ohne Imports. Vorschau und Eintragen: icsin.js; abonnierte Adressen: abo.js; Anmeldungen aus Teamup: teamup.js.
 const pad = n => String(n).padStart(2, "0");
 const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -8,8 +8,25 @@ const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const WD = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
-// Uhrzeit einer Zeitzone (TZID wie „Europe/London“) als Zeitpunkt; unbekannte Namen (Outlook: „W. Europe Standard Time“) gelten als lokale Zeit
+// Kalender unter einer Adresse abrufen (Text). Fremde Adressen darf nur die Android-Hülle lesen (natives HTTP), im Browser sperren Google, Microsoft und Apple (CORS).
+// Fehler: "net" (nicht erreichbar oder gesperrt), "status 404", "noical" (kein Kalender)
+export async function fetchIcal(url) {
+  const H = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.CapacitorHttp;
+  let status, text;
+  try {
+    if (H) { const r = await H.get({ url, responseType: "text", connectTimeout: 15000, readTimeout: 20000 }); status = r.status; text = String(r.data || ""); }
+    else { const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20000) }); status = r.status; text = await r.text(); }
+  } catch { throw new Error("net"); }
+  if (!(status >= 200 && status < 300)) throw new Error(status ? "status " + status : "net");
+  if (!looksIcal(text)) throw new Error("noical");
+  return text;
+}
+
+// Zeitzonennamen von Windows (Outlook schreibt „W. Europe Standard Time“ statt „Europe/Berlin“)
+const WIN_TZ = { "W. Europe": "Europe/Berlin", "Central Europe": "Europe/Budapest", "Central European": "Europe/Warsaw", "Romance": "Europe/Paris", "GMT": "Europe/London", "Greenwich": "Atlantic/Reykjavik", "E. Europe": "Europe/Chisinau", "FLE": "Europe/Kiev", "GTB": "Europe/Bucharest", "Turkey": "Europe/Istanbul", "Russian": "Europe/Moscow", "Israel": "Asia/Jerusalem", "Egypt": "Africa/Cairo", "South Africa": "Africa/Johannesburg", "Arabian": "Asia/Dubai", "Arab": "Asia/Riyadh", "India": "Asia/Kolkata", "SE Asia": "Asia/Bangkok", "Singapore": "Asia/Singapore", "China": "Asia/Shanghai", "Tokyo": "Asia/Tokyo", "Korea": "Asia/Seoul", "AUS Eastern": "Australia/Sydney", "New Zealand": "Pacific/Auckland", "Eastern": "America/New_York", "US Eastern": "America/Indianapolis", "Central": "America/Chicago", "Mountain": "America/Denver", "US Mountain": "America/Phoenix", "Pacific": "America/Los_Angeles", "Alaskan": "America/Anchorage", "Hawaiian": "Pacific/Honolulu", "Atlantic": "America/Halifax", "E. South America": "America/Sao_Paulo", "Argentina": "America/Buenos_Aires" };
+// Uhrzeit einer Zeitzone (TZID wie „Europe/London“) als Zeitpunkt; unbekannte Namen gelten als lokale Zeit
 function inZone(a, tz) {
+  tz = WIN_TZ[tz.replace(/ Standard Time$/, "")] || tz;
   try {
     const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
     const off = t => { const p = Object.fromEntries(f.formatToParts(new Date(t)).map(x => [x.type, +x.value])); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - t; };

@@ -1,6 +1,7 @@
 // Abgleich im Hintergrund (nur Android-Hülle, App zu): SyncJob.java lädt die App unsichtbar, hier steht der Ablauf
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
-// Erst der Stand vom Server und der Teamup-Feed, dann planen: Mit altem Stand würde der Job richtige Alarme durch veraltete ersetzen.
+// Erst der Stand vom Server und die Feeds (Teamup, abonnierte Kalender), dann planen: Mit altem Stand würde der Job richtige Alarme durch veraltete ersetzen.
+import { loadSubs } from "abo";
 import { dbStatus, dbWritten } from "db";
 import { planAlarms } from "notify";
 import { feedStatus, loadFeed } from "teamup";
@@ -12,7 +13,7 @@ async function run() {
   while (d.linked && d.state === "loading") { await wait(100); d = dbStatus(); }
   out.db = d.linked ? d.state : "ohne Konto"; out.sync = at();
   if (d.linked && d.state !== "in") return { ...out, res: "nicht abgeglichen", err: d.error };
-  await loadFeed();
+  await Promise.all([loadFeed(), loadSubs()]);
   out.feed = feedStatus()?.ok ?? null;
   await wait(1500); // Aufträge aus den Knöpfen (notify.js, 1,2 s) und neue Einträge aus dem Feed; geänderte Einstellungen laden die Seite vorher neu, dann beginnt der Ablauf von vorn
   out.n = await planAlarms(true); out.plan = at();

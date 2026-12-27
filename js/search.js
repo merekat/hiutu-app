@@ -82,7 +82,7 @@ export function buildSearchIndex() {
       return;
     }
     // Wiederkehrende Aufgabe: nur das nächste Vorkommen (das erste, die Wochen laufen aufsteigend; eine offene Aufgabe hat keine Vorkommen vor ihrer Fälligkeit). Termine: jedes Vorkommen
-    const k = e.task ? e.task : e.extra ? `${EXTRA.indexOf(e.extra)}|${e.occ}` : `${e.title}|${isoDay(e.day)}|${e.start}`;
+    const k = e.task ? e.task : e.extra && !e.ro ? `${EXTRA.indexOf(e.extra)}|${e.occ}` : `${e.title}|${e.occ || isoDay(e.day)}|${e.start}`;
     if (seen.has(k)) return;
     seen.add(k);
     // Titel: Teilstring irgendwo; Kalender und Ort: nur am Wortanfang (sonst trifft "u" jede "Erinnerung")

@@ -35,6 +35,7 @@ import {
   restoreSnap,
   undoList,
   saveExtra,
+  saveTasks,
   setPattern,
   setTasks,
   snap,
@@ -50,7 +51,7 @@ import { cutTime, detailOpen, leadText, openDetail, sameEntries, taskEvent } fro
 import { wheelHTML } from "wheel";
 import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, signedUp, takeActions } from "notify";
 import { dnd, fingerLift, resizeGrip, nearestCol, moveEvent, moveTask, nightMove } from "dnd";
-import { agendaDay, agSuggestions, nestParents } from "agenda";
+import { agendaDay, agSuggestions, nestParents, tp } from "agenda";
 import { freeSlots } from "panels";
 import { icalEntries, parseIcal } from "ical";
 import { openIcs, previewRows } from "icsin";
@@ -69,6 +70,7 @@ import { fixNames, guessVoice, mergeVoice, parseVoice, phonetic, voiceLang } fro
 import { CORPUS } from "voice-corpus";
 import { dictateText, endDictation, startDictation } from "dictate";
 import { kept, serviceOn, serviceRivals, setService } from "services";
+import { addSub, cleanUrl, loadSubs, provider, removeSub, storeIcal, subEntries, subInfo, subList, subName } from "abo";
 import { classKind, FEED, feedUrl, loadClasses, parseIcs, setClassesDay, setFeed, teamupAppUrl } from "teamup";
 import { forSex, hasClass, noClass, tuSlot } from "wod";
 import { appTarget } from "applinks";
@@ -1038,6 +1040,32 @@ async function uiTests() {
     const x = mk(tk, l1), y = mk(tk, l2), got = agSuggestions(d, 12), at = t => got.find(g => g.task === t)?.start;
     if (at(x) == null || at(y) == null || gap(at(y)) !== 0) throw new Error(`x ${at(x)}, y ${at(y)}, eingeplant ${p}`);
   }));
+  await step("Agenda-Vorschläge: nach dem Hinzufügen bleiben die übrigen stehen, neue erst, wenn alle weg sind", async () => {
+    const before = snap(), [l1] = freeLists(), btn = document.getElementById("bar-agtasks"), grid = document.getElementById("bar-aggrid");
+    const shown = () => [...document.querySelectorAll(".a-card.is-sugg, .g-event.is-sugg")].map(x => x.dataset.sugg + "@" + x.dataset.s);
+    const add = async i => { document.querySelectorAll(".a-card.is-sugg .a-sadd, .g-event.is-sugg .a-sadd")[i].click(); await sleep(420); };
+    try {
+      setTasks(Array.from({ length: 7 }, (_, i) => ({ id: "th" + i, title: "Halten " + i, done: false, list: l1, important: true }))); saveTasks();
+      for (const raster of [false, true]) {
+        show("today", 0, true); await sleep(450);
+        document.querySelectorAll(".a-strip")[2].children[1].click(); await sleep(450); // ein Tag der nächsten Woche: hängt nicht an der Uhrzeit
+        if (raster) { grid.click(); await sleep(450); }
+        btn.click(); await sleep(60);
+        const first = shown();
+        if (first.length < 3) throw new Error((raster ? "Raster" : "Liste") + ": nur " + first.length + " Vorschläge");
+        await add(1);
+        const rest = first.filter((_, i) => i !== 1);
+        if (shown().join() !== rest.join()) throw new Error((raster ? "Raster" : "Liste") + ": " + first + " -> " + shown());
+        [...document.querySelectorAll(".undo:not(.is-note) button")].pop().click(); await sleep(420);
+        if (shown().join() !== first.join()) throw new Error("Rückgängig: " + shown());
+        if (raster) { btn.click(); await sleep(60); continue; }
+        for (let n = first.length; n; n--) await add(0);
+        if (!shown().length || shown().some(x => first.includes(x))) throw new Error("danach keine neuen: " + shown());
+        btn.click(); await sleep(60);
+        setTasks(TASKS.map(t => ({ ...t, due: undefined, time: undefined, planned: undefined }))); saveTasks();
+      }
+    } finally { restoreSnap(before); show("week", 0, true); }
+  });
   await step("Tagesüberblick und Abendrückblick: nur eingeschaltet, abends nur mit offenen Tasks; „Morgen erledigen“ verschiebt einmalige", () => {
     const keys = ["digestDay", "digestEve", "digestDayAt", "digestEveAt"], was = keys.map(k => getSetting(k, undefined));
     const d = new Date(); d.setDate(d.getDate() + 3); const iso = isoDay(d), next = isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
@@ -1466,6 +1494,69 @@ async function uiTests() {
     for (let i = EXTRA.length - 1; i >= 0; i--) if (EXTRA[i].title === "Ziehtest") EXTRA.splice(i, 1);
     saveExtra(); show("week", 0, true);
   });
+  await step("Kalender-Abos: Adressen, Anzeige nur lesbar, keine Doppel, Änderungen und Absagen kommen an", async () => {
+    const before = snap(), keep = ["subs", "svc-ical"].map(k => getSetting(k, undefined)), real = window.fetch, day = addDays(mondayOf(new Date()), 9), d = isoDay(day).replaceAll("-", ""), at = (t, w = day) => eventsForWeek(mondayOf(w)).filter(e => e.title === t);
+    const ics = (...ev) => "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Verein\r\n" + ev.map(([uid, title, a, b, more = ""]) => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:${a}\r\nDTEND:${b}\r\nSUMMARY:${title}\r\n${more}END:VEVENT\r\n`).join("") + "END:VCALENDAR";
+    const alarm = "BEGIN:VALARM\r\nTRIGGER:-PT30M\r\nEND:VALARM\r\n", err = async p => { try { await p; return "kein Fehler"; } catch (e) { return e.message; } };
+    let body = ics(["u1", "Abotermin", d + "T100000", d + "T110000", alarm], ["u2", "Schon da", d + "T140000", d + "T150000"], ["u3", "Aboserie", d + "T080000", d + "T083000", "RRULE:FREQ=WEEKLY\r\n"]), url = "";
+    try {
+      const urls = [" webcal://p1-caldav.icloud.com/published/2/abc ", "https://outlook.office365.com/owa/calendar/x@y/z/calendar.html", "calendar.google.com", "https://calendar.google.com/calendar/ical/a/private-b/basic.ics"].map(cleanUrl);
+      if (urls.join() !== "https://p1-caldav.icloud.com/published/2/abc,https://outlook.office365.com/owa/calendar/x@y/z/calendar.ics,,https://calendar.google.com/calendar/ical/a/private-b/basic.ics" || urls.map(provider).join() !== "iCloud,Outlook,,Google") throw new Error("Adressen: " + urls);
+      setSetting("subs", []); setSetting("svc-ical", true);
+      window.fetch = async u => { url = String(u); if (body === null) throw new TypeError("x"); return new Response(body, { status: body === "404" ? 404 : 200 }); };
+      EXTRA.push({ title: "schon da", calendar: "Privat", date: isoDay(day), start: "14:00", end: "15:00" }); saveExtra();
+      const s = await addSub("webcal://verein.example/kal.ics", "Arbeit");
+      if (url !== "https://verein.example/kal.ics" || subName(s) !== "Verein" || subInfo(s).n !== 3) throw new Error("Abo: " + url + " " + subName(s) + " " + subInfo(s).n);
+      const e = at("Abotermin")[0];
+      if (!e?.ro || e.calendar !== "Arbeit" || e.start !== "10:00" || e.notify !== undefined) throw new Error("Termin: " + JSON.stringify(e));
+      if (at("Schon da").length || at("schon da").length !== 1) throw new Error("doppelt");
+      if (at("Aboserie", addDays(day, 14)).length !== 1) throw new Error("Serie fehlt");
+      setSetting("subs", [{ ...subList()[0], notify: true }]); if (at("Abotermin")[0].notify !== 30) throw new Error("Erinnerung");
+      const n = EXTRA.length; moveEvent(e, day, 600 + 60); if (EXTRA.length !== n || at("Abotermin")[0].start !== "10:00") throw new Error("ließ sich verschieben");
+      openDetail(e, true); const box = document.querySelector(".detail"); if (box.querySelector(".dt-edit, .dt-del") || !box.textContent.includes("Verein")) throw new Error("Details"); closeLayers();
+      if (await err(addSub("https://verein.example/kal.ics", "Arbeit")) !== "twice" || await err(addSub("kein link", "Arbeit")) !== "url") throw new Error("falsche Adressen angenommen");
+      body = ics(["u1", "Abotermin", d + "T120000", d + "T130000"], ["u3", "Aboserie", d + "T080000", d + "T083000", "RRULE:FREQ=WEEKLY\r\nEXDATE:" + d + "T080000\r\n"]);
+      await loadSubs(true); if (at("Abotermin").map(x => x.start).join() !== "12:00" || at("Aboserie").length) throw new Error("Änderung kam nicht an");
+      const v = localStorage.getItem("ical-cache"); await loadSubs(true); if (localStorage.getItem("ical-cache") !== v) throw new Error("schreibt ohne Änderung");
+      for (body of [null, "404", "<html>"]) { await loadSubs(true); if (at("Abotermin").length !== 1 || subInfo(s).status.ok) throw new Error("Fehler löscht den Stand"); }
+      if (await err(addSub("https://andere.example/a.ics", "Arbeit")) !== "noical") throw new Error("HTML angenommen");
+      body = null; const b2 = await addSub("https://gesperrt.example/a.ics", "Arbeit"); if (subInfo(b2).n !== null || subList().length !== 2) throw new Error("im Browser gesperrt: nicht abonniert"); // die Handy-App holt es
+      storeIcal(b2.id, ics(["v1", "Vom Handy", d + "T160000", d + "T170000"])); if (at("Vom Handy").length !== 1) throw new Error("Abgleich zeigt nichts");
+      const back = removeSub(s.id); if (at("Abotermin").length) throw new Error("entfernt, aber noch da"); back(); if (at("Abotermin").length !== 1) throw new Error("Rückgängig");
+      setSetting("svc-ical", false); if (subEntries().length || at("Abotermin").length) throw new Error("ausgeschaltet, aber noch da");
+    } finally { window.fetch = real; subList().forEach(s => removeSub(s.id)); ["subs", "svc-ical"].forEach((k, i) => setSetting(k, keep[i])); restoreSnap(before); show("week", 0, true); }
+  });
+  await step("Kein Kurs zur Uhrzeit: Tipp auf eine Kurszeit verschiebt und schließt die Details", async () => {
+    const before = snap(), day = addDays(mondayOf(new Date()), 1), at = () => EXTRA.find(x => x.title === "Kurstest")?.start;
+    try {
+      EXTRA.push({ title: "Kurstest", calendar: "Privat", date: isoDay(day), start: "12:00", end: "13:00" }); saveExtra(); show("week", 0, true);
+      openDetail(EVREFS.find(x => x.title === "Kurstest"), true);
+      document.querySelector(".detail").insertAdjacentHTML("beforeend", '<button class="tu-alt" data-at="17:15"></button>');
+      await sleep(450); click(".detail .tu-alt"); await sleep(400);
+      if (detailOpen || at() !== "17:15") throw new Error("offen " + detailOpen + ", Beginn " + at());
+      [...document.querySelectorAll(".undo:not(.is-note) button")].pop().click(); await sleep(100);
+      if (at() !== "12:00") throw new Error("Rückgängig: " + at());
+    } finally { restoreSnap(before); show("week", 0, true); }
+  });
+  await step("Zweiter Finger bricht auch in Agenda und Tasks ab", async () => {
+    const before = snap(), ev = (type, x, y, o) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 1, isPrimary: true, clientX: x, clientY: y, ...o });
+    try {
+      setTasks([{ id: "zf", title: "Zwei Finger", list: TASK_LISTS[0], done: false, important: true, due: isoDay(new Date()) }]); saveTasks();
+      const start = snap();
+      for (const [view, sel, active] of [["today", '.a-chip[data-task="zf"]', () => !!tp?.active], ["future", '.tasks .imp-row[data-id="zf"]', taskDragging]]) {
+        show(view, 0, true); await sleep(450);
+        const el = document.querySelector(sel); if (!el) throw new Error(view + ": Task fehlt");
+        const r = el.getBoundingClientRect(), x = r.left + 60, y = r.top + r.height / 2;
+        el.dispatchEvent(ev("pointerdown", x, y, { button: 0, buttons: 1 })); await sleep(HOLD_MS + 250);
+        if (!active()) throw new Error(view + ": Ziehen startete nicht");
+        document.dispatchEvent(ev("pointermove", x, y - 60, { buttons: 1 }));
+        document.body.dispatchEvent(ev("pointerdown", 30, 300, { pointerId: 2, isPrimary: false, button: 0 }));
+        if (active()) throw new Error(view + ": läuft weiter");
+        document.dispatchEvent(ev("pointerup", x, y - 60, { button: 0 })); await sleep(400);
+        if (snap() !== start) throw new Error(view + ": etwas verändert");
+      }
+    } finally { restoreSnap(before); show("week", 0, true); }
+  });
   await step("Agenda: Monatsname steht wie im Plan, nie unter der gewählten Pille", async () => {
     show("today", 0, true); await sleep(450); // Klicksperre vom vorigen Ziehen abwarten
     try {
@@ -1482,9 +1573,9 @@ async function uiTests() {
     if (tray.hidden) btn.click();
     try {
       tray.getAnimations().forEach(x => x.finish());
-      for (const mode of ["Leiste", "Menü", "Plan"]) {
+      for (const mode of ["Leiste", "Menü", "Zweiter Finger", "Plan"]) {
         const chip = tray.querySelector(".task-chip"), r = chip.getBoundingClientRect(), g = document.querySelector(".g-body").getBoundingClientRect(), x = innerWidth / 2;
-        const ev = (type, cx, cy, o) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 1, clientX: cx, clientY: cy, ...o });
+        const ev = (type, cx, cy, o) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 1, isPrimary: true, clientX: cx, clientY: cy, ...o });
         chip.dispatchEvent(ev("pointerdown", r.left + 20, r.top + 10, { button: 0, buttons: 1 }));
         await sleep(HOLD_MS + 150);
         if (!dnd?.active) throw new Error("Ziehen startete nicht");
@@ -1493,7 +1584,8 @@ async function uiTests() {
         if (!dnd.target) throw new Error("kein Ziel im Plan");
         const y = mode === "Leiste" ? r.top + 10 : mode === "Menü" ? innerHeight - 20 : g.top + g.height / 2;
         document.dispatchEvent(ev("pointermove", x, y, { buttons: 1 }));
-        if (mode !== "Plan" && (dnd.target || document.querySelector(".g-drop") || document.querySelector(".g-tip").textContent !== T("Abbrechen"))) throw new Error(mode + ": zielt weiter in den Plan");
+        if (mode === "Zweiter Finger") { document.body.dispatchEvent(ev("pointerdown", 30, 300, { pointerId: 2, isPrimary: false, button: 0 })); if (dnd) throw new Error("zweiter Finger bricht nicht ab"); }
+        else if (mode !== "Plan" && (dnd.target || document.querySelector(".g-drop") || document.querySelector(".g-tip").textContent !== T("Abbrechen"))) throw new Error(mode + ": zielt weiter in den Plan");
         document.dispatchEvent(ev("pointerup", x, y, { button: 0 }));
         await sleep(350);
         if (dnd || document.querySelector(".g-ghost, .g-tip, .is-dragging-src")) throw new Error(mode + ": Reste des Ziehens");

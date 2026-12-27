@@ -67,8 +67,8 @@ export const bumpData = () => { DATA_V++; };
 
 // Werte, die mit der Datenbank abgeglichen werden (db.js). saveLocal schreibt lokal, merkt sich den Zeitpunkt der Änderung ("db-meta") und meldet sie dem Abgleich.
 // Nur diese Schlüssel gehen in die Datenbank; Oberflächenzustand (box-open, theme, ag-grid …) und Zwischenspeicher (teamup-feed, fired) bleiben lokal.
-export const SYNC_KEYS = ["tasks-v2", "extra-entries", "hide-dummy", "settings-v1", "task-lists", "cal-colors-v1", "templates-v1", "icon-rules-v2", "icon-off-v1", "btwb-sex"];
-export const NO_BACKUP = ["btwb-sex"]; // abgeglichen, aber nie in Sicherungen: Angaben über andere Personen (btwb.js), beim Abmelden von BTWB müssen sie überall weg sein
+export const SYNC_KEYS = ["tasks-v2", "extra-entries", "hide-dummy", "settings-v1", "task-lists", "cal-colors-v1", "templates-v1", "icon-rules-v2", "icon-off-v1", "btwb-sex", "ical-cache"];
+export const NO_BACKUP = ["btwb-sex", "ical-cache"]; // abgeglichen, aber nie in Sicherungen: Angaben über andere Personen (btwb.js), beim Abmelden von BTWB müssen sie überall weg sein; Termine abonnierter Kalender (abo.js) kommen beim nächsten Abruf wieder
 const readMeta = () => { try { return JSON.parse(localStorage.getItem("db-meta") || "{}"); } catch { return {}; } };
 export const getStamp = key => readMeta()[key] || 0;
 export const setStamp = (key, t) => { const m = readMeta(); m[key] = t; try { localStorage.setItem("db-meta", JSON.stringify(m)); } catch {} };

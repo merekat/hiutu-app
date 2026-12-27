@@ -1,6 +1,7 @@
 // Grundlagen: Datums-Helfer, Daten (Platzhalter, eigene Einträge, Aufgaben), Zurück-Geste, Links, Einträge einer Woche
-// Unten in der Abhängigkeitskette: importiert nur store, cals, icons und templates (keine Oberfläche). Rückgängig steht in undo.js.
+// Unten in der Abhängigkeitskette: importiert nur store, cals, icons, templates und die Feeds (teamup, abo) (keine Oberfläche). Rückgängig steht in undo.js.
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
+import { subEntries } from "abo";
 import { ALLDAY_CAL, calHidden, calName, calOrder, CAL_COLORS, HOLIDAY_CAL } from "cals";
 import { holidaysOn } from "holidays";
 import { titleIcon } from "icons";
@@ -268,6 +269,27 @@ export const occurrenceStart = (x, first, span, d) => { for (let k = 0; k <= spa
 // Kalender der Teamup-Einträge (Einstellung "teamupCal": Name oder Kennung), sonst Sport
 const feedCal = () => { const n = String(getSetting("teamupCal", FEED_CAL)).trim().toLowerCase(); return calOrder().find(id => id.toLowerCase() === n || calName(id).toLowerCase() === n) || FEED_CAL; };
 
+// Einträge (Format von EXTRA) in die Woche legen: Wiederholungen, mehrere Tage, über Mitternacht. more: Zusätze für jeden Termin (abonnierte Kalender)
+function placeEntries(list, monday, out, more) {
+  const w0 = isoDay(addDays(monday, -1)), w1 = isoDay(addDays(monday, 6));
+  list.forEach(x0 => {
+    if (x0.done) return; // in Google abgehakte Erinnerungen zeigen wir nicht an
+    const x = x0.calendar === ALLDAY_CAL ? { ...x0, repeat: "yearly" } : x0; // Geburtstage wiederholen sich immer jährlich
+    if (x.date > w1 || !x.repeat && (x.dateEnd || x.date) < w0) return; // liegt ganz außerhalb der Woche (w0: der Vortag, für Termine über Mitternacht)
+    const first = parseDay(x.date), span = x.dateEnd ? Math.round((parseDay(x.dateEnd) - first) / 864e5) : 0;
+    const night = isNight(x), long = isLong(x), full = !!x.allDay || x.calendar === ALLDAY_CAL || long; // über Mitternacht: am ersten Tag bis 24:00, am nächsten ab 00:00 (cont), gespeichert als ein Eintrag
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(monday, i);
+      const prev = night && occurrenceStart(x, first, span, addDays(d, -1));
+      if (prev) out.push({ title: x.title, calendar: x.calendar, status: x.status, icon: x.icon, repeat: x.repeat, notify: x.notify, loc: x.loc, locLink: x.locLink, link: x.link, extra: x0, hideInWeek: x0.inCal === false, occ: isoDay(prev), day: d, allDay: false, reminder: false,
+        start: "00:00", end: x.end, night: true, cont: true, ...more });
+      const occ = occurrenceStart(x, first, span, d);
+      if (!occ) continue;
+      out.push({ night: night || undefined, long: long || undefined, title: x.title, calendar: x.calendar, status: x.status, icon: x.icon, repeat: x.repeat, notify: x.reminder ? 0 : x.notify, loc: x.loc, locLink: x.locLink, link: x.link, extra: x0, hideInWeek: x0.inCal === false, occ: isoDay(occ), day: d, allDay: full, reminder: !!x.reminder,
+        start: full ? null : x.start, end: x.reminder ? x.start : (x.end > x.start ? x.end : "24:00"), ...more });
+    }
+  });
+}
 export function eventsForWeek(monday) {
   const out = [];
   Array.from({ length: 7 }, (_, k) => addDays(monday, k)).forEach(day => { // Wochenmuster nach echtem Wochentag (egal, wo die Woche beginnt)
@@ -283,22 +305,7 @@ export function eventsForWeek(monday) {
       out.push({ title, calendar, status, icon, repeat: calendar === ALLDAY_CAL ? "yearly" : undefined, notify: t.notify, loc: loc || t.loc, locLink: loc ? undefined : t.locLink, link: feedLink || t.link, feed: fromFeed || undefined, feedUid, day, allDay: s === "allday" || calendar === ALLDAY_CAL, start: s === "allday" || calendar === ALLDAY_CAL ? null : s, end: e });
     });
   });
-  EXTRA.forEach(x0 => {
-    if (x0.done) return; // in Google abgehakte Erinnerungen zeigen wir nicht an
-    const x =x0.calendar === ALLDAY_CAL ? { ...x0, repeat: "yearly" } : x0; // Geburtstage wiederholen sich immer jährlich
-    const first = parseDay(x.date), span = x.dateEnd ? Math.round((parseDay(x.dateEnd) - first) / 864e5) : 0;
-    const night = isNight(x), long = isLong(x), full = !!x.allDay || x.calendar === ALLDAY_CAL || long; // über Mitternacht: am ersten Tag bis 24:00, am nächsten ab 00:00 (cont), gespeichert als ein Eintrag
-    for (let i = 0; i < 7; i++) {
-      const d = addDays(monday, i);
-      const prev = night && occurrenceStart(x, first, span, addDays(d, -1));
-      if (prev) out.push({ title: x.title, calendar: x.calendar, status: x.status, icon: x.icon, repeat: x.repeat, notify: x.notify, loc: x.loc, locLink: x.locLink, link: x.link, extra: x0, hideInWeek: x0.inCal === false, occ: isoDay(prev), day: d, allDay: false, reminder: false,
-        start: "00:00", end: x.end, night: true, cont: true });
-      const occ = occurrenceStart(x, first, span, d);
-      if (!occ) continue;
-      out.push({ night: night || undefined, long: long || undefined, title: x.title, calendar: x.calendar, status: x.status, icon: x.icon, repeat: x.repeat, notify: x.reminder ? 0 : x.notify, loc: x.loc, locLink: x.locLink, link: x.link, extra: x0, hideInWeek: x0.inCal === false, occ: isoDay(occ), day: d, allDay: full, reminder: !!x.reminder,
-        start: full ? null : x.start, end: x.reminder ? x.start : (x.end > x.start ? x.end : "24:00") });
-    }
-  });
+  placeEntries(EXTRA, monday, out);
   // Aufgaben mit Datum und Uhrzeit sind wie Erinnerungen terminiert. hideInWeek ("Im Kalender" = Nein): nur die Wochenansicht blendet sie aus, sonst bleiben sie normale Einträge (Sync mit Google unabhängig davon)
   TASKS.forEach(t => {
     if (t.done || !t.due || !t.time) return;
@@ -340,6 +347,10 @@ export function eventsForWeek(monday) {
       if (keep !== first) seen.set(k, keep);
     }
   }
+  // Abonnierte Kalender (abo.js): ro = nur lesen (extra ist der Eintrag aus dem Zwischenspeicher, nie in EXTRA). Steht derselbe Termin schon da (gleicher Titel, Tag und Beginn, z. B. früher importiert), bleibt es bei dem
+  const abo = [], akey = e => `${e.title.trim().toLowerCase()}|${isoDay(e.day)}|${e.start || ""}`, have = new Set();
+  placeEntries(subEntries(), monday, abo, { ro: true });
+  if (abo.length) { out.forEach(e => { if (!e.task) have.add(akey(e)); }); abo.forEach(e => { const k = akey(e); if (!have.has(k)) { have.add(k); out.push(e); } }); }
   if (HOLIDAY_CAL in CAL_COLORS) for (let i = 0; i < 7; i++) { const d = addDays(monday, i); holidaysOn(d).forEach(n => out.push({ title: T(n), calendar: HOLIDAY_CAL, holiday: true, icon: "🕎", day: d, occ: isoDay(d), allDay: true, start: null, end: null })); } // Feiertage: nur lesen
   const hid = calHidden(); // ausgeblendete und gelöschte Kalender
   return out.filter(e => !hid.has(e.calendar) && e.calendar in CAL_COLORS).sort((a, b) => a.day - b.day || (a.start || "").localeCompare(b.start || ""));

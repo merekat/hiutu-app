@@ -37,6 +37,7 @@ import {
 import { fmtMin, gridDay, moveEvent, SNAP, suppressClickUntil, trimEvent } from "dnd";
 import { $view, tabs } from "dom";
 import { LOCALE, RTL, T, tr } from "i18n";
+import { subList, subName } from "abo";
 import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
 import { renderSearch, resetSearchIndex, searchIndex, searchOpen } from "search";
@@ -83,7 +84,7 @@ export const leadText = notify => {
 // Überlappt der nächste Termin das Ende von e, liefert das dessen Beginn (dort endet e nach „Nahtlos“), sonst "". Liegt der andere ganz in e, gibt es nichts zu kürzen;
 // Tasks haben kein Ende, Kurse (Teamup) feste Zeiten
 export function cutTime(e, list = eventsForWeek(mondayOf(e.day))) {
-  const fixed = e.reminder || e.allDay || e.holiday || e.night || e.feed || e.booked || e.status === "planned" || e.extra?.dateEnd || hasClass(e);
+  const fixed = e.reminder || e.allDay || e.holiday || e.ro || e.night || e.feed || e.booked || e.status === "planned" || e.extra?.dateEnd || hasClass(e);
   if (fixed || !e.start) return "";
   return list.filter(x => !x.reminder && !x.allDay && !x.hideInWeek && isoDay(x.day) === isoDay(e.day) && x.start > e.start && x.start < e.end && x.end >= e.end).map(x => x.start).sort()[0] || "";
 }
@@ -100,6 +101,11 @@ const phoneRow = (v, of = "") => `<a class="dt-row dt-link" href="tel:${dialNumb
 function placeRow(loc, of = "", locLink = "") {
   const info = locUrl(loc);
   return `<a class="dt-row dt-link" href="${info ? esc(info.url) : locLink && safeUrl(locLink) ? esc(safeUrl(locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(loc)}" target="_blank" rel="noopener" data-copy="${esc(loc.trim())}">${svg(LOC_SVG.place)}<div>${esc(shortAddr(info ? info.label : loc))}${under(of)}</div>${COPY_BTN}</a>`;
+}
+// Termin aus einem abonnierten Kalender: Herkunft statt Löschen und Bearbeiten
+function aboRow(e) {
+  const s = subList().find(x => x.id === e.extra.sub);
+  return row(`<path d="M5 12a7 7 0 0 1 12-4.9L19 9M19 5v4h-4M19 12a7 7 0 0 1-12 4.9L5 15M5 19v-4h4"/>`, `${s ? esc(subName(s)) : T("Kalender-Abos")}<small>${T("Abonniert, nur lesen. Ändern kannst du ihn dort.")}</small>`);
 }
 // Subtasks: Erledigtes steht unten, sobald das Fenster aufgeht; beim Abhaken bleibt die Zeile an ihrem Platz (tickSub)
 function subsHTML(e, subs) {
@@ -136,6 +142,7 @@ function detailHTML(e) {
     !e.reminder && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, esc(lead)) : "", // ohne Benachrichtigung keine Zeile
     e.link ? linkRow(e.link) : "",
     e.loc && locPhone(e.loc) ? phoneRow(e.loc.trim()) : e.loc ? placeRow(e.loc, "", e.locLink) : "",
+    e.ro ? aboRow(e) : "",
     note.refs.map(r => r.kind === "phone" ? phoneRow(r.v, r.of) : r.kind === "place" ? placeRow(r.v, r.of) : linkRow(r.v, r.of)).join("") // aus der Notiz (subtasks.js)
   ].join("");
   const ico = e.reminder ? (e.icon || CAL_ICONS.Tasks) : iconFor(e);
@@ -159,7 +166,7 @@ function detailHTML(e) {
       <button type="button" data-del="all">${T("Alle Termine")}</button>` : `<button type="button" data-del="group">${T("Alle Termine dieser Serie")}<small>${T("„{0}“ · {1} Einträge", esc(shortTitle(e)), sameEntries(e.extra).length)}</small></button>`}
     </div>
     <button type="button" class="dt-cancel">${T("Abbrechen")}</button>` : `<div class="dt-rows">${rows}</div>
-    ${e.holiday ? "" : e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove${e.task && !e.start ? " dt-plan" : ""}">${!e.task ? T("Entfernen") : e.start ? T("Entplanen") : T("Planen")}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">${T("Bearbeiten")}</button>` : ""}</div>`
+    ${e.holiday || e.ro ? "" : e.reminder ? `<div class="dt-actions"><button type="button" class="dt-remove${e.task && !e.start ? " dt-plan" : ""}">${!e.task ? T("Entfernen") : e.start ? T("Entplanen") : T("Planen")}</button>${e.extra || e.task ? `<button type="button" class="dt-edit">${T("Bearbeiten")}</button>` : ""}</div>`
       : e.extra ? `<div class="dt-actions"><button type="button" class="dt-del">${T("Löschen")}</button><button type="button" class="dt-edit">${T("Bearbeiten")}</button></div>`
       : e.feed ? `<div class="dt-actions"><button type="button" class="dt-del dt-fdel">${T("Löschen")}</button><button type="button" class="dt-edit dt-fedit">${T("Bearbeiten")}</button></div>` // aus dem Teamup-Feed: Löschen erklärt nur, Bearbeiten legt einen eigenen Termin darüber
       : !e.task ? `<div class="dt-actions"><button type="button" class="dt-del dt-pdel">${T("Löschen")}</button><button type="button" class="dt-edit dt-pedit">${T("Bearbeiten")}</button></div>` : ""}`}`;
@@ -346,12 +353,9 @@ $detail.addEventListener("click", e => {
   const t = e.target;
   const alt = t.closest(".tu-alt"); // Kein Kurs zur Uhrzeit: mit einem Klick auf eine Kurszeit des Tages verschieben (Dauer bleibt)
   if (alt && detailEv) {
-    const ev = detailEv, at = alt.dataset.at, [h, m] = at.split(":").map(Number);
-    if (ev.extra?.repeat) { closeDetail(); return moveEvent(ev, ev.day, h * 60 + m, undefined, true); } // Serie: erst fragen, welche Termine
-    moveEvent(ev, ev.day, h * 60 + m, undefined, true); // ohne „Rückgängig“-Meldung: sie läge über den Details
-    const moved = EVREFS.find(x => x.title === ev.title && x.day && isoDay(x.day) === isoDay(ev.day) && x.start === at);
-    if (moved) { detailEv = moved; swapDetail(detailHTML(moved)); } else closeDetail();
-    return;
+    const ev = detailEv, [h, m] = alt.dataset.at.split(":").map(Number);
+    closeDetail(); // danach ist der Plan mit dem verschobenen Termin zu sehen; bei Serien fragt moveEvent erst, welche Termine
+    return moveEvent(ev, ev.day, h * 60 + m);
   }
   const cut = t.closest(".dt-cut"); // endet, wenn der nächste Termin beginnt
   if (cut && detailEv) {

@@ -1,6 +1,6 @@
 // Drag & Drop in der Woche (verschieben, verlängern, aus der Ablage einplanen, neuer Eintrag per Ziehen)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
-import { agendaDay, tp } from "agenda";
+import { agendaDay, planRight, tp } from "agenda";
 import { CAL_ICONS } from "cals";
 import {
   addDays,
@@ -40,6 +40,7 @@ import {
   show,
   trayOpen
 } from "shell";
+import { tgCancel } from "task-gestures";
 import { nextDue } from "tasks";
 import { TEMPLATES } from "templates";
 import { T } from "i18n";
@@ -270,7 +271,8 @@ function landAt(title, day, start, from) {
 
 // Eigene Einträge ohne Wiederholung werden direkt verschoben. Bei Serien und Platzhaltern wird nur dieses
 // Vorkommen herausgelöst: das Original verschwindet, an der neuen Stelle entsteht ein einzelner Eintrag.
-export function moveEvent(ev, day, startMin, endMin, quiet = false) { // quiet: ohne „Rückgängig“-Meldung (Kurszeit in den Details gewählt)
+export function moveEvent(ev, day, startMin, endMin, quiet = false) { // quiet: ohne „Rückgängig“-Meldung
+  if (ev.ro) return; // abonnierter Kalender
   if (ev.task) { // Aufgabe im Kalender: Datum und Uhrzeit der Aufgabe ändern; wiederkehrende: erst fragen, nur dieses Mal oder die ganze Serie
     if (ev.task.repeat && ev.occ) return askScope(ev, scope => moveTask(ev, day, startMin, scope, quiet), () => show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true));
     return moveTask(ev, day, startMin, "all", quiet);
@@ -363,7 +365,7 @@ document.addEventListener("pointerdown", e => {
   }
   const el = e.target.closest(".g-event");
   const ev = el && EVREFS[Number(el.dataset.ev)];
-  if (!ev || ev.allDay || ev.feed) return; // Anmeldungen aus dem Teamup-Feed lassen sich nicht verschieben (nur in Teamup)
+  if (!ev || ev.allDay || ev.feed || ev.ro) return; // abonnierte Kalender: nur lesen. Anmeldungen aus dem Teamup-Feed lassen sich nicht verschieben (nur in Teamup)
   const r = el.getBoundingClientRect(), vTop = Math.max(r.top, $view.querySelector(".g-body")?.getBoundingClientRect().top ?? r.top); // beginnt der Termin vor 8 Uhr, zählt nur der sichtbare Teil: gegriffen wird dort, sonst lägen Start und Finger Stunden auseinander
   const resize = !ev.reminder && e.clientY > r.bottom - resizeGrip(r.bottom - vTop, e.pointerType === "touch"); // Unterkante greifen
   dnd = { ev, el, x0: e.clientX, y0: e.clientY, grabDx: e.clientX - r.left, grabDy: e.clientY - vTop, w: r.width, h: r.bottom - vTop,
@@ -441,6 +443,19 @@ document.addEventListener("pointerrawupdate", e => { if (e.buttons & 2) rightCan
 document.addEventListener("mousedown", e => { if (e.button === 2) rightCancel(); }, true);
 document.addEventListener("mouseup", e => { if (e.button === 2) rightCancel(); }, true); // falls das Drücken der zweiten Taste nicht ankam: spätestens das Loslassen bricht ab, statt abzulegen
 document.addEventListener("contextmenu", e => { if (!dnd?.touch) rightCancel(); if (dnd || mk?.active || Date.now() < noContextUntil) e.preventDefault(); }); // langes Drücken am Handy löst auch contextmenu aus: das bricht ein Touch-Ziehen nicht ab
+
+// Touch: Ein zweiter Finger bricht jedes Ziehen ab (Plan, Agenda, Tasks). Bis alle Finger weg sind, lösen sie nichts anderes aus (Wischen, Blättern, Tippen)
+let spent = false;
+document.addEventListener("pointerdown", e => {
+  if (e.pointerType !== "touch" || e.isPrimary) return;
+  if (!spent && !(rightCancel() || planRight() || tgCancel())) return;
+  if (!spent) navigator.vibrate?.(12);
+  spent = true;
+  e.stopImmediatePropagation();
+}, true);
+document.addEventListener("touchmove", e => { if (spent) { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true, passive: false });
+["touchend", "touchcancel"].forEach(n => document.addEventListener(n, e => { if (!spent) return; markDragEnd(); if (!e.touches.length) spent = false; }, true));
+document.addEventListener("pointerdown", e => { if (e.isPrimary) spent = false; }, true); // neue Geste
 
 // Neuer Eintrag per Ziehen: auf eine leere Stelle drücken (Touch: kurz halten), über die gewünschte Zeitspanne ziehen, loslassen.
 // Das Menü öffnet sich dann mit Tag, Start- und Endzeit der markierten Spanne.

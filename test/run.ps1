@@ -95,7 +95,7 @@ $server = Start-Process powershell -ArgumentList @("-NoProfile", "-File", "$root
 try {
   Start-Sleep -Seconds 2
   $outFile = Join-Path $env:TEMP ("kalender-test-" + [guid]::NewGuid().ToString("N") + ".html")
-  Start-Process -FilePath $edge -ArgumentList @("--headless=new", "--disable-gpu", "--no-first-run", "--force-prefers-reduced-motion", "--user-data-dir=$profileDir", "--window-size=480,900", "--virtual-time-budget=60000", "--dump-dom", "http://localhost:$Port/index.html?test") -RedirectStandardOutput $outFile -RedirectStandardError "$outFile.err" -Wait -NoNewWindow
+  Start-Process -FilePath $edge -ArgumentList @("--headless=new", "--disable-gpu", "--no-first-run", "--force-prefers-reduced-motion", "--user-data-dir=$profileDir", "--window-size=480,900", "--virtual-time-budget=90000", "--dump-dom", "http://localhost:$Port/index.html?test") -RedirectStandardOutput $outFile -RedirectStandardError "$outFile.err" -Wait -NoNewWindow
   $dom = [IO.File]::ReadAllText($outFile, [Text.Encoding]::UTF8); Remove-Item $outFile, "$outFile.err" -ErrorAction SilentlyContinue
   $m = [regex]::Match($dom, '<pre id="test-result" data-status="(\w+)"[^>]*>([\s\S]*?)</pre>')
   if (-not $m.Success) { "Laufzeit: kein Ergebnis (App lädt nicht oder der Test hängt)"; $fail += "kein Laufzeitergebnis" }

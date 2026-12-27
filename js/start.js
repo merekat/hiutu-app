@@ -16,6 +16,7 @@ import "settings";
 import "icsin";
 import "applinks";
 import "dictate";
+import { CACHE, loadSubs, onSubs } from "abo";
 import { adoptFeed, isoDay, layerCount } from "core";
 import { dbStatus, initDb, ITEM_KEYS, onDb, onRemote } from "db";
 import { detailOpen } from "detail";
@@ -53,7 +54,7 @@ function checkDayChange() {
   if (rolloverTasks() && !sheetOpen && !detailOpen) show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
 }
 setInterval(checkDayChange, 60000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkDayChange(); loadFeed(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkDayChange(); loadFeed(); loadSubs(); } });
 
 // Uhrzeit: vergangene, laufende und nächste Termine und die Jetzt-Linie nachziehen, sobald eine neue Minute beginnt (Plan und Agenda),
 // und sofort beim Zurückkehren in die App (im Hintergrund laufen keine Zeitgeber). Nicht, solange ein Menü offen ist, gezogen oder getippt wird
@@ -69,6 +70,9 @@ onDb(() => { if (dataReady() && adoptFeed(FEED) && !sheetOpen && !detailOpen) sh
 onAllIcons(() => { if (!sheetOpen && !detailOpen) show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true); });
 setTimeout(loadAllIcons, 1200);
 loadFeed();
+// Abonnierte Kalender (abo.js): wie der Teamup-Feed; offen dazu alle 15 Minuten
+onSubs(() => { renderPending = true; catchUp(); });
+setInterval(() => { if (!document.hidden) loadSubs(); }, 15 * 60e3);
 
 // Datenbank: war das Gerät schon verbunden, melden wir uns still wieder an. Ändert ein anderes Gerät Daten:
 // Tasks und Termine kommen sofort in die Listen im Speicher und die Ansicht wird neu gezeichnet, sobald kein Menü offen ist;
@@ -81,7 +85,7 @@ const catchUp = () => {
 };
 const fromOutside = keys => { // Stand vom Server oder aus einem anderen Tab: Daten im Speicher sofort neu laden, dann neu zeichnen bzw. (Einstellungen …) neu laden
   keys.forEach(reloadStore);
-  if (keys.every(k => k in ITEM_KEYS || k === "btwb-sex")) renderPending = true; else remotePending = true;
+  if (keys.every(k => k in ITEM_KEYS || k === "btwb-sex" || k === CACHE)) renderPending = true; else remotePending = true;
   catchUp();
 };
 onRemote(fromOutside);
@@ -90,6 +94,7 @@ setInterval(catchUp, 2000);
 addEventListener("storage", e => { if (SYNC_KEYS.includes(e.key)) fromOutside([e.key]); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) catchUp(); }); // Hintergrund-Tabs drosseln Zeitgeber: beim Zurückkehren gleich nachziehen
 initDb();
+loadSubs();
 
 
 // Zurück-Geste in der Android-Hülle: schließt das oberste Menü (Verlaufseintrag, core.js layerOpen); ohne offenes Menü geht die App in den Hintergrund wie jede Android-App

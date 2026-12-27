@@ -11,12 +11,12 @@ import {
   calNameTaken,
   calOrder,
   HOLIDAY_CAL,
-
   calRemoved,
   CAL_COLORS,
   customCals,
   removeCalendar,
-  renameCalendar
+  renameCalendar,
+  writableCals
 } from "cals";
 import {
   addDays,
@@ -62,7 +62,8 @@ import { getSetting, readStore, saveLocal, setSetting } from "store";
 import { dbStatus, exportBackup, listBackups, onDb, signIn, signOutDb, syncAgain } from "db";
 import { serviceOn, serviceRivals, SERVICES, setService } from "services";
 import { btwbLogin, btwbMe, btwbNames, btwbReady, btwbSignIn, btwbSignOut, canLogin, findBtwb, isMe, resetBtwb } from "btwb";
-import { feedStatus, feedUrl, loadFeed, onFeed, TEAMUP_STUDIO } from "teamup";
+import { addSub, changeSub, loadSubs, onSubs, removeSub, subInfo, subList, subName } from "abo";
+import { feedStatus, feedUrl, icalError, loadFeed, onFeed, TEAMUP_STUDIO } from "teamup";
 import { overlayState, requestOverlay } from "applinks";
 import { buildTemplates, defaultTemplates, loadTemplates, saveTemplates } from "templates";
 import { offerUndo } from "undo";
@@ -213,6 +214,7 @@ function tnRedraw(sel, adding) { // nur den Baustein neu zeichnen, die übrigen 
 }
 // Integrationen (services.js): Zeile auf der Seite „Automatismen“, Optionen auf einer eigenen Seite und erst sichtbar, wenn der Dienst eingeschaltet ist
 const SVC = {
+  ical: { sub: T("Google, Outlook, Apple und andere"), icon: `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3M12 12.5v4.5M9.9 15l2.1 2.1 2.1-2.1"/></svg>` },
   teamup: { sub: T("Kurse und Anmeldungen"), icon: `<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.4.1 4.3 1.7 4.9 4.8"/></svg>` },
   btwb: { sub: T("Workout of the Day deiner Box"), icon: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M7 9h6M7 12.5h9M9 21l3-4 3 4"/></svg>` }
 };
@@ -367,6 +369,34 @@ const PAGES = {
         ${(() => { const D = taskDurs(); return setBox(T("Geschätzte Dauer (Minuten)"), T("Kurz: Anrufe, Nachrichten. Normal: alles andere. Lang: Steuer, Reparatur, Planen."), `<div class="st-pair">${["short", "normal", "long"].map(k => `<span class="st-unit">${{ short: T("kurz"), normal: T("normal"), long: T("lang") }[k]}${nestIn("durs", k, "num", D[k])}</span>`).join("")}</div>`); })()}
       </div>`;
   },
+  "svc-ical"() { // abonnierte Kalender (abo.js)
+    const line = s => { // Stand des Abrufs; im Browser ist er bei den großen Anbietern gesperrt, dann holt ihn die Handy-App
+      const { n, status } = subInfo(s), count = n === 1 ? T("1 Termin") : T("{0} Termine", n), at = status && new Date(status.at).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+      if (!status) return n == null ? T("Noch nicht abgerufen.") : count;
+      if (status.ok) return `${count} · ${T("abgerufen um {0}", at)}`;
+      if (status.err === "net" && !window.Capacitor?.isNativePlatform?.()) return n == null ? T("Der Browser darf diese Adresse nicht abrufen. Das macht die Android-App mit demselben Konto, danach stehen die Termine auch hier.") : `${count} · ${T("kommen über die Android-App")}`;
+      return T("Abruf um {0} fehlgeschlagen: {1}.", at, esc(icalError(status.err))) + (n == null ? "" : " " + T("Der letzte Stand bleibt stehen."));
+    };
+    const list = subList();
+    return svcPage("ical", T("Hiutu zeigt Termine aus deinen anderen Kalendern und hält sie aktuell. Ändern kannst du sie nur dort."), () => `
+      ${list.map(s => `<p class="st-sec">${esc(subName(s))}</p>
+      <div class="st-list" data-abo="${esc(s.id)}">
+        ${setBox(T("Kalender in Hiutu"), line(s), `<div class="st-chips">${writableCals().map(c => `<button type="button" class="st-chip is-cal${c === s.cal ? " is-on" : ""}" aria-pressed="${c === s.cal}" data-abo-cal="${esc(c)}" data-cal="${esc(c)}" style="--c:${calColor(c)}">${esc(calName(c))}</button>`).join("")}</div>`)}
+        <div class="st-sw-row"><span class="st-txt"><b>${T("Erinnerungen übernehmen")}</b><small>${T("Hiutu meldet sich so, wie es im abonnierten Kalender eingestellt ist.")}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${!!s.notify}" aria-label="${T("Erinnerungen übernehmen")}" data-act="aboNotify"><i></i></button></div>
+        ${setBox(T("Name"), "", `<input class="st-in" data-abo-name value="${esc(s.name || "")}" placeholder="${esc(subName({ ...s, name: "" }))}" aria-label="${T("Name")}" autocomplete="off">`)}
+        <div class="st-actions"><button type="button" class="st-link" data-act="aboFetch">${T("Jetzt abrufen")}</button><button type="button" class="st-link" data-act="aboDel">${T("Abo entfernen")}</button></div>
+      </div>`).join("")}
+      <p class="st-sec">${T("Kalender hinzufügen")}</p>
+      <div class="st-list">
+        ${setBox(T("iCal-Adresse"), T("Behandle sie wie ein Passwort: Wer sie kennt, kann den Kalender lesen."), `<div class="st-addrow"><input class="st-in" data-f="aboUrl" placeholder="https://… .ics" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${T("iCal-Adresse")}"><button type="button" class="st-save st-flat" data-act="aboAdd">${T("Abonnieren")}</button></div><p class="pn-hint" data-abo-say hidden></p>`)}
+      </div>
+      <p class="st-sec">${T("Wo steht die Adresse?")}</p>
+      <div class="st-list">
+        ${setBox("Google", T("Am Rechner auf calendar.google.com: Einstellungen › links den Kalender wählen › „Kalender integrieren“ › „Privatadresse im iCal-Format“."), "")}
+        ${setBox("Outlook", T("Am Rechner in Outlook im Web: Einstellungen › Kalender › Freigegebene Kalender › „Kalender veröffentlichen“ › ICS-Link kopieren. Firmen sperren das manchmal."), "")}
+        ${setBox("Apple", T("In der Kalender-App oder auf icloud.com: Kalender freigeben › „Öffentlicher Kalender“ › Link kopieren. Der Kalender ist dann für alle lesbar, die den Link kennen."), "")}
+      </div>`);
+  },
   "svc-teamup"() {
     const feedLine = () => {
       const s = feedStatus();
@@ -446,6 +476,25 @@ async function fillBtwb() {
   }
 }
 $set.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches('[data-f="btwbUrl"]')) { e.preventDefault(); fillBtwb(); } });
+// Kalender abonnieren (abo.js): prüft die Adresse, danach erscheint der Kalender mit seinen Optionen
+async function addAbo() {
+  const inp = $set.querySelector('[data-f="aboUrl"]'), hint = $set.querySelector("[data-abo-say]"), btn = $set.querySelector('[data-act="aboAdd"]');
+  const say = t => { hint.textContent = t; hint.hidden = false; $set.style.height = ""; };
+  if (!inp.value.trim()) return inp.focus();
+  if (btn.disabled) return;
+  btn.disabled = true; inp.classList.remove("is-bad"); say(T("Ruft den Kalender ab …"));
+  try {
+    const cals = writableCals(), s = await addSub(inp.value, cals.includes("Privat") ? "Privat" : cals[0]);
+    refreshViews();
+    if (settingsOpen && page === "svc-ical") { $set.style.height = ""; render(); $set.querySelector(`[data-abo="${s.id}"]`)?.previousElementSibling.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" }); }
+  } catch (err) {
+    btn.disabled = false; inp.classList.add("is-bad");
+    say({ url: T("Das ist kein gültiger Link."), twice: T("Diesen Kalender hast du schon abonniert."), noical: T("Unter dieser Adresse liegt kein Kalender. Die richtige endet meist auf .ics.") }[err.message] || T("Der Kalender ließ sich nicht laden. Prüfe Adresse und Verbindung."));
+  }
+}
+$set.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches('[data-f="aboUrl"]')) { e.preventDefault(); addAbo(); } });
+const redrawAbo = () => { if (settingsOpen && page === "svc-ical" && !$set.querySelector(".st-in:focus")) keepScroll(); };
+onSubs(redrawAbo);
 
 // Sicherungen in der Datenbank (db.js): je Stand, wie viele Termine und Tasks heute fehlen; „Zurückholen“ ergänzt nur diese
 const bkMissing = b => { let d = {}; try { d = JSON.parse(b.v); } catch {} const L = k => { try { return JSON.parse(d[k] || "[]"); } catch { return []; } };
@@ -626,7 +675,7 @@ $set.addEventListener("click", e => {
   const sv = t.closest("[data-svc]");
   if (sv) { // Dienst ein- oder ausschalten: seine Einstellungen klappen auf bzw. weg
     const id = sv.dataset.svc, on = !serviceOn(id), h0 = $set.offsetHeight;
-    setService(id, on); if (on && id === "teamup") loadFeed(true);
+    setService(id, on); if (on && id === "teamup") loadFeed(true); if (on && id === "ical") loadSubs();
     refreshViews(); $set.style.height = ""; render();
     const h1 = $set.offsetHeight;
     if (h1 !== h0 && !reduced()) $set.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)" });
@@ -653,6 +702,16 @@ $set.addEventListener("click", e => {
     return keepScroll();
   }
   if (page === "cals" && listsClick(t, keepScroll)) return;
+  const abo = t.closest("[data-abo]")?.dataset.abo, ac = t.closest("[data-abo-cal]");
+  if (ac) { changeSub(abo, { cal: ac.dataset.aboCal }); refreshViews(); return keepScroll(); }
+  if (act === "aboAdd") { addAbo(); return; }
+  if (act === "aboNotify") { changeSub(abo, { notify: !subList().find(s => s.id === abo)?.notify || undefined }); refreshViews(); return keepScroll(); }
+  if (act === "aboFetch") { loadSubs(true); return; }
+  if (act === "aboDel") {
+    const name = subName(subList().find(s => s.id === abo)), back = removeSub(abo);
+    refreshViews(); $set.style.height = ""; render();
+    return offerUndo(T("„{0}“ entfernt", esc(name)), () => { back(); refreshViews(); if (settingsOpen && page === "svc-ical") { $set.style.height = ""; render(); } });
+  }
   if (act === "btwbFind") { fillBtwb(); return; }
   if (act === "btwbLogin" || act === "btwbLogout") { btwbAccount(act === "btwbLogout"); return; }
   if (act === "teamupFetch") { loadFeed(true); return; }
@@ -734,6 +793,7 @@ $set.addEventListener("input", e => { // Farbmischer: Farbe live übernehmen, oh
 $set.addEventListener("change", e => {
   if (e.target.closest("[data-mix]")) { if (e.target.closest("[data-mix]").dataset.mix.startsWith("list:")) refreshViews(); keepScroll(); }
   if (e.target.matches(".pn-name")) return listsRename(e.target, keepScroll);
+  if (e.target.matches("[data-abo-name]")) { changeSub(e.target.closest("[data-abo]").dataset.abo, { name: e.target.value.trim() || undefined }); return setTimeout(redrawAbo, 0); }
   const cn = e.target.closest("[data-cal-name]");
   if (cn) { // Kalender umbenennen: leer oder doppelt geht nicht (zurück und kurz wackeln)
     const id = cn.dataset.calName, name = cn.value.trim();

@@ -49,7 +49,7 @@ addEventListener("pointerup", e => {
 addEventListener("pointercancel", () => tgEnd(false));
 // Rechtsklick oder Esc während des Ziehens bricht ab wie im Plan (dnd.js): die Zeile gleitet an ihren Platz zurück. Die zweite Maustaste kommt je nach Browser als pointermove, mousedown oder contextmenu an
 let tgAborted = false;
-const tgCancel = () => { if (tg?.mode !== "drag") return false; tgAborted = !tg.touch; blockContext(); tgEnd(false); return true; };
+export const tgCancel = () => { if (tg?.mode !== "drag") return false; tgAborted = !tg.touch; blockContext(); tgEnd(false); return true; };
 addEventListener("pointerdown", e => { if (e.button === 2) tgCancel(); else tgAborted = false; }, true);
 addEventListener("pointermove", e => { if (e.buttons & 2) tgCancel(); }, true);
 addEventListener("mousedown", e => { if (e.button === 2) tgCancel(); }, true);

@@ -30,6 +30,7 @@ import { clockTick, show, trayOpen, VIEW_HASH } from "shell";
 import { getSetting, reloadStore, SYNC_KEYS } from "store";
 import { loadAllIcons, onAllIcons } from "icons";
 import { FEED, loadFeed, onFeed } from "teamup";
+import "quota";
 import { cancelAdd, rolloverTasks } from "tasks";
 import { VIEWS } from "views";
 // Rahmen (--bw, 1,5px) auf ganze Bildschirmpixel runden: bei 100 % oder 125 % Skalierung zeichnet der Browser halbe Pixel sonst verschwommen

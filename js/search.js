@@ -33,7 +33,7 @@ const SETTINGS_KW = kws("einstellungen eigenschaften settings optionen konfigura
 const PAGE_KW = Object.fromEntries(Object.entries({
   general: "sprache language", colors: "farbschema farben farbe theme design aussehen dunkel hell appearance dark light colours colors",
   cals: "kalender listen calendars lists", templates: "vorlagen templates symbole icons emoji zuordnung symbols mapping",
-  auto: "automatismen automatisch automatik automations automatic integrationen integrations", widgets: "widgets startbildschirm homescreen",
+  auto: "automatismen automatisch automatik automations automatic", links: "integrationen integrations verbinden verknüpfen apps dienste abo ical connect services", widgets: "widgets startbildschirm homescreen",
   notify: "benachrichtigungen meldungen notifications", keys: "tastenkürzel tastaturkürzel tastatur kürzel shortcuts keybindings keyboard", sync: "konto account sicherung backup import abgleich synchronisieren anmelden login"
 }).map(([k, v]) => [k, kws(v)]));
 const inWords = (n, list) => list.some(k => k.startsWith(n) || (n.length >= 3 && k.includes(n)));

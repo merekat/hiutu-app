@@ -3,6 +3,7 @@
 // Schicht: über teamup, keine Oberfläche; die Zeile in den Details zeichnet wod.js, den Schalter settings.js. Keine offizielle Schnittstelle: Der Ablauf ist der der Kundenseite von Teamup (PLAN.md).
 // Regeln: gebucht wird nur nach einem Tipp, nur mit genau einer passenden Mitgliedschaft ohne Aufpreis und vor der Absagefrist; gesendet wird höchstens einmal. Alles andere geht über den Link.
 import { getSetting } from "store";
+import { teamupQuota } from "quota";
 import { patchFeed, studioId } from "teamup";
 
 const LOGIN = "teamup-login"; // { at, lost }: angemeldet seit, abgelaufen am; nur auf diesem Gerät (nicht in SYNC_KEYS)
@@ -96,6 +97,7 @@ export const unbook = (c, changed = () => {}) => run(c, changed, true, async sen
     if (after.state === "already" || after.why === "net") return { state: "link", why: after.state === "already" && r.status >= 400 && r.status < 500 ? "refused" : "unknown" };
     c.n = Math.max(0, c.n - 1);
   }
+  if (c.cancel && Date.now() >= c.cancel) teamupQuota.addLate({ uid: "e" + c.id, s: c.start, title: c.name }); // zählt weiter zum Kontingent
   patchFeed("e" + c.id, null);
   return { state: "out" };
 });

@@ -199,17 +199,10 @@ function send(key) {
   key in ITEM_KEYS ? flushItems(key) : push(key, localStorage.getItem(key)); autoBackup();
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden) Object.keys(timers).forEach(send); }); // App wird verlassen: nicht auf die Pause warten, im Hintergrund hält Android die Seite an
-function backup() { // lokale Daten als Datei sichern (nur auf Klick)
-  const all = allLocal();
-  if (!Object.keys(all).length) return;
-  const data = JSON.stringify(all, null, 1);
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([data], { type: "application/json" })), download: `hiutu-sicherung-${new Date().toISOString().slice(0, 10)}.json` });
-  document.body.appendChild(a); a.click(); a.remove();
-}
+export const backupText = () => JSON.stringify(allLocal(), null, 1); // alles dieses Geräts als Text (Einstellungen › Konto › Export)
 function stashLocal() { // letzte lokale Daten vor dem Überschreiben im Browser ablegen (wird nicht synchronisiert)
   try { localStorage.setItem("db-prelink-backup", JSON.stringify(allLocal())); } catch {}
 }
-export function exportBackup() { backup(); }
 
 // Erster Abgleich der Einstellungen (kv). legacy: alte Gesamttexte von Tasks/Terminen für die einmalige Übernahme.
 let legacy = {}, changedAtStart = false, linkedAtStart = false;

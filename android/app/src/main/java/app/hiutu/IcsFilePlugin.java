@@ -1,17 +1,23 @@
 package app.hiutu;
 
+import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.OpenableColumns;
+import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
@@ -50,6 +56,26 @@ public class IcsFilePlugin extends Plugin {
             }
             JSObject o = new JSObject(); o.put("files", files); o.put("error", error);
             notifyListeners("files", o, true);
+        }).start();
+    }
+
+    // Export (transfer.js): Speicherort im Dialog von Android wählen, dann schreiben. ok: false = abgebrochen
+    @PluginMethod
+    public void save(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(call.getString("mime", "text/plain")).putExtra(Intent.EXTRA_TITLE, call.getString("name", "hiutu"));
+        try { startActivityForResult(call, i, "saved"); } catch (Exception e) { call.reject("nicht möglich"); }
+    }
+
+    @ActivityCallback
+    private void saved(PluginCall call, ActivityResult r) {
+        if (call == null) return;
+        Uri u = r.getResultCode() == Activity.RESULT_OK && r.getData() != null ? r.getData().getData() : null;
+        if (u == null) { call.resolve(new JSObject().put("ok", false)); return; }
+        new Thread(() -> {
+            try (OutputStream out = getContext().getContentResolver().openOutputStream(u, "wt")) {
+                out.write(call.getString("text", "").getBytes(StandardCharsets.UTF_8));
+                out.flush(); call.resolve(new JSObject().put("ok", true));
+            } catch (Exception e) { call.reject("nicht gespeichert"); }
         }).start();
     }
 

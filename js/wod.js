@@ -7,6 +7,7 @@ import { dirX, LANG, LOCALE, T, tr } from "i18n";
 import { iconHTML } from "icons";
 import { fitTitleLines } from "shell";
 import { refreshDetail } from "detail";
+import { teamupQuota } from "quota";
 import { book, bookOn, bookState, clearBook, unbook } from "tubook";
 import { classesOn, classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
 
@@ -52,7 +53,12 @@ function noClassHTML(day, start, list) {
   return `<div class="dt-row is-off">${CALX}<div>${T("Kein Kurs um {0} Uhr", esc(start))}<small>${alt ? T("Verschieben auf {0} Uhr", alt) : T("An diesem Tag gibt es keinen Kurs")}</small></div></div>`;
 }
 // Unbestätigt: Anmelden (mit freien Plätzen), voll: Warteliste, vor dem Öffnen grau mit Restzeit, nach Anmeldeschluss nichts; ohne passenden Kurs der Hinweis oben
-const spots = n => tr({ de: `Noch ${n} ${n === 1 ? "Platz" : "Plätze"} frei`, en: `${n} ${n === 1 ? "spot" : "spots"} left`, he: n === 1 ? "נשאר מקום אחד" : `נשארו ${n} מקומות` });
+const spots = (n, short = false) => tr({ de: `${short ? "" : "Noch "}${n} ${n === 1 ? "Platz" : "Plätze"} frei`, en: `${n} ${n === 1 ? "spot" : "spots"} left`, he: n === 1 ? "נשאר מקום אחד" : `נשארו ${n} מקומות` });
+// Kontingent der Mitgliedschaft hinter den freien Plätzen: „17 von 30“ (dieser Kurs noch nicht mitgezählt), gelb bei mehr als im Schnitt, rot bei der letzten oder aufgebraucht; ohne Limit nichts (quota.js)
+function quotaHTML(c, kind) {
+  const q = teamupQuota.quotaFor(c.start, kind); if (!q) return "";
+  return ` · <span class="tu-quota${q.state === "fast" ? " is-fast" : q.state === "ok" ? "" : " is-last"}">${tr({ de: `${q.after - 1} von ${q.n}`, en: `${q.after - 1} of ${q.n}`, he: `${q.after - 1} מתוך ${q.n}` })}</span>`;
+}
 // Warum die direkte Anmeldung nicht ging (tubook.js); der Link bleibt der Ausweg
 const whyNot = w => ({ late: T("Die Absagefrist ist vorbei, darum fragt Teamup noch einmal nach."), full: T("Der Kurs ist inzwischen voll."), limit: T("Dein Limit an Anmeldungen ist erreicht."), choice: T("Mehrere Mitgliedschaften passen, wähle in Teamup eine aus."), paid: T("Keine Mitgliedschaft deckt den Kurs ohne Aufpreis ab."), login: T("Deine Anmeldung in Hiutu ist abgelaufen. Erneuere sie in den Einstellungen unter Teamup."), net: T("Teamup ist gerade nicht erreichbar."), refused: T("Teamup hat die Anmeldung abgelehnt."), unknown: T("Unklar, ob die Anmeldung geklappt hat.") })[w] || T("Teamup braucht noch eine Angabe von dir.");
 // Angemeldet und „In Hiutu anmelden“ an: Abmelden mit Rückfrage (sketch.html, Variante 1)
@@ -76,9 +82,9 @@ function joinHTML(c, day, start, kind, booked = false) {
   if (b?.state === "ok") return `<div class="dt-row" role="status">${JOIN}<div>${T("Angemeldet")}<small>${T("Von Teamup bestätigt")}</small></div></div>`;
   if (b?.state === "busy") return `<div class="dt-row is-off" role="status">${SPIN}<div>${T("Meldet dich bei Teamup an …")}</div></div>`;
   if (b) return `<a class="dt-row dt-link" href="${classLink(c.id)}" target="_blank" rel="noopener">${JOIN}<div>${b.why === "unknown" ? T("In Teamup nachsehen") : T("In Teamup anmelden")}<small role="status">${whyNot(b.why)}</small></div></a>`;
-  if (free > 0 && bookOn()) return `<button type="button" class="dt-row dt-link" data-book="${c.id}">${JOIN}<div><span>${T("Direkt anmelden")}<span class="dt-aside"> · ${spots(free)}</span></span></div></button>`;
+  if (free > 0 && bookOn()) return `<button type="button" class="dt-row dt-link" data-book="${c.id}">${JOIN}<div><span>${T("Direkt anmelden")}<span class="dt-aside"> · ${spots(free, !!quotaHTML(c, kind))}${quotaHTML(c, kind)}</span></span></div></button>`;
   return `<a class="dt-row dt-link" href="${classLink(c.id)}" target="_blank" rel="noopener">${free <= 0 ? `${WAIT}<div>${T("Auf die Warteliste setzen")}</div>`
-    : `${JOIN}<div><span>${T("Anmelden")}<span class="dt-aside"> · ${spots(free)}</span></span></div>`}</a>`;
+    : `${JOIN}<div><span>${T("Anmelden")}<span class="dt-aside"> · ${spots(free)}${quotaHTML(c, kind)}</span></span></div>`}</a>`;
 }
 const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 // Teamup-Kursart eines Termins: Crossfit und Endurance (wie beim Workout), dazu Yoga (ohne Workout, sonst gleich: Belegung, Anmelden, Status)
@@ -191,13 +197,53 @@ function rankHTML(p, i, v) {
 }
 const rankPage = (parts, v) => `${btwbLogin()?.lost && !v.can ? `<p class="rk-note">${T("Deine Anmeldung bei BTWB ist abgelaufen. Melde dich in den Einstellungen neu an, dann siehst du Männer und Frauen wieder getrennt.")}</p>` : ""}${parts.map((p, i) => p.rows ? rankHTML(p, i, v) : "").join("")}${btwbMe() ? "" : `<p class="rk-note">${T("Trag deinen BTWB-Namen in den Einstellungen ein, dann siehst du deinen Platz.")}</p>`}`;
 // Umschalter nur, wenn es Workout und Ranking gibt; sonst steht da, was es gibt. Beide Seiten liegen übereinander, die verdeckte hat keine Höhe
+const workHTML = (parts, v) => `<div class="wod-fit">${parts.map((p, i) => partHTML(p, i, workSex(v))).join("")}</div><button type="button" class="wod-more" aria-expanded="false" hidden><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`;
+// Langes Workout: Passen die Details sonst nicht ganz aufs Display, ist es gekürzt, bis man auf „Mehr anzeigen“ tippt. Geschnitten wird nach einer ganzen Zeile (was darunter läge, ist unsichtbar: is-below), die Karte endet dort wie jede andere; der Knopf steht für sich unter allen Karten. Gemessen wird immer an der ganzen Länge
+const WOD_MIN = 170; // so viel bleibt mindestens stehen
+// Unterkante der letzten Zeile, die noch in h passt (ab der zweiten eines Teils, sonst bliebe nur eine Überschrift stehen)
+function cutAt(fit, h) {
+  const y = fit.getBoundingClientRect(), z = y.height / fit.offsetHeight || 1, end = x => (x.getBoundingClientRect().bottom - y.top) / z; let best = 0, row = 0;
+  fit.querySelectorAll(".wod-mv li:nth-child(n + 2) > :last-child").forEach(x => { const b = end(x), to = Math.min(b + 11, end(x.closest(".wod-part"))); if (to <= h && to > best) { best = to; row = b; } });
+  fit.querySelectorAll(".wod-mv li, .wod-note, .wod-part").forEach(x => x.classList.toggle("is-below", !!row && (end(x.matches("li") ? x.lastElementChild : x) > row + 1) && (!x.matches(".wod-part") || (x.getBoundingClientRect().top - y.top) / z >= row)));
+  return Math.round(best) || h;
+}
+export function fitWods() {
+  document.querySelectorAll(".detail .wod-slot").forEach(slot => {
+    const box = slot.closest(".detail"), fit = slot.querySelector(".wod-fit"), more = slot.querySelector(".wod-more"), v = viewOf(slot.dataset.day + slot.dataset.kind); if (!fit || box.hidden) return;
+    const put = clip => { fit.style.maxHeight = clip ? clip + "px" : ""; fit.classList.toggle("is-cut", !!clip); };
+    if (v.tab !== "r") { // im Ranking ist die Workout-Seite zugeklappt: dort gilt das letzte Maß
+      const y = box.scrollTop; put(0); more.hidden = true; const over = box.scrollHeight - box.clientHeight;
+      if (over > 24) { more.hidden = false; v.clip = Math.max(WOD_MIN, fit.offsetHeight - (box.scrollHeight - box.clientHeight)); v.clip = v.clip > fit.offsetHeight - 24 ? 0 : cutAt(fit, v.clip); } else v.clip = 0;
+      if (!v.full) put(v.clip); box.scrollTop = y;
+    } else if (!v.full) put(v.clip);
+    more.hidden = !v.clip;  more.setAttribute("aria-expanded", !!v.full);
+    more.querySelector("span").textContent = v.full ? T("Weniger anzeigen") : T("Mehr anzeigen"); // nur der Text: der Pfeil dreht sich weich
+  });
+}
+// Auf- und Zuklappen: Höhe und Scrollstand laufen gemeinsam, der Knopf wandert mit
+let wodRun = 0;
+function toggleWod(b) {
+  const slot = b.closest(".wod-slot"), v = viewOf(slot.dataset.day + slot.dataset.kind), fit = slot.querySelector(".wod-fit"), box = slot.closest(".detail"), h0 = fit.offsetHeight, y0 = box.scrollTop, run = ++wodRun;
+  v.full = !v.full; fitWods();
+  const h1 = fit.offsetHeight, y1 = v.full ? y0 : 0, end = () => { fit.style.height = ""; fit.classList.remove("is-moving"); };
+  if (reduced() || h0 === h1) { end(); box.scrollTop = y1; return; }
+  const max = fit.style.maxHeight, cut = fit.classList.contains("is-cut"), ms = Math.min(620, 320 + Math.abs(h1 - h0) * .5), t0 = performance.now(), set = p => { fit.style.height = mix(h0, h1, p) + "px"; box.scrollTop = mix(y0, y1, p); };
+  fit.classList.remove("is-cut"); fit.classList.add("is-moving"); fit.style.maxHeight = "none"; set(0); // erst am Ende verschwindet, was unter dem Schnitt liegt
+  const step = t => {
+    if (run !== wodRun || !fit.isConnected) return;
+    const x = Math.min(1, Math.max(0, (t - t0) / ms));
+    if (x === 1) { end(); fit.classList.toggle("is-cut", cut); fit.style.maxHeight = max; box.scrollTop = y1; return; }
+    set(x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2); requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
 function bodyHTML(parts, key) {
   const v = viewOf(key), work = parts.some(p => p.lines.length || p.note || p.dur), rank = parts.some(p => p.rows);
-  if (!rank) return parts.map((p, i) => partHTML(p, i, workSex(v))).join("");
+  if (!rank) return workHTML(parts, v);
   if (!work) return rankPage(parts, v);
   const r = v.tab === "r", tab = (k, t) => `<button type="button" role="tab" aria-selected="${v.tab === k}" data-wtab="${k}">${t}</button>`;
   return `<div class="wod-tabs" role="tablist">${tab("w", T("Workout"))}${tab("r", T("Ranking"))}</div>
-  <div class="wod-view"><div class="wod-page" role="tabpanel"${r ? " inert" : ""}>${parts.map((p, i) => partHTML(p, i, workSex(v))).join("")}</div><div class="wod-page" role="tabpanel"${r ? "" : " inert"}>${rankPage(parts, v)}</div></div>`;
+  <div class="wod-view"><div class="wod-page" role="tabpanel"${r ? " inert" : ""}>${workHTML(parts, v)}</div><div class="wod-page" role="tabpanel"${r ? "" : " inert"}>${rankPage(parts, v)}</div></div>`;
 }
 const boxHTML = (kind, parts, fresh, key) => {
   const v = viewOf(key); v.can = sexReady(parts);
@@ -247,7 +293,7 @@ const pagesOf = slot => { const view = slot.querySelector(".wod-view"); return v
 const clamp = x => Math.min(1, Math.max(0, x)), mix = (a, b, p) => a + (b - a) * p;
 function measure(s) { // einmal je Wechsel: Lage aller Karten auf beiden Seiten
   s.view.classList.add("is-moving");
-  const cards = s.pages.map(pg => [...pg.querySelectorAll(":scope > .wod-part")].map(el => ({ el, id: el.dataset.p, y: el.offsetTop, h: el.offsetHeight }))); // offset*, nicht getBoundingClientRect: die Oberfläche ist skaliert (zoom)
+  const cards = s.pages.map(pg => [...pg.querySelectorAll(".wod-part")].map(el => ({ el, id: el.dataset.p, y: el.offsetTop, h: el.offsetHeight }))); // offset*, nicht getBoundingClientRect: die Oberfläche ist skaliert (zoom)
   const ids = [...new Set(cards.flat().map(c => c.id))].sort((a, b) => a - b);
   s.view.geo = { h: s.pages.map(x => x.offsetHeight), rows: ids.map(id => {
     const ghost = document.createElement("i"); ghost.className = "wod-ghost"; s.view.prepend(ghost);
@@ -327,7 +373,7 @@ document.addEventListener("touchcancel", swEnd, true);
 const redraw = (k, soft) => document.querySelectorAll(`.wod-slot[data-day="${k}"]`).forEach(el => {
   const was = el.querySelector("[aria-busy]") != null, h0 = el.offsetHeight;
   el.getAnimations().forEach(a => a.cancel());
-  el.innerHTML = innerHTML(parseDay(k), el.dataset.kind, was); centerWheels(el);
+  el.innerHTML = innerHTML(parseDay(k), el.dataset.kind, was); centerWheels(el); fitWods();
   const h1 = el.offsetHeight;
   if (soft || h0 === h1 || reduced() || !el.isConnected) return;
   el.style.overflow = "hidden";
@@ -367,7 +413,7 @@ export function preloadView(root) {
 }
 // Rx/Scaled und Männer/Frauen: Jede Karte gleitet für sich auf ihre neue Höhe (die Karten darunter gehen mit), die alte Liste gleitet hinaus, die neue überlappend herein, beide in Richtung der Marke im Umschalter; im Workout ebenso nur die Werte, die sich ändern
 function softSwitch(slot, b) {
-  const page = () => slot.querySelector(".wod-page:not([inert])") || slot.querySelector(".dt-wod"), cards = () => [...page().querySelectorAll(":scope > .wod-part")];
+  const page = () => slot.querySelector(".wod-page:not([inert])") || slot.querySelector(".dt-wod"), cards = () => [...page().querySelectorAll(".wod-part")];
   const seg = b.closest(".wod-seg"), segs = () => [...slot.querySelectorAll(".wod-seg")], n = segs().indexOf(seg), on = seg.querySelector('[aria-pressed="true"]'), from = on && { left: on.offsetLeft + "px", width: on.offsetWidth + "px" };
   const was = new Map(cards().map(el => { const body = el.querySelector(":scope > .rk-body"); return [el.dataset.p, { h: el.offsetHeight, body, top: el.querySelector(".rk-wheel")?.scrollTop, box: body && { left: body.offsetLeft, top: body.offsetTop, width: body.offsetWidth }, cells: [...el.querySelectorAll(".wod-mv span")].map(x => ({ x, text: x.textContent, left: x.offsetLeft, top: x.offsetTop, width: x.offsetWidth })) }]; }));
   const btns = [...seg.children], way = 14 * dirX * Math.sign(btns.indexOf(b) - btns.indexOf(on)); // Weg in px, neue Auswahl rechts: von rechts herein
@@ -406,6 +452,7 @@ const retry = el => { const slot = el.closest(".wod-slot"); if (slot) loadWod(pa
 document.addEventListener("click", e => {
   const r = e.target.closest(".wod-retry-row"); if (r) return retry(r);
   const b = e.target.closest(".wod-slot :is([data-wtab], [data-rx], [data-sex])"); if (b) return rankClick(b);
-  const n = e.target.closest(".wod-note.is-long"); if (n) n.classList.toggle("is-open");
+  const n = e.target.closest(".wod-note.is-long"); if (n) { n.classList.toggle("is-open"); fitWods(); }
+  const m = e.target.closest(".wod-more"); if (m) toggleWod(m);
 });
 document.addEventListener("keydown", e => { const r = e.target.closest?.(".wod-retry-row"); if (r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); retry(r); } });

@@ -273,7 +273,6 @@ body:has(#bar-tpl.is-active, #bar-plan.is-active)::before { background-color: va
 body:has(#bar-tpl.is-active, #bar-plan.is-active) .tray-row { opacity: 1; transition-duration: var(--tray-in); }
 @starting-style { body:has(#bar-tpl.is-active, #bar-plan.is-active) .tray-row { opacity: 0; } }
 .tray .tray-row ~ .tray-row, .tray .tray-row:has(~ .tray-row) { transition: none; } /* Wechsel zwischen Vorlagen und Tasks: nur überblenden (crossfadeTray) */
-body:has(#bar-tpl.is-active, #bar-plan.is-active) .g-body { border-bottom-color: transparent; } /* unterer Rand des Rasters entfällt an der weißen Leiste */
 @media (min-width: 700px) { body { --row-h: 72px; } .tray-row { justify-content: safe center; padding-inline-end: 12px; padding-bottom: 28px; } }
 @media (prefers-reduced-motion: reduce) { body { --tray-move: 0s; --tray-tint: 0s; --tray-wait: 0s; --tray-in: 0s; } }
 .tray-row::-webkit-scrollbar { display: none; }
@@ -636,6 +635,9 @@ body:has(#bar-tpl.is-active, #bar-plan.is-active) .bar::after { opacity: 1; }
 .wod-tu::after { content: ""; position: absolute; inset: -14px -8px; } /* größere Tippfläche */
 .tu-join:empty { display: none; } /* Anmelden (wod.js): ohne Kurs oder nach Anmeldeschluss kein Abstand */
 .dt-aside { display: inline; font-size: 12px; color: var(--muted); } /* in derselben Zeile wie „Anmelden“ */
+.tu-quota { --lc: var(--seg-active); --lf: var(--seg-active); display: inline-block; margin-block: -3px; padding: 0 7px; border-radius: 999px; line-height: 21px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--lf); background: color-mix(in srgb, var(--lc) 11%, var(--sheet)); } /* Kontingent hinter den freien Plätzen (wod.js) */
+.tu-quota.is-fast { --lc: var(--caldot-reisen, var(--cal-reisen)); --lf: var(--calfg-reisen); } .tu-quota.is-last { --lc: var(--caldot-seminare, var(--cal-seminare)); --lf: var(--calfg-seminare); }
+.tu-quota:is(.is-fast, .is-last) { background: color-mix(in srgb, var(--lc) 20%, var(--sheet)); }
 .dt-row.is-off { color: var(--muted); cursor: default; } /* Anmelden noch nicht möglich: grau, kein Link */
 .tu-alt { padding: 0; border: 0; background: none; font: inherit; color: var(--seg-active); font-weight: 500; cursor: pointer; } /* Kein Kurs um …: Kurszeiten des Tages, ein Klick verschiebt den Termin dorthin */
 .dt-row { display: flex; align-items: center; gap: 12px; padding: 9px 11px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 60%, transparent); font-size: 14px; color: var(--fg); text-decoration: none; }
@@ -710,6 +712,14 @@ button.dt-row { width: 100%; border: 0; font: inherit; font-size: 14px; text-ali
 .wod-view.is-moving { overflow: hidden; }
 .wod-view.is-moving .wod-part { background: none; } /* Beim Wechsel zeichnen .wod-ghost die Karten, der Inhalt blendet darüber */
 .wod-ghost { position: absolute; top: 0; inset-inline: 0; border-radius: 14px; background: color-mix(in srgb, var(--sheet) 72%, transparent); }
+.wod-fit { display: flex; flex-direction: column; gap: 8px; }
+.wod-fit > .wod-part { flex: none; }
+.wod-fit:is(.is-cut, .is-moving) { overflow: hidden; border-end-start-radius: 14px; border-end-end-radius: 14px; }
+.wod-fit.is-cut .is-below { visibility: hidden; }
+.wod-more { display: flex; align-items: center; justify-content: center; gap: 5px; height: 36px; margin-bottom: -6px; border-radius: 12px; font-size: 13px; font-weight: 500; color: var(--kf); } /* eigene Zeile unter allen Karten */
+.wod-more[hidden] { display: none; }
+.wod-more svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.wod-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .wod-page { grid-area: 1 / 1; position: relative; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .wod-view:not(.is-moving) > .wod-page[inert] { height: 0; overflow: hidden; visibility: hidden; }
 .wod-seg { position: relative; flex: none; display: inline-flex; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--kd) 26%, var(--sheet)); } /* kleiner Umschalter (Rx/Scaled, Männer/Frauen) in einer vorhandenen Zeile, braucht keine eigene Höhe */
@@ -782,15 +792,13 @@ button.dt-row { width: 100%; border: 0; font: inherit; font-size: 14px; text-ali
 /* Ziehen markiert eine Zeitspanne statt Text. touch-action: none, damit der Handy-Browser die Geste nach dem Halten nicht als Scrollen übernimmt
    (Wischen zwischen den Seiten läuft über touchstart/touchend und bleibt davon unberührt) */
 .g-body {
-  transition: border-color .3s;
   grid-column: 1 / -1;
   position: relative;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   column-gap: 5px;
   background-size: 100% calc(100% / var(--n));
-  border-bottom: 1px solid var(--line);
-  background-image: linear-gradient(color-mix(in srgb, var(--line) 50%, transparent) 1px, transparent 1px);
+  background-image: linear-gradient(color-mix(in srgb, var(--line) 50%, transparent) 1px, transparent 1px); /* die letzte Stundenlinie schließt das Raster unten ab, ein Rand läge doppelt daneben */
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -1267,7 +1275,7 @@ body.is-overbar .bar { z-index: 32; }
 .agenda.is-plan-drag .a-head, .agenda.is-plan-drag .a-row { opacity: 0; }
 .a-plan { position: fixed; z-index: 60; pointer-events: none; padding: 6px 0; }
 .gantt.a-pg { height: 100%; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
-.a-pg .g-body { grid-template-columns: minmax(0, 1fr); border-bottom: 0; }
+.a-pg .g-body { grid-template-columns: minmax(0, 1fr); }
 .a-pg .g-col { background: none; margin-inline-start: 40px; margin-inline-end: 10px; } /* Raster läuft über die volle Breite; Termine und Tasks beginnen rechts der Stundenzahlen, die so immer lesbar bleiben */
 .a-pg .g-event { font-size: 12px; } /* größere Schrift, dafür höhere Termine und Tasks */
 .a-pg .g-event.is-reminder { height: 26px; --rh: 26px; }
@@ -1418,12 +1426,18 @@ body.is-overbar .bar { z-index: 32; }
 .st-back + b { flex: 1; }
 .settings .pn-head b { flex: 1; }
 .st-list { display: flex; flex-direction: column; gap: 6px; }
+.is-menu { gap: 5px; } /* Hauptseite: flache Zeilen, damit alle Bereiche auf einen Blick passen */
+.is-menu .st-row { padding: 5px 12px; }
+.is-menu .st-ico { width: 30px; height: 30px; border-radius: 10px; }
+.is-menu .st-txt { gap: 0; }
 .st-grip, .st-grip-ph { flex: none; display: grid; place-items: center; width: 22px; height: 30px; margin-block: -6px; margin-inline: -4px -6px; color: var(--muted); cursor: grab; touch-action: none; } /* Vorlagen, Kalender, Listen sortieren (settings.js); -ph: Platzhalter in der festen Zeile Tasks */
 .st-grip svg { width: 18px; height: 18px; fill: currentColor; }
 .st-sortable > .is-drag { position: relative; z-index: 2; background: color-mix(in srgb, var(--surface) 72%, var(--sheet)); box-shadow: 0 8px 20px color-mix(in srgb, var(--fg) 18%, transparent); cursor: grabbing; }
 .st-row, .st-rule, .st-sw-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 72%, transparent); text-align: start; }
 .st-ico { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-size: 18px; background: color-mix(in srgb, var(--c, var(--seg-active)) 16%, #fff); color: var(--seg-active); }
 .st-ico svg:not(.ic-svg) { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.st-ico.is-plain { color: #1a1a1a; background: color-mix(in srgb, var(--surface) 70%, transparent); border: var(--bw) solid var(--line); } /* Symbol-Zuordnung: gilt für jeden Kalender, darum ohne Farbe, wie die Symbolauswahl im Eingabefenster (.sh-ic) */
+.st-ico .is-gears:not(.ic-svg) { width: 21px; height: 21px; fill: currentColor; stroke: none; }
 .st-ico img { width: 1.1em; height: 1.1em; display: block; }
 .st-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .st-txt b { font-size: 15px; font-weight: 600; color: var(--fg); }
@@ -1441,7 +1455,7 @@ body.is-overbar .bar { z-index: 32; }
 .st-why { margin: 4px 0 10px; font-size: 13px; line-height: 1.4; }
 .st-why dt { font-weight: 600; color: var(--fg); }
 .st-why dd { margin: 0 0 8px; color: var(--muted); }
-.pn-hint + .st-actions { margin-top: 14px; } /* Abstand zwischen Hinweis- oder Fehlertext und Knopf */
+.pn-hint + .st-actions, .pn-hint + .dt-actions, .dt-actions + .st-actions { margin-top: 14px; } /* Abstand zwischen Hinweis- oder Fehlertext und Knopf */
 .st-link { font-size: 13px; color: var(--muted); text-decoration: underline; padding: 8px 2px; }
 .st-form { display: flex; flex-direction: column; gap: 10px; }
 .st-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
@@ -1525,9 +1539,12 @@ body.is-overbar .bar { z-index: 32; }
 .st-sugg-row { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: none; color: var(--fg); font: inherit; font-size: 14px; text-align: start; cursor: pointer; }
 .st-sugg-row b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-sugg-row:hover, .st-sugg-row:focus-visible { background: color-mix(in srgb, var(--seg-active) 10%, transparent); outline: none; }
-.st-seg { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--seg-track) 70%, var(--surface)); }
-.st-seg button { flex: 1; padding: 8px 6px; border-radius: 9px; font-size: 14px; color: var(--seg-text); font-weight: 500; transition: background .15s, color .15s; }
-.st-seg button.is-on { background: var(--surface); color: var(--seg-active); font-weight: 600; box-shadow: 0 1px 5px rgba(90, 40, 90, .16); }
+.st-seg { position: relative; display: flex; padding: 3px; border-radius: 999px; background: var(--seg-track); } /* wie die Umschalter oben und im Eingabefenster (.toggle, .sh-seg) */
+.st-seg button { position: relative; z-index: 1; flex: 1; padding: 7px 8px; border-radius: 999px; font-size: 13px; color: var(--seg-text); white-space: nowrap; transition: color .2s; }
+.st-seg button.is-on { color: #fff; font-weight: 500; }
+.st-seg button.is-on, .st-pill { background: linear-gradient(135deg, var(--acc1), var(--acc2)); box-shadow: 0 2px 8px var(--acc-glow); }
+.st-pill { position: absolute; top: 3px; bottom: 3px; border-radius: 999px; } /* gleitet zur neuen Wahl (settings.js) */
+.st-seg.is-sliding button.is-on { background: none; box-shadow: none; }
 .st-pair { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .st-unit { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .st-num { width: 96px; padding: 7px 10px; text-align: center; }
@@ -1551,7 +1568,7 @@ body.is-overbar .bar { z-index: 32; }
 .st-iconedit .pn-hint { margin: 0; font-size: 12px; }
 .st-iconedit .st-picks { background: transparent; padding: 2px; max-height: 148px; }
 .st-calrow.is-off .st-txt, .st-calrow.is-off .st-dot, .st-calrow.is-off .st-icon-btn { opacity: .4; }
-.st-icon-btn { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font-size: 19px; color: var(--muted); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); }
+.st-icon-btn { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font-size: 19px; color: #1a1a1a; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); }
 .st-icon-btn.is-on { box-shadow: inset 0 0 0 2px var(--seg-active); }
 .st-icon-btn img { width: 1.1em; height: 1.1em; }
 .st-calrow .pn-ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -1622,15 +1639,30 @@ body.is-overbar .bar { z-index: 32; }
 .st-fold { border-radius: 14px; background: color-mix(in srgb, var(--surface) 72%, transparent); }
 .st-fold > .st-row { background: none; }
 .st-fold .st-dot { flex: none; }
+.st-foldbody .st-cals { gap: 18px; }
+.st-foldbody .st-cal { padding: 0; background: none; }
+.dt-actions small { font-size: 12px; font-weight: 400; opacity: .75; }
+label.bt-soft { cursor: pointer; text-align: center; }
+.settings .dt-actions > * { padding-block: 10px; }
+.st-dots { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
+.st-dots .st-dot { width: 12px; height: 12px; }
 .st-fold .st-row .st-chev { transition: transform .2s; transform: rotate(90deg); }
 .st-fold.is-open .st-row .st-chev { transform: rotate(-90deg); }
 .st-foldx { flex: none; display: grid; place-items: center; width: 44px; height: 38px; margin: -4px -13px -4px -8px; margin-inline: -8px -13px; }
 .st-foldname { flex: 1; min-width: 0; padding: 7px 10px; font-weight: 600; }
 .st-foldbody { display: flex; flex-direction: column; gap: 14px; padding: 2px 12px 12px; }
+.st-lim { gap: 10px; }
+.st-limh { display: flex; align-items: center; justify-content: space-between; min-height: 20px; } .st-limh .st-link { padding: 0 2px; }
+.st-lim .st-num { flex: none; width: 58px; padding-inline: 6px; -moz-appearance: textfield; appearance: textfield; }
+.st-lim .st-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.st-lim .st-pair .st-seg { flex: 1; min-width: 0; }
+.st-lim .st-pair > span { white-space: nowrap; }
+.st-until { width: auto; padding-inline: 14px; }
+.st-limadd { align-self: flex-start; }
 .st-foldset b { font-size: 14px; font-weight: 600; color: var(--fg); }
 .st-foldset .st-chips { margin-top: 8px; }
 .st-foldset.is-line { display: flex; align-items: center; gap: 12px; }
-.st-foldbody .bt-soft, .st-foldbody .bt-red { padding-block: 10px; }
+
 .st-flat { box-shadow: none; } /* Knöpfe im Fluss der Einstellungen (Hinzufügen, Abgleichen, Importieren) ohne Schlagschatten */
 .st-save-sm { padding: 7px 14px; border-radius: 12px; font-size: 14px; box-shadow: none; }
 .st-chip.is-cal { padding: 4px 8px; gap: 4px; font-size: 12px; font-weight: 400; white-space: nowrap; background: var(--c); color: var(--cfg, var(--fg)); border-color: transparent; } /* Kalenderwahl in Größe und Fläche wie im Plus-Menü (.sh-chip.is-cal) */

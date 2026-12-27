@@ -1,15 +1,19 @@
-// Kalenderdateien (.ics, .vcs) öffnen: Vorschau zum Ankreuzen, dann als eigene Einträge in einen Kalender legen
+// Dateien öffnen (transfer.js liest sie): Termine mit Vorschau zum Ankreuzen, dann als eigene Einträge in einen Kalender; Tasks und Sicherungen direkt, mit „Rückgängig“
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Wege hierher: Datei am Handy antippen oder teilen (FilePlugin.java), installierte Web-App (file_handlers in manifest.json), Datei aufs Fenster ziehen, Einstellungen › Konto.
-import { ALLDAY_CAL, CAL_COLORS, calName, writableCals } from "cals";
-import { closeLayer, closeLayers, esc, eventsForWeek, EXTRA, isLong, isNight, isoDay, layerClosed, layerOpen, mins, mondayOf, OVERLAY, parseDay, saveExtra, sheetIn, snap } from "core";
+import { ALLDAY_CAL, CAL_COLORS, calName, customCals, renameCalendar, writableCals } from "cals";
+import { closeLayer, closeLayers, esc, eventsForWeek, EXTRA, isLong, isNight, isoDay, layerClosed, layerOpen, mins, mondayOf, OVERLAY, parseDay, restoreSnap, saveExtra, saveTasks, sheetIn, snap, TASKS } from "core";
 import { tabs } from "dom";
 import { LOCALE, T } from "i18n";
 import { iconFor, iconHTML } from "icons";
-import { icalEntries, icalText, looksIcal, parseIcal } from "ical";
+import { icalEntries } from "ical";
+import { LIST_PALETTE } from "panels";
 import { searchWhen } from "search";
 import { reduced, xSVG } from "sheet";
+import { setSetting } from "store";
 import { goTo, show } from "shell";
+import { listName, saveLists, TASK_COLORS, TASK_LISTS } from "tasks";
+import { eventsOf, readCsv, readFiles, readJson } from "transfer";
 import { offerUndo, showNote } from "undo";
 
 const $scrim = Object.assign(document.createElement("div"), { className: "scrim", hidden: true });
@@ -44,14 +48,14 @@ function guessCal(events) {
 const keep = files => { try { files ? sessionStorage.setItem("ics-open", JSON.stringify(files)) : sessionStorage.removeItem("ics-open"); } catch {} };
 export function openIcs(files) { // [{ name, text }]
   if (OVERLAY) return;
-  const all = [], seen = new Set(); let name = "", events = 0;
+  const all = [], seen = new Set(); let name = "", events = 0, ok = false;
   for (const f of files) {
-    if (!looksIcal(f.text)) { showNote(T("„{0}“ ist keine Kalenderdatei (.ics).", esc(f.name))); continue; }
-    const ev = parseIcal(f.text); events += ev.length;
+    const ev = eventsOf(f); if (!ev) { showNote(T("„{0}“ kann Hiutu nicht lesen.", esc(f.name))); continue; }
+    events += ev.length; ok = true;
     if (!all.length) { cal = guessCal(ev); name = f.name; }
     icalEntries(ev, cal).entries.forEach(x => { if (!seen.has(x.ics)) { seen.add(x.ics); all.push(x); } });
   }
-  if (!all.length) { if (files.some(f => looksIcal(f.text))) showNote(events ? T("Alle Termine der Datei sind über ein Jahr alt oder abgesagt.") : T("Die Datei enthält keine Termine.")); return; }
+  if (!all.length) { if (ok) showNote(events ? T("Alle Termine der Datei sind über ein Jahr alt oder abgesagt.") : T("Die Datei enthält keine Termine.")); return; }
   closeLayers();
   rows = previewRows(all, isoDay(new Date()));
   document.body.append($scrim, $in); // über allem, was schon da ist
@@ -101,6 +105,34 @@ function take() {
   goTo("week", parseDay((pick.find(x => x.date >= today) || pick[pick.length - 1]).date)); // zum ersten neuen Termin
   offerUndo(pick.length === 1 ? T("Termin eingetragen") : T("{0} Termine eingetragen", pick.length), before);
 }
+const redraw = () => show(tabs.find(t => t.getAttribute("aria-selected") === "true").dataset.view, 0, true);
+// Eintragen mit Rückgängig, das auch dabei angelegte Listen wieder entfernt
+function commit(msg, before, lists) {
+  saveExtra(); saveTasks(); if (TASK_LISTS.length !== lists.length) saveLists();
+  const after = snap(); closeLayers(); redraw();
+  offerUndo(msg, () => { restoreSnap(before, after); if (TASK_LISTS.length !== lists.length) { TASK_LISTS.splice(0, TASK_LISTS.length, ...lists); saveLists(); } redraw(); });
+}
+const addList = (name, color) => { TASK_COLORS[name] = color || LIST_PALETTE[TASK_LISTS.length % LIST_PALETTE.length]; TASK_LISTS.push(name); return name; };
+// Offene Tasks aus einer Datei: Liste nach Namen (fehlt sie, wird sie angelegt), was schon offen dasteht, kommt nicht doppelt
+export function takeTasks(list) {
+  const norm = s => String(s).trim().toLowerCase(), key = t => [norm(t.title), t.due || ""].join("|"), have = new Set(TASKS.filter(t => !t.done).map(key)), before = snap(), lists = [...TASK_LISTS];
+  const add = list.filter(t => !t.done && !have.has(key(t)) && have.add(key(t)));
+  if (!add.length) return showNote(T("Nichts Neues: Alle offenen Tasks der Datei sind schon da."));
+  TASKS.unshift(...add.map(t => { const n = t.list.trim(), l = !n ? TASK_LISTS[0] : TASK_LISTS.find(x => norm(x) === norm(n) || norm(listName(x)) === norm(n)) || addList(n); return { ...t, list: l, done: false, planned: !!t.time }; }));
+  commit(add.length === 1 ? T("1 Task importiert") : T("{0} Tasks importiert", add.length), before, lists);
+}
+// Sicherung („Alles“): Termine und Tasks, die hier fehlen, samt ihren Listen und Kalendern; Vorhandenes und Einstellungen bleiben
+export function takeBackup(d) {
+  const L = k => { try { const v = JSON.parse(d[k]); return Array.isArray(v) ? v.filter(x => x && x.id != null) : []; } catch { return []; } }, miss = (l, cur) => { const ids = new Set(cur.map(x => String(x.id))); return l.filter(x => !ids.has(String(x.id))); };
+  const e = miss(L("extra-entries"), EXTRA), t = miss(L("tasks-v2"), TASKS), before = snap(), lists = [...TASK_LISTS];
+  if (!e.length && !t.length) return showNote(T("Nichts Neues: Alles aus der Sicherung ist schon da."));
+  let set = {}; try { set = JSON.parse(d["settings-v1"]) || {}; } catch {}
+  let saved = []; try { saved = JSON.parse(d["task-lists"]) || []; } catch {}
+  [...new Set(t.map(x => x.list).filter(Boolean))].filter(n => !TASK_LISTS.includes(n)).forEach(n => addList(n, saved.find(x => x.name === n)?.color));
+  [...new Set(e.map(x => x.calendar))].filter(c => !(c in CAL_COLORS) && set.customCals?.[c]).forEach(c => { setSetting("customCals", { ...customCals(), [c]: set.customCals[c] }); CAL_COLORS[c] = set.customCals[c]; if (set.calNames?.[c]) renameCalendar(c, set.calNames[c]); });
+  EXTRA.push(...e.map(x => x.calendar in CAL_COLORS || x.reminder ? x : { ...x, calendar: "Privat" })); TASKS.push(...t);
+  commit(T("{0} Termine und {1} Tasks zurückgeholt", e.length, t.length), before, lists);
+}
 $scrim.addEventListener("click", close);
 $in.addEventListener("click", e => {
   const r = e.target.closest("[data-i]"), c = e.target.closest("[data-chip]");
@@ -116,8 +148,17 @@ $in.addEventListener("pointerdown", e => { dragY = e.target.closest(".sh-grab") 
 document.addEventListener("pointerup", e => { if (dragY != null && e.clientY - dragY > 50) close(); dragY = null; });
 
 export async function openIcsFiles(list) { // File-Objekte (Auswahl, Ziehen, installierte Web-App)
-  const files = [];
-  for (const f of list) { try { files.push({ name: f.name, text: icalText(await f.arrayBuffer()) }); } catch { showNote(T("„{0}“ konnte nicht gelesen werden.", esc(f.name))); } }
+  const files = [], tasks = [];
+  for (const f of list) {
+    try {
+      for (const x of await readFiles([f])) {
+        const got = /\.json$/i.test(x.name) ? readJson(x.text) : /\.csv$/i.test(x.name) ? readCsv(x.text, x.name) : null;
+        if (got?.backup) return takeBackup(got.backup);
+        if (got?.tasks) tasks.push(...got.tasks); else files.push(x);
+      }
+    } catch { showNote(T("„{0}“ konnte nicht gelesen werden.", esc(f.name))); }
+  }
+  if (tasks.length) takeTasks(tasks); else if (!files.length && list.length) showNote(T("Die Datei enthält keine Termine und keine Tasks."));
   if (files.length) openIcs(files);
 }
 if (!OVERLAY) {

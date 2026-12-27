@@ -54,7 +54,7 @@ import { dnd, fingerLift, resizeGrip, nearestCol, moveEvent, moveTask, nightMove
 import { agendaDay, agSuggestions, nestParents, tp } from "agenda";
 import { freeSlots } from "panels";
 import { icalEntries, noEmoji, parseIcal } from "ical";
-import { openIcs, previewRows } from "icsin";
+import { openIcs, previewRows, takeBackup, takeTasks } from "icsin";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
 import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings, settingsOpen } from "settings";
@@ -71,9 +71,11 @@ import { CORPUS } from "voice-corpus";
 import { dictateText, endDictation, startDictation } from "dictate";
 import { kept, serviceOn, serviceRivals, setService } from "services";
 import { addSub, cleanUrl, editUrl, loadSubs, provider, removeSub, storeIcal, subEntries, subInfo, subList, subName } from "abo";
+import { csvOut, icsOut, readCsv, readJson } from "transfer";
 import { unbook, book, bookLogin, bookSignIn, bookSignOut, bookState, decide, parseSession } from "tubook";
+import { makeQuota, period } from "quota";
 import { classKind, FEED, feedUrl, loadClasses, parseIcs, patchFeed, setClassesDay, setFeed, teamupAppUrl } from "teamup";
-import { forSex, hasClass, noClass, tuSlot } from "wod";
+import { fitWods, forSex, hasClass, joinSlot, noClass, tuSlot } from "wod";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
 import { enoughKnown, sexOf, sexReady, parseResultPage, findBtwb, heroNote, lbsKg, parseBtwbPage, parseResult, parseWod, rankList, wodHead, wodKind, wodLine } from "btwb";
@@ -391,6 +393,33 @@ function unitTests() {
     eq("Integrationen: Auswahl und Ausschluss in beide Richtungen", r, [[false, false, false], [false, true, true], ["tB"], [true, false, true], [false, true, true]]);
     const sv = (svc, url) => withSetting("svc-teamup", svc, () => withSetting("teamupStudio", "", () => withSetting("teamupUrl", url, () => [serviceOn("teamup"), !!feedUrl()])));
     eq("Integrationen: Teamup ab Werk aus, eingerichtet an, ausgeschaltet kein Abruf", [sv(undefined, ""), sv(undefined, "https://example.invalid/f.ics"), sv(false, "https://example.invalid/f.ics")], [[false, false], [true, true], [false, false]]);
+  }
+  { // Kontingent: Zeiträume, Schnitt, mehrere Limits, zu spät abgesagte, Kurskarte; jede App zählt für sich
+    const keep = getSetting("quota", undefined), at = (m, d, h = 18) => new Date(2030, m - 1, d, h).getTime(); let regs = [];
+    const mk = id => makeQuota({ id, kinds: ["crossfit", "yoga"], kindOf: t => /yoga/i.test(t) ? "yoga" : "crossfit", entries: () => regs, cancelBy: x => x.s - 12 * 36e5 }), q = mk("tA"), other = mk("tB");
+    const reg = (n, title = "WOD") => ({ uid: title + n, s: at(1, n), title }), st = (d, k = "crossfit") => { const r = q.quotaFor(at(1, d), k); return r && `${r.state} ${r.after}/${r.n}`; };
+    try {
+      eq("Kontingent: Zeiträume", [["day"], ["week"], ["month", 1], ["month", 15], ["year"]].map(([per, from]) => period({ per, from }, at(1, 10)).map(isoDay).join()), ["2030-01-10,2030-01-11", "2030-01-07,2030-01-14", "2030-01-01,2030-02-01", "2029-12-15,2030-01-15", "2030-01-01,2031-01-01"]);
+      const free = st(15); q.setPlan({ model: "limit" }); q.addLimit({ n: 30 }); q.addLimit({ n: 1, per: "day" }); const [a, b] = q.plan().limits;
+      regs = Array.from({ length: 12 }, (_, i) => reg(i + 1, i % 2 ? "WOD" : "Yoga")); const ok = st(15); regs.push(...[1, 2, 3, 4, 5].map(i => reg(20 + i))); const fast = st(15), day = st(21); q.setUsed(a, 29, at(1, 15)); const last = st(15); q.removeLimit(b.id); q.changeLimit(a.id, { for: "yoga" });
+      eq("Kontingent: im Schnitt, zu schnell, letzte, Tageslimit, nur eine Kursart", [free, ok, fast, day, last, st(15), st(15, "yoga"), other.plan().model], [null, "ok 13/30", "fast 18/30", "over 2/1", "last 30/30", null, "fast 19/30", "free"]);
+      q.setPlan({ fix: {} }); q.changeLimit(a.id, { for: "" }); const L = q.plan().limits[0], x = reg(28), y = reg(29); regs = [reg(5), x, y]; const n = () => q.used(L, at(1, 20)), r = [n()];
+      const gone = (z, seen) => { const list = regs; regs = regs.filter(w => w !== z); q.track({ at: seen, list }, regs, z.s - 36e5); r.push(n()); };
+      gone(x, x.s - 20 * 36e5); gone(y, y.s - 2 * 36e5); q.setPlan({ late: false }); r.push(n()); q.setPlan({ late: true }); regs.push(y); q.track({ at: 0, list: [] }, regs, y.s - 36e5); r.push(n(), q.lateList().length);
+      eq("Kontingent: rechtzeitig abgesagt zählt nicht, zu spät abgesagt schon, wieder angemeldet nur einmal", r, [3, 2, 2, 1, 2, 0]);
+      regs = [reg(20)]; q.setPlan({ model: "card" }); q.setCard({ left: 3, total: 10 }, at(1, 10)); const c = [q.cardLeft()]; regs.push(reg(21)); c.push(q.cardLeft(), st(22)); const p = regs; regs = [reg(21)]; q.track({ at: at(1, 11), list: p }, regs, at(1, 12)); c.push(q.cardLeft()); q.setCard({ until: "2030-01-22" }); c.push(st(22), st(23));
+      eq("Kontingent: Kurskarte zählt neue Anmeldungen ab, rechtzeitige Absage kommt zurück, Ablauf", c, [3, 2, "ok 9/10", 3, "ok 8/10", "over 8/10"]);
+    } finally { setSetting("quota", keep); }
+  }
+  { // Anmelden: Kontingent hinter den freien Plätzen, Belegung bleibt in der Datumsbox
+    const keep = getSetting("quota", undefined), day = addDays(new Date(new Date().setHours(0, 0, 0, 0)), 400), at = h => new Date(day).setHours(h), k = isoDay(day);
+    try { withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", () => {
+      setClassesDay(k, [{ id: 1, name: "WOD", start: at(18), n: 9, max: 14 }, { id: 2, name: "WOD", start: at(19), n: 14, max: 14 }]);
+      const e = (start, status) => ({ title: "Crossfit", calendar: "Sport", day, start, status }), lab = () => { const d = document.createElement("div"); d.innerHTML = joinSlot(e("18:00", "planned")); const q = d.querySelector(".tu-quota"); return q && `${q.className.slice(9).trim()} ${q.textContent.match(/\d+/g)}`; };
+      setSetting("quota", {}); const r = [lab()]; setSetting("quota", { teamup: { model: "card", card: { left: 3, total: 10, at: Date.now(), base: 0 } } }); r.push(lab()); setSetting("quota", { teamup: { model: "card", card: { left: 1, total: 10, at: Date.now(), base: 0 } } }); r.push(lab());
+      eq("Anmelden: Kontingent als Label, ohne Limit keins", r.map(x => x?.trim() ?? null), [null, "7,10", "is-last 9,10"]);
+      eq("Belegung: steht bei offen, angemeldet und voll", [["18:00", "planned"], ["18:00", "confirmed"], ["19:00", "planned"]].map(a => /\d+\/14</.test(tuSlot(e(...a)))), [true, true, true]);
+    }); } finally { setSetting("quota", keep); setClassesDay(k, []); }
   }
   // Teamup-Abgleich
   const wk = eventsForWeek(mon);
@@ -762,6 +791,27 @@ function unitTests() {
     eq("Import-Vorschau: offene Datei übersteht ein Neuladen, geschlossene nicht", [shown, kept, sessionStorage.getItem("ics-open")], [true, true, null]);
     eq("Import-Vorschau: Vorhandenes und Vergangenes nicht angekreuzt", rs.filter(r => r.on).map(r => r.x.title), ["Wöchentlich", "Alle zwei Wochen", "Nacht"]);
   }
+  { // Export und fremde Formate (transfer.js)
+    const src = [{ id: "a", title: "Zahnarzt; Müller, " + "ä".repeat(60), calendar: "Privat", date: "2026-11-18", start: "10:00", end: "11:00", loc: "Köln, Dom", link: "https://example.com/x", notify: [30, 60], note: "Karte\n- Pass" },
+      { id: "b", title: "Nacht", calendar: "Arbeit", date: "2026-11-17", start: "23:00", end: "01:00", repeat: "2w", until: "2027-01-31", skip: ["2026-12-01"] }, { id: "c", title: "Urlaub", calendar: "Reisen", date: "2026-11-20", dateEnd: "2026-11-22", allDay: true }, { id: "d", title: "Oma", calendar: "Geburtstage", date: "2026-11-21" }, { id: "e", title: "Spät", calendar: "Privat", date: "2026-11-19", start: "22:00", end: "24:00" }];
+    const ics = icsOut(src), got = icalEntries(parseIcal(ics), "Privat", { today: parseDay("2026-11-16") }).entries;
+    eq("Export: Termine kommen gleich wieder herein", got.map(x => [x.title, x.date, x.dateEnd, x.start, x.end, x.repeat, x.until, x.skip, x.loc, x.link, x.notify, !!x.allDay].map(v => v ?? null)), src.map(x => [x.title, x.date, x.dateEnd ?? (x.id === "d" ? x.date : null), x.start, x.end, x.id === "d" ? "yearly" : x.repeat, x.until, x.skip, x.loc, x.link, x.notify && [60, 30], x.id === "c" || x.id === "d"].map(v => v ?? null)));
+    eq("Export: Zeilen höchstens 75 Bytes", ics.split("\r\n").filter(l => new TextEncoder().encode(l).length > 75), []);
+    const tk = [{ title: 'Milch, "bio"', list: "Alltag", due: "2026-11-18", time: "09:30", done: false, important: true, repeat: "weekly", note: "eins\n- zwei" }, { title: "Ohne", list: "Arbeit", done: true }];
+    eq("Export: Tasks kommen gleich wieder herein", readCsv(csvOut(tk)).tasks.map(x => [x.title, x.list, x.due, x.time, x.done, x.important, x.repeat, x.note]), tk.map(x => [x.title, x.list, x.due, x.time, x.done, x.important, x.repeat, x.note]));
+    const ev = t => readCsv(t).events.map(e => [e.title, isoDay(e.s), hm(e.s), hm(e.e), e.allDay]), hm = d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    eq("Import: CSV aus Google und Outlook", [ev("Subject,Start Date,Start Time,End Date,End Time,All Day Event\nCall,11/18/2026,2:00 PM,11/18/2026,3:30 PM,False\nFrei,11/19/2026,,,,True"), ev('"Betreff";"Beginnt am";"Beginnt um";"Endet am";"Endet um"\n"Jour fixe";"18.11.2026";"09:00:00";"18.11.2026";"10:00:00"')], [[["Call", "2026-11-18", "14:00", "15:30", false], ["Frei", "2026-11-19", "00:00", "00:00", true]], [["Jour fixe", "2026-11-18", "09:00", "10:00", false]]]);
+    eq("Import: Todoist und Google Tasks", [readCsv("TYPE,CONTENT,DESCRIPTION,PRIORITY,DATE\nsection,Teil,,,\ntask,Müll,Tonne,4,every monday\ntask,Post,,4,2026-11-18", "Haus.csv").tasks.map(x => [x.title, x.list, x.due ?? null, x.note ?? null]), readJson(JSON.stringify({ kind: "tasks#taskLists", items: [{ title: "Meine", items: [{ id: "1", title: "Packen", due: "2026-11-18T00:00:00Z", status: "needsAction" }, { id: "2", parent: "1", title: "Pass", status: "needsAction" }] }] })).tasks.map(x => [x.title, x.list, x.due, x.note])], [[["Müll", "Haus", null, "Tonne\nevery monday"], ["Post", "Haus", "2026-11-18", null]], [["Packen", "Meine", "2026-11-18", "- Pass"]]]);
+    eq("Import: fremde Dateien werden abgelehnt", [readCsv("a,b\n1,2"), readJson("{}"), readJson("kaputt")], [null, null, null]);
+    const all = snap(), lists = [...TASK_LISTS], n = TASKS.length;
+    try {
+      takeTasks([{ title: "Importtest", list: "Neue Liste", done: false }, { title: "Importtest", list: "", done: false }, { title: "Fertig", list: "", done: true }]);
+      const mid = [TASKS.length - n, TASKS[0].list, TASK_LISTS.includes("Neue Liste")]; document.querySelector(".undo button").click();
+      eq("Import: Tasks mit neuer Liste, ohne Doppel, Rückgängig nimmt beides zurück", [mid, TASKS.length - n, TASK_LISTS.length === lists.length], [[1, "Neue Liste", true], 0, true]);
+      takeBackup({ "tasks-v2": JSON.stringify([{ id: "zz9", title: "Aus Sicherung", list: "Alltag" }]), "extra-entries": JSON.stringify(EXTRA) });
+      eq("Import: Sicherung ergänzt nur Fehlendes", [TASKS.length - n, TASKS.at(-1).title], [1, "Aus Sicherung"]); document.querySelector(".undo button").click();
+    } finally { restoreSnap(all); }
+  }
   eq("Import: Erinnerung aus VALARM", ib("Mit Alarm")[0]?.notify, 15);
   { // BYSETPOS (letzter Werktag), BYDAY bei täglich und jährlich (4. Donnerstag im November)
     const R = (uid, start, title, rule) => ["BEGIN:VEVENT", "UID:" + uid, "DTSTART:" + start, "DTEND:" + start.replace(/T(\d\d)/, (_, h) => "T" + String(+h + 1).padStart(2, "0")), "SUMMARY:" + title, "RRULE:" + rule, "END:VEVENT"];
@@ -892,28 +942,38 @@ async function uiTests() {
   });
   await step("Suche: Unterseite der Einstellungen als Treffer, auch über eine einzelne Option", async () => {
     const find = v => { const i = document.getElementById("search-in"); i.value = v; i.dispatchEvent(new Event("input")); return [...document.querySelectorAll(".search-list [data-page]")].map(x => x.dataset.page); };
-    const got = ["Automatismen", "tastatur", "design", "wochenanf", "Einstellungen", "xqzv"].map(v => find(v).join());
-    if (got.join("|") !== "auto|keys|colors|general||") throw new Error(got.join("|"));
+    const got = ["Automatismen", "Integrationen", "widget", "listenfarb", "tastatur", "design", "wochenanf", "Einstellungen", "xqzv"].map(v => find(v).join());
+    if (got.join("|") !== "auto|links|widgets|colors|keys|colors|general||") throw new Error(got.join("|"));
     if (document.querySelector(".search").hidden) throw new Error("Suche zu");
     find("Automatismen"); click('.search-list [data-page="auto"]'); await sleep(400);
     if (!settingsOpen || document.querySelector(".settings .pn-head b, .pn-head b")?.textContent !== "Automatismen") throw new Error("Seite nicht offen");
     closeLayers(); await sleep(400); click("#bar-search"); await sleep(100);
   });
   await step("Suche schließen", () => click(".search-x"));
-  await step("Einstellungen", () => openSettings());
-  for (const p of ["general", "colors", "cals", "templates", "auto", "widgets", "keys", "sync"]) {
+  await step("Einstellungen: Untertitel einzeilig", () => { openSettings(); const l = [...document.querySelectorAll(".settings .st-row small")].filter(x => x.offsetHeight > parseFloat(getComputedStyle(x).lineHeight) * 1.5); if (l.length) throw new Error(l.map(x => x.textContent).join(" | ")); });
+  for (const p of ["general", "colors", "cals", "templates", "auto", "links", "widgets", "keys", "sync"]) {
     await step("Einstellungen › " + p, () => click(`.settings .st-row[data-go="${p}"]`));
     if (p === "cals") { // Symbol-Auswahl öffnet direkt unter der Kalenderzeile
       await step("Einstellungen › cals › Symbol", () => { click('.settings [data-act="calIcon"]'); if (!document.querySelector(".settings .st-calrow.is-editing + .st-iconedit .st-picks")) throw new Error("Symbol-Auswahl fehlt unter der Zeile"); });
       await step("Einstellungen › cals › Symbol zu", async () => { click('.settings [data-act="calIcon"]'); await sleep(600); /* Zuklappen ist animiert */ if (document.querySelector(".settings .st-iconedit")) throw new Error("Symbol-Auswahl blieb offen"); });
     }
-    if (p === "auto") for (const id of ["teamup", "btwb"]) await step("Einstellungen › auto › " + id + ": Optionen nur, wenn eingeschaltet", () => {
+    if (p === "colors") await step("Einstellungen › colors: Farben zugeklappt", () => {
+      const S = q => document.querySelector(".settings " + q), n = () => document.querySelectorAll(".settings .st-cal").length;
+      if (n()) throw new Error("nicht zugeklappt");
+      click('.settings [data-fold="farben:cals"]'); if (!S("[data-cal-set]")) throw new Error("Kalenderfarben fehlen"); click('.settings [data-fold="farben:lists"]'); if (n() !== TASK_LISTS.length) throw new Error("Listenfarben: " + n()); click('.settings [data-fold="farben:lists"]');
+    });
+    if (p === "links") for (const id of ["teamup", "btwb"]) await step("Einstellungen › links › " + id + ": Optionen nur, wenn eingeschaltet", () => {
       const had = getSetting("svc-" + id, undefined), fields = () => document.querySelectorAll(".settings [data-sk]").length, tgl = `.settings [data-svc="${id}"]`;
       setSetting("svc-" + id, false); click(`.settings .st-row[data-go="svc-${id}"]`);
       try {
         const off = fields(); click(tgl); const on = fields(); click(tgl);
         if (off || !on || fields()) throw new Error([off, on, fields()].join());
-        click(".settings .st-back"); if (!document.querySelector('.settings .st-row[data-go="svc-teamup"]')) throw new Error("Zurück führte nicht zu den Automatismen");
+        if (id === "teamup") { click(tgl); const keep = getSetting("quota", undefined), S = k => document.querySelector(".settings " + k); try {
+          click('.settings [data-qm="limit"]'); if (!S("[data-lim]") || !S(".st-from")) throw new Error("Limit fehlt"); click('.settings [data-qper="week"]'); if (S(".st-from")) throw new Error("Monatsbeginn bei Woche");
+          click('.settings [data-act="limAdd"]'); if (document.querySelectorAll(".settings [data-lim]").length !== 2) throw new Error("zweites Limit"); click('.settings [data-act="limDel"]'); if (document.querySelectorAll(".settings [data-lim]").length !== 1) throw new Error("Limit nicht entfernt");
+          click('.settings [data-qm="card"]'); click('.settings [data-act="cardCal"]'); click(".settings .st-cardcal [data-date]"); if (S(".st-cardcal") || !S('[data-act="cardNo"]')) throw new Error("Ablaufdatum"); click('.settings [data-qm="free"]'); if (S(".st-lim")) throw new Error("unbegrenzt zeigt Limits");
+        } finally { setSetting("quota", keep); } }
+        click(".settings .st-back"); if (!document.querySelector('.settings .st-row[data-go="svc-teamup"]')) throw new Error("Zurück führte nicht zu den Integrationen");
       } finally { setSetting("svc-" + id, had); }
     });
     await step("Einstellungen › " + p + " zurück", () => click(".settings .st-back"));
@@ -1502,14 +1562,14 @@ async function uiTests() {
     saveExtra(); show("week", 0, true);
   });
   await step("Kalender-Abos: Adressen, Anzeige nur lesbar, keine Doppel, Änderungen und Absagen kommen an", async () => {
-    const before = snap(), keep = ["subs", "svc-ical"].map(k => getSetting(k, undefined)), real = window.fetch, day = addDays(mondayOf(new Date()), 9), d = isoDay(day).replaceAll("-", ""), at = (t, w = day) => eventsForWeek(mondayOf(w)).filter(e => e.title === t);
+    const before = snap(), keep = getSetting("subs", undefined), real = window.fetch, day = addDays(mondayOf(new Date()), 9), d = isoDay(day).replaceAll("-", ""), at = (t, w = day) => eventsForWeek(mondayOf(w)).filter(e => e.title === t);
     const ics = (...ev) => "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Verein\r\n" + ev.map(([uid, title, a, b, more = ""]) => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:${a}\r\nDTEND:${b}\r\nSUMMARY:${title}\r\n${more}END:VEVENT\r\n`).join("") + "END:VCALENDAR";
     const alarm = "BEGIN:VALARM\r\nTRIGGER:-PT30M\r\nEND:VALARM\r\n", err = async p => { try { await p; return "kein Fehler"; } catch (e) { return e.message; } };
     let body = ics(["u1", "Abotermin", d + "T100000", d + "T110000", alarm], ["u2", "Schon da", d + "T140000", d + "T150000"], ["u3", "Aboserie", d + "T080000", d + "T083000", "RRULE:FREQ=WEEKLY\r\n"]), url = "";
     try {
       const urls = [" webcal://p1-caldav.icloud.com/published/2/abc ", "https://outlook.office365.com/owa/calendar/x@y/z/calendar.html", "calendar.google.com", "https://calendar.google.com/calendar/ical/a/private-b/basic.ics"].map(cleanUrl);
       if (urls.join() !== "https://p1-caldav.icloud.com/published/2/abc,https://outlook.office365.com/owa/calendar/x@y/z/calendar.ics,,https://calendar.google.com/calendar/ical/a/private-b/basic.ics" || urls.map(provider).join() !== "iCloud,Outlook,,Google") throw new Error("Adressen: " + urls);
-      setSetting("subs", []); setSetting("svc-ical", true);
+      setSetting("subs", []);
       window.fetch = async u => { url = String(u); if (body === null) throw new TypeError("x"); return new Response(body, { status: body === "404" ? 404 : 200 }); };
       EXTRA.push({ title: "schon da", calendar: "Privat", date: isoDay(day), start: "14:00", end: "15:00" }); saveExtra();
       const s = await addSub("webcal://verein.example/kal.ics", "Arbeit");
@@ -1534,14 +1594,14 @@ async function uiTests() {
       body = null; const b2 = await (async (...x) => { const now = Date.now; Date.now = () => parseInt(s.id.slice(4), 36); try { return await addSub(...x); } finally { Date.now = now; } })("https://gesperrt.example/a.ics", "Arbeit"); if (b2.id === s.id) throw new Error("zwei Abos mit gleicher ID"); if (subInfo(b2).n !== null || subList().length !== 2) throw new Error("im Browser gesperrt: nicht abonniert"); // die Handy-App holt es
       storeIcal(b2.id, ics(["v1", "Vom Handy", d + "T160000", d + "T170000"])); if (at("Vom Handy").length !== 1) throw new Error("Abgleich zeigt nichts");
       openSettings(false, "svc-ical"); const S = q => document.querySelector(".settings " + q), row = id => S(`[data-fold="abo:${id}"]`);
+      if (document.querySelector(".settings [data-svc]")) throw new Error("Abos brauchen keinen Schalter");
       if (S("[data-abo-cal]") || S(".st-foldbody") || !(S('[data-f="aboUrl"]').compareDocumentPosition(row(s.id)) & 4)) throw new Error("Einstellungen: nicht zugeklappt oder falsche Reihenfolge");
       row(s.id).click(); if (document.querySelectorAll(".settings .st-foldbody").length !== 1) throw new Error("Aufklappen");
       S('[data-abo-cal="Reisen"]').click(); if (subList().map(x => x.cal).join() !== "Reisen,Arbeit" || !S("[data-abo-cal]")) throw new Error("Kalender gilt nicht nur für dieses Abo");
       Object.assign(S("[data-abo-name]"), { value: "Perk" }).dispatchEvent(new Event("change", { bubbles: true })); row(b2.id).click(); if (subName(subList()[0]) !== "Perk" || !row(s.id).textContent.includes("Perk")) throw new Error("Name im Titel");
       closeSettings();
       const back = removeSub(s.id); if (at("Abotermin").length) throw new Error("entfernt, aber noch da"); back(); if (at("Abotermin").length !== 1) throw new Error("Rückgängig");
-      setSetting("svc-ical", false); if (subEntries().length || at("Abotermin").length) throw new Error("ausgeschaltet, aber noch da");
-    } finally { window.fetch = real; subList().forEach(s => removeSub(s.id)); ["subs", "svc-ical"].forEach((k, i) => setSetting(k, keep[i])); restoreSnap(before); show("week", 0, true); }
+    } finally { window.fetch = real; subList().forEach(s => removeSub(s.id)); setSetting("subs", keep); restoreSnap(before); show("week", 0, true); }
   });
   await step("Direkt bei Teamup anmelden: prüft zuerst, sendet nur einmal, sonst bleibt der Link", async () => {
     const feed0 = FEED, before = snap(), keep = ["teamupDirect", "teamupStudio", "teamupUrl"].map(k => getSetting(k, undefined)), cap = window.Capacitor, day = addDays(mondayOf(new Date()), 8), k = isoDay(day), at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 11).getTime();
@@ -1663,6 +1723,22 @@ async function uiTests() {
       closeLayers(); await sleep(50);
     }
     for (const t of ["Kurz", "Donaudampfschifffahrtsgesellschaft".repeat(8)]) { openDetail(mk(t)[0], true); const more = !!document.querySelector(".detail .t-more"); if (more !== (t !== "Kurz") || lines() > 2) throw new Error(t.slice(0, 9) + lines()); closeLayers(); await sleep(50); }
+  });
+  await step("Workout: zu lang für die Details wird gekürzt, Knopf zeigt alles", () => {
+    openDetail({ ...eventsForWeek(mondayOf(new Date())).find(e => !e.reminder && !e.allDay) }, true); const box = document.querySelector(".detail"), slot = document.createElement("div");
+    const make = n => { slot.innerHTML = `<div class="wod-fit"><div class="wod-part" style="height:${n}px"></div></div><button type="button" class="wod-more" hidden><span></span></button>`; fitWods(); };
+    Object.assign(slot, { className: "wod-slot" }).dataset.day = "2020-01-01"; slot.dataset.kind = "crossfit"; box.querySelector(".dt-rows, .dt-row").before(slot);
+    try {
+      const fit = () => slot.querySelector(".wod-fit"), more = () => slot.querySelector(".wod-more"), over = () => box.scrollHeight - box.clientHeight;
+      make(100); if (fit().classList.contains("is-cut") || !more().hidden) throw new Error("kurzes Workout gekürzt");
+      make(3000); if (!fit().classList.contains("is-cut") || more().hidden || over() > 1) throw new Error("nicht gekürzt: " + over());
+      more().click(); if (fit().offsetHeight < 3000 || more().getAttribute("aria-expanded") !== "true") throw new Error("Knopf zeigt nicht alles");
+      more().click(); if (!fit().classList.contains("is-cut")) throw new Error("bleibt offen");
+      slot.querySelector(".wod-fit").innerHTML = `<div class="wod-part"><ul class="wod-mv">${"<li><span>9</span><span class=wide>Row</span></li>".repeat(200)}</ul></div><div class="wod-part"></div>`; more().click(); more().click();
+      const f = fit().getBoundingClientRect(), li = [...fit().querySelectorAll("li")], seen = li.filter(x => getComputedStyle(x).visibility === "visible"), end = x => x.lastElementChild.getBoundingClientRect().bottom;
+      if (!seen.length || seen.length === li.length || end(seen.at(-1)) > f.bottom || getComputedStyle(fit().lastElementChild).visibility !== "hidden") throw new Error("Schnitt nicht nach ganzer Zeile: " + seen.length);
+      more().click(); if (li.some(x => getComputedStyle(x).visibility !== "visible")) throw new Error("offen, aber Zeilen fehlen");
+    } finally { closeLayers(); }
   });
   await step("Termin-Details", () => openDetail(eventsForWeek(mondayOf(new Date())).find(e => !e.reminder && !e.allDay)));
   await step("Details schließen", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));

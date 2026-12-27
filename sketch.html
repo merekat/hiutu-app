@@ -7,91 +7,49 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="design.css">
 <style>
-/* Skizze: Abgrenzung der Leiste (Vorlagen, Tasks) vom Menü, das Menü liegt vorn; 0 = App. Im Rahmen läuft die echte App mit den eigenen Daten; Ziehen und Anlegen sind gesperrt.
-   Frühere Skizzen stehen in der Git-Historie: neues Eingabefenster „git show 1d366bb:sketch.html“, Monat im Plan „git show c6f009e:sketch.html“, Widgets „git show 6390931:sketch.html“ */
-html { height: 100%; background: var(--bg); }
-html:not([data-design="sonnenaufgang"]) body { display: flex; flex-direction: column; align-items: center; gap: 10px; height: 100%; max-width: none; overflow: hidden; padding: 10px 0 0; }
-.pg-row { flex: none; display: flex; gap: 10px; }
+/* Skizze: wie die App beim Anmelden zeigt, dass das Kontingent knapp wird (Einstellung und Zählung sind gebaut: quota.js). Feste Beispieldaten.
+   Frühere Skizzen stehen in der Git-Historie: Leiste für Vorlagen und Tasks „git show 9fd16e0:sketch.html“, neues Eingabefenster „git show 1d366bb:sketch.html“, Monat im Plan „git show c6f009e:sketch.html“, Widgets „git show 6390931:sketch.html“ */
+html { height: auto; background: var(--bg); overflow: auto; }
+html body { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; height: auto; max-width: none; overflow: visible; padding: 14px 0 40px; }
+.sk { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.sk > b { height: 20px; font-size: 14px; font-weight: 600; }
+.pg-row { display: flex; gap: 6px; min-height: 50px; }
 .pg-sw { display: flex; padding: 3px; border-radius: 12px; background: var(--seg-track); }
-.pg-sw button { min-width: 44px; height: 44px; padding: 0 12px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--muted); }
-.pg-sw [aria-pressed="true"] { background: var(--seg-active); color: #fff; font-weight: 600; }
-iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); }
-@media (min-width: 700px) { iframe:not(.is-wide) { flex: 0 1 844px; width: 390px; margin-bottom: 16px; border-radius: 28px; box-shadow: 0 0 0 1px var(--rim), 0 18px 50px rgba(40, 60, 110, .14); } }
-@media (max-width: 699px) { #width { display: none; } }
+.pg-sw button { min-width: 38px; height: 44px; padding: 0 9px; white-space: nowrap; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.pg-sw [aria-pressed="true"] { background: var(--seg-active); color: #fff; }
+.ph { position: relative; transform: translateZ(0); width: 390px; max-width: 100vw; height: 640px; overflow: hidden; border-radius: 28px; background: color-mix(in srgb, var(--bg) 60%, #8d86a0); box-shadow: 0 0 0 1px var(--rim); }
+.ph .sheet { max-height: 96%; }
+.sk { --q: var(--caldot-reisen); --qf: var(--calfg-reisen); }
+.is-over { --q: var(--caldot-seminare); --qf: var(--calfg-seminare); }
+/* Kontingent als getöntes Label hinter den freien Plätzen, gleiche Schriftgröße. --lc: Farbe des Stands, --lf: Schrift dazu */
+.ql { --lc: var(--seg-active); --lf: var(--seg-active); display: inline-block; margin-inline-start: 2px; margin-block: -3px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--lf); }
+.is-warn .ql { --lc: var(--q); --lf: var(--qf); } .ql b { font-weight: inherit; }
+/* gebaut in wod.js (quotaHTML), .tu-quota */
+.ql1 { padding: 0 9px; border-radius: 999px; line-height: 21px; background: color-mix(in srgb, var(--lc) 11%, var(--sheet)); } .is-warn .ql1 { background: color-mix(in srgb, var(--lc) 20%, var(--sheet)); }
 </style>
 </head>
 <body>
-<div class="pg-row">
-  <div class="pg-sw" id="variant" role="group" aria-label="Vorschlag"><button data-x="0">0</button><button data-x="1">1</button></div>
-  <div class="pg-sw" id="width" role="group" aria-label="Breite"><button data-x="0">Handy</button><button data-x="1">Breit</button></div>
-</div>
-<iframe id="app" src="index.html" title="App"></iframe>
-
-<style id="css" media="not all">
-/* Alle: Aufbau wie 0, kein Verlauf (die Reihe läuft bis zur Kante der Karte, unter dem Plus-Knopf durch; ganz gescrollt steht der letzte Chip davor), Chips eckiger */
-html:not([data-tray="0"]) .tray { overflow: hidden; }
-html:not([data-tray="0"]) .tray .tray-row { margin-inline-end: 0; padding-inline-end: 84px; -webkit-mask-image: none; mask-image: none; }
-html:not([data-tray="0"]) .tray .task-chip { border-radius: var(--ds-r-card, 12px); } /* Vorlagen wie die Termine in der Agenda */
-html:not([data-tray="0"]) .tray .task-chip:not([data-tpl]) { border-radius: var(--ds-r-task, 9px); } /* Tasks wie die Tasks in der Agenda */
-/* 1: weiße Reihe über die ganze Bildschirmbreite, direkt unter dem Kalender (ohne Lücke), läuft hinter dem Menü bis nach unten durch; die Chips laufen am Bildschirmrand hinaus statt an einer Kartenkante. Das Menü liegt als Karte davor, mit zartem Schatten */
-html[data-tray="1"] { --row-h: 54px; --move: .3s cubic-bezier(.45, 0, .2, 1); --tint: .2s; --tint-wait: .22s; --in: .12s; } /* Dauer und Kurve wie trayAnim (shell.js) */
-html[data-tray="1"] .tray { width: 100%; max-width: none; margin-top: -8px; /* hebt den Innenabstand der Ansicht auf */ border-radius: 0; background: none; box-shadow: none; position: relative; z-index: 5; overflow: clip !important; overflow-clip-margin: 16px; /* Pillen laufen unter die Menükante statt knapp darüber abgeschnitten zu werden */ }
-/* Auf und zu: eine einzige weiße Fläche von der Leiste bis zum Bildschirmrand. Sie bleibt stehen und wechselt nur ihre Hintergrundfarbe, damit neben und unter dem Menü keine Farbkante wandert. Die Pillen haben keinen eigenen Versatz: Die Höhe der Ablage (trayAnim) schiebt Kalenderkante und Pillen gemeinsam, sie kommen also gleichzeitig an.
-   Maßgeblich ist der markierte Knopf, der schon beim Tippen wechselt, nicht das hidden am Ende */
-html[data-tray="1"] body::before { content: ""; position: fixed; inset-inline: 0; bottom: 0; height: calc(var(--under) + var(--row-h)); z-index: 5; background-color: transparent; transition: background-color var(--tint) ease-out; pointer-events: none; }
-html[data-tray="1"] .tray .tray-row { opacity: 0; transition: opacity var(--move); }
-html[data-tray="1"] body:has(#bar-tpl.is-active, #bar-plan.is-active)::before { background-color: var(--ds-bar-bg, var(--sheet)); transition-delay: var(--tint-wait); } /* erst weiß, wenn die Pillen oben sind; beim Schließen sofort zurück */
-html[data-tray="1"] body:has(#bar-tpl.is-active, #bar-plan.is-active) .tray-row { opacity: 1; transition-duration: var(--in); }
-@starting-style { html[data-tray="1"] body:has(#bar-tpl.is-active, #bar-plan.is-active) .tray-row { opacity: 0; } }
-html[data-tray="1"] .tray .tray-row ~ .tray-row, html[data-tray="1"] .tray .tray-row:has(~ .tray-row) { transition: none; } /* Wechsel zwischen Vorlagen und Tasks: nur überblenden (crossfadeTray) */
-html[data-tray="1"] body .tray + .bar, html[data-tray="1"] body .tray:not([hidden]) + .bar { border-radius: var(--ds-r-bar, 22px); box-shadow: var(--ds-bar-shadow); }
-/* Schatten des Menüs: eigene Ebene, nur die Deckkraft ändert sich */
-html[data-tray="1"] .bar::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; box-shadow: 0 0 10px rgba(40, 60, 110, .13); opacity: 0; transition: opacity var(--move); pointer-events: none; will-change: opacity; }
-html[data-tray="1"] body:has(#bar-tpl.is-active, #bar-plan.is-active) .bar::after { opacity: 1; }
-/* unterer Rand des Rasters: entfällt an der weißen Leiste, die letzte Stundenlinie direkt darüber bleibt */
-html[data-tray="1"] .g-body { transition: border-color .3s; }
-html[data-tray="1"] body:has(#bar-tpl.is-active, #bar-plan.is-active) .g-body { border-bottom-color: transparent; }
-@media (min-width: 700px) { html[data-tray="1"] { --row-h: 72px; } html[data-tray="1"] .tray .tray-row { justify-content: safe center; padding-inline-end: 12px; padding-bottom: 28px; } }
-@media (prefers-reduced-motion: reduce) { html[data-tray="1"] { --move: 0s; --tint: 0s; --tint-wait: 0s; --in: 0s; } html[data-tray="1"] .g-body { transition: none; } }
-</style>
-
+<div class="sk"><b>Hinweis beim Anmelden</b><div class="pg-row"><div class="pg-sw" data-sw="s"><button data-x="ok">normal</button><button data-x="voll">zu schnell</button><button data-x="leer">letzte</button></div></div><div class="ph" id="ph1"></div></div>
 <script type="module">
-const $app = document.getElementById("app"), get = (k, d) => sessionStorage.getItem("sk2-" + k) ?? d;
-let v = get("variant", "1"), wide = get("width", "0");
-if (!document.querySelector(`#variant [data-x="${v}"]`)) v = "1"; // gemerkte Nummer aus einer früheren Fassung
-function paint() {
-  for (const [id, x] of [["variant", v], ["width", wide]]) document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.x === x));
-  $app.classList.toggle("is-wide", wide === "1");
-  const d = $app.contentDocument;
-  if (d?.querySelector(".tray")) { d.documentElement.dataset.tray = v; $app.contentWindow.dispatchEvent(new Event("resize")); } // der Plan rastet auf die neue Höhe ein
+const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`, CHEV = '<svg class="st-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg>';
+const CAL = svg('<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>'), JOIN = svg('<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.7-3.7 3.3-6 6.5-6 1.6 0 3 .5 4.1 1.5M18.5 14v6M15.5 17h6"/>');
+const st = { s: "voll" }; for (const k in st) st[k] = sessionStorage.getItem("ska-" + k) ?? st[k];
+const DATA = { ok: { n: 11, day: "Freitag, 15. Januar" }, voll: { n: 17, day: "Freitag, 15. Januar" }, leer: { n: 29, day: "Sonntag, 24. Januar" } }; // Beispiel: 30 im Monat, n schon verbraucht
+const PPL = svg(`<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.4.1 4.3 1.7 4.9 4.8"/>`);
+function detail() {
+  const { n, day } = DATA[st.s], warn = st.s !== "ok";
+  document.getElementById("ph1").innerHTML = `<section class="sheet detail${warn ? " is-warn" : ""}${st.s === "leer" ? " is-over" : ""}"><div class="sh-grab"></div><div class="dt-head"><span class="dt-ico" data-cal="Sport" style="--c:var(--cal-sport)">${ICO}</span><div class="dt-title"><b>Crossfit</b><span><i style="--c:var(--cal-sport)"></i>Sport · unbestätigt</span></div></div>
+    <div class="dt-row">${CAL}<div>${day}<small>18:00 – 19:00 Uhr</small></div><span class="tu-occ"><a class="wod-tu"><span>${PPL}<bdi>9/14</bdi></span></a></span></div>
+    <div class="dt-row dt-link">${JOIN}<div><span>Anmelden<span class="dt-aside"> · Noch 5 Plätze frei · <span class="ql ql1"><b>${n}</b> von 30</span></span></span></div></div>
+    <div class="dt-actions"><button type="button" class="dt-del">Löschen</button><button type="button" class="dt-edit">Bearbeiten</button></div></section>`;
 }
+let ICO = "";
+function paint() { for (const k in st) document.querySelectorAll(`[data-sw="${k}"] button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.x === st[k])); detail(); }
 document.addEventListener("click", e => {
   const b = e.target.closest(".pg-sw button"); if (!b) return;
-  const id = b.parentElement.id;
-  if (id === "variant") v = b.dataset.x; else wide = b.dataset.x;
-  sessionStorage.setItem("sk2-" + id, b.dataset.x); paint();
+  const k = b.closest("[data-sw]").dataset.sw; st[k] = b.dataset.x; sessionStorage.setItem("ska-" + k, st[k]); paint();
 });
-const EXAMPLES = [["Steuererklärung abgeben", true], ["Paket zurückschicken"], ["Geschenk für Mama besorgen"], ["Batterien"], ["Fahrrad reparieren"]]; // nur, wenn keine offenen Tasks da sind
-async function setup() {
-  const w = $app.contentWindow, d = w.document, [{ show }, { iconHTML, iconFor }] = await Promise.all(["shell", "icons"].map(n => w.eval(`import("${n}")`)));
-  d.head.append(Object.assign(d.createElement("style"), { textContent: document.getElementById("css").textContent }));
-  const $tray = d.querySelector(".tray");
-  new w.MutationObserver(() => $tray.querySelectorAll(".tray-row").forEach(row => {
-    if (row.querySelector(".tray-empty")) row.innerHTML = EXAMPLES.map(([t, imp]) => `<button type="button" class="task-chip${imp ? " is-imp" : ""}"><i>${iconHTML(iconFor({ title: t, calendar: "Tasks" }))}</i>${t}</button>`).join("");
-  })).observe($tray, { childList: true, subtree: true });
-  d.documentElement.dataset.tray = v;
-  show("week", 0, true);
-  d.getElementById("bar-tpl").click();
-  // Nur ansehen: Scrollen in der Leiste und die Knöpfe 2 und 3 gehen, alles andere nicht (sonst würde die Skizze echte Daten ändern)
-  ["pointerdown", "mousedown", "touchstart", "click", "contextmenu", "keydown"].forEach(n => w.addEventListener(n, e => {
-    if (e.target.closest?.("#bar-tpl, #bar-plan")) return;
-    e.stopImmediatePropagation(); if (n === "click" || n === "keydown" || n === "contextmenu") e.preventDefault();
-  }, { capture: true, passive: false }));
-  d.addEventListener("wheel", e => { const r = e.target.closest?.(".tray-row"); if (r) r.scrollLeft += e.deltaY || e.deltaX; }, { passive: true });
-  const under = () => d.documentElement.style.setProperty("--under", Math.ceil(w.innerHeight - d.querySelector(".bar").getBoundingClientRect().top) + "px"); under(); w.addEventListener("resize", under);
-  paint();
-}
-const t = setInterval(() => { const d = $app.contentDocument; if (d?.querySelector(".tray") && d.querySelector(".g-body, .agenda, .tasks")) { clearInterval(t); setup(); } }, 60);
+fetch("js/fa-all.js").then(r => r.text()).then(t => { const m = /"dumbbell":\[(\d+),(\d+),"([^"]+)"/.exec(t); if (m) { ICO = `<svg class="ic-svg" viewBox="0 0 ${m[1]} ${m[2]}"><path d="${m[3]}"/></svg>`; detail(); } });
 paint();
 </script>
 </body>

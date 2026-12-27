@@ -57,7 +57,7 @@ import { listName, listOf, nextDue, subBadge, TASK_COLORS } from "tasks";
 import { offerUndo, showNote } from "undo";
 import { feedActive } from "teamup";
 import { buildTemplates, TEMPLATES } from "templates";
-import { hasClass, joinSlot, tuSlot, wodSlot } from "wod";
+import { fitWods, hasClass, joinSlot, tuSlot, wodSlot } from "wod";
 import { shortTitle, SPAN, T_END, T_START } from "views";
 // ---------- Detailansicht (Tipp auf einen Termin) ----------
 const $dscrim = Object.assign(document.createElement("div"), { className: "scrim", hidden: true });
@@ -237,7 +237,7 @@ export function undoDetail(before, after) {
   back.forEach(r => { const h = r.offsetHeight + "px"; r.animate([{ height: 0, minHeight: 0, paddingBlock: 0, opacity: 0, overflow: "hidden" }, { height: h, minHeight: 0, opacity: 1, overflow: "hidden" }], o); });
   back[0].scrollIntoView({ block: "nearest" });
 }
-function drawDetail(html) { $detail.innerHTML = html; fitTitle(); }
+function drawDetail(html) { $detail.innerHTML = html; fitTitle(); fitWods(); }
 // Langer Titel: höchstens zwei Zeilen, dahinter „Mehr“ in derselben Textzeile; Tipp auf den Titel klappt ihn auf und zu. Der Text wird so gekürzt, dass „Mehr“ noch hineinpasst
 function fitTitle(open = !!$detail.querySelector(".dt-title.is-open")) {
   const box = $detail.querySelector(".dt-title"), b = box?.querySelector("b");
@@ -264,7 +264,7 @@ function fitTitle(open = !!$detail.querySelector(".dt-title.is-open")) {
   put(word > lo / 3 ? word : lo); // ganze Wörter; nur ein übergroßes Wort wird mittendrin gekürzt
 }
 const toggleTitle = () => fitTitle(!$detail.querySelector(".dt-title.is-open"));
-addEventListener("resize", () => { if (detailOpen) fitTitle(); });
+addEventListener("resize", () => { if (detailOpen) { fitTitle(); fitWods(); } });
 $detail.addEventListener("keydown", e => { if (e.target.matches(".t-more") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); toggleTitle(); $detail.querySelector(".t-more")?.focus(); } });
 function swapDetail(html) {
   const run = ++swapRun;
@@ -276,7 +276,7 @@ function swapDetail(html) {
   Promise.all(outs.map(a => a.finished.catch(() => {}))).then(() => {
     if (run !== swapRun) return;
     drawDetail(html);
-    $detail.style.height = "";
+    $detail.style.height = ""; fitWods();
     const h1 = $detail.offsetHeight;
     const grow = $detail.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 300, easing: ease });
     grow.onfinish = grow.oncancel = () => { if (run === swapRun) $detail.style.overflow = ""; };
@@ -313,7 +313,7 @@ export function openDetail(e, instant = false) { // instant: ersetzt ein eben no
   $detail.innerHTML = detailHTML(e);
   $detail.scrollTop = 0; $detail.classList.remove("is-scrolled");
   $dscrim.hidden = $detail.hidden = false;
-  fitTitle(); // misst, darum erst sichtbar
+  fitTitle(); fitWods(); // messen, darum erst sichtbar
   detailOpen = true;
   layerOpen("detail", () => closeDetail());
   if (!instant && !reduced()) {

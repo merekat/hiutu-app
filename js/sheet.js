@@ -146,13 +146,13 @@ const fmtRange = d => {
 const fmtDate = iso => parseDay(iso).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" }).replace(".,", ",");
 
 // Eigener Datumswähler statt des Browser-Kalenders
-function dpHTML() {
-  const first = draft.calView, last = new Date(first.getFullYear(), first.getMonth() + 1, 0), today = new Date();
+export function dpHTML(d0 = draft) { // d0: { calView, date, dateEnd }
+  const first = d0.calView, last = new Date(first.getFullYear(), first.getMonth() + 1, 0), today = new Date();
   let days = "";
   for (let mon = mondayOf(first); mon <= last; mon = addDays(mon, 7)) {
     days += Array.from({ length: 7 }, (_, i) => {
       const d = addDays(mon, i), iso = isoDay(d);
-      const lo = draft.date, hi = draft.dateEnd, multi = hi && hi > lo; // hi === lo = ganztägig für einen Tag
+      const lo = d0.date, hi = d0.dateEnd, multi = hi && hi > lo; // hi === lo = ganztägig für einen Tag
       const cls = ["dp-day", d.getMonth() !== first.getMonth() ? "is-other" : "", iso === lo && !multi ? "is-sel" : "",
         multi && iso >= lo && iso <= hi ? "is-range" : "", multi && iso === lo ? "is-range-a" : "", multi && iso === hi ? "is-range-b" : "",
         sameDay(d, today) ? "is-today" : "", isWeekend(d) ? "is-weekend" : ""].join(" ");

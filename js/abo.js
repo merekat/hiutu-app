@@ -5,14 +5,12 @@
 // Google, Microsoft und Apple sperren den Abruf aus Webseiten (CORS, bei Google am 2026-12-27 geprüft): Dort ruft nur die Android-App ab (auch im Hintergrund, SyncJob.java),
 // andere Geräte bekommen den Zwischenspeicher "ical-cache" über den Abgleich. Er wird nur geschrieben, wenn sich an den Terminen etwas geändert hat.
 import { fetchIcal, icalEntries, instKey, parseIcal } from "ical";
-import { serviceOn } from "services";
 import { bumpData, DATA_V, getSetting, onStoreReload, readStore, saveLocal, setSetting } from "store";
 
 const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export const CACHE = "ical-cache", BACK = 60, AHEAD = 366, MAX = 1500; // so weit zurück und voraus (Tage), höchstens so viele Einträge je Abo (Firestore: 1 MB je Dokument)
 const STATUS = "ical-status", FRESH = 5 * 60e3; // Stand des letzten Abrufs, nur auf diesem Gerät
 export const subList = () => getSetting("subs", []);
-const active = () => serviceOn("ical") ? subList() : [];
 
 // { Abo-ID: Text aus { name, items } }: je Abo ein Text, damit beim Abgleich immer ein ganzer Stand gewinnt und nie zwei gemischt werden
 let cache = {}, status = {}, parsed = new Map();
@@ -60,7 +58,7 @@ let memo = [], memoV = -1;
 export function subEntries() {
   if (memoV === DATA_V) return memo;
   memoV = DATA_V;
-  return memo = active().flatMap(s => (stored(s.id)?.items || []).map(x => ({ ...x, calendar: s.cal, sub: s.id, notify: s.notify ? x.notify : undefined })));
+  return memo = subList().flatMap(s => (stored(s.id)?.items || []).map(x => ({ ...x, calendar: s.cal, sub: s.id, notify: s.notify ? x.notify : undefined })));
 }
 // Kalendertext in den Zwischenspeicher; true = etwas hat sich geändert
 export function storeIcal(id, text, today = new Date()) {
@@ -76,7 +74,7 @@ let busy = null;
 // Abrufen: alle Abos, jedes höchstens alle 5 Minuten (force: sofort). Bei Fehler bleibt der letzte Stand stehen
 export function loadSubs(force = false) {
   if (busy) return force ? busy.then(() => loadSubs(true)) : busy;
-  const due = active().filter(s => force || Date.now() - (status[s.id]?.at || 0) >= FRESH);
+  const due = subList().filter(s => force || Date.now() - (status[s.id]?.at || 0) >= FRESH);
   if (!due.length) return Promise.resolve();
   busy = Promise.all(due.map(async s => {
     try {

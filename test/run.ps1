@@ -95,8 +95,17 @@ $server = Start-Process powershell -ArgumentList @("-NoProfile", "-File", "$root
 try {
   Start-Sleep -Seconds 2
   $outFile = Join-Path $env:TEMP ("kalender-test-" + [guid]::NewGuid().ToString("N") + ".html")
-  Start-Process -FilePath $edge -ArgumentList @("--headless=new", "--disable-gpu", "--no-first-run", "--force-prefers-reduced-motion", "--user-data-dir=$profileDir", "--window-size=480,900", "--virtual-time-budget=90000", "--dump-dom", "http://localhost:$Port/index.html?test") -RedirectStandardOutput $outFile -RedirectStandardError "$outFile.err" -Wait -NoNewWindow
-  $dom = [IO.File]::ReadAllText($outFile, [Text.Encoding]::UTF8); Remove-Item $outFile, "$outFile.err" -ErrorAction SilentlyContinue
+  # Chrome bleibt im Headless-Betrieb gelegentlich stehen (nicht die App): nach 40 s beenden und neu versuchen, höchstens dreimal
+  foreach ($try in 1..3) {
+    $run = Start-Process -FilePath $edge -ArgumentList @("--headless=new", "--disable-gpu", "--no-first-run", "--force-prefers-reduced-motion", "--user-data-dir=$profileDir-$try", "--window-size=480,900", "--virtual-time-budget=90000", "--dump-dom", "http://localhost:$Port/index.html?test") -RedirectStandardOutput $outFile -RedirectStandardError "$outFile.err" -PassThru -NoNewWindow
+    $null = $run.Handle
+    if ($run.WaitForExit(40000)) { break }
+    "Browser nach 40 s ohne Ergebnis (Versuch $try von 3)"
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(chrome|msedge)\.exe$' -and $_.CommandLine -like "*$(Split-Path $profileDir -Leaf)-$try*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Milliseconds 500
+  }
+  $dom = ""; foreach ($i in 1..40) { try { $dom = [IO.File]::ReadAllText($outFile, [Text.Encoding]::UTF8); break } catch { Start-Sleep -Milliseconds 250 } } # Chrome gibt die Datei erst kurz nach dem Beenden frei
+  Remove-Item $outFile, "$outFile.err" -ErrorAction SilentlyContinue
   $m = [regex]::Match($dom, '<pre id="test-result" data-status="(\w+)"[^>]*>([\s\S]*?)</pre>')
   if (-not $m.Success) { "Laufzeit: kein Ergebnis (App lädt nicht oder der Test hängt)"; $fail += "kein Laufzeitergebnis" }
   else {
@@ -106,6 +115,6 @@ try {
 } finally {
   Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
   Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "serve.ps1.*$Port" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  Remove-Item $profileDir -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item "$profileDir-*" -Recurse -Force -ErrorAction SilentlyContinue
 }
 if ($fail) { "`nERGEBNIS: FEHLER"; exit 1 } else { "`nERGEBNIS: alles bestanden"; exit 0 }

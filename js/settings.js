@@ -420,9 +420,9 @@ function loginHTML() {
   const l = btwbLogin(), day = t => new Date(t).toLocaleDateString(LOCALE, { day: "numeric", month: "long" });
   const why = [[T("Wofür dein Passwort?"), T("Nur für die Anmeldung bei Beyond the Whiteboard. Du gibst es auf deren Seite ein. Hiutu liest es nicht und speichert es nicht.")],
     [T("Was macht Hiutu damit?"), T("Taucht im Ranking ein neuer Name auf, sieht Hiutu in den Ergebnissen deiner Box nach, ob er bei den Männern oder den Frauen steht. Eingetragen oder geändert wird dort nichts.")],
-    [T("Was bleibt gespeichert?"), T("Dass du angemeldet bist und wer zu welcher Gruppe gehört. Beides bleibt nur auf diesem Gerät. Beim Abmelden löscht Hiutu es.")]];
+    [T("Was bleibt gespeichert?"), T("Dass du angemeldet bist, nur auf diesem Gerät. Und wer zu welcher Gruppe gehört: Das gleicht Hiutu über dein Konto mit deinen anderen Geräten ab. Beim Abmelden löscht Hiutu beides überall.")]];
   return `<dl class="st-why">${why.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
-    ${!canLogin() ? `<p class="pn-hint">${T("Die Anmeldung geht nur in der Android-App.")}</p>` : `${l ? `<p class="pn-hint" role="status">${l.lost ? T("Die Anmeldung vom {0} ist am {1} abgelaufen.", day(l.at), day(l.lost)) : T("Angemeldet seit {0}.", day(l.at))}</p>` : ""}
+    ${!canLogin() ? `<p class="pn-hint">${T("Die Anmeldung geht nur in der Android-App. Bist du hier und dort mit demselben Hiutu-Konto verbunden, gilt sie auch für das Ranking auf diesem Gerät.")}</p>` : `${l ? `<p class="pn-hint" role="status">${l.lost ? T("Die Anmeldung vom {0} ist am {1} abgelaufen.", day(l.at), day(l.lost)) : T("Angemeldet seit {0}.", day(l.at))}</p>` : ""}
     <div class="st-actions">${l && !l.lost ? "" : `<button type="button" class="st-save" data-act="btwbLogin">${l ? T("Neu anmelden") : T("Bei BTWB anmelden")}</button>`}${l ? `<button type="button" class="st-link" data-act="btwbLogout">${T("Abmelden")}</button>` : ""}</div>`}`;
 }
 async function btwbAccount(out) {

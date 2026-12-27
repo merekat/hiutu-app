@@ -72,7 +72,7 @@ import { classKind, FEED, feedUrl, loadClasses, parseIcs, setClassesDay, setFeed
 import { forSex, hasClass, noClass, tuSlot } from "wod";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
-import { enoughKnown, parseResultPage, findBtwb, heroNote, lbsKg, parseBtwbPage, parseResult, parseWod, rankList, wodHead, wodKind, wodLine } from "btwb";
+import { enoughKnown, sexOf, sexReady, parseResultPage, findBtwb, heroNote, lbsKg, parseBtwbPage, parseResult, parseWod, rankList, wodHead, wodKind, wodLine } from "btwb";
 import { T, dirX, EN, HE, LOCALE } from "i18n";
 import { holidaysOn } from "holidays";
 
@@ -270,6 +270,11 @@ function unitTests() {
     eq("Abgleich: Stand beim letzten Abgleich unbekannt, nichts geht verloren", P(planKv(J({ a: 1, feed: 2 }), J({ a: 1, btwb: "k" }), null, true, true)), { a: 1, feed: 2, btwb: "k" });
     eq("Abgleich: lokal gelöschte Einstellung bleibt gelöscht", P(planKv(J({ a: 1 }), J({ a: 1, x: 5, y: 1 }), J({ a: 1, x: 5 }), true, true)), { a: 1, y: 1 });
     eq("Abgleich: beide ändern denselben Wert, der neuere gilt", [P(planKv(J({ a: 2 }), J({ a: 3 }), J({ a: 1 }), true, true)).a, P(planKv(J({ a: 2 }), J({ a: 3 }), J({ a: 1 }), true, false)).a], [2, 3]);
+    { const was = localStorage.getItem("btwb-sex"), parts = [{ rows: [["Test Eins", "5 mins", 1, 0], ["Test Zwei", "6 mins", 1, 0]] }], put = v => { v == null ? localStorage.removeItem("btwb-sex") : localStorage.setItem("btwb-sex", v); reloadStore("btwb-sex"); };
+      put(J({ "test eins": "m", "test zwei": "w" })); // wie vom Abgleich gebracht: ohne eigene Anmeldung bei BTWB
+      const on = [sexOf("Test Eins"), sexOf("Test Zwei"), sexReady(parts)];
+      put("{}"); const off = [sexOf("Test Eins"), sexReady(parts)]; put(was); // auf dem anderen Gerät abgemeldet
+      eq("BTWB: abgeglichene Zuordnung trennt das Ranking auch ohne Anmeldung, geleerte nicht mehr", [on, off], [["m", "w", true], ["", false]]); }
     eq("Zusammenführen von Listen: beide fügen hinzu, eine löscht", merge3(["a", "b", "c"], ["a", "c", "x"], ["a", "b", "c", "y"]), ["a", "c", "y", "x"]);
     eq("Zusammenführen von Listen mit Namen: Farbe hier, neue Liste dort", merge3([{ name: "A", color: 1 }], [{ name: "A", color: 2 }], [{ name: "A", color: 1 }, { name: "B", color: 3 }]), [{ name: "A", color: 2 }, { name: "B", color: 3 }]);
     eq("Zusammenführen von Einträgen: geänderte Felder beider Seiten", merge3([{ id: 1, t: "a", s: 1 }], [{ id: 1, t: "b", s: 1 }], [{ id: 1, t: "a", s: 2 }]), [{ id: 1, t: "b", s: 2 }]);

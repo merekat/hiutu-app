@@ -7,7 +7,7 @@
 // Früher lagen auch Tasks und Termine als ein Text unter kv; der wird beim ersten Abgleich einmal in Einzeldokumente übernommen und als kv/legacy-{schlüssel} gesichert.
 // Das Firebase-SDK wird erst nachgeladen, wenn das Gerät schon verbunden war oder man sich anmeldet (Selbsttest und Erststart brauchen kein Netz).
 import { T } from "i18n";
-import { clearDeleted, deletedIds, ensureIds, getStamp, merge3, SYNC_KEYS, setSaveHook, setStamp } from "store";
+import { clearDeleted, deletedIds, ensureIds, getStamp, merge3, NO_BACKUP, SYNC_KEYS, setSaveHook, setStamp } from "store";
 
 // Konfiguration der Web-App (nicht geheim; geschützt wird über die Firestore-Regeln und die Anmeldung)
 const CONFIG = {
@@ -120,7 +120,7 @@ async function loadSdk() {
   return fb;
 }
 const col = name => fb.F.collection(fb.db, "users", user.uid, name);
-const allLocal = () => Object.fromEntries(SYNC_KEYS.map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v != null)); // für Sicherungen: alle Schlüssel als Text
+const allLocal = () => Object.fromEntries(SYNC_KEYS.filter(k => !NO_BACKUP.includes(k)).map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v != null)); // für Sicherungen: alle Schlüssel als Text
 
 // ---------- Abgleich ----------
 // ready: erster Abgleich mit dem Server ist durch (kv und beide Eintragssammlungen); vorher bleiben lokale Änderungen lokal und gehen beim ersten Abgleich mit.
@@ -320,7 +320,7 @@ function stopListening() { unsubs.forEach(u => u()); unsubs = []; ready = false;
 export function resetForAccount() {
   stashLocal();
   Object.keys(ITEM_KEYS).forEach(key => { try { localStorage.setItem(key, "[]"); } catch {} clearDeleted(key, [...deletedIds(key)]); });
-  ["db-items", "db-base"].forEach(k => localStorage.removeItem(k));
+  ["db-items", "db-base", ...NO_BACKUP].forEach(k => localStorage.removeItem(k));
 }
 function syncNow() {
   stopListening();

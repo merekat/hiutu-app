@@ -1,7 +1,7 @@
 // Beyond the Whiteboard (BTWB): das Workout of the Day der eigenen Box, über den offiziellen Widget-Dienst, mit dem Boxen das WOD auf ihrer Webseite zeigen
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Schicht: wie teamup direkt über store, keine Oberfläche (die steht in wod.js). Schlüssel und Track liegen in den Einstellungen (btwbKey, btwbTrack), nie im Code.
-import { getSetting } from "store";
+import { getSetting, onStoreReload, readStore, saveLocal } from "store";
 import { kept, serviceOn } from "services";
 import { LOCALE, T, tr } from "i18n";
 
@@ -142,14 +142,15 @@ export function rankList(rows, rx = null, sex = "", sexFn = sexOf) {
 // Lohnt eine Rangliste? Bei „For Quality“ und Ähnlichem steht fast überall nur „Completed“
 const ranked = rows => { const n = rankList(rows).length; return n > 1 && n >= rows.length / 3; };
 // Geschlecht je Name ("m" | "w"): nur mit Anmeldung bei BTWB (unten), aus den Ergebnis-Seiten und nebenbei den Bestenlisten des Widgets (nur gut ein Drittel der Mitglieder).
-// Angaben über andere Personen: eigener Schlüssel, nur auf diesem Gerät, nicht in SYNC_KEYS und nicht in den Einstellungen
+// Nachschlagen kann nur die Android-App; über den Abgleich (SYNC_KEYS) kennt auch die Online-Version die Zuordnung. Angaben über andere Personen: eigener Schlüssel, nicht in Sicherungen (store.js NO_BACKUP), Abmelden leert ihn überall
 const SEX = "btwb-sex", nameKey = n => String(n).trim().replace(/\s+/g, " ").toLowerCase();
 let sexMap = {};
-try { sexMap = JSON.parse(localStorage.getItem(SEX) || "{}") || {}; } catch {}
+const loadSex = () => { try { sexMap = JSON.parse(readStore(SEX) || "{}") || {}; } catch { sexMap = {}; } };
+loadSex(); onStoreReload(SEX, () => { loadSex(); redrawAll(); });
 export function learnSex(pairs) { // [[Name, "m"|"w"]]
   let n = 0;
   for (const [name, s] of pairs) { const k = nameKey(name); if (k && sexMap[k] !== s) { sexMap[k] = s; n++; } }
-  if (n) try { localStorage.setItem(SEX, JSON.stringify(sexMap)); } catch {}
+  if (n) try { saveLocal(SEX, JSON.stringify(sexMap)); } catch {}
   return n;
 }
 export const btwbSex = () => getSetting("btwbSex", ""); // eigene Angabe (Einstellungen)
@@ -174,10 +175,10 @@ export async function btwbSignIn(texts) {
   lookup(Object.keys(cache)); redrawAll();
   return true;
 }
-export async function btwbSignOut() { await shellBtwb().logout(); login = null; sexMap = {}; pages = {}; [LOGIN, PAGES, SEX].forEach(k => keep(k, null)); redrawAll(); }
+export async function btwbSignOut() { await shellBtwb().logout(); login = null; sexMap = {}; pages = {}; [LOGIN, PAGES].forEach(k => keep(k, null)); if (readStore(SEX)) saveLocal(SEX, "{}"); redrawAll(); }
 // Reicht die Zuordnung für getrennte Listen? Höchstens jeder Zehnte darf fehlen, sonst stehen lieber alle in einer Liste
 export const enoughKnown = (names, sexFn = sexOf) => names.filter(n => !sexFn(n)).length <= names.length / 10;
-export const sexReady = parts => !!login && enoughKnown([...new Set(parts.flatMap(p => p.rows ? rankList(p.rows).map(r => r.name) : []))]);
+export const sexReady = parts => (!!login || Object.keys(sexMap).length > 0) && enoughKnown([...new Set(parts.flatMap(p => p.rows ? rankList(p.rows).map(r => r.name) : []))]);
 // Ergebnis-Seite (angemeldet) → [[Name, "m"|"w"]]: je Platz eine Liste, zuerst der Mann, dann die Frau; ein leerer Platz ist ein leeres li
 export const parseResultPage = html => [...new DOMParser().parseFromString(String(html || ""), "text/html").querySelectorAll("#list-results ul.leaderboard")]
   .flatMap(ul => [...ul.children].filter(x => x.tagName === "LI").slice(0, 2).map((li, i) => [li.querySelector(".user_name")?.textContent.trim() || "", i ? "w" : "m"])).filter(x => x[0]);

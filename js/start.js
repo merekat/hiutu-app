@@ -81,7 +81,7 @@ const catchUp = () => {
 };
 const fromOutside = keys => { // Stand vom Server oder aus einem anderen Tab: Daten im Speicher sofort neu laden, dann neu zeichnen bzw. (Einstellungen …) neu laden
   keys.forEach(reloadStore);
-  if (keys.every(k => k in ITEM_KEYS)) renderPending = true; else remotePending = true;
+  if (keys.every(k => k in ITEM_KEYS || k === "btwb-sex")) renderPending = true; else remotePending = true;
   catchUp();
 };
 onRemote(fromOutside);

@@ -37,6 +37,7 @@ import { applyTaskAction } from "tasks";
 import { dueOnDay } from "agenda";
 import { getSetting } from "store";
 import { openLink } from "applinks";
+import { openSearch } from "search";
 import { classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
 import { tuKind } from "wod";
 import { iconFor, iconPath } from "icons";
@@ -294,6 +295,11 @@ if (LN) {
       if (swap) open(); else setTimeout(open, 300); // swap: im selben Schritt, sonst wäre dazwischen kurz kein Fenster da
       return;
     }
+    if (/^hiutu:\/\/search/.test(url || "")) { // Lupe im Widget: Suche über der Agenda (im Tasks-Widget über den Tasks), mit Tastatur
+      placed = true; goTo(/tab=tasks/.test(url) ? "future" : "today"); openSearch();
+      setTimeout(() => TA?.keyboard?.(), 450); // ohne Tipp in die Seite öffnet Android die Tastatur nicht von selbst
+      return;
+    }
     const lk = /^hiutu:\/\/link\?url=(.*)$/.exec(url || ""); // Teamup „Anmelden“: über applinks (sendet den Deep Link erneut)
     if (lk) { setTimeout(() => openLink(decodeURIComponent(lk[1])), 300); return; }
     const ev = /^hiutu:\/\/event\?(tab=plan&)?day=(\d{4}-\d{2}-\d{2})&start=([^&]*)&title=(.*)$/.exec(url || ""); // Termin-Meldung antippen: Details; Termin im Agenda-Widget: Details über dem Plan
@@ -315,7 +321,7 @@ if (LN) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) TA?.layer?.({ open: layerCount() > 0, keep: dirty() || blank() }); }); // MainActivity.onNewIntent
   // Beim Kaltstart kommt dieselbe Adresse über beide Wege, und getLaunchUrl liefert sie nach jedem Neuladen der Seite wieder: je Tipp nur einmal ausführen
   let lastUrl = "", lastAt = 0;
-  const openOnce = url => { if (!url || (url === lastUrl && Date.now() - lastAt < 3000)) return; lastUrl = url; lastAt = Date.now(); if (/^hiutu:\/\/(task|event|agenda|new)/.test(url)) { swap = layerCount() > 0; if (!/^hiutu:\/\/new/.test(url)) closeLayers(); } openTaskUrl(url); setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => TA?.layer?.({ open: false }))), 0); }; // sonst läge das neue Fenster über dem noch offenen
+  const openOnce = url => { if (!url || (url === lastUrl && Date.now() - lastAt < 3000)) return; lastUrl = url; lastAt = Date.now(); if (/^hiutu:\/\/(task|event|agenda|new|search)/.test(url)) { swap = layerCount() > 0; if (!/^hiutu:\/\/new/.test(url)) closeLayers(); } openTaskUrl(url); setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => TA?.layer?.({ open: false }))), 0); }; // sonst läge das neue Fenster über dem noch offenen
   APP?.addListener?.("appUrlOpen", ({ url }) => { sessionStorage.setItem("launch-url-done", "1"); openOnce(url); });
   if (!sessionStorage.getItem("launch-url-done") && APP?.getLaunchUrl) launched = Promise.race([APP.getLaunchUrl().then(r => { sessionStorage.setItem("launch-url-done", "1"); openOnce(r?.url); }).catch(() => {}), new Promise(r => setTimeout(r, 500))]).then(() => placed);
   // Aufträge aus den Knöpfen: von Firestore (jedes Gerät mit offener App) und aus der Warteschlange des Handys (auch ohne Anmeldung oder Netz)

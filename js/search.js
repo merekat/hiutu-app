@@ -132,7 +132,7 @@ export function renderSearch() {
     + (undated.length ? `<p class="search-sep">${T("Ohne Termin")}</p><ul>${cap(undated).map(e => row(e, false)).join("")}</ul>` : "")
     + (past.length ? `<p class="search-sep">${T("Früher")}</p><ul>${cap(past).map(e => row(e, true)).join("")}</ul>` : "") + sMore;
 }
-function openSearch() {
+export function openSearch() {
   if (searchOpen || sheetOpen || detailOpen) return;
   closeTray(); closeMonth(true);
   searchOpen = true;
@@ -158,7 +158,11 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && searchEsc)
 document.getElementById("bar-search").addEventListener("click", openSearch);
 $search.querySelector(".search-x").addEventListener("click", closeSearch);
 $sIn.addEventListener("input", renderSearch);
-$sIn.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Escape") closeSearch(); }); // Pfeiltasten sollen nur den Cursor bewegen, nicht die Seite wechseln
+$sIn.addEventListener("keydown", e => {
+  e.stopPropagation();
+  if (e.key === "Escape") closeSearch();
+  if (e.key === "Enter" && !e.isComposing && $sIn.value.trim()) { e.preventDefault(); $sList.querySelector(".search-settings, .s-hit")?.click(); } // Enter öffnet das oberste Ergebnis
+}); // Pfeiltasten sollen nur den Cursor bewegen, nicht die Seite wechseln
 // Tipp auf eine freie Stelle (neben oder unter den Treffern, nicht ins Feld, auf einen Treffer oder einen Knopf): Suche schließen
 $search.addEventListener("click", e => { if (searchOpen && !detailOpen && !e.target.closest(".search-box, .s-hit, button, a, input, .search-sep")) closeSearch(); });
 $sList.addEventListener("click", e => {

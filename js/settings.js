@@ -2,7 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { LANG, LANGS, LOCALE, RTL, T, tr, WEEK_START_DEFAULT } from "i18n";
 import { loadHours, planHours } from "views";
-import { WIDGET_BTN } from "widget";
+import { toggleWidgetButton, widgetButtons } from "widget";
 import {
   addCalendar,
   calHidden,
@@ -261,11 +261,11 @@ const PAGES = {
       ${setBox(T("Startseite"), T("Welche Seite beim Öffnen der App erscheint."), seg("startView", [[T("Agenda"), "today"], [T("Plan"), "week"], [T("Tasks"), "future"]], "today"))}
       ${setBox(T("Tag im Plan"), T("Welche Stunden der Plan zeigt. Frühere und spätere Termine bleiben erreichbar."), `<div class="st-pair">${timeIn("planStart", `data-sk="planStart"`, planHours()[0], 25)}<span>${T("bis")}</span>${timeIn("planEnd", `data-sk="planEnd"`, planHours()[1], 25)}</div>`)}`;
   },
-  widgets() { // Knopf unten rechts je Widget (widget.js gibt ihn weiter, AgendaWidget.button zeichnet ihn)
-    const opts = [[T("Mikrofon"), "mic"], [T("Plus"), "plus"], [T("Nichts"), "none"]];
-    return `<p class="pn-hint">${T("Knopf unten rechts im Widget: Mikrofon öffnet die Spracheingabe, Plus öffnet die App mit dem Fenster zum Eintippen.")}</p>
-      <div class="st-list">${setBox(T("Agenda-Widget"), "", seg("wgAgenda", opts, WIDGET_BTN.wgAgenda))}
-      ${setBox(T("Tasks-Widget"), "", seg("wgTasks", opts, WIDGET_BTN.wgTasks))}</div>`;
+  widgets() { // Knöpfe unten rechts je Widget (widget.js widgetButtons gibt sie weiter, AgendaWidget.button zeichnet sie)
+    const on = widgetButtons(), chips = (w, sel) => `<div class="st-chips">${[["search", T("Suche")], ["mic", T("Mikrofon")], ["plus", T("Plus")]].map(([k, l]) => `<button type="button" class="st-chip${sel.includes(k) ? " is-on" : ""}" aria-pressed="${sel.includes(k)}" data-wbtn="${w}" data-k="${k}">${l}</button>`).join("")}</div>`;
+    return `<p class="pn-hint">${T("Knöpfe unten rechts im Widget: Suche öffnet die Suche in der App, Mikrofon die Spracheingabe, Plus das Fenster zum Eintippen.")}</p>
+      <div class="st-list">${setBox(T("Agenda-Widget"), "", chips("agenda", on.agenda))}
+      ${setBox(T("Tasks-Widget"), T("Mehrere Knöpfe können Listenpunkte verdecken."), chips("list", on.list))}</div>`;
   },
   cals() {
     const order = calOrder(), hid = calHidden();
@@ -636,6 +636,7 @@ $set.addEventListener("click", e => {
   if (sw) { const k = sw.dataset.set, v = !getSetting(k, sw.dataset.def !== "false"); setSetting(k, v); sw.setAttribute("aria-checked", String(v)); refreshViews(); if (k === "evHide" || k === "digestDay" || k === "digestEve") keepScroll(); return; } // evHide: Texte des Schalters und der Ausnahmen wechseln
   const pk = t.closest("[data-pick]"); if (pk) { const box = pk.closest(".st-icon"); setPicked(box, box.querySelector("input[type=hidden]").value === pk.dataset.pick ? "" : pk.dataset.pick); if (box.dataset.picker === "calicon") saveCalIcon(box); return; }
   const sg = t.closest("[data-sseg] button"); if (sg) { const k = sg.parentElement.dataset.sseg; setSetting(k, JSON.parse(sg.dataset.v)); if (k === "lang") return location.reload(); if (k === "weekStart") refreshViews(); return keepScroll(); }
+  const wb = t.closest("[data-wbtn]"); if (wb) { toggleWidgetButton(wb.dataset.wbtn, wb.dataset.k); return keepScroll(); }
   const tg = t.closest("[data-togl]"); if (tg) { tg.setAttribute("aria-checked", String(tg.getAttribute("aria-checked") !== "true")); return; }
   const act = t.closest("[data-act]")?.dataset.act;
   if (act === "calDel") { delAsk = { kind: "cal", id: t.closest("[data-c]").dataset.c }; return keepScroll(); }

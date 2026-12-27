@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tasks-Widget (ListWidget.java, sketch.html): Name der Liste, ihre Tasks, unten die Listen als Punkte, Mikrofon.
+<!-- Tasks-Widget (ListWidget.java, sketch.html): Name der Liste, ihre Tasks, unten die Listen als Punkte, darüber rechts die Knöpfe.
      Name, Punkt und Liste gibt es je zweimal (a/b): Beim Wechsel blendet die eine Seite aus und die andere ein (ViewFlipper) -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:theme="@android:style/Theme.DeviceDefault.Light">
   <ImageView android:id="@+id/wg_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/wg_bg" android:scaleType="fitXY" android:importantForAccessibility="no"/>
@@ -29,8 +29,11 @@
     </ViewFlipper>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="12dp" android:paddingTop="6dp" android:paddingBottom="12dp" android:clipToPadding="false" android:clipChildren="false">
       <LinearLayout android:id="@+id/wl_dots" android:clipChildren="false" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:orientation="horizontal"/>
-      <include layout="@layout/wg_btn" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="8dp"/>
+      <!-- Platz für einen Knopf; weitere liegen über den Punkten -->
+      <FrameLayout android:id="@+id/wl_room" android:layout_width="52dp" android:layout_height="44dp"/>
     </LinearLayout>
   </LinearLayout>
+  <!-- nach den Punkten und damit über ihnen: Ein Tipp trifft den Knopf, nicht den Punkt darunter -->
+  <include layout="@layout/wg_btns" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_marginBottom="1dp"/>
   <include layout="@layout/wg_undo" android:layout_width="wrap_content" android:layout_height="46dp" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="72dp"/>
 </FrameLayout>

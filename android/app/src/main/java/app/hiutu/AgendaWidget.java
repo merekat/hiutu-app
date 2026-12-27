@@ -148,21 +148,33 @@ public class AgendaWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.wg_undo, tap(c, 3, new Intent().putExtra(WidgetActivity.EXTRA_UNDO, true).putExtra(WidgetActivity.EXTRA_IN, in).putExtra(TaskActionReceiver.EXTRA_TASK, u.substring(0, cut)).putExtra(TaskActionReceiver.EXTRA_OCC, u.substring(cut + 1))));
     }
 
-    // Knopf unten rechts (wg_btn.xml; in ButtonWidget das ganze Widget, dort widget = null und def fest), je Widget einstellbar (Einstellungen › Widgets): mic = Sprachfenster, plus = App mit Eingabefenster (openTaskUrl in notify.js), none = keiner. voice: womit das Sprachfenster beginnt (overlay.js), plus: Adresse
-    static boolean button(Context c, RemoteViews v, JSONObject data, String widget, String def, String voice, String plus, int req) {
-        JSONObject btn = data.optJSONObject("btn"), colors = data.optJSONObject("colors");
-        String kind = btn == null || widget == null ? def : btn.optString(widget, def);
-        boolean on = !kind.equals("none"), mic = kind.equals("mic");
-        v.setViewVisibility(R.id.wg_btn, on ? View.VISIBLE : View.GONE);
-        if (!on) return false;
-        v.setImageViewResource(R.id.wg_btn_i, mic ? R.drawable.wg_mic : R.drawable.wg_plus);
-        int face = mic ? col(colors, "sheet", 0xFFFFFFFF) : col(colors, "fab", 0xFF4471C4);
-        if (android.os.Build.VERSION.SDK_INT >= 31) v.setColorStateList(R.id.wg_btn, "setBackgroundTintList", android.content.res.ColorStateList.valueOf(face)); // sonst schimmert am Rand Weiß durch
-        tint(v, R.id.wg_btn_bg, face); tint(v, R.id.wg_btn_i, mic ? col(colors, "accent", 0xFF4471C4) : col(colors, "fabFg", 0xFFFFFFFF)); // Plus wie der Plus-Knopf der App
-        v.setContentDescription(R.id.wg_btn, data.optString(kind));
-        if (!mic) { v.setOnClickPendingIntent(R.id.wg_btn, tap(c, req, new Intent().putExtra(WidgetActivity.EXTRA_URL, plus))); return true; }
-        v.setOnClickPendingIntent(R.id.wg_btn, PendingIntent.getActivity(c, 0, new Intent(c, VoiceActivity.class).setData(android.net.Uri.fromParts("hiutu", voice, null)).putExtra(VoiceActivity.EXTRA_MODE, voice).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION), PendingIntent.FLAG_UPDATE_CURRENT | (android.os.Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0))); // veränderbar: der Startbildschirm reicht mit, wo der Knopf liegt (VoiceActivity.anchor)
-        return true;
+    // Die gewählten Knöpfe eines Widgets (wg_btns.xml, dort steht auch die Reihenfolge); def gilt, bis die App ihre Auswahl geschickt hat. false: keiner
+    static boolean buttons(Context c, RemoteViews v, JSONObject data, String widget, String def, String voice, String find, String plus, int reqPlus, int reqFind) {
+        JSONObject btn = data.optJSONObject("btn");
+        String on = btn != null && btn.has(widget) ? btn.optString(widget) : def;
+        boolean s = on.contains("search"), m = on.contains("mic"), p = on.contains("plus");
+        button(c, v, data, FIND, s ? "search" : "none", voice, find, plus, reqFind);
+        button(c, v, data, TALK, m ? "mic" : "none", voice, find, plus, 0);
+        button(c, v, data, BTN, p ? "plus" : "none", voice, find, plus, reqPlus);
+        return s || m || p;
+    }
+
+    // Ein Knopf (in ButtonWidget das ganze Widget). slot: Knopf, Fläche, Symbol; kind (Einstellungen › Widgets, js/widget.js widgetButtons):
+    // search = Suche in der App, mic = Sprachfenster, plus = App mit Eingabefenster, none = keiner. voice: womit das Sprachfenster beginnt (overlay.js); find, plus: Adressen (openTaskUrl in notify.js)
+    static final int[] BTN = { R.id.wg_btn, R.id.wg_btn_bg, R.id.wg_btn_i }, FIND = { R.id.wg_find, R.id.wg_find_bg, R.id.wg_find_i }, TALK = { R.id.wg_talk, R.id.wg_talk_bg, R.id.wg_talk_i };
+    static void button(Context c, RemoteViews v, JSONObject data, int[] slot, String kind, String voice, String find, String plus, int req) {
+        JSONObject colors = data.optJSONObject("colors");
+        boolean on = !kind.equals("none"), mic = kind.equals("mic"), search = kind.equals("search");
+        v.setViewVisibility(slot[0], on ? View.VISIBLE : View.GONE);
+        if (!on) return;
+        v.setImageViewResource(slot[2], search ? R.drawable.wg_search : mic ? R.drawable.wg_mic : R.drawable.wg_plus);
+        boolean light = mic || search; // weiß mit Symbol in der Akzentfarbe; das Plus wie der Plus-Knopf der App
+        int face = light ? col(colors, "sheet", 0xFFFFFFFF) : col(colors, "fab", 0xFF4471C4);
+        if (android.os.Build.VERSION.SDK_INT >= 31) v.setColorStateList(slot[0], "setBackgroundTintList", android.content.res.ColorStateList.valueOf(face)); // sonst schimmert am Rand Weiß durch
+        tint(v, slot[1], face); tint(v, slot[2], light ? col(colors, "accent", 0xFF4471C4) : col(colors, "fabFg", 0xFFFFFFFF));
+        v.setContentDescription(slot[0], data.optString(search ? "find" : kind));
+        if (!mic) { v.setOnClickPendingIntent(slot[0], tap(c, req, new Intent().putExtra(WidgetActivity.EXTRA_URL, search ? find : plus))); return; }
+        v.setOnClickPendingIntent(slot[0], PendingIntent.getActivity(c, 0, new Intent(c, VoiceActivity.class).setData(android.net.Uri.fromParts("hiutu", voice, null)).putExtra(VoiceActivity.EXTRA_MODE, voice).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION), PendingIntent.FLAG_UPDATE_CURRENT | (android.os.Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0))); // veränderbar: der Startbildschirm reicht mit, wo der Knopf liegt (VoiceActivity.anchor)
     }
 
     static JSONObject data(Context c) { try { return new JSONObject(TaskAlarms.prefs(c).getString(KEY_DATA, "{}")); } catch (Exception e) { return new JSONObject(); } }
@@ -181,8 +193,8 @@ public class AgendaWidget extends AppWidgetProvider {
 
         RemoteViewsCompat.RemoteCollectionItems.Builder items = new RemoteViewsCompat.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(7);
         int n = rows(c, items, data, day, now, bg, fg, muted, rtl);
-        boolean btn = button(c, v, data, "agenda", "plus", "mic", "hiutu://new", 5);
-        if (n > 0) items.addItem(3, foot(c, Math.round((btn ? 64 : 12) * c.getResources().getDisplayMetrics().density), new Intent())); // letzte Zeile lässt sich über den Knopf schieben
+        boolean btn = buttons(c, v, data, "agenda", "search,plus", "mic", "hiutu://search", "hiutu://new", 5, 6);
+        if (n > 0) items.addItem(3, foot(c, Math.round((btn ? 64 : 12) * c.getResources().getDisplayMetrics().density), new Intent())); // letzte Zeile lässt sich über die Knöpfe schieben
         RemoteViewsCompat.setRemoteAdapter(c, v, id, R.id.wg_list, items.build());
         v.setPendingIntentTemplate(R.id.wg_list, rowTap(c));
         v.setViewVisibility(R.id.wg_list, n > 0 ? View.VISIBLE : View.GONE);

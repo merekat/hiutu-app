@@ -23,7 +23,7 @@ public abstract class ButtonWidget extends AppWidgetProvider {
         if (ids.length == 0) return;
         JSONObject data = AgendaWidget.data(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
-        AgendaWidget.button(c, v, data, null, kind, "mic:full", "hiutu://new", 5);
+        AgendaWidget.button(c, v, data, AgendaWidget.BTN, kind, "mic:full", "", "hiutu://new", 5);
         m.updateAppWidget(ids, v);
     }
 }

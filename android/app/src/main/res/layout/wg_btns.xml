@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Knöpfe unten rechts in beiden Widgets (AgendaWidget.buttons): Suche, Mikrofon, Plus, jeder einzeln wählbar (Einstellungen › Widgets); wer fehlt, macht Platz. Der Innenabstand lässt Platz für die Schatten -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="8dp" android:paddingEnd="12dp" android:paddingBottom="13dp" android:clipToPadding="false" android:clipChildren="false">
+  <FrameLayout android:id="@+id/wg_find" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="10dp" android:background="@drawable/wg_pill" android:elevation="3dp" android:visibility="gone">
+    <ImageView android:id="@+id/wg_find_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/wg_pill" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+    <ImageView android:id="@+id/wg_find_i" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:src="@drawable/wg_search" android:importantForAccessibility="no"/>
+  </FrameLayout>
+  <FrameLayout android:id="@+id/wg_talk" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="10dp" android:background="@drawable/wg_pill" android:elevation="3dp" android:visibility="gone">
+    <ImageView android:id="@+id/wg_talk_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/wg_pill" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+    <ImageView android:id="@+id/wg_talk_i" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:src="@drawable/wg_mic" android:importantForAccessibility="no"/>
+  </FrameLayout>
+  <include layout="@layout/wg_btn" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="10dp"/>
+</LinearLayout>

@@ -62,7 +62,7 @@ import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, lay
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
 import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS } from "tasks";
 import { taskDragging } from "task-gestures";
-import { widgetData, widgetRows, widgetTasks } from "widget";
+import { toggleWidgetButton, widgetButtons, widgetData, widgetRows, widgetTasks } from "widget";
 import { buildSearchIndex, searchHit, searchRefs } from "search";
 import { fixNames, guessVoice, mergeVoice, parseVoice, phonetic, voiceLang } from "voice";
 import { CORPUS } from "voice-corpus";
@@ -636,6 +636,11 @@ function unitTests() {
     const rows = widgetRows(day), mine = rows.filter(r => /^tw/.test(r.id || "")), data = widgetData(new Date(), 2);
     TASKS.splice(n0);
     eq("Widget: Zeilen", mine.map(r => [r.k, r.title, r.time || "", !!r.imp, r.url]), [["task", "Zeit", "00:01", false, `hiutu://task?id=tw4&occ=${d}`], ["loose", "Lose", "", true, `hiutu://task?id=tw3&occ=${d}`]]);
+    eq("Widget: Beschriftung der Suche", data.find, T("Suche"));
+    { const keys = ["wgAgenda", "wgTasks"].flatMap(k => [k, k + "Search", k + "Mic", k + "Plus"]), was = keys.map(k => getSetting(k, undefined)), now = () => { const b = widgetButtons(); return b.agenda + "|" + b.list; }, look = o => { keys.forEach(k => setSetting(k, o[k])); return now(); };
+      const got = [{}, { wgAgendaMic: true, wgTasksSearch: true, wgTasksPlus: true }, { wgAgendaSearch: false, wgAgendaPlus: false, wgTasksMic: false }, { wgAgenda: "mic", wgTasks: "plus" }, { wgAgenda: "none", wgTasks: "none" }].map(look);
+      look({}); toggleWidgetButton("agenda", "plus"); toggleWidgetButton("list", "plus"); got.push(now()); keys.forEach((k, i) => setSetting(k, was[i]));
+      eq("Widget: Knöpfe (Standard, alle, keiner, frühere Einstellung, umschalten)", got, ["search,plus|mic", "search,mic,plus|search,mic,plus", "|", "search,mic|plus", "|", "search|mic,plus"]); }
     eq("Widget: Tage und Farben", [data.days.length, data.days[0].d, Object.entries(data.colors).filter(([k, v]) => k !== "cals" && !/^#[0-9a-f]{8}$/.test(v)).length], [2, isoDay(new Date()), 0]);
   }
   { // Aufträge aus Benachrichtigungs-Knöpfen: Erledigt, Verschieben (nur einmalige), nur wenn der Task an dem Tag noch offen ist; jeder Auftrag einmal
@@ -857,6 +862,15 @@ async function uiTests() {
   await step("Suche", () => { click("#bar-search"); const i = document.getElementById("search-in"); i.value = "cross"; i.dispatchEvent(new Event("input")); });
   await step("Suche: Tipp auf freie Stelle schließt sie", async () => { click(".search-list"); await sleep(400); if (!document.querySelector(".search").hidden) throw new Error("Suche blieb offen"); });
   await step("Suche erneut", () => { click("#bar-search"); const i = document.getElementById("search-in"); i.value = "cross"; i.dispatchEvent(new Event("input")); i.click(); if (document.querySelector(".search").hidden) throw new Error("Tipp ins Feld schloss die Suche"); });
+  await step("Suche: Enter öffnet das oberste Ergebnis, ohne Eingabe nichts", async () => {
+    const i = document.getElementById("search-in"), type = v => { i.value = v; i.dispatchEvent(new Event("input")); }, enter = () => i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    type(""); enter(); if (document.querySelector(".search").hidden) throw new Error("leere Suche hat etwas geöffnet");
+    type("cross"); const first = document.querySelector(".search-list .s-hit"), want = searchRefs[Number(first.dataset.ev)]; enter(); await sleep(400);
+    const title = document.querySelector(".detail:not([hidden])")?.textContent || "";
+    if (!detailOpen || !title.includes(want.title) || !document.querySelector(".search").hidden) throw new Error("nicht geöffnet: " + want.title);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(400); setWeekOffset(0); show("week", 0, true);
+    click("#bar-search"); type("cross");
+  });
   await step("Suche: Treffer öffnet Details und dahinter den Plan in seiner Woche", async () => {
     const hit = [...document.querySelectorAll(".search-list .s-hit")].find(h => searchRefs[Number(h.dataset.ev)]?.day && !searchRefs[Number(h.dataset.ev)].taskOnly); if (!hit) throw new Error("kein Treffer mit Tag");
     const e = searchRefs[Number(hit.dataset.ev)]; hit.click(); await sleep(400);
@@ -1065,13 +1079,13 @@ async function uiTests() {
     const was = localStorage.getItem("box-open"), mk = n => [...Array(n)].map((_, i) => ({ id: "tv" + i, title: "Zeile " + i, list: "Alltag", done: false })).concat([{ id: "tvh", title: "Versteckt", list: "Alltag", done: false, inCal: false }]);
     const keep = TASKS.splice(0);
     try {
-      for (const n of [60, 1]) {
+      for (let n = 60, again = 3; n; ) {
         TASKS.splice(0, TASKS.length, ...mk(n)); localStorage.setItem("box-open", JSON.stringify({ Wichtig: false, Alltag: true })); show("future", 0, true);
         await new Promise(r => setTimeout(r, 120));
         const box = document.querySelector('[data-box="Alltag"]'), sc = box.querySelector(".imp-body > div");
-        box.querySelector(".nocal-head").click(); await new Promise(r => setTimeout(r, 700));
+        box.querySelector(".nocal-head").click(); await new Promise(r => setTimeout(r, 700)); if (!box.isConnected && again--) continue; // dazwischen neu gezeichnet (Minutenwechsel, clockTick): noch einmal
         const v = box.querySelector('[data-id="tvh"]').getBoundingClientRect(), s = sc.getBoundingClientRect();
-        if (v.top < s.top || v.bottom > s.bottom + 1 || (n === 1 && sc.scrollTop) || (n === 60 && !sc.scrollTop)) throw new Error(n + ": " + [v.top, v.bottom, s.top, s.bottom, sc.scrollTop].map(Math.round));
+        if (v.top < s.top || v.bottom > s.bottom + 1 || (n === 1 && sc.scrollTop) || (n === 60 && !sc.scrollTop)) throw new Error(n + ": " + [v.top, v.bottom, s.top, s.bottom, sc.scrollTop].map(Math.round)); n = n === 60 ? 1 : 0;
       }
     } finally { TASKS.splice(0, TASKS.length, ...keep); was == null ? localStorage.removeItem("box-open") : localStorage.setItem("box-open", was); show("week", 0, true); }
   });

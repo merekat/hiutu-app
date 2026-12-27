@@ -25,7 +25,7 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-// Tasks-Widget: eine Liste wie im Reiter Tasks (sketch.html), „+ Neue Aufgabe“ (AddActivity), unten alle Listen als Punkte und das Mikrofon (VoiceActivity). Daten aus js/widget.js (lists, tasks).
+// Tasks-Widget: eine Liste wie im Reiter Tasks (sketch.html), „+ Neue Aufgabe“ (AddActivity), unten alle Listen als Punkte, darüber rechts die Knöpfe (AgendaWidget.buttons). Daten aus js/widget.js (lists, tasks).
 // Listenwechsel (Tipp auf einen Punkt): Name, Punkt und Liste gibt es zweimal; die verdeckte Seite wird gefüllt und nach vorn geholt, die Animationen stehen im Layout (wl_tasks.xml).
 // setDisplayedChild spielt sie bei jedem Aufruf ab, und Android wiederholt bei Teil-Aktualisierungen alle früheren Aufrufe. Darum steht es nur in der Fassung für den Wechsel (turn);
 // kurz danach und bei jeder anderen Änderung geht eine ruhige Fassung hinaus, die beide Seiten gleich füllt und nichts umschaltet. So stimmt es auch, wenn der Startbildschirm neu startet.
@@ -199,7 +199,8 @@ public class ListWidget extends AppWidgetProvider {
             v.setViewPadding(LIST[k], rtl ? end : start, 0, rtl ? start : end, 0);
         }
         if (turn) { v.setDisplayedChild(R.id.wl_marks, p); v.setDisplayedChild(R.id.wl_names, p); v.setDisplayedChild(R.id.wl_pages, p); }
-        AgendaWidget.button(c, v, data, "list", "mic", "mic:task", "hiutu://new?list=" + Uri.encode(sel), 2000 + id);
+        boolean btn = AgendaWidget.buttons(c, v, data, "list", "mic", "mic:task", "hiutu://search?tab=tasks", "hiutu://new?list=" + Uri.encode(sel), 2000 + id, 7);
+        v.setViewVisibility(R.id.wl_room, btn ? View.VISIBLE : View.GONE);
         int muted = AgendaWidget.col(colors, "muted", 0xFF7A8699);
         AgendaWidget.tint(v, R.id.wl_add_i, muted); v.setTextViewText(R.id.wl_add_t, data.optString("add")); v.setTextColor(R.id.wl_add_t, muted);
         // veränderbar: Nur dann reicht der Startbildschirm mit, wo auf dem Bildschirm die Zeile liegt (getSourceBounds)

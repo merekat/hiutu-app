@@ -5,10 +5,17 @@ import { agendaDur, agendaDurShort, dueOnDay, nestParents } from "agenda";
 import { CAL_COLORS } from "cals";
 import { addDays, eventsForWeek, isoDay, mins, mondayOf, sameDay, startOfDay, TASKS, longPart } from "core";
 import { LOCALE, RTL, T } from "i18n";
-import { getSetting } from "store";
+import { getSetting, setSetting } from "store";
 import { byOrder, listHidden, listName, listOf, META_LIST, TASK_COLORS, TASK_LISTS } from "tasks";
 import { shortTitle } from "views";
-export const WIDGET_BTN = { wgAgenda: "plus", wgTasks: "mic" }; // Knopf unten rechts, Standard: mic = Spracheingabe, plus = Eingabefenster, none = keiner (Einstellungen › Widgets)
+// Knöpfe unten rechts (Einstellungen › Widgets), jeder einzeln an oder aus, in dieser Reihenfolge: search = Suche, mic = Spracheingabe, plus = Eingabefenster.
+// wgAgenda und wgTasks selbst sind die früheren Einstellungen mit nur einem Knopf ("plus" | "mic" | "none"): Sie gelten als Vorgabe, bis der Schalter eines Knopfs gesetzt ist
+export const WIDGET_KINDS = ["search", "mic", "plus"];
+const WG_KEY = { agenda: "wgAgenda", list: "wgTasks" }, wgKey = (widget, kind) => WG_KEY[widget] + kind[0].toUpperCase() + kind.slice(1);
+const wgDef = (widget, kind) => { const was = getSetting(WG_KEY[widget], widget === "list" ? "mic" : "plus"); return was === kind || (widget === "agenda" && kind === "search" && was !== "none"); };
+const wgOn = widget => WIDGET_KINDS.filter(k => getSetting(wgKey(widget, k), wgDef(widget, k)));
+export const widgetButtons = () => ({ agenda: wgOn("agenda"), list: wgOn("list") });
+export const toggleWidgetButton = (widget, kind) => setSetting(wgKey(widget, kind), !wgOn(widget).includes(kind)); // Tipp in den Einstellungen
 export const WIDGET_LISTS = 10; // so viele Punkte passen gut tippbar in eine Zeile, weitere Listen zeigt nur die App
 export const WIDGET_DAYS = 7; // so lange stimmt das Widget auch ohne Abgleich
 const eventUrl = (e, day) => `hiutu://event?tab=plan&day=${day}&start=${encodeURIComponent(e.start || "")}&title=${encodeURIComponent(e.title)}`, taskUrl = (id, occ, tab = "") => `hiutu://task?${tab}id=${encodeURIComponent(id)}&occ=${occ}`; // openTaskUrl in notify.js
@@ -60,5 +67,5 @@ function palette(cals, out0) {
 export function widgetData(now = new Date(), days = WIDGET_DAYS) {
   const list = Array.from({ length: days }, (_, i) => { const d = addDays(startOfDay(now), i); return { d: isoDay(d), title: d.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" }), rows: widgetRows(d) }; });
   const out = {}, colors = palette(new Set(list.flatMap(x => x.rows.map(r => r.cal).filter(Boolean))), out);
-  return { ...out, tasks: widgetTasks(), add: T("Neue Aufgabe"), none: T("Keine Aufgaben."), mic: T("Aufgabe einsprechen"), plus: T("Neue Aufgabe oder neuer Termin"), btn: { agenda: getSetting("wgAgenda", WIDGET_BTN.wgAgenda), list: getSetting("wgTasks", WIDGET_BTN.wgTasks) }, star: T(META_LIST), rtl: RTL, colors, free: T("Der Tag ist frei"), freeSub: T("Keine Termine und keine Tasks."), done: T("Erledigt"), undo: T("Rückgängig"), days: list };
+  return { ...out, tasks: widgetTasks(), add: T("Neue Aufgabe"), none: T("Keine Aufgaben."), mic: T("Aufgabe einsprechen"), plus: T("Neue Aufgabe oder neuer Termin"), find: T("Suche"), btn: widgetButtons(), star: T(META_LIST), rtl: RTL, colors, free: T("Der Tag ist frei"), freeSub: T("Keine Termine und keine Tasks."), done: T("Erledigt"), undo: T("Rückgängig"), days: list };
 }

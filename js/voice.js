@@ -3,6 +3,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Ohne KI: feste Muster je Sprache. Was keinem Muster gehört und kein Füllwort ist, wird Titel.
 import { addDays, EXTRA, isoDay, mins, pad2, TASKS } from "core";
+import { isPost, whoKind } from "contacts";
 import { LANG } from "i18n";
 // Welche Erkennung live läuft. Deutsch: Google-Dienst (auf dem Gerät gehen die Minuten verloren: „12 Uhr“ statt „12:30“, deine Aufnahmen vom 2026-12-24); Englisch: auf dem Gerät (weniger Fehler); Hebräisch: nur Google. voice-ondevice = "on" bzw. "0" schaltet um
 // Kölner Phonetik: Wörter, die im Deutschen gleich klingen, bekommen denselben Code („Odet“, „Odit“, „Oded“ → 022)
@@ -57,6 +58,97 @@ export function fixNames(text, names) {
   }
   out.push(text.slice(last));
   return out.join("");
+}
+// ---------- Person aus den Kontakten im gesprochenen Satz ----------
+// „at Tatjana“ (auch als „ät“, „add“, „@“ verstanden) nennt ausdrücklich einen Kontakt: Dann wird auch ein falsch verstandener Name berichtigt („at Tatiana Lirchbaumer“ → Tatjana Lerchbaumer).
+// Ohne „at“: ein ganzer Name immer; ein Vor-, Nach- oder Spitzname nur mit einem Wort wie „anrufen“, „mailen“, „Brief“, „besuchen“. Mehrere Treffer oder bloß Ähnliches werden nur vorgeschlagen
+const AT_SAID = /^(?:at|ät|äd|ett|et|add|ad|edd|ed|att|klammeraffe|affenschwanz|strudel|שטרודל|כרוכית)$/iu;
+const NEAR = /^(?:bei|beim|zu|zum|zur|mit|für|an|at|to|with|for|אצל|אל|עם|herrn?|frau|mr|mrs|ms)$/iu;
+const NO_NAME = /^(?:dr|prof|herrn?|frau|mr|mrs|ms|der|die|das|und|and|von|van|de)$/iu;
+const TOKEN = "Qxkontaktq"; // steht beim Zerlegen für den Namen, damit nichts davon als Tag, Ort oder Füllwort gilt
+let nameIdx = { of: null, list: [] };
+const nameWord = w => ({ w, low: norm(w), ph: phonetic(w) });
+function indexNames(names) {
+  if (nameIdx.of !== names) nameIdx = { of: names, list: names.map(n => ({ n, ws: (n.match(/\p{L}+/gu) || []).filter(w => w.length > 1 && !NO_NAME.test(w)).map(nameWord) })).filter(x => x.ws.length) };
+  return nameIdx.list;
+}
+// Abstand zweier Wörter: 0 = gleich, sonst Zahl der Abweichungen, -1 = etwas anderes; loose: der Rest des Namens stimmte schon
+function wordGap(a, b, loose) {
+  if (a.low === b.low) return 0;
+  const n = Math.max(a.low.length, b.low.length);
+  if (Math.min(a.low.length, b.low.length) < 4 || Math.abs(a.low.length - b.low.length) > n / 2) return -1;
+  const same = a.ph.length > 1 && a.ph === b.ph, d = dist(a.low, b.low);
+  return same && d <= Math.max(2, Math.floor(n * .4)) || n >= 6 && d === 1 || loose && a.ph[0] === b.ph[0] && d <= Math.floor(n * .4) ? d : -1;
+}
+function findSpoken(text, names) {
+  const toks = [...text.matchAll(/\p{L}+/gu)].map(m => ({ ...nameWord(m[0]), a: m.index, b: m.index + m[0].length }));
+  const kindWord = t => !!t && !!whoKind(t.w), cap = t => !!t && t.w[0] !== t.w[0].toLowerCase(), noCase = t => t.w[0].toLowerCase() === t.w[0].toUpperCase();
+  const spaced = (x, y) => /^[\s-]+$/.test(text.slice(x.b, y.a));
+  const hits = [];
+  // ein Namenswort ab Wort i: { gap, k: verbrauchte Wörter }; auch in zwei Teilen gehört („Lerch Baumer“)
+  const at = (i, w, loose) => {
+    const t = toks[i]; if (!t) return null;
+    let gap = wordGap(t, w, loose); if (gap >= 0) return { gap, k: 1 };
+    const u = toks[i + 1];
+    if (u && spaced(t, u) && w.low.length >= 6) { gap = wordGap(nameWord(t.w + u.w), w, false); if (gap >= 0) return { gap: gap + 1, k: 2 }; }
+    return null;
+  };
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i], prev = toks[i - 1], sign = /@\s*$/.test(text.slice(prev?.b ?? 0, t.a)), said = !sign && !!prev && AT_SAID.test(prev.w) && spaced(prev, t);
+    const mark = sign || said, from = sign ? text.lastIndexOf("@", t.a) : said ? prev.a : t.a;
+    if (!mark && !cap(t) && !noCase(t)) continue;
+    for (const { n, ws } of indexNames(names)) {
+      const first = ws[0], last = ws.at(-1), add = (lv, gap, k) => hits.push({ n, lv, gap, a: t.a, b: toks[i + k - 1].b, from, i, k, mark });
+      let whole = false;
+      if (ws.length > 1) for (const [x, y] of [[first, last], [last, first]]) { // Vor- und Nachname, auch umgekehrt; mittlere Namen dürfen fehlen
+        const p = at(i, x, false); if (!p) continue;
+        let j = i + p.k; if (ws.length > 2 && toks[j] && ws.slice(1, -1).some(w => wordGap(toks[j], w, false) >= 0) && toks[j + 1]) j++;
+        const q = at(j, y, true); if (!q) continue;
+        add(p.gap + q.gap ? 3 : 4, p.gap + q.gap, j - i + q.k); whole = true; break;
+      }
+      if (whole || kindWord(t)) continue;
+      const one = at(i, first, false), two = ws.length > 1 ? at(i, last, false) : null;
+      const x = one && (!two || one.gap <= two.gap) ? one : two; if (!x) continue;
+      // „Tatjana Meier“ ist nicht Tatjana Lerchbaumer, „Praxis Weber“ nicht Jan Weber: dann nur ein Vorschlag
+      const nb = x === one ? toks[i + x.k] : prev, odd = nb && !(x !== one && (mark || NEAR.test(nb.w))) && cap(nb) && !kindWord(nb);
+      add(x.gap ? 1 : odd ? 1.5 : 2, x.gap, x.k);
+    }
+  }
+  if (!hits.length) return null;
+  const ok = hits.filter(h => {
+    if (h.mark || h.lv >= 3) return true;
+    const kind = whoKind(text.slice(0, h.a) + " " + text.slice(h.b)); if (!kind) return false;
+    return kind !== "ort" || isPost(text) || /besuch|visit|לבקר|ביקור/iu.test(text) || !!toks[h.i - 1] && NEAR.test(toks[h.i - 1].w); // „Auto zur Inspektion“ meint nicht den Kontakt „Auto Müller“
+  });
+  if (!ok.length) return null;
+  const rank = h => (h.mark ? 100 : 0) + h.lv * 10 - h.gap;
+  ok.sort((x, y) => rank(y) - rank(x));
+  const top = ok[0], same = ok.filter(h => h.a === top.a && rank(h) === rank(top)), list = [...new Set(same.map(h => h.n))];
+  const sure = list.length === 1 && (top.lv >= 2 || top.mark && top.lv === 1);
+  const prep = /(\p{L}+)\s*$/u.exec(text.slice(0, top.from))?.[1] || "";
+  let from = top.from;
+  if (LANG === "en" && top.mark && text[from] !== "@" && /^at$/i.test(text.slice(from, from + 2)) && !whoKind(text.slice(0, from) + " " + text.slice(top.b))) from = top.a; // englisch „dinner at Anna“: „at“ gehört zum Satz
+  return { text: text.slice(0, from) + TOKEN + text.slice(top.b), q: text.slice(top.a, top.b), prep: NEAR.test(prep) ? prep : "", ...(sure ? { n: list[0] } : { l: [...new Set(ok.filter(h => h.a === top.a && h.b === top.b).map(h => h.n))].slice(0, 4) }) };
+}
+// Satz zerlegen (parse) und die Person darin mitgeben: f.who = { q, prep } mit q = Name aus den Kontakten, oder f.maybe = { q, l, prep } mit q = Gehörtem und l = Namen zur Auswahl
+export function speakPerson(text, names, parse) {
+  const h = names?.length ? findSpoken(text, names) : null;
+  if (!h) return parse(text);
+  const p = parse(h.text), name = h.n || h.q, put = s => s.split(TOKEN).join(name);
+  if (![p.f.title, p.f.loc].some(x => x?.includes(TOKEN))) return parse(text); // der Name wäre verloren gegangen
+  const t = p.f.title;
+  if (h.prep && t?.includes(" " + TOKEN) && !t.toLowerCase().includes(h.prep.toLowerCase() + " " + TOKEN.toLowerCase())) p.f.title = t.replace(TOKEN, h.prep + " " + TOKEN); // „Brief schreiben an Tatjana“, „Ruf Tatjana an“: Das kleine Wort fiele sonst als Füllwort weg
+  else if (t?.endsWith(TOKEN) && /^\s+an(?!\p{L})/iu.test(h.text.split(TOKEN)[1])) p.f.title += " an";
+  for (const k of ["title", "loc", "note"]) if (p.f[k]) p.f[k] = put(p.f[k]);
+  p.segs = p.segs.map(x => ({ ...x, t: put(x.t) }));
+  if (h.n) { p.f.who = { q: name, prep: h.prep }; p.f.maybe = undefined; } else p.f.maybe = { q: name, l: h.l, prep: h.prep };
+  return p;
+}
+// Felder mit der Person n: Der Name steht im Titel, auch wenn „bei Tatjana“ als Ort verstanden wurde
+export function withPerson(f, { q, prep }, n) {
+  if (f.title?.includes(q)) return { ...f, title: f.title.replace(q, n) };
+  if (f.loc?.includes(q)) return { ...f, title: [f.title, prep, n].filter(Boolean).join(" "), loc: undefined };
+  return f;
 }
 export const voiceOnDevice = () => { const v = localStorage.getItem("voice-ondevice"); return LANG === "en" ? v !== "0" : LANG === "de" && v === "on"; };
 import { norm } from "icons";

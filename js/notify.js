@@ -41,6 +41,8 @@ import { openSearch } from "search";
 import { classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
 import { tuKind } from "wod";
 import { iconFor, iconPath } from "icons";
+import { isPost } from "contacts";
+import { dialNumber } from "subtasks";
 import { LOCALE, T, tr } from "i18n";
 // ---------- Benachrichtigungen ----------
 // Hinweis: Ohne Server kommen sie nur, solange die App offen ist. Für Zustellung bei geschlossener App
@@ -85,7 +87,7 @@ export const inLead = n => n % 1440 === 0 ? (n === 1440 ? T("morgen") : T("in {0
 const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0) % 2147483646 + 1; }; // feste ID je Erinnerung: gleicher Termin, gleiche ID
 const mapsUrl = e => e.locLink && safeUrl(e.locLink) ? safeUrl(e.locLink).href : "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(e.loc); // Route zum Ort
 // Knöpfe einer Benachrichtigung je nach Termin: Beitreten (Videocall in Link oder Ort), Anrufen (Telefonnummer im Ort), Route (Adresse im Ort); mehrere möglich
-const ACTS = { join: T("Beitreten"), call: T("Anrufen"), route: tr({ de: "Route", en: "Directions", he: "ניווט" }) };
+const ACTS = { join: T("Beitreten"), call: T("Anrufen"), mail: T("E-Mail"), route: tr({ de: "Route", en: "Directions", he: "ניווט" }) };
 const CH = { termine: tr({ de: "Termine", en: "Events", he: "אירועים" }), aufgaben: T("Aufgaben mit Uhrzeit"), teamup: T("Teamup-Anmeldung"), ueberblick: T("Tagesüberblick und Abendrückblick") }; // Namen der Kanäle (IDs bleiben)
 const SIGNUP = tr({ de: "Anmelden", en: "Sign up", he: "הרשמה" }); // Teamup-Kurs (nicht die Google-Anmeldung)
 export function noticeActs(e) {
@@ -93,6 +95,10 @@ export function noticeActs(e) {
   if (v && isVideoUrl(v)) out.join = v.href;
   if (tel) out.call = "tel:" + tel;
   else if (e.loc && locKind(e.loc) === "place") out.route = mapsUrl(e);
+  const w = (e.task || e.extra)?.who; // Person im Titel (contacts.js): Nummer, E-Mail oder Anschrift, je nach Titel; der eigene Ort des Termins geht vor
+  if (w?.k === "tel" && !out.call && dialNumber(w.v)) out.call = "tel:" + dialNumber(w.v);
+  if (w?.k === "mail") out.mail = "mailto:" + encodeURIComponent(w.v).replace("%40", "@");
+  if (w?.k === "ort" && !out.route && !isPost((e.title || "").replace(w.n, " "))) out.route = mapsUrl({ loc: w.v });
   return out;
 }
 // Bestätigte Anmeldungen der nächsten Wochen als "Tag|Beginn": Ihre Meldung „Plätze frei“ entfernt TaskAlarms.java, falls sie noch steht
@@ -131,7 +137,7 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
       start.setHours(0, leadBase(e), 0, 0); // ganztägig: 9:00 Uhr
       const at = start.getTime() - n * 60000;
       if (at <= t0 || at > t1) return;
-      const acts = noticeActs(e), place = acts.route ? shortAddr(e.loc) : ""; // Ort im Text: nur eine Adresse; Telefonnummer und Link stecken in den Knöpfen
+      const acts = noticeActs(e), place = acts.route && e.loc ? shortAddr(e.loc) : ""; // Ort im Text: nur eine Adresse; Telefonnummer und Link stecken in den Knöpfen
       out.push({
         id: hash(`${e.task ? e.task.id + "|" : ""}${e.title}|${day}|${e.start}|${n}`), at, cal: e.calendar, ch: e.reminder ? "aufgaben" : "termine", // Task-ID in der ID: zwei gleichnamige Tasks zur selben Zeit bekommen je eine Meldung
         title: e.reminder || !n || (e.allDay && !e.long && n % 1440) ? e.title : `${e.title} ${inLead(n)}`, // ganztägig: „Um 10 Uhr“ (−60) ohne Zusatz
@@ -179,7 +185,7 @@ const nEv = n => tr({ de: count(n, "Termin", "Termine"), en: count(n, "event", "
 // Texte für TaskAlarms.java (Knöpfe, Zählzeilen, Sammelmeldung, Kanäle): mit jeder Planung übergeben wie die Farben; {0} = Zahl
 const nativeTexts = () => ({
   done: tr({ de: "Erledigt", en: "Done", he: "בוצע" }), move: tr({ de: "Verschieben", en: "Postpone", he: "דחייה" }), tomorrow: tr({ de: "Morgen erledigen", en: "Do tomorrow", he: "לעשות מחר" }),
-  route: ACTS.route, call: ACTS.call, join: ACTS.join, signup: SIGNUP,
+  route: ACTS.route, call: ACTS.call, mail: ACTS.mail, join: ACTS.join, signup: SIGNUP,
   more: T("+ {0} weitere"), sum: T("{0} Meldungen"), ev1: nEv(1), evN: nEv(2).replace("2", "{0}"), task1: nTask(1), taskN: nTask(2).replace("2", "{0}"),
   chEvents: CH.termine, chTasks: CH.aufgaben, chTeamup: CH.teamup, chDigest: CH.ueberblick
 });
@@ -227,7 +233,7 @@ export const NOTIF_HEX = { rose: "#c2405a", roseRing: "#e96f86", night: "#2c3e78
 export const TASK_HEX = { imp: NOTIF_HEX.rose, norm: NOTIF_HEX.grey };
 // Eintrag für TaskAlarms.java (alle Meldungen der Hülle laufen dort, mit eigenen Knöpfen): Task bzw. Termin, Teamup, „Hiutu kurz öffnen“
 export function nativeItem(a, hex = calHex) {
-  if (a.task) return { id: a.id, at: a.at, title: a.title, body: a.body, color: a.imp ? TASK_HEX.imp : TASK_HEX.norm, task: a.task, occ: a.occ, move: a.move, ic: a.ic };
+  if (a.task) return { id: a.id, at: a.at, title: a.title, body: a.body, color: a.imp ? TASK_HEX.imp : TASK_HEX.norm, task: a.task, occ: a.occ, move: a.move, ic: a.ic, acts: a.act ? Object.entries(a.urls).map(([k, url]) => ({ k, url })) : undefined };
   const acts = a.act === "signup" ? [{ k: "signup", url: a.url }] : Object.entries(a.urls || {}).map(([k, url]) => ({ k, url })); // Reihenfolge wie noticeActs: Beitreten, dann Anrufen bzw. Route
   return { id: a.id, at: a.at, title: a.title, body: a.body, color: (a.cal && hex(a.cal)) || "#e2506a", ic: a.ic || null, ch: a.ch, acts, day: a.day, start: a.start, name: a.name, end: a.end || 0 };
 }
@@ -242,7 +248,7 @@ export async function planAlarms(synced = false) { // liefert die Anzahl der gep
     planV = DATA_V;
     const tu = tuOpen(new Date(), Date.now() + 30 * 864e5).map(e => e.day); // wie in alarmPlan
     const cl = tu.length ? loadClasses(tu) : null; if (synced) await cl; // Kurse dieser Tage (Anmeldezeit, Belegung); sind sie neu, plant onClasses noch einmal
-    const list = alarmPlan(), dg = TA ? digestPlan() : [], signed = signedUp(), sig = JSON.stringify([signed, ...list, ...dg].map(a => typeof a !== "object" || Array.isArray(a) ? a : [a.id, a.at, a.title, a.body, a.act, a.rows, a.imp, a.ic?.[2]]));
+    const list = alarmPlan(), dg = TA ? digestPlan() : [], signed = signedUp(), sig = JSON.stringify([signed, ...list, ...dg].map(a => typeof a !== "object" || Array.isArray(a) ? a : [a.id, a.at, a.title, a.body, a.act, a.urls, a.rows, a.imp, a.ic?.[2]]));
     if (sig === planned) return list.length + dg.length;
     let p = (await LN.checkPermissions()).display;
     if (p.startsWith("prompt")) p = (await LN.requestPermissions()).display;

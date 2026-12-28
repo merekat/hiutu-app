@@ -2,7 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Die Detailansicht setzt wodSlot(e) ein; Nachladen, „Tippen zum Laden“ und das Aufklappen langer Hinweise erledigt dieses Modul selbst.
 import { btwbLogin, btwbMe, btwbReady, btwbSex, isMe, loadWod, onWod, preloadWods, rankList, sexReady, wodKind, wodState } from "btwb";
-import { addDays, esc, eventsForWeek, EVREFS, isoDay, parseDay } from "core";
+import { addDays, esc, eventsForWeek, EVREFS, FLOW, isoDay, parseDay } from "core";
 import { dirX, LANG, LOCALE, T, tr } from "i18n";
 import { iconHTML } from "icons";
 import { fitTitleLines } from "shell";
@@ -70,7 +70,7 @@ function leaveHTML(c) {
   if (b?.state === "busy") return `<div class="dt-row is-off" role="status">${SPIN}<div>${T("Meldet dich bei Teamup ab …")}</div></div>`;
   if (b?.state === "link" && b.out) return `<a class="dt-row dt-link" href="${classLink(c.id)}" target="_blank" rel="noopener">${LEAVE}<div>${b.why === "unknown" ? T("In Teamup nachsehen") : T("In Teamup abmelden")}<small role="status">${b.why === "unknown" ? T("Unklar, ob die Abmeldung geklappt hat.") : b.why === "refused" ? T("Teamup hat die Abmeldung abgelehnt.") : whyNot(b.why)}</small></div></a>`;
   if (askOut === c.id) return `<div class="tu-ask"><div><b>${T("Vom Kurs abmelden?")}</b><small>${late ? T("Die Absagefrist ist vorbei, die Einheit bekommst du nicht zurück.") : by ? T("Kostenlos bis {0}. Der Termin bleibt unbestätigt stehen.", by) : T("Der Termin bleibt unbestätigt stehen.")}</small></div><div class="dt-actions"><button type="button" class="bt-soft" data-leave="">${T("Doch nicht")}</button><button type="button" class="bt-red" data-leave="go">${LEAVE_TXT}</button></div></div>`;
-  return `<button type="button" class="dt-row dt-link" data-leave="ask">${LEAVE}<div><span>${LEAVE_TXT}${late || by ? `<span class="dt-aside"> · ${late ? T("Absagefrist vorbei") : T("kostenlos bis {0}", by)}</span>` : ""}</span></div></button>`;
+  return `<div class="dt-row">${LEAVE}<div><span><button type="button" class="tu-leave" data-leave="ask">${LEAVE_TXT}</button>${late || by ? `<span class="dt-aside"> · ${late ? T("Absagefrist vorbei") : T("kostenlos bis {0}", by)}</span>` : ""}</span></div></div>`; // nur das Wort ist der Knopf, nicht die ganze Zeile
 }
 function joinHTML(c, day, start, kind, booked = false) {
   if (booked) return leaveHTML(c);
@@ -387,17 +387,39 @@ onClasses(k => {
   document.querySelectorAll(`.tu-occ[data-day="${k}"]`).forEach(el => { const c = classFor(parseDay(k), el.dataset.start, el.dataset.kind), html = chipHTML(c); if (c) el.parentElement.querySelector(".dt-cut")?.remove(); if (el.innerHTML !== html) el.innerHTML = html; });
   drawJoin(k);
 });
-function drawJoin(k) {
-  document.querySelectorAll(`.tu-join[data-day="${k}"]`).forEach(el => { const day = parseDay(k), html = joinHTML(classFor(day, el.dataset.start, el.dataset.kind), day, el.dataset.start, el.dataset.kind, "booked" in el.dataset); if (el.innerHTML !== html) el.innerHTML = html; });
+function drawJoin(k, move = false) {
+  document.querySelectorAll(`.tu-join[data-day="${k}"]`).forEach(el => {
+    const day = parseDay(k), html = joinHTML(classFor(day, el.dataset.start, el.dataset.kind), day, el.dataset.start, el.dataset.kind, "booked" in el.dataset), old = el.firstElementChild;
+    if ((old?.outerHTML || "") === html) return;
+    el.innerHTML = html;
+    if (move) morphJoin(el, old);
+  });
+}
+// Wechsel in der Anmelde-Zeile (Rückfrage auf und zu, Anmelden läuft …): Die Fläche wächst oder schrumpft auf die neue Höhe, der alte Inhalt blendet darüber aus, der neue ein
+function morphJoin(el, old) {
+  const now = el?.firstElementChild;
+  if (!old || !now || reduced()) return;
+  const h1 = now.offsetHeight; old.classList.add("tu-old"); old.inert = true; el.append(old);
+  const h0 = old.offsetHeight, o = { duration: 320, easing: FLOW.ease };
+  const id = el.dataset.move = String(performance.now()); // solange schneidet die Zeile ab, was über ihre Fläche ragt (der alte Inhalt ist beim Zuklappen höher)
+  const g = now.animate([{ height: h0 + "px", overflow: "hidden" }, { height: h1 + "px", overflow: "hidden" }], o);
+  g.onfinish = g.oncancel = () => { if (el.dataset.move === id) delete el.dataset.move; };
+  [...now.children].forEach(x => x.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { ...o, duration: 240, delay: 130, fill: "backwards" }));
+  const a = old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, easing: "ease-in", fill: "forwards" });
+  a.onfinish = a.oncancel = () => old.remove();
 }
 document.addEventListener("click", ev => { // Direkt an- und abmelden (Beta)
   const b = ev.target.closest?.("[data-book], [data-leave]"), box = b?.closest(".tu-join"); if (!box) return;
   const k = box.dataset.day, c = classFor(parseDay(k), box.dataset.start, box.dataset.kind);
-  const drawn = r => { drawJoin(k); if (r.state === "ok" || r.state === "out") refreshDetail(); };
+  const drawn = r => {
+    if (r.state !== "ok" && r.state !== "out") return drawJoin(k, true);
+    const old = document.querySelector(`.tu-join[data-day="${k}"]`)?.firstElementChild; // die Details zeichnen sich neu: der Übergang läuft von der alten Zeile zur neuen
+    drawJoin(k); refreshDetail(); morphJoin(document.querySelector(`.tu-join[data-day="${k}"]`), old);
+  };
   if (!c) return;
   if (String(c.id) === b.dataset.book) book(c, drawn);
   else if (b.dataset.leave === "go") { askOut = 0; unbook(c, drawn); }
-  else if ("leave" in b.dataset) { askOut = b.dataset.leave ? c.id : 0; drawJoin(k); }
+  else if ("leave" in b.dataset) { askOut = b.dataset.leave ? c.id : 0; drawJoin(k, true); if (!ev.detail) box.querySelector(":scope > :first-child button")?.focus({ preventScroll: true }); } // per Tastatur: Fokus bleibt in der Zeile
 });
 // Plan und Agenda: Workouts der sichtbaren Tage im Hintergrund vorladen, damit die Details sie gleich zeigen (Agenda: die ganze Woche des gewählten Tags)
 export function preloadView(root) {

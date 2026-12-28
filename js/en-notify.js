@@ -13,6 +13,7 @@ export default {
   "in {0} Minuten": "in {0} minutes",
   "Beitreten": "Join",
   "Anrufen": "Call",
+  "E-Mail": "Email",
   "{0} | {1} Plätze frei": "{0} | {1} spots left",
   "{0} | 1 Platz frei": "{0} | 1 spot left",
   "{0} | ausgebucht": "{0} | fully booked",

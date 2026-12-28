@@ -102,6 +102,13 @@ function dragTarget(x, y) {
   return { i, start, raw, col: cols[i] };
 }
 
+// Ablage-Markierung zu einem gezogenen Eintrag (Plan und Agenda): in der Farbe seines Kalenders, bei Tasks in der des Tasks (wichtig oder nicht; design.css, --drop). Die Kante trägt eigene Streifen in Hintergrundfarbe (style.css)
+export function dropFor(el) {
+  const d = Object.assign(document.createElement("div"), { className: "g-drop" }), task = el.matches(".is-reminder, .is-task, .task-chip:not([data-tpl])");
+  d.classList.toggle("is-task", task); d.classList.toggle("is-imp", task && el.classList.contains("is-imp"));
+  if (el.dataset.cal || task) d.dataset.cal = el.dataset.cal || "Tasks";
+  return d;
+}
 function startDrag() {
   if (!dnd || dnd.active) return;
   clearTimeout(dnd.timer);
@@ -121,8 +128,7 @@ function startDrag() {
   Object.assign(g.style, { position: "fixed", left: "0", top: "0", right: "auto", bottom: "auto", width: dnd.w + "px", height: dnd.h + "px" });
   dnd.ghost = g;
   dnd.tip = Object.assign(document.createElement("div"), { className: "g-tip" });
-  dnd.drop = Object.assign(document.createElement("div"), { className: "g-drop" }); // ohne helle Ebene (.dl): die Kante trägt eigene Streifen in Hintergrundfarbe (style.css)
-  if (dnd.el.dataset.cal) dnd.drop.dataset.cal = dnd.el.dataset.cal; // Ablage-Linie in der Farbe des Kalenders (design.css, --drop)
+  dnd.drop = dropFor(dnd.el);
   document.body.append(g, dnd.tip);
   dnd.el.classList.add("is-dragging-src");
   document.body.classList.add("is-dnd");
@@ -141,28 +147,6 @@ function resizeMove(x, y) {
   dnd.tip.style.transform = `translate(${x}px, ${Math.max(4, y - (dnd.touch ? 84 : 36))}px) translateX(-50%)`; // Touch: über der Fingerkuppe
 }
 
-// Ablage-Markierung über dunklen Terminen: nur die Teile, die wirklich vor einem dunklen Termin liegen, werden hell (Ebene .dl, per clip-path auf diese Stellen beschnitten)
-export function markDark(drop, scope) {
-  const dl = drop.querySelector(".dl");
-  if (!dl) return;
-  const lum = c => { const m = c.match(/[\d.]+/g) || []; return m.length < 3 ? 1 : (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
-  const alpha = c => { const m = c.match(/[\d.]+/g) || []; return m.length > 3 ? +m[3] : 1; };
-  const dr = drop.getBoundingClientRect(), isLine = !drop.classList.contains("is-block"), parts = [];
-  scope.querySelectorAll(".g-event:not(.is-reminder):not(.is-origin):not(.is-dragging-src)").forEach(el => {
-    const bg = getComputedStyle(el).backgroundColor;
-    if (alpha(bg) <= .6 || lum(bg) >= .42) return;
-    const r = el.getBoundingClientRect(), x0 = Math.max(r.left, dr.left), x1 = Math.min(r.right, dr.right);
-    if (x1 <= x0) return;
-    let y0, y1;
-    if (isLine) { if (dr.top < r.top || dr.top > r.bottom) return; y0 = -14; y1 = 16; } // Linie: Streifen samt Punkten
-    else { y0 = Math.max(r.top, dr.top) - dr.top; y1 = Math.min(r.bottom, dr.bottom) - dr.top; if (y1 <= y0) return; }
-    let a = x0 - dr.left, b = x1 - dr.left;
-    if (isLine) { if (a <= 12) a = -14; if (dr.right - x1 <= 12) b = dr.width + 14; } // reicht der Termin fast bis zum Linienende, wird auch der Endpunkt hell
-    parts.push(`M${a.toFixed(1)} ${y0.toFixed(1)}h${(b - a).toFixed(1)}v${(y1 - y0).toFixed(1)}h${(a - b).toFixed(1)}z`);
-  });
-  dl.style.clipPath = parts.length ? `path("${parts.join("")}")` : "";
-  dl.classList.toggle("on", parts.length > 0);
-}
 // Neigung des gezogenen Chips richtet sich nach der Mausposition in der Spalte des Tages: links in der Spalte nach rechts, rechts nach links (bis ±4°). Ohne Spalte: Mitte des Bildschirms.
 export const dragTilt = (x, r) => (Math.max(0, Math.min(1, (x - (r ? r.left : 0)) / (r ? r.width : innerWidth))) * 2 - 1) * -4;
 // Der Chip folgt der Maus sofort, seine Neigung gleitet weich zum Zielwinkel (wechselt man die Spalte, springt sie nicht)
@@ -204,7 +188,6 @@ function dragMove(x, y) {
     dnd.drop.classList.toggle("is-line", !block); // ohne Dauer (Task, Erinnerung): nur eine Linie statt eines Blocks
     Object.assign(dnd.drop.style, { top: pct(vs) + "%", height: block ? (ve - vs) / SPAN * 100 + "%" : "" });
     dnd.drop.classList.toggle("is-block", block);
-    markDark(dnd.drop, $view); // vor dunklen Terminen: helles Violett
     // Reicht der Termin über Mitternacht, zeigt der nächste Tag den Rest (wie nach dem Ablegen); liegt der ganz vor dem Raster: Linie am oberen Rand
     const over = t.start + dnd.dur - 1440, next = over > 0 && $view.querySelectorAll(".g-body .g-col")[t.i + 1];
     if (next) {
@@ -213,7 +196,6 @@ function dragMove(x, y) {
       const vs2 = T_START * 60, ve2 = Math.min(over, T_END * 60), block2 = ve2 > vs2;
       d2.classList.toggle("is-line", !block2); d2.classList.toggle("is-block", block2);
       Object.assign(d2.style, { top: pct(vs2) + "%", height: block2 ? (ve2 - vs2) / SPAN * 100 + "%" : "" });
-      markDark(d2, $view);
     } else dnd.drop2?.remove();
     dnd.tip.hidden = false;
     dnd.tip.textContent = fmtMin(t.start); // nur der Start, kein Wochentag, kein Ende

@@ -131,4 +131,6 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Spracheingabe: Plus-Knopf gedrückt halten (SpeechPlugin.java) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Person aus den Kontakten im Titel nennen: „@“ im Titelfeld, gefragt wird erst dort (ContactsPlugin.java) -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 </manifest>

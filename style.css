@@ -193,6 +193,7 @@ main.wide { max-width: 900px; padding-inline-start: 8px; padding-inline-end: 8px
 .task-star.is-on svg { fill: currentColor; }
 .tasks .empty { color: var(--muted); padding: 20px 0; }
 .g-hour { position: absolute; inset-inline-start: 3px; margin-top: 2px; font-size: 9px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; transition: opacity .18s; }
+.g-hour.is-over { z-index: 39; color: #fff; } /* liegt auf einem Termin (shell.js, hideCoveredHours): weiß darüber, unter den Task-Pillen (40) */
 .g-hour[hidden] { display: block; opacity: 0; } /* ausblenden per Fade statt hartem Verschwinden */
 /* Wenig Platz: Icon statt Text */
 .g-event { container-type: inline-size; }
@@ -633,7 +634,7 @@ body:has(#bar-tpl.is-active, #bar-plan.is-active) .bar::after { opacity: 1; }
 .dt-rows { display: flex; flex-direction: column; gap: 8px; } /* Datum, Ort und WOD (Box oder Zeile) überall 8 px auseinander */
 .tu-occ { flex: none; align-self: stretch; display: flex; align-items: flex-start; margin-inline-start: auto; } .tu-occ:empty { display: none; } /* Belegung rechts neben dem Datum */
 .wod-tu::after { content: ""; position: absolute; inset: -14px -8px; } /* größere Tippfläche */
-.tu-join:empty { display: none; } /* Anmelden (wod.js): ohne Kurs oder nach Anmeldeschluss kein Abstand */
+.tu-join { position: relative; } .tu-join[data-move] { overflow: hidden; border-radius: 14px; } .tu-old { position: absolute; top: 0; inset-inline: 0; background: none !important; pointer-events: none; } .tu-join:empty { display: none; } /* Anmelden (wod.js): ohne Kurs oder nach Anmeldeschluss kein Abstand */
 .dt-aside { display: inline; font-size: 12px; color: var(--muted); } /* in derselben Zeile wie „Anmelden“ */
 .tu-quota { --lc: var(--seg-active); --lf: var(--seg-active); display: inline-block; margin-block: -3px; padding: 0 7px; border-radius: 999px; line-height: 21px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--lf); background: color-mix(in srgb, var(--lc) 11%, var(--sheet)); } /* Kontingent hinter den freien Plätzen (wod.js) */
 .tu-quota.is-fast { --lc: var(--caldot-reisen, var(--cal-reisen)); --lf: var(--calfg-reisen); } .tu-quota.is-last { --lc: var(--caldot-seminare, var(--cal-seminare)); --lf: var(--calfg-seminare); }
@@ -773,6 +774,7 @@ button.dt-row { width: 100%; border: 0; font: inherit; font-size: 14px; text-ali
 .dt-check.is-done .dt-circle svg { stroke-dashoffset: 0; }.dt-remove { color: var(--muted); background: rgba(120, 90, 110, .1); }
 .dt-actions :disabled { color: var(--muted); background: rgba(120, 90, 110, .1); opacity: .55; cursor: default; } /* abonnierter Termin */
 .dt-ext { text-align: center; text-decoration: none; }
+.tu-leave { position: relative; padding: 0; border: 0; border-radius: 4px; background: none; font: inherit; color: var(--seg-active); cursor: pointer; } .tu-leave::after { content: ""; position: absolute; inset: -10px -6px; } /* „Abmelden“ (wod.js): nur das Wort, die Tippfläche etwas größer */
 .tu-ask { display: flex; flex-direction: column; gap: 10px; padding: 11px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 60%, transparent); font-size: 14px; } /* Rückfrage beim Abmelden (wod.js) */
 .tu-ask b { display: block; font-weight: 500; }
 .tu-ask small { font-size: 12px; color: var(--muted); }
@@ -807,7 +809,7 @@ button.dt-row { width: 100%; border: 0; font: inherit; font-size: 14px; text-ali
 }
 .g-ghost.is-snap { transition: transform .11s ease-out, height .11s ease-out; box-shadow: 0 8px 20px color-mix(in srgb, var(--fg) 30%, transparent); } /* Touch: rastet von Viertelstunde zu Viertelstunde (dnd.js) */
 .g-ghost.is-out { opacity: .5; }
-.g-drop { position: absolute; left: 1px; right: 1px; z-index: 1; pointer-events: none; border: 2px dashed var(--drop, var(--seg-active)); border-radius: 8px; background: color-mix(in srgb, var(--drop, var(--seg-active)) 12%, transparent); box-shadow: 0 0 0 2px var(--bg), inset 0 0 0 2px var(--bg); } /* Streifen in Hintergrundfarbe innen und außen: die Kante hebt sich auf jedem Termin darunter ab */
+.g-drop { position: absolute; left: 1px; right: 1px; z-index: 45; pointer-events: none; border: 2px dashed var(--drop, var(--seg-active)); border-radius: 8px; background: color-mix(in srgb, var(--drop, var(--seg-active)) 12%, transparent); box-shadow: 0 0 0 2px var(--bg), inset 0 0 0 2px var(--bg); } /* Streifen in Hintergrundfarbe innen und außen: die Kante hebt sich auf jedem Termin darunter ab */
 .g-tip { position: fixed; left: 0; top: 0; z-index: 61; pointer-events: none; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; color: #fff; background: var(--fg); box-shadow: 0 4px 12px rgba(0, 0, 0, .3); }
 .g-tip[hidden] { display: none; }
 body.is-dnd, body.is-dnd * { cursor: grabbing !important; }
@@ -821,6 +823,31 @@ body.is-dnd, body.is-dnd * { cursor: grabbing !important; }
 .sh-tool.is-open { background: var(--vx-where-b); color: var(--vx-where-f); } /* Ort und Link: Flieder wie in der Spracheingabe */
 .sh-tool.is-set { color: var(--vx-where-f); }
 .sh-tool.is-set::after { content: ""; position: absolute; top: 4px; inset-inline-end: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--vx-where-d); }
+/* Person im Titel (sheet.js, paintWho): farbiger Text über dem durchsichtigen des Felds */
+.sh-title.has-who { color: transparent; caret-color: var(--fg); }
+.sh-mirror { position: absolute; inset: 0; display: flex; align-items: center; overflow: hidden; border: var(--bw) solid transparent; color: var(--fg); white-space: pre; pointer-events: none; clip-path: inset(0 78px 0 12px); } [dir="rtl"] .sh-mirror { clip-path: inset(0 12px 0 78px); }
+.sh-mirror i { font-style: normal; color: var(--seg-active); }
+::highlight(who) { color: var(--seg-active); } /* Details (detail.js, markWho) */
+/* Nummer, E-Mail oder Anschrift im Notizfeld, das Menü bleibt gleich hoch. Task (is-high): unterste Zeile, das Textfeld gibt ihr die Höhe ab.
+   Termin und Task mit Subtasks (niedriges Feld): Die Angabe nimmt die ganze Höhe ein, rechts öffnet „Notiz“ das Textfeld (is-note), dort führt das Symbol rechts zurück */
+.tk-notebox.is-high { --box: 114.5px; --who: 36px; } .tk-notebox.is-low { --box: 49px; }
+.sh-who { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: var(--who); padding: 0 12px; border: var(--bw) solid var(--line); border-radius: 0 0 12px 12px; background: none; text-align: start; font: inherit; font-size: 13px; color: var(--muted); }
+button.sh-who { cursor: pointer; } button.sh-who::after { content: ""; position: absolute; inset: 0 0 -8px; } /* größere Tippfläche */
+.sh-wn { display: none; } .sh-wn svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .sh-wn.is-set { color: var(--seg-active); } /* Notiz mit Text: farbig */
+.tk-note:focus ~ .sh-who { border-color: var(--line) var(--seg-active) var(--seg-active); }
+.tk-notebox:has(> .sh-who:not([hidden])) {
+  &.is-high .tk-note { min-height: calc(var(--box) - var(--who)); border-bottom: 0; border-radius: 12px 12px 0 0; } &.is-high .tk-note-mirror { bottom: var(--who); }
+  &:not(.is-high, .is-note) { display: flex; & :is(.tk-note, .tk-note-mirror) { display: none; } & .sh-who { flex: 1; min-width: 0; border-inline-end: 0; border-start-start-radius: 12px; border-start-end-radius: 0; border-end-end-radius: 0; }
+    & .sh-wn { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 13px; border: var(--bw) solid var(--line); border-start-end-radius: 12px; border-end-end-radius: 12px; font-size: 13px; color: var(--muted); &.is-set { color: var(--seg-active); } } }
+  &.is-note { & :is(.tk-note, .tk-note-mirror) { padding-inline-end: 52px; } & .sh-who { position: absolute; inset-block: 0; inset-inline-end: 0; width: 44px; height: auto; padding: 0; justify-content: center; border: 0; border-radius: 0 12px 12px 0; } & .sh-who :is(span, svg ~ .sh-who-v) { display: none; } & .sh-who-v { margin: 0; } }
+}
+.sh-who[hidden] { display: none; }
+.sh-who svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.sh-who span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sh-who bdi { color: var(--fg); font-weight: 500; }
+.sh-who .sh-who-v { width: 14px; height: 14px; margin-inline-start: auto; stroke-width: 2.2; }
+.sh-at.is-up { top: auto; bottom: calc(var(--who) + 6px); }
+.sh-at .st-sugg-row { min-height: 42px; align-items: center; } .sh-at svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .sh-at small { flex: none; font-size: 12px; color: var(--muted); }
+.sh-at-no { padding: 8px 10px; font-size: 13px; line-height: 1.4; color: var(--muted); }
 /* Subfenster für Ort und Link */
 .sh-anchor > .ip {
   position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 6; padding-block: 10px; padding-inline: 12px 10px; border-radius: 16px;
@@ -1048,7 +1075,7 @@ main.scroll::-webkit-scrollbar { display: none; }
 }
 
 /* Notizfeld in den Menüs */
-.tk-notebox { position: relative; border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); }
+.tk-notebox { --box: 58px; --who: var(--box); position: relative; border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); }
 .tk-note, .tk-note-mirror { display: block; width: 100%; padding: 9px 12px; border: var(--bw) solid transparent; border-radius: 12px; font: inherit; font-size: 13px; line-height: 1.35; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; box-sizing: border-box; }
 .tk-note-mirror { position: absolute; inset: 0; overflow: hidden; color: var(--fg); pointer-events: none; }
 .tk-note-mirror .nl { color: var(--seg-active); } /* Links: nur lila, nicht unterstrichen */
@@ -1286,8 +1313,6 @@ body.is-overbar .bar { z-index: 32; }
 .a-pg .g-event.is-past > * { opacity: .55; }
 /* Ursprünglicher Platz des gezogenen Eintrags: abgeschwächt mit gestricheltem Rand */
 .a-pg .g-event.is-origin, .a-pg .g-event.is-origin.is-past, .a-pg .g-event.is-origin.is-planned { opacity: .4; border: 1.5px dashed color-mix(in srgb, var(--fg) 45%, transparent); }
-.a-pg .a-drop { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--seg-active); z-index: 5; filter: drop-shadow(0 1px 3px rgba(109, 31, 92, .35)); }
-.a-pg .a-drop[hidden] { display: none; }
 
 .a-ghost { position: fixed !important; z-index: 70; margin: 0; pointer-events: none; opacity: .97; box-shadow: 0 10px 26px rgba(60, 20, 70, .32) !important; }
 .a-chip.is-task { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
@@ -1316,32 +1341,19 @@ body.is-overbar .bar { z-index: 32; }
 .a-endrow .a-time b { font-size: 11px; font-weight: 500; color: var(--muted); }
 .a-endrow { align-items: center; position: relative; min-height: 16px; }
 .a-endrow .a-link.is-end::after { width: 9px; height: 9px; inset-inline-start: -3.5px; top: auto; bottom: -4px; border: 0; border-radius: 50%; background: var(--lc) !important; }
-/* Ziehmodus: ein Termin zeigt seine Dauer als Block, ein Task (ohne Dauer) nur eine Linie */
-.a-pg .a-drop.is-block { left: 0; right: 0; border: 2px dashed var(--seg-active); border-radius: 8px; background: color-mix(in srgb, var(--seg-active) 14%, transparent); filter: none; }
-.a-pg .a-drop.is-block::after { display: none; }
-/* Plan: Einträge ohne Dauer (Tasks) beim Ziehen nur als Linie */
-/* Ablage-Linie (Tasks ohne Dauer) liegt über allen Terminen und Tasks und hat links und rechts einen Kreis */
-.g-drop, .a-pg .a-drop { z-index: 30; }
+/* Ablage-Markierung (Plan und Tagesplan der Agenda): Block in der Dauer des Termins, bei Tasks eine Linie mit Kreis links und rechts; liegt über allen Terminen und Tasks (z-index 40) */
 /* Datumsköpfe: ganzzahlige Zeilenhöhen, damit der kleine Pfeil nach dem Gleiten nicht um einen Pixel springt */
 .g-head b { display: block; font-size: 17px; font-weight: 500; color: var(--ink); line-height: 20px; }
-/* Ablage-Markierung: nur die Teile, die vor einem dunklen Termin liegen, wechseln zu sehr hellem Violett (zweite Ebene .dl, per clip-path auf diese Stellen beschnitten) */
-.a-pg .a-drop .dl { position: absolute; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .1s; } /* z-index: die helle Ebene liegt auch über dem rechten Punkt der Linie */
-.a-pg .a-drop .dl.on { opacity: 1; }
-.a-pg .a-drop.is-block .dl { inset: -2px; border: 2px dashed #efe6ff; border-radius: 8px; background: rgba(239, 230, 255, .28); }
-.a-pg .a-drop:not(.is-block) .dl { left: 0; right: 0; top: -2px; height: 0; border-top: 2px solid #efe6ff; }
 .g-drop.is-line { height: 0; border: 0; border-top: 2px solid var(--drop, var(--seg-active)); border-radius: 0; background: none; filter: drop-shadow(0 1px 3px rgba(109, 31, 92, .35)); left: 0; right: 0; } /* Linie ohne Einzug: exakt so lang wie die Jetzt-Linie */
 /* Kreise der Ablage-Linie: gleiche Größe und Lage wie bei der gelben Jetzt-Linie (12 px mit weißem Rand, genau auf den Linienenden) */
-.g-drop.is-line::before, .g-drop.is-line::after, .a-pg .a-drop:not(.is-block)::before, .a-pg .a-drop:not(.is-block)::after,
-.a-pg .a-drop:not(.is-block) .dl::before, .a-pg .a-drop:not(.is-block) .dl::after { content: ""; position: absolute; top: -7px; width: 12px; height: 12px; box-sizing: border-box; border: var(--bw) solid #fff; border-radius: 50%; }
-.g-drop.is-line::before, .g-drop.is-line::after, .a-pg .a-drop:not(.is-block)::before, .a-pg .a-drop:not(.is-block)::after { background: var(--drop, var(--seg-active)); }
-.a-pg .a-drop:not(.is-block) .dl::before, .a-pg .a-drop:not(.is-block) .dl::after { background: #efe6ff; }
-.g-drop.is-line::before, .a-pg .a-drop:not(.is-block)::before, .a-pg .a-drop:not(.is-block) .dl::before { inset-inline-start: -6px; inset-inline-end: auto; }
-.g-drop.is-line::after, .a-pg .a-drop:not(.is-block)::after, .a-pg .a-drop:not(.is-block) .dl::after { inset-inline-end: -6px; inset-inline-start: auto; }
+.g-drop.is-line::before, .g-drop.is-line::after { content: ""; position: absolute; top: -7px; width: 12px; height: 12px; box-sizing: border-box; border: var(--bw) solid #fff; border-radius: 50%; background: var(--drop, var(--seg-active)); }
+.g-drop.is-line::before { inset-inline-start: -6px; inset-inline-end: auto; }
+.g-drop.is-line::after { inset-inline-end: -6px; inset-inline-start: auto; }
 /* Plan auf schmalen Displays bleibt bei den kleineren Kreisen */
 @media (max-width: 599px) {
-  .g-drop.is-line::before, .g-drop.is-line::after { width: 7px; height: 7px; top: -4.5px; }
-  .g-drop.is-line::before { inset-inline-start: -3.5px; }
-  .g-drop.is-line::after { inset-inline-end: -3.5px; }
+  .g-drop.is-line:not(.a-pg *)::before, .g-drop.is-line:not(.a-pg *)::after { width: 7px; height: 7px; top: -4.5px; }
+  .g-drop.is-line:not(.a-pg *)::before { inset-inline-start: -3.5px; }
+  .g-drop.is-line:not(.a-pg *)::after { inset-inline-end: -3.5px; }
 }
 /* Leiste: Agenda Platz 3 = Tasks einfügen (statt Vorlagen); Plan: Platz 2 und 3 getauscht (Vorlagen, dann Einplanen) */
 #bar-agtasks { display: none; order: 2; }
@@ -1743,7 +1755,8 @@ html.is-overlay .sheet.is-voice { transition: none; } /* über dem Startbildschi
 .vx-tail[hidden] { display: none; }
 /* Mitlaufender Text: erkannte Teile als weiche Pillen, Farbe nach Funktion */
 .vx-live { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 16px; background: var(--surface); font-size: 15px; line-height: 1.65; height: 151px; overflow-y: auto; scrollbar-width: none; color: var(--ink-we); }
-.vx-txt { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vx-body { flex: 1; min-width: 0; } .vx-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--muted); } .vx-who .sh-chip { color: var(--seg-active); border-color: var(--seg-active); background: var(--sheet); opacity: 1; filter: none; } /* „Meinst du?“: Namen aus den Kontakten */
+.vx-txt { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .vx-txt span { border-radius: 999px; padding: 1px 8px; margin: 0 -1px; -webkit-box-decoration-break: clone; box-decoration-break: clone; font-weight: 500; }
 .vx-txt .vx-kind { padding: 0; margin: 0; font-weight: 400; color: var(--ink-we); }
 .vx-txt .vx-gone { padding: 0; margin: 0; font-weight: 400; color: var(--muted); text-decoration: line-through; } /* durch Korrektur gestrichen („nicht X, sondern …“, „statt X“) */

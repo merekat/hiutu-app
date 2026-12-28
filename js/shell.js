@@ -141,13 +141,21 @@ $view.addEventListener("click", e => {
   if (e.target.closest(".task-star")) { if (t.inCal === false) return; t.important = !t.important; return tasksChanged(); }
 });
 
-// Stundenzahlen ausblenden, die von einem Termin (auch nur teilweise) überdeckt werden
+// Stundenzahlen, die ein Termin überdeckt: Liegt die Zahl im Plan ganz auf dem Termin, steht sie weiß darüber (is-over). Ausgeblendet wird sie,
+// wenn sie nur teilweise auf ihm liegt oder auf Icon, Titel oder eine Task-Pille träfe, ebenso auf blassen Terminen (vergangen, unbestätigt: weiß wäre dort nicht lesbar)
 // extra = zusätzliche Rechtecke, die als belegt gelten (z. B. der Ausgangsort eines gleitenden Eintrags)
 export function hideCoveredHours(extra = []) {
-  const events = [...document.querySelectorAll(".g-event")].map(e => e.getBoundingClientRect()).concat(extra);
+  const hit = (r, e) => r.left < e.right && r.right > e.left && r.top < e.bottom && r.bottom > e.top;
+  const events = [...document.querySelectorAll(".g-event")].map(el => ({ el, r: el.getBoundingClientRect() })), range = document.createRange();
+  const inner = el => [...el.querySelectorAll(".ico, .txt, .g-n")].filter(x => getComputedStyle(x).display !== "none").map(x => { range.selectNodeContents(x); return range.getBoundingClientRect(); }); // Inhalt statt Kasten: Das mittige Icon hat einen Kasten so groß wie der Termin
+  const free = (r, { el, r: e }) => !el.matches(".is-reminder, .is-past, .is-planned") && r.left >= e.left && r.right <= e.right && r.top >= e.top && r.bottom <= e.bottom && !inner(el).some(x => hit(r, x));
   document.querySelectorAll(".g-hour").forEach(h => {
-    const r = h.getBoundingClientRect();
-    h.hidden = events.some(e => r.left < e.right && r.right > e.left && r.top < e.bottom && r.bottom > e.top);
+    const r = h.getBoundingClientRect(), on = events.filter(e => hit(r, e.r));
+    const over = on.length > 0 && !h.closest(".a-pg") && !extra.some(e => hit(r, e)) && on.every(e => free(r, e));
+    h.classList.toggle("is-over", over);
+    const cs = over && getComputedStyle(on.at(-1).el), rgb = over ? (cs.backgroundColor.match(/[\d.]+/g) || []).map(v => v * (cs.backgroundColor.startsWith("color(") ? 255 : 1)) : []; // color-mix liefert „color(srgb 0–1 …)“
+    h.style.color = over && .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2] > 200 ? cs.color : ""; // blasse Terminfarbe (Aquarell): Weiß wäre dort kaum zu sehen, darum die Textfarbe des Termins
+    h.hidden = !over && (on.length > 0 || extra.some(e => hit(r, e)));
   });
 }
 // Termin-Kanten auf ganze Bildschirmpixel runden: sonst springt die Breite, wenn die Animation endet und der Termin einrastet
@@ -577,7 +585,7 @@ document.addEventListener("keydown", e => {
 });
 
 let sx, sy, onDates = false, canPull = false, fromEdge = false;
-const EDGE = .25; // Plan: Wischen, das in den äußeren 25 % links oder rechts beginnt, wechselt den Reiter, überall sonst die Woche
+const EDGE = .2; // Plan: Wischen, das in den äußeren 20 % links oder rechts beginnt, wechselt den Reiter, überall sonst die Woche (mit 15 % war der Bereich für die Woche zu groß, mit 25 % zu schmal)
 document.addEventListener("touchstart", e => {
   if (sheetOpen || detailOpen || searchOpen || panelOpen || settingsOpen) { sx = null; return; } // Geste gehört dem offenen Menü (auch wenn es beim Loslassen schon zu ist, z. B. Detail nach unten weggewischt: kein Sprung zu heute)
   if (e.target.closest(".tray, .bar, .a-grid-tasks")) { sx = null; return; } // Ablage und Task-Reihe im Tagesplan scrollen selbst, Leiste wechselt keine Seiten

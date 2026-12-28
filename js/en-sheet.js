@@ -82,6 +82,14 @@ export default {
   "Alle Termine dieser Serie": "All events in this series",
   "„{0}“ · {1} Einträge": "“{0}” · {1} entries",
   "Abbrechen": "Cancel",
+  // Person im Titel (contacts.js)
+  "Meinst du?": "Did you mean?",
+  "Nummer, E-Mail oder Anschrift": "Phone, email or address",
+  "Im Kontakt ist nichts hinterlegt.": "This contact has no details.",
+  "Keine Telefonnummer im Kontakt": "No phone number in this contact",
+  "Keine E-Mail-Adresse im Kontakt": "No email address in this contact",
+  "Keine Anschrift im Kontakt": "No address in this contact",
+  "Ohne Zugriff auf die Kontakte gibt es keine Vorschläge. Erlauben kannst du ihn in den Android-Einstellungen von Hiutu.": "Without access to your contacts there are no suggestions. You can allow it in the Android settings for Hiutu.",
   // Details
   "Beitreten": "Join",
   "In die Zwischenablage kopieren": "Copy to clipboard",

@@ -668,4 +668,12 @@ export default {
   "Hiutu merkt sich Kurse, die du nach der Absagefrist absagst. Stimmt der Stand nicht, ändere die Zahl oben.": "Hiutu זוכרת שיעורים שביטלת אחרי המועד האחרון. אם הספירה לא נכונה, אפשר לשנות את המספר למעלה.",
   "Woche": "שבוע",
   "Jahr": "שנה",
+  "E-Mail": "אימייל",
+  "Keine Telefonnummer im Kontakt": "אין מספר טלפון באיש הקשר",
+  "Keine E-Mail-Adresse im Kontakt": "אין כתובת אימייל באיש הקשר",
+  "Keine Anschrift im Kontakt": "אין כתובת באיש הקשר",
+  "Ohne Zugriff auf die Kontakte gibt es keine Vorschläge. Erlauben kannst du ihn in den Android-Einstellungen von Hiutu.": "בלי גישה לאנשי הקשר אין הצעות. אפשר לאשר אותה בהגדרות Android של Hiutu.",
+  "Meinst du?": "התכוונת?",
+  "Nummer, E-Mail oder Anschrift": "טלפון, אימייל או כתובת",
+  "Im Kontakt ist nichts hinterlegt.": "אין פרטים באיש הקשר.",
 };

@@ -8,9 +8,9 @@ import {
   blockClicks,
   blockContext,
   dragTilt,
+  dropFor,
   fmtMin,
   lastDragEnd,
-  markDark,
   markDragEnd,
   moveEvent,
   noContextUntil,
@@ -437,7 +437,7 @@ function agendaPlanHTML(day, now, except, minMin = 0) {
   const hours = Array.from({ length: T_END - T_START }, (_, i) => T_START + i);
   const nm = now.getHours() * 60 + now.getMinutes();
   const nowLine = sameDay(day, now) && nm >= T_START * 60 && nm <= T_END * 60 ? `<div class="g-now" style="top:${pct(nm)}%"></div>` : "";
-  return `<div class="gantt a-pg no-allday" style="--n:${(T_END - T_START) / 2}"><div class="g-body">${hours.filter(h => h % 2 === 0).map(h => `<span class="g-hour" style="top:${pct(h * 60)}%">${pad2(h)}:00</span>`).join("")}${ganttColHTML(evs, day, now, 0, nowLine, minMin)}<div class="a-drop" hidden><i class="dl"></i></div></div></div>`;
+  return `<div class="gantt a-pg no-allday" style="--n:${(T_END - T_START) / 2}"><div class="g-body">${hours.filter(h => h % 2 === 0).map(h => `<span class="g-hour" style="top:${pct(h * 60)}%">${pad2(h)}:00</span>`).join("")}${ganttColHTML(evs, day, now, 0, nowLine, minMin)}</div></div>`;
 }
 function planDragStart() {
   if (!tp || tp.active) return;
@@ -450,7 +450,7 @@ function planDragStart() {
   tp.ov = Object.assign(document.createElement("div"), { className: "a-plan", innerHTML: agendaPlanHTML(agendaDay(), new Date(), tp, 28 / Math.max(200, r.bottom - top - 12) * SPAN) }); // kurze Termine mindestens ca. 28 px hoch (nicht mehr ganz zeitgenau), überlagern sie sich, rücken sie ein
   Object.assign(tp.ov.style, { left: r.left + "px", top: top + "px", width: r.width + "px", height: (r.bottom - top) + "px" });
   document.body.appendChild(tp.ov);
-  tp.body = tp.ov.querySelector(".g-body"); tp.mark = tp.ov.querySelector(".a-drop");
+  tp.body = tp.ov.querySelector(".g-body"); tp.mark = dropFor(tp.chip); tp.mark.hidden = true;
   tp.ov.querySelector(".g-col").appendChild(tp.mark); // gleicher Bezugsrahmen wie die Jetzt-Linie: Linie und Kreise sind exakt gleich lang
   tp.tip = Object.assign(document.createElement("div"), { className: "g-tip" });
   tp.tip.hidden = true;
@@ -486,9 +486,8 @@ function planDragMove(x, y) {
   tp.target = start;
   tp.ov.classList.remove("is-off");
   const blk = tp.dur > 0; // Termin: Block in seiner Dauer; Task (keine Dauer): nur eine Linie
-  tp.mark.hidden = false; tp.mark.classList.toggle("is-block", blk);
+  tp.mark.hidden = false; tp.mark.classList.toggle("is-block", blk); tp.mark.classList.toggle("is-line", !blk);
   tp.mark.style.top = pct(Math.max(T_START * 60, Math.min(start, T_END * 60 - (blk ? tp.dur : 0)))) + "%"; tp.mark.style.height = blk ? tp.dur / SPAN * 100 + "%" : ""; // nach dem Raster: Markierung bleibt unten, die Uhrzeit läuft weiter
-  markDark(tp.mark, tp.ov); // vor dunklen Terminen: helles Violett
   tp.tip.textContent = fmtMin(start);
   tp.tip.hidden = false;
   {

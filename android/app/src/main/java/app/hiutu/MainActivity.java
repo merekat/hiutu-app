@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     static void plugins(BridgeActivity a) {
         a.registerPlugin(OverlayPlugin.class); // eigenes Plugin (Links in Apps, applinks.js)
         a.registerPlugin(IcsFilePlugin.class); // eigenes Plugin (Kalenderdateien öffnen, icsin.js)
+        a.registerPlugin(ContactsPlugin.class); // eigenes Plugin (Personen im Titel, contacts.js)
         a.registerPlugin(CopyPlugin.class); // eigenes Plugin (Zwischenablage, detail.js)
         a.registerPlugin(SpeechPlugin.class); // eigenes Plugin (Spracheingabe: Androids Spracherkennung, dictate.js)
         a.registerPlugin(TaskAlarmsPlugin.class); // eigenes Plugin (Tasks mit Uhrzeit: Alarme und Knöpfe, notify.js)

@@ -176,9 +176,15 @@ final class TaskAlarms {
         String[][] kb;
         PendingIntent[] pis;
         if (isTask) {
-            kb = o.optBoolean("move") ? new String[][] { { "done", tx(c, "done", "Erledigt") }, { "move", tx(c, "move", "Verschieben") } } : new String[][] { { "done", tx(c, "done", "Erledigt") } };
-            pis = new PendingIntent[kb.length];
-            for (int i = 0; i < kb.length; i++) pis[i] = actionIntent(c, id, kb[i][0]);
+            JSONArray acts = o.optJSONArray("acts"); // Person im Titel: Anrufen, E-Mail oder Route zuerst (höchstens ein Knopf, contacts.js)
+            JSONObject a = acts != null ? acts.optJSONObject(0) : null;
+            int n0 = a != null ? 1 : 0, n = n0 + (o.optBoolean("move") ? 2 : 1);
+            kb = new String[n][];
+            pis = new PendingIntent[n];
+            if (a != null) { String k = a.optString("k"); kb[0] = new String[] { k, tx(c, k, LABELS.containsKey(k) ? LABELS.get(k) : k) }; pis[0] = linkIntent(c, k, a.optString("url")); }
+            kb[n0] = new String[] { "done", tx(c, "done", "Erledigt") };
+            if (n > n0 + 1) kb[n0 + 1] = new String[] { "move", tx(c, "move", "Verschieben") };
+            for (int i = n0; i < n; i++) pis[i] = actionIntent(c, id, kb[i][0]);
         } else {
             JSONArray acts = o.optJSONArray("acts");
             int n = acts != null ? acts.length() : 0;
@@ -227,18 +233,52 @@ final class TaskAlarms {
         Intent open = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("hiutu://agenda?day=" + o.optString("occ")))
             .setClass(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         boolean eve = o.optString("kind").equals("eve");
+        JSONArray rows = o.optJSONArray("rows");
+        int evs = 0, nOpen = 0, col = parseColor(o.optString("color"), 0xFF8D93A3);
+        for (int i = 0; rows != null && i < rows.length(); i++) { JSONObject r = rows.optJSONObject(i); if (r == null) continue; String k = r.optString("k"); if (k.equals("task")) { if (!r.optBoolean("done")) nOpen++; } else if (!k.equals("hr")) evs++; }
+        // So viele Zeilen, wie in die Meldung passen: Android schneidet ab seiner Höchsthöhe ab, darum wird der Inhalt gemessen (Schriftgröße, Knopf am Abend)
+        int max = 10;
+        android.widget.RemoteViews big = digestView(c, o, rows, max, evs, nOpen, eve, col);
+        while (max > 1 && digestHeight(c, big) > digestRoom(c)) big = digestView(c, o, rows, --max, evs, nOpen, eve, col);
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, DIGEST_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notif, eve ? 2 : 1)
+            .setContentTitle(o.optString("title"))
+            .setContentText(digestBody(c, evs, nOpen, eve))
+            .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomBigContentView(big)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        b.setColor(col);
+        if (eve) b.extend(watch(eveKb(c), new PendingIntent[] { actionIntent(c, id, "tomorrow") }));
+        post(c, id, b, again);
+    }
+    static String[][] eveKb(Context c) { return new String[][] { { "tomorrow", tx(c, "tomorrow", "Morgen erledigen") } }; }
+    // Höhe in dp, die Android dem Inhalt lässt: ausgeklappt höchstens 358 dp, davon gehen Kopf und Rand ab (Nothing Phone, Android 16: rund 281 aus einem Screenshot, Emulator mit Android 17: 304); vor Android 12 geschätzt
+    static float digestRoom(Context c) { return (android.os.Build.VERSION.SDK_INT >= 31 ? 280 : 210) - Math.max(0, c.getResources().getConfiguration().fontScale - 1) * 20; }
+    static float digestHeight(Context c, android.widget.RemoteViews big) {
+        try {
+            float dp = c.getResources().getDisplayMetrics().density;
+            android.view.View v = big.apply(c, new android.widget.FrameLayout(c));
+            v.measure(android.view.View.MeasureSpec.makeMeasureSpec(Math.round(300 * dp), android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED));
+            return v.getMeasuredHeight() / dp;
+        } catch (Exception e) { android.util.Log.w("HiutuDigest", e); return 0; }
+    }
+    static android.widget.RemoteViews digestView(Context c, JSONObject o, JSONArray rows, int max, int evs, int nOpen, boolean eve, int col) {
+        int id = o.optInt("id");
         // Eigenes Layout wie in sketch.html: Titel, Termine mit Zeit und Farbbalken, Linie, Tasks mit Kreis rechts (wichtige rosé). Kopf von Android („Hiutu“, Symbol, Pfeil), ohne Uhrzeit
         android.widget.RemoteViews big = new android.widget.RemoteViews(c.getPackageName(), R.layout.digest_big);
         big.setTextViewText(R.id.digest_title, o.optString("title"));
-        JSONArray rows = o.optJSONArray("rows");
         // Abgehakte Tasks verschwinden (markRow merkt sie als done); die Linie nur, wenn davor Termine und danach noch Tasks stehen
-        int n = rows != null ? rows.length() : 0, shown = 0, max = 10, hidden = 0, evs = 0, nOpen = 0;
-        for (int i = 0; i < n; i++) { JSONObject r = rows.optJSONObject(i); if (r == null) continue; String k = r.optString("k"); if (k.equals("task")) { if (!r.optBoolean("done")) nOpen++; } else if (!k.equals("hr")) evs++; }
+        int n = rows != null ? rows.length() : 0, shown = 0, hidden = 0;
         for (int i = 0; i < n; i++) {
             JSONObject r = rows.optJSONObject(i);
             if (r == null || r.optBoolean("done")) continue;
             String k = r.optString("k");
             if (k.equals("hr") && (evs == 0 || nOpen == 0)) continue;
+            if (k.equals("hr") && shown + 1 >= max) { shown = max; continue; } // keine Linie als letzte Zeile
             if (shown >= max) { if (!k.equals("hr")) hidden++; continue; }
             shown++;
             android.widget.RemoteViews v;
@@ -265,21 +305,8 @@ final class TaskAlarms {
             more.setViewVisibility(R.id.digest_icon, android.view.View.GONE);
             big.addView(R.id.digest_rows, more);
         }
-        NotificationCompat.Builder b = new NotificationCompat.Builder(c, DIGEST_CHANNEL)
-            .setSmallIcon(R.drawable.ic_notif, eve ? 2 : 1)
-            .setContentTitle(o.optString("title"))
-            .setContentText(digestBody(c, evs, nOpen, eve))
-            .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomBigContentView(big)
-            .setShowWhen(false)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        int col = parseColor(o.optString("color"), 0xFF8D93A3);
-        b.setColor(col);
-        if (eve) { String[][] kb = { { "tomorrow", tx(c, "tomorrow", "Morgen erledigen") } }; PendingIntent[] pis = { actionIntent(c, id, "tomorrow") }; big.setViewVisibility(R.id.kb_row, android.view.View.VISIBLE); buttons(c, big, col, kb, pis, true); b.extend(watch(kb, pis)); } // abends: eigene Farben des Knopfs (buttons, eve)
-        post(c, id, b, again);
+        if (eve) { big.setViewVisibility(R.id.kb_row, android.view.View.VISIBLE); buttons(c, big, col, eveKb(c), new PendingIntent[] { actionIntent(c, id, "tomorrow") }, true); } // abends: eigene Farben des Knopfs (buttons, eve)
+        return big;
     }
 
     // Sammelmeldung: Die Meldungen bleiben einzeln, bis Android sie selbst bündelt (Android 16 schon ab 2, ältere ab 4; abschalten lässt sich das nicht).
@@ -416,12 +443,13 @@ final class TaskAlarms {
         int fg = eve ? 0xFF4B5A8C : lum < .25 ? mix(col, 0xFFFFFFFF, .82f) : mix(col, 0xFF000000, .78f);
         for (int i = 0; i < kb.length; i++) {
             String[] k = kb[i];
-            android.widget.RemoteViews v = new android.widget.RemoteViews(c.getPackageName(), R.layout.kb_btn);
+            boolean icon = kb.length > 2 && k[0].equals("move"); // drei Knöpfe: „Verschieben“ nur als Symbol, sonst passen sie nicht nebeneinander
+            android.widget.RemoteViews v = new android.widget.RemoteViews(c.getPackageName(), icon ? R.layout.kb_btn_ico : R.layout.kb_btn);
             v.setInt(R.id.kb_bg, "setColorFilter", bg);
             v.setImageViewResource(R.id.kb_ico, ICONS.containsKey(k[0]) ? ICONS.get(k[0]) : R.drawable.kb_ic_done);
             v.setInt(R.id.kb_ico, "setColorFilter", fg);
-            v.setTextViewText(R.id.kb_text, k[1]);
-            v.setTextColor(R.id.kb_text, fg);
+            if (icon) v.setContentDescription(R.id.kb_hit, k[1]);
+            else { v.setTextViewText(R.id.kb_text, k[1]); v.setTextColor(R.id.kb_text, fg); }
             v.setOnClickPendingIntent(R.id.kb_hit, pis[i]);
             parent.addView(R.id.kb_row, v);
         }
@@ -437,9 +465,9 @@ final class TaskAlarms {
     static final java.util.Map<String, String> LABELS = new java.util.HashMap<>();
     static final java.util.Map<String, Integer> ICONS = new java.util.HashMap<>();
     static {
-        LABELS.put("route", "Route"); LABELS.put("call", "Anrufen"); LABELS.put("join", "Beitreten"); LABELS.put("signup", "Anmelden");
+        LABELS.put("route", "Route"); LABELS.put("call", "Anrufen"); LABELS.put("join", "Beitreten"); LABELS.put("signup", "Anmelden"); LABELS.put("mail", "E-Mail");
         ICONS.put("done", R.drawable.kb_ic_done); ICONS.put("move", R.drawable.kb_ic_move); ICONS.put("tomorrow", R.drawable.kb_ic_tomorrow);
-        ICONS.put("route", R.drawable.kb_ic_route); ICONS.put("call", R.drawable.kb_ic_call); ICONS.put("join", R.drawable.kb_ic_join); ICONS.put("signup", R.drawable.kb_ic_signup);
+        ICONS.put("route", R.drawable.kb_ic_route); ICONS.put("call", R.drawable.kb_ic_call); ICONS.put("join", R.drawable.kb_ic_join); ICONS.put("signup", R.drawable.kb_ic_signup); ICONS.put("mail", R.drawable.kb_ic_mail);
     }
     // Route, Anrufen, Beitreten öffnen den Link direkt (Maps, Telefon, Videocall), ohne Hiutu. Anmelden geht über Hiutu (hiutu://link):
     // die Teamup-App ignoriert einen Deep Link beim Kaltstart, applinks.js schickt ihn darum nach 400 ms erneut

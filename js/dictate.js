@@ -2,11 +2,12 @@
 // Erkennung: in der Android-Hülle das eigene Plugin „Speech“ (SpeechPlugin.java, Androids eingebaute Spracherkennung), im Browser webkitSpeechRecognition.
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { calName, calNameIn, writableCals } from "cals";
+import { contactNames } from "contacts";
 import { EXTRA, HOLD_MS, TASKS } from "core";
 import { LANG, LOCALE, T } from "i18n";
 import { micRect, noMic, openVoiceSheet, reduced, setVoiceCheck, setVoiceClosed, sheetOpen, voiceApply, voiceAudio, voiceCommand, voiceState } from "sheet";
 import { listName, listNameIn, TASK_LISTS } from "tasks";
-import { fixNames, mergeVoice, parseVoice, patchVoiceLog, voiceLang, voiceOnDevice } from "voice";
+import { fixNames, mergeVoice, parseVoice, patchVoiceLog, speakPerson, voiceLang, voiceOnDevice } from "voice";
 
 const NATIVE = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.Speech : null;
 // Opera und Brave haben die Schnittstelle, aber keinen Erkennungsdienst dahinter (es kommt nie etwas an): dort keine Spracheingabe
@@ -29,8 +30,7 @@ const parse = text => {
   const lang = voiceLang(text, session?.heard || LANG);
   const both = (ids, a, b) => ids.flatMap(id => [[id, a(id)], ...(b(id, lang) !== a(id) ? [[id, b(id, lang)]] : [])]);
   if (names?.s !== session) names = { s: session, list: [...writableCals().map(calName), ...TASK_LISTS.map(listName), ...hints()] };
-  text = fixNames(text, names.list);
-  return parseVoice(text, { lang, cals: both(writableCals(), calName, calNameIn), lists: both(TASK_LISTS, listName, listNameIn) });
+  return speakPerson(text, session?.people, t => parseVoice(fixNames(t, names.list), { lang, cals: both(writableCals(), calName, calNameIn), lists: both(TASK_LISTS, listName, listNameIn) }));
 };
 const placeMic = () => { const r = micRect(); Object.assign($mic.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" }); };
 addEventListener("resize", () => { if (!$mic.hidden) placeMic(); });
@@ -40,6 +40,7 @@ export function startDictation({ engine = true, task = false } = {}) {
   if (!session) {
     if (!openVoiceSheet(task)) return false;
     session = { done: null, cur: null, rec: false, texts: [] }; // texts: Rohtext je Aufnahme (fürs Protokoll)
+    { const s = session; contactNames().then(l => { s.people = l; }); } // Namen aus den Kontakten, nur solange die Blase offen ist
     placeMic();
     $mic.hidden = noMic;
     $mic.className = "vx-mic";

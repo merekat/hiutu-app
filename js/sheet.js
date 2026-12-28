@@ -14,6 +14,7 @@ import {
   FIXED_CAL_ICON
 } from "cals";
 import { addDays, buildRepeat, closeLayer, esc, EVREFS, EXTRA, fmtDay, isNight, isoDay, isWeekend, layerClosed, layerOpen, leads, locKind, markup, mins, mondayOf, OVERLAY, pad2, parseDay, parseRepeat, sameDay, saveExtra, saveTasks, setTasks, sheetIn, sheetOut, snap, TASKS, isLong } from "core";
+import { atQuery, contactOf, findContacts, hasContacts, kindFor, lookupContact, stopSearch, whoOf } from "contacts";
 import { detailOpen } from "detail";
 import { fmtMin } from "dnd";
 import { tabs } from "dom";
@@ -42,7 +43,7 @@ import {
   listName
 } from "tasks";
 import { offerUndo } from "undo";
-import { guessVoice, logVoice, voiceOnDevice } from "voice";
+import { guessVoice, logVoice, voiceOnDevice, withPerson } from "voice";
 // ---------- Neuer Eintrag (Plus-Menü) ----------
 const PICK_ICONS = ICON_DB.slice(0, 31).map(x => x[0]);
 
@@ -182,6 +183,7 @@ export const LOC_SVG = {
   "": `<circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>`, // leer: Kompass (neutral)
   place: `<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>`,
   phone: `<path d="M6.8 3.5h2.5l1.5 4-2 1.3a11 11 0 006.4 6.4l1.3-2 4 1.5v2.5a2 2 0 01-2.2 2A16.5 16.5 0 014.8 5.7a2 2 0 012-2.2z"/>`,
+  mail: `<rect x="3" y="5.5" width="18" height="13.5" rx="3"/><path d="M4 8l8 5.5L20 8"/>`,
   video: `<rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/>`,
   link: `<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>`,
 };
@@ -264,10 +266,112 @@ export const xSVG = `<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></
 // Ein Textfeld kann einzelne Wörter nicht einfärben: hinter dem (durchsichtigen) Textfeld liegt ein Spiegel mit gleichem Text, in dem Links lila sind und Markup sichtbar wird (ohne die Breite der Zeichen zu ändern, sonst stünde der Cursor daneben).
 const noteMirror = text => markup(text || "", p => `<span class="nl">${esc(p.t)}</span>`, true) + (/\n$/.test(text || "") ? "\u200b" : "");
 // is-low: Termin, unter der Benachrichtigung; is-high: Task ohne eigene Subtask-Felder (Termin und Task gleich hoch, Höhen in style.css)
-const noteHTML = d => `<div class="tk-notebox${d.type === "event" ? " is-low" : d.rows ? "" : " is-high"}"><div class="tk-note-mirror" aria-hidden="true">${noteMirror(d.note)}</div><textarea class="tk-note" placeholder="${T("Notiz")}" rows="2" maxlength="600">${esc(d.note || "")}</textarea></div>`;
+const noteBtn = d => `<button type="button" class="sh-wn${d.note?.trim() ? " is-set" : ""}" data-note><svg viewBox="0 0 24 24"><path d="M4.5 19.5l1-4L16 5l3 3L8.5 18.5z"/></svg>${T("Notiz")}</button>`; // nur sichtbar, wenn die Angabe zur Person das niedrige Notizfeld füllt (style.css)
+function openNote(on) { // Textfeld statt der Angabe zeigen und zurück
+  const box = $sheet.querySelector(".tk-notebox"), ta = box?.querySelector(".tk-note"); if (!box || !draft || !!draft.noteOpen === on) return;
+  draft.noteOpen = on; box.classList.toggle("is-note", on); atClose();
+  box.querySelector(".sh-wn").classList.toggle("is-set", !!draft.note?.trim());
+  if (on) { fitNote(ta); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  if (!reduced()) box.querySelectorAll(on ? ".tk-note, .tk-note-mirror" : ".sh-who, .sh-wn").forEach(x => x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" }));
+}
+const noteHTML = d => `<div class="tk-notebox${d.type === "event" ? " is-low" : d.rows ? "" : " is-high"}${d.noteOpen ? " is-note" : ""}"><div class="tk-note-mirror" aria-hidden="true">${noteMirror(d.note)}</div><textarea class="tk-note" placeholder="${T("Notiz")}" rows="2" maxlength="600">${esc(d.note || "")}</textarea>${whoHTML(d)}${noteBtn(d)}${AT_UP}</div>`;
+// ---------- Person im Titel: „@Tat…“ schlägt Kontakte vor (contacts.js, nur in der Android-Hülle) ----------
+// draft.contact: der gewählte Kontakt mit allen Angaben (nur solange das Menü offen ist); gespeichert wird davon nur, was zum Titel passt (whoOf)
+const AT_LIST = `<div class="st-sugg sh-at" hidden></div>`, AT_UP = `<div class="st-sugg sh-at is-up" hidden></div>`; // Vorschläge unter dem Titel; Angaben des Kontakts über der Zeile im Notizfeld
+const NO_ENTRY = { tel: T("Keine Telefonnummer im Kontakt"), mail: T("Keine E-Mail-Adresse im Kontakt"), ort: T("Keine Anschrift im Kontakt") };
+const kindSVG = k => `<svg viewBox="0 0 24 24">${LOC_SVG[{ tel: "phone", mail: "mail", ort: "place" }[k]]}</svg>`;
+let atFound = [];
+const KIND_KEYS = ["tel", "mail", "ort"];
+// Unterste Zeile im Notizfeld (das Fenster bleibt so gleich hoch): die Angabe, die zum Titel passt; ein Tipp bietet alle Angaben des Kontakts an
+function whoHTML(d) {
+  const w = whoOf(d.contact, d.title), k = w && kindFor(d.contact, d.title), n = w ? KIND_KEYS.reduce((s, x) => s + d.contact[x].length, 0) : 0, more = n > (w?.k ? 1 : 0) || !!d.contact?.part && hasContacts();
+  if (!w || !(k || more)) return `<div class="sh-who" hidden></div>`;
+  const tag = more ? "button" : "div";
+  return `<${tag} class="sh-who"${more ? ` type="button" data-who="more"` : ""}>${k ? kindSVG(k) : ""}<span>${!k ? T("Nummer, E-Mail oder Anschrift") : w.k ? `<bdi>${esc(w.v)}</bdi>${w.l ? ` · ${esc(w.l)}` : ""}` : NO_ENTRY[k]}</span>${more ? `<svg class="sh-who-v" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>` : ""}</${tag}>`;
+}
+// Name im Titelfeld einfärben: Ein Eingabefeld kann das nicht, darum liegt derselbe Text farbig darüber und der eigene ist durchsichtig
+function paintWho() {
+  const inp = $sheet.querySelector(".sh-title"), n = draft?.contact?.n, i = n ? inp?.value.indexOf(n) ?? -1 : -1;
+  let m = $sheet.querySelector(".sh-mirror");
+  inp?.classList.toggle("has-who", i >= 0);
+  if (i < 0) return m?.remove();
+  if (!m) { m = Object.assign(document.createElement("div"), { className: "sh-mirror" }); m.setAttribute("aria-hidden", "true"); inp.after(m); }
+  const cs = getComputedStyle(inp), v = inp.value;
+  for (const k of ["font", "letterSpacing", "paddingInlineStart", "paddingInlineEnd"]) m.style[k] = cs[k];
+  m.innerHTML = `<span>${esc(v.slice(0, i))}<i>${esc(n)}</i>${esc(v.slice(i + n.length))}</span>`;
+  const run = () => { m.firstChild.style.transform = `translateX(${-inp.scrollLeft}px)`; };
+  run(); requestAnimationFrame(run); // das Feld scrollt erst nach der Eingabe zum Cursor
+}
+$sheet.addEventListener("scroll", e => { if (e.target.matches?.(".sh-title")) { const s = $sheet.querySelector(".sh-mirror span"); if (s) s.style.transform = `translateX(${-e.target.scrollLeft}px)`; } }, true);
+function patchWho() {
+  const old = $sheet.querySelector(".sh-who"), html = whoHTML(draft);
+  if (!old || old.outerHTML === html) return;
+  const was = old.hidden; old.outerHTML = html;
+  const now = $sheet.querySelector(".sh-who");
+  if (was !== now.hidden) fitNote($sheet.querySelector(".tk-note"));
+  if (was && !now.hidden && !reduced()) now.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+}
+const atClose = () => { stopSearch(); $sheet.querySelectorAll(".sh-at").forEach(l => { l.hidden = true; }); };
+function atShow(html, up = false) {
+  const l = $sheet.querySelector(up ? ".sh-at.is-up" : ".sh-at"); if (!l) return;
+  l.innerHTML = html; l.hidden = !html;
+  if (up) l.style.maxHeight = Math.min(264, ($sheet.querySelector(".sh-who").getBoundingClientRect().top - $sheet.getBoundingClientRect().top) / (l.currentCSSZoom || 1) - 14) + "px"; // nicht über den oberen Rand des Menüs hinaus
+}
+async function atTyped(inp) {
+  const d = draft;
+  if (d.contact && !inp.value.includes(d.contact.n)) d.contact = null; // Name geändert oder gelöscht: keine Person mehr
+  paintWho(); patchWho(); fillContact(d);
+  const at = hasContacts() && !d.contact && atQuery(inp.value, inp.selectionStart);
+  if (!at) return atClose();
+  const list = await findContacts(at.q);
+  if (!list || draft !== d || !sheetOpen) return;
+  if (list === "denied") return atShow(`<div class="sh-at-no">${T("Ohne Zugriff auf die Kontakte gibt es keine Vorschläge. Erlauben kannst du ihn in den Android-Einstellungen von Hiutu.")}</div>`);
+  atFound = list;
+  atShow(list.map((c, i) => `<button type="button" class="st-sugg-row" data-at="${i}" tabindex="-1"><b>${esc(c.n)}</b></button>`).join(""));
+}
+// Gespeicherter Eintrag, dessen Titel jetzt eine andere Angabe braucht: den Kontakt im Handy nachschlagen
+async function fillContact(d, all = false) { // all: für „Ändern“ auch, wenn die passende Angabe schon da ist
+  const c = d.contact, k = c?.part && kindFor(c, d.title);
+  if (!c?.part || (!all && (!k || c[k].length)) || c.asked || !hasContacts()) return;
+  c.asked = true;
+  const full = await lookupContact(c.n);
+  if (!full || draft !== d || d.contact !== c) return;
+  for (const x of KIND_KEYS) c[x] = [...c[x], ...full[x].filter(([, v]) => !c[x].some(y => y[1] === v))]; // die gespeicherte Angabe bleibt vorn
+  c.part = false;
+  patchWho();
+}
+$sheet.addEventListener("focusout", e => { if (e.target.matches(".tk-note") && draft?.noteOpen && !draft.note?.trim()) openNote(false); }); // leer verlassen: die Angabe kommt zurück
+$sheet.addEventListener("mousedown", e => { if (e.target.closest(".sh-at, .sh-who, .sh-wn")) e.preventDefault(); }); // Titel behält Fokus und Tastatur
+$sheet.addEventListener("click", e => {
+  const note = e.target.closest(".sh-wn, .is-note .sh-who");
+  if (note && !note.closest(".is-high")) { e.stopImmediatePropagation(); return openNote(note.matches(".sh-wn")); }
+  const row = e.target.closest("[data-at], [data-num], [data-who]"), inp = $sheet.querySelector(".sh-title");
+  if (!row) { if (!e.target.closest(".sh-at, .sh-title")) atClose(); return; }
+  e.stopImmediatePropagation();
+  if (row.dataset.who) { // andere Nummer, E-Mail oder Anschrift
+    if (!$sheet.querySelector(".sh-at.is-up").hidden) return atClose();
+    const d = draft;
+    return void fillContact(d, true).then(() => {
+      if (draft !== d || !d.contact) return;
+      const k0 = kindFor(d.contact, d.title), keys = [...KIND_KEYS].sort((a, b) => (b === k0) - (a === k0));
+      atShow(keys.flatMap(k => d.contact[k].map(([label, v], i) => `<button type="button" class="st-sugg-row" data-num="${k}:${i}" tabindex="-1">${kindSVG(k)}<b><bdi>${esc(v)}</bdi></b><small>${esc(label)}</small></button>`)).join("") || `<div class="sh-at-no">${T("Im Kontakt ist nichts hinterlegt.")}</div>`, true);
+    });
+  }
+  if (row.dataset.num) { // die gewählte steht vorn und gilt, auch wenn der Titel eine andere Art nahelegt
+    const c = draft.contact, [k, i] = row.dataset.num.split(":"); c[k].unshift(...c[k].splice(Number(i), 1));
+    c.pick = undefined; if (kindFor(c, draft.title) !== k) c.pick = k;
+    atClose(); return patchWho();
+  }
+  const c = atFound[Number(row.dataset.at)], at = atQuery(inp.value, inp.selectionStart); if (!c || !at) return atClose();
+  const rest = inp.value.slice(inp.selectionStart), head = inp.value.slice(0, at.at) + c.n + (/^\s/.test(rest) ? "" : " ");
+  draft.contact = c; inp.value = head + rest;
+  inp.focus({ preventScroll: true }); inp.setSelectionRange(head.length, head.length);
+  inp.dispatchEvent(new Event("input", { bubbles: true })); // Symbol, Farbe und Zeile darunter wie beim Tippen
+}, true);
 function fitNote(ta) { // Höhe wächst mit dem Text (bis 160 px, danach scrollt das Feld ohne sichtbaren Balken); Spiegel läuft mit
-  ta.style.height = "auto";
-  ta.style.height = Math.max(parseFloat(getComputedStyle(ta).minHeight) || 0, Math.min(ta.scrollHeight + 2, 160)) + "px";
+  ta.style.height = "0"; // nicht „auto“: Das wären immer mindestens zwei Zeilen; so gilt die Mindesthöhe aus dem CSS
+  const need = ta.scrollHeight > ta.clientHeight ? ta.scrollHeight + ta.offsetHeight - ta.clientHeight : 0;
+  ta.style.height = Math.max(parseFloat(getComputedStyle(ta).minHeight) || 0, Math.min(need, 160)) + "px";
   const m = ta.previousElementSibling;
   if (m) m.scrollTop = ta.scrollTop;
 }
@@ -276,7 +380,7 @@ function taskSheetHTML() {
   const bad = d.showErr && d.noDate && !d.noTime; // Uhrzeit ohne Datum (erst nach einem Speichern-Versuch sichtbar)
   const chip = l => `<button type="button" class="sh-chip${d.list === l ? " is-on" : ""}" data-tlist="${l}" style="--lc:${TASK_COLORS[l]}"><i style="--c:${TASK_COLORS[l]}"></i>${esc(listName(l))}</button>`;
   return `<div class="sh-grab"></div>
-    <div class="tk-top"><div class="sh-anchor"><div class="sh-titlebox"><input class="sh-title tk-title" enterkeyhint="done" placeholder="${T("Titel")}" value="${esc(d.title)}" maxlength="80" autocomplete="off">${taskTools(d, "data-timp")}</div>${d.panel === "show" ? showHTML() : ""}</div><button type="button" class="sh-x" tabindex="-1" aria-label="${T("Schließen")}">${xSVG}</button></div>
+    <div class="tk-top"><div class="sh-anchor"><div class="sh-titlebox"><input class="sh-title tk-title" enterkeyhint="done" placeholder="${T("Titel")}" value="${esc(d.title)}" maxlength="80" autocomplete="off">${taskTools(d, "data-timp")}</div>${AT_LIST}${d.panel === "show" ? showHTML() : ""}</div><button type="button" class="sh-x" tabindex="-1" aria-label="${T("Schließen")}">${xSVG}</button></div>
     <div class="sh-cals">${TASK_LISTS.map(chip).join("")}</div>
     <div class="sh-anchor"><div class="sh-times">
       ${dateField(d, T("Fällig"), bad)}${timeField(d)}
@@ -296,12 +400,13 @@ export function openTaskSheet(t, isNew = false, instant = false) {
   closeTray();
   const rows = subRows(t); // hat Subtasks: im Notizfeld steht nur der übrige Text, die Subtasks bekommen eigene Felder
   draft = { type: "task", rows: rows.length ? rows : null, task: t, isNew, editing: null, title: t.title, list: listOf(t), important: !!t.important, date: t.due || isoDay(new Date()), noDate: !t.due, dateEnd: null,
-    inCal: t.inCal !== false, noList: !!t.noList, note: rows.length ? readNote(t.note).rest : t.note || "", panel: null, calView: null, query: "", calendar: "Privat", start: t.time || "09:00", noTime: !t.time, end: "10:00", icon: t.icon || null, repeat: t.repeat || "", notify: null, loc: "", link: "" };
+    inCal: t.inCal !== false, noList: !!t.noList, note: rows.length ? readNote(t.note).rest : t.note || "", panel: null, calView: null, query: "", calendar: "Privat", start: t.time || "09:00", noTime: !t.time, end: "10:00", icon: t.icon || null, repeat: t.repeat || "", notify: null, loc: "", link: "", contact: contactOf(t.who) };
   renderSheet();
   $sheet.removeAttribute("style"); // Reste der Sprechblase (Lage, Breite) weg
   $scrim.hidden = $sheet.hidden = false;
   sheetOpen = true;
   layerOpen("sheet", backSheet); pristine = sig();
+  fillContact(draft); // der Titel braucht vielleicht eine andere Angabe als die gespeicherte
   if (!instant && !reduced()) {
     $scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
     sheetIn($sheet);
@@ -322,7 +427,7 @@ function saveTask() {
     return;
   }
   const before = snap();
-  t.title = d.title.trim(); t.list = d.list; t.important = d.inCal ? d.important : false; t.time = d.noTime ? undefined : d.start; t.planned = !!t.time; t.inCal = d.inCal ? undefined : false; t.noList = d.inCal && d.noList ? true : undefined; t.icon = d.icon || undefined; t.repeat = d.repeat || undefined;
+  t.title = d.title.trim(); t.list = d.list; t.important = d.inCal ? d.important : false; t.time = d.noTime ? undefined : d.start; t.planned = !!t.time; t.inCal = d.inCal ? undefined : false; t.noList = d.inCal && d.noList ? true : undefined; t.icon = d.icon || undefined; t.repeat = d.repeat || undefined; t.who = whoOf(d.contact, t.title);
   const newDue = d.noDate ? undefined : d.date;
   if (newDue !== t.due) t.carried = undefined; // selbst neu terminiert: keine Altlast mehr
   t.due = newDue;
@@ -461,7 +566,7 @@ function sheetHTML() {
         <button type="button" class="sh-tool${d.panel === "loc" ? " is-open" : ""}${d.loc.trim() ? " is-set" : ""}" data-more="loc" aria-label="${T("Ort")}"><svg viewBox="0 0 24 24">${LOC_SVG[locKind(d.loc)]}</svg></button>
         <button type="button" class="sh-tool${d.panel === "link" ? " is-open" : ""}${d.link.trim() ? " is-set" : ""}" data-more="link" aria-label="${T("Link")}"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/></svg></button>
       </div>`}
-    </div>${!rem && (d.panel === "loc" || d.panel === "link") ? ipHTML(d.panel) : rem && d.panel === "show" ? showHTML() : ""}</div>
+    </div>${AT_LIST}${!rem && (d.panel === "loc" || d.panel === "link") ? ipHTML(d.panel) : rem && d.panel === "show" ? showHTML() : ""}</div>
     ${rem ? `<div class="sh-cals">${TASK_LISTS.map(l => `<button type="button" class="sh-chip${d.list === l ? " is-on" : ""}" data-tlist="${l}" style="--lc:${TASK_COLORS[l]}"><i style="--c:${TASK_COLORS[l]}"></i>${esc(listName(l))}</button>`).join("")}</div>` : `<div class="sh-cals">${writableCals().map(chip).join("")}</div>`}
     <div class="sh-anchor"><div class="sh-times">${dateField(d, T("Datum"), rem && d.showErr && !d.noTime)}${timeField(d)}</div>${d.panel === "date" ? dpHTML() : d.panel === "repeat" && (rem || d.calendar !== ALLDAY_CAL) ? rpHTML() : d.panel === "start" || d.panel === "end" ? tpHTML(d.panel) : ""}</div>
     ${!rem && isSpan(d) ? dayRow(d) : ""}
@@ -491,7 +596,7 @@ function renderSheet(animate = false) {
   const beforeTimes = new Set([...$sheet.children].map(timesKey).filter(Boolean)), beforeBtns = new Set([...$sheet.querySelectorAll(".sh-times > *")].map(flat));
   const before = new Set([...$sheet.children].map(flat)), beforeRows = new Set([...$sheet.children].map(rowKey).filter(Boolean));
   $sheet.innerHTML = sheetHTML();
-  fitDashes();
+  fitDashes(); paintWho();
   // Neu oder verändert = animiert; Gleichgebliebenes (und Kopf, Icon-Suche, Icon-Leiste, Speichern-Knopf) bleibt ruhig. Im Titel-Block nur Werkzeuge bzw. Stern.
   sheetFresh = [...$sheet.children].slice(1).filter(el => !before.has(flat(el)) && !beforeRows.has(rowKey(el)) && !el.matches(".sh-head, .sh-iconrow, .sh-save"))
     .flatMap(el => el.querySelector(".sh-title") ? [...el.querySelectorAll(".sh-tools")]
@@ -551,7 +656,7 @@ export function openSheet(x = null, pre = null, occ = null, instant = false) {
   if (x) Object.assign(draft, {
     editing: x, type: x.reminder ? "reminder" : "event", title: x.title, calendar: x.reminder ? "Privat" : x.calendar, date: x.date, dateEnd: x.dateEnd || null, timed: isLong(x),
     start: x.start || "09:00", end: x.end || "10:00", icon: x.icon || null, repeat: x.repeat || "", notify: x.notify ?? null,
-    loc: x.loc || "", link: x.link || "", showLoc: !!x.loc, showLink: !!x.link, important: !!x.important, inCal: x.inCal !== false, noList: !!x.noList, note: x.note || "", list: TASK_LISTS.includes(x.list) ? x.list : TASK_LISTS[0],
+    loc: x.loc || "", link: x.link || "", showLoc: !!x.loc, showLink: !!x.link, important: !!x.important, inCal: x.inCal !== false, noList: !!x.noList, note: x.note || "", contact: contactOf(x.who), list: TASK_LISTS.includes(x.list) ? x.list : TASK_LISTS[0],
   });
   if (x?.repeat && occ && occ !== x.date) { // Serie: das angetippte Vorkommen zeigen, nicht den Starttag der Serie
     const span = x.dateEnd ? Math.round((parseDay(x.dateEnd) - parseDay(x.date)) / 864e5) : 0;
@@ -567,6 +672,7 @@ export function openSheet(x = null, pre = null, occ = null, instant = false) {
   $sheet.querySelector(".sh-cals .is-on")?.scrollIntoView({ inline: "nearest", block: "nearest" }); // gewählten Kalender-Chip ins Bild holen
   sheetOpen = true;
   layerOpen("sheet", backSheet); pristine = sig();
+  fillContact(draft); // der Titel braucht vielleicht eine andere Angabe als die gespeicherte
   if (!instant && !reduced()) {
     $scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
     sheetIn($sheet);
@@ -651,6 +757,7 @@ export function openVoiceSheet(task = false) { // task: startet als Task und ble
   sheetOpen = true;
   placeVoice();
   layerOpen("sheet", backSheet); pristine = sig();
+  fillContact(draft); // der Titel braucht vielleicht eine andere Angabe als die gespeicherte
   if (wide) { if (!reduced()) { $scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 }); sheetIn($sheet); } return true; }
   if (!reduced()) {
     $scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
@@ -684,7 +791,8 @@ const voiceLiveHTML = () => {
   const v = draft.voice, segs = v.res?.segs || [];
   const txt = segs.map(x => x.g ? `<span class="vx-${x.g}">${esc(x.t)}</span>` : esc(x.t)).join("");
   const msg = v.state !== "rec" && v.state !== "idle" ? `<span class="vx-msg">${esc(v.state)}</span>` : !segs.length ? `<span class="vx-hint">${v.state === "rec" ? T("Ich höre zu …") : noMic ? T("Tippe hier, um weiterzusprechen.") : T("Tippe aufs Mikrofon, um weiterzusprechen.")}</span>` : "";
-  return `<div class="vx-live${v.state === "rec" ? " is-rec" : ""}"><span class="vx-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span><p class="vx-txt">${txt}${msg}</p></div>`;
+  const m = v.res?.f.maybe, ask = m && !v.whoPick && !v.touched.has("title") ? `<div class="vx-who"><span>${T("Meinst du?")}</span>${m.l.map((n, i) => `<button type="button" class="sh-chip" data-vwho="${i}">${esc(n)}</button>`).join("")}</div>` : ""; // Name passt auf mehrere Kontakte oder klingt nur ähnlich
+  return `<div class="vx-live${v.state === "rec" ? " is-rec" : ""}"><span class="vx-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div class="vx-body"><p class="vx-txt">${txt}${msg}</p>${ask}</div></div>`;
 };
 // Ergebnis der Satzerkennung übernehmen: alles, was nicht von Hand geändert wurde, wird aus den Ausgangswerten neu gesetzt (so verschwindet Ergänztes wieder, wenn der Titel sich ändert)
 // fürs Protokoll: was am Ende gespeichert wurde
@@ -694,13 +802,16 @@ export function voiceApply(res, texts) {
   if (!v) return;
   if (texts) v.texts = texts;
   syncDraft();
-  const f = res.f, T_ = v.touched, free = k => !T_.has(k);
+  if (v.whoPick && v.whoPick.q !== res.f.maybe?.q) v.whoPick = null;
+  const person = v.whoPick ? { ...res.f.maybe, n: v.whoPick.n } : res.f.who ? { ...res.f.who, n: res.f.who.q } : null;
+  const f = person ? withPerson(res.f, person, person.n) : res.f, T_ = v.touched, free = k => !T_.has(k);
   Object.entries(VOICE_KEYS).forEach(([k, keys]) => { if (free(k)) keys.forEach(x => { d[x] = v.base[x]; }); });
   v.res = res; v.said = {}; v.auto = {};
   const said = (k, cond, fn) => { if (cond && free(k)) { fn(); v.said[k] = 1; } };
   if (res.kind && (res.f.type || free("type") && !v.task)) d.type = res.kind === "task" ? "reminder" : "event";
   const rem = d.type === "reminder";
   said("title", f.title, () => { d.title = f.title; });
+  if (free("title")) { const n = person && d.title.includes(person.n) ? person.n : ""; if (d.contact?.n !== (n || undefined)) d.contact = n ? contactOf({ n }) : null; } // Angaben lädt fillContact
   said("date", f.date, () => { d.date = f.date; d.noDate = false; d.dateEnd = null; });
   said("repeat", f.rep, () => { d.repeat = f.rep === "none" ? "" : f.rep; if (d.noDate && free("date") && f.rep !== "none") d.noDate = false; }); // "none" = „keine Wiederholung“
   said("start", f.start, () => { d.start = f.start; d.noTime = false; if (d.noDate && free("date")) d.noDate = false; });
@@ -742,7 +853,14 @@ export function voiceApply(res, texts) {
   if (d.noTime && !rem) d.noTime = false; // Termine haben immer eine Zeit
   if (!rem && d.noDate) d.noDate = false;
   renderSheet();
+  fillContact(d);
 }
+$sheet.addEventListener("click", e => { // Vorschlag „Meinst du?“ antippen
+  const b = e.target.closest("[data-vwho]"), v = draft?.voice, m = v?.res?.f.maybe; if (!b || !m) return;
+  e.stopImmediatePropagation();
+  v.whoPick = { q: m.q, n: m.l[Number(b.dataset.vwho)] };
+  voiceApply(v.res);
+}, true);
 // Plaketten (gesagt = Häkchen in der Farbe der Gruppe, ergänzt = graues „auto“), Frage am nächsten offenen Pflichtfeld
 // Nach Tipps in der Blase (z. B. anderer Kalender, andere Vorlaufzeit) wandern Haken und Frage mit, auch wenn nicht neu gezeichnet wurde
 $sheet.addEventListener("click", () => { if (draft?.voice) requestAnimationFrame(() => { if (draft?.voice && sheetOpen) decorateVoice(); }); });
@@ -790,7 +908,7 @@ function decorateVoice() {
 
 // Verwerfen nur nach Rückfrage: Tipp daneben, Zurück oder Wegwischen schließt ein Menü mit Eingaben nicht einfach („✕“ und Speichern schon)
 let pristine = "";
-const sig = () => JSON.stringify(draft, (k, v) => ["panel", "query", "calView", "voice", "showErr", "rpView", "editing", "task", "ask", "scope", "occ", "autoNotify"].includes(k) ? undefined : v);
+const sig = () => JSON.stringify(draft, (k, v) => ["panel", "query", "calView", "voice", "showErr", "rpView", "editing", "task", "ask", "scope", "occ", "autoNotify", "noteOpen"].includes(k) ? undefined : k === "contact" ? whoOf(v, draft.title) : v);
 const typed = () => { const t = $sheet.querySelector(".sh-title")?.value.trim() || ""; return t && t !== (draft.editing?.title || draft.task?.title || ""); };
 // neu: nur echte Eingaben zählen (Titel, Notiz, Ort, Link, Gesprochenes), nicht Termin/Task-Wechsel oder vorbelegte Werte; beim Bearbeiten jede Änderung
 export const dirty = () => sheetOpen && !!draft && (draft.editing || draft.task ? sig() !== pristine || !!typed() : !!(typed() || draft.title?.trim() || draft.note?.trim() || draft.loc?.trim() || draft.link?.trim() || draft.voice?.res?.segs?.length));
@@ -863,7 +981,7 @@ function closeSheet(drop) { // Sprechblase: drop = verworfen oder daneben getipp
 function saveDraft() {
   if (draft.type === "task") return saveTask();
   syncDraft();
-  const oldX = new Set(EXTRA), oldT = new Set(TASKS), isSaved = e => e.extra ? !oldX.has(e.extra) : !!e.task && !oldT.has(e.task); // neu angelegt oder ersetzt (bearbeitete Einträge sind neue Objekte)
+  const oldX = new Set(EXTRA), oldT = new Set(TASKS), isSaved = e => e.ro ? false : e.extra ? !oldX.has(e.extra) : !!e.task && !oldT.has(e.task); // neu angelegt oder ersetzt (bearbeitete Einträge sind neue Objekte); abonnierte (ro) stehen nie in EXTRA und zählen nicht
   const d = draft, rem = d.type === "reminder", title = $sheet.querySelector(".sh-title");
   if (!d.title.trim()) { title.focus(); title.classList.add("is-bad"); return; }
   const before = snap(), undo = () => offerUndo(d.editing ? T("Gespeichert") : T("Angelegt"), before); // angelegt oder geändert: rückgängig machbar (getippt wie gesprochen)
@@ -872,7 +990,7 @@ function saveDraft() {
     voiceSaved(d);
     if (d.editing) { const i = EXTRA.indexOf(d.editing); if (i >= 0) { EXTRA.splice(i, 1); saveExtra(); } }
     TASKS.unshift({ id: "t" + Date.now(), title: d.title.trim(), done: false, planned: !d.noDate && !d.noTime, list: d.list, important: d.important && d.inCal ? true : undefined,
-      inCal: d.inCal ? undefined : false, noList: d.inCal && d.noList ? true : undefined, note: d.note.trim() || undefined, icon: d.icon || undefined, repeat: d.repeat || undefined, due: d.noDate ? undefined : d.date, time: d.noTime ? undefined : d.start });
+      inCal: d.inCal ? undefined : false, noList: d.inCal && d.noList ? true : undefined, note: d.note.trim() || undefined, icon: d.icon || undefined, repeat: d.repeat || undefined, who: whoOf(d.contact, d.title.trim()), due: d.noDate ? undefined : d.date, time: d.noTime ? undefined : d.start });
     saveTasks();
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
     closeSheet();
@@ -883,7 +1001,7 @@ function saveDraft() {
   const ex = d.editing;
   if (ex?.repeat && !d.scope && EXTRA.includes(ex)) { d.ask = true; return renderSheet(); } // Serie: erst fragen, welche Termine
   voiceSaved(d);
-  const entry = { title: d.title.trim(), calendar: rem ? "Erinnerungen" : d.calendar, date: d.date, dateEnd: rem ? undefined : d.dateEnd || undefined, repeat: !rem && d.calendar === ALLDAY_CAL ? "yearly" : d.repeat || undefined, notify: rem ? 0 : d.notify ?? undefined, loc: rem ? undefined : d.loc.trim() || undefined, locLink: !rem && d.editing?.locLink && d.editing.loc === d.loc.trim() ? d.editing.locLink : undefined, link: rem ? undefined : d.link.trim() || undefined, allDay: !rem && isDay(d), reminder: rem, list: rem ? d.list : undefined, important: rem && d.important && d.inCal ? true : undefined, note: d.note.trim() || undefined, inCal: rem && !d.inCal ? false : undefined, start: d.start, end: d.end, icon: d.icon || (rem || FIXED_CAL_ICON[d.calendar] ? undefined : queryIcon()) || undefined , feedUid: rem ? undefined : d.feedUid || ex?.feedUid || undefined }; // feedUid: zu welcher Teamup-Anmeldung der Termin gehört (auch nach dem Bearbeiten)
+  const entry = { title: d.title.trim(), calendar: rem ? "Erinnerungen" : d.calendar, date: d.date, dateEnd: rem ? undefined : d.dateEnd || undefined, repeat: !rem && d.calendar === ALLDAY_CAL ? "yearly" : d.repeat || undefined, notify: rem ? 0 : d.notify ?? undefined, loc: rem ? undefined : d.loc.trim() || undefined, locLink: !rem && d.editing?.locLink && d.editing.loc === d.loc.trim() ? d.editing.locLink : undefined, link: rem ? undefined : d.link.trim() || undefined, allDay: !rem && isDay(d), reminder: rem, list: rem ? d.list : undefined, important: rem && d.important && d.inCal ? true : undefined, note: d.note.trim() || undefined, inCal: rem && !d.inCal ? false : undefined, start: d.start, end: d.end, who: whoOf(d.contact, d.title.trim()), icon: d.icon || (rem || FIXED_CAL_ICON[d.calendar] ? undefined : queryIcon()) || undefined , feedUid: rem ? undefined : d.feedUid || ex?.feedUid || undefined }; // feedUid: zu welcher Teamup-Anmeldung der Termin gehört (auch nach dem Bearbeiten)
   if (!rem && d.rows) { if (d.scope === "one") entry.repeat = undefined; writeNote(entry, d.note, d.rows, d.date); } // Subtasks samt Haken; bei Serien gelten die Haken nur für diesen Tag
   const at = d.editing ? EXTRA.indexOf(d.editing) : -1;
   const occ = d.occ || ex?.date;
@@ -952,6 +1070,7 @@ $sheet.addEventListener("input", e => {
   }
   if (e.target.matches(".sh-title")) {
     draft.title = e.target.value;
+    atTyped(e.target);
     e.target.classList.remove("is-bad");
     if (!draft.query.trim()) refreshStrip(); // Vorschläge passend zum Titel direkt neben "Auto"
     else { const ai = $sheet.querySelector(".sh-auto-i"); if (ai) { ai.innerHTML = iconHTML(autoIcon()); ai.parentElement.classList.toggle("is-empty", !autoIcon()); } }
@@ -1011,6 +1130,8 @@ $sheet.addEventListener("keydown", e => {
   }
   if (e.key !== "Enter" || e.isComposing) return;
   const t = e.target;
+  const hit = t.matches(".sh-title") && $sheet.querySelector(".sh-at:not([hidden]) [data-at]"); // Vorschläge offen: Enter nimmt den ersten
+  if (hit) { e.preventDefault(); return hit.click(); }
   if (t.matches("[data-nc-n]")) { e.preventDefault(); return ncAddValue(); } // eigene Vorlaufzeit: Enter fügt hinzu, speichert nicht
   if (draft?.type !== "task" && t.matches(".ip-in")) { draft.panel = null; renderSheet(); return; } // Ort/Link: Enter schließt nur das Feld
   // Sonst speichert Enter aus jedem Feld den Eintrag, wie er eingegeben ist. Ausnahmen: Notiz (Zeilenumbruch), offenes Auswahlfenster (Enter = fertig) und Knöpfe mit eigener Aufgabe (Speichern, Schließen, Datum, …); Chips zählen nicht dazu.

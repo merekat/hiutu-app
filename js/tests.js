@@ -59,18 +59,19 @@ import { openIcs, previewRows, takeBackup, takeTasks } from "icsin";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
 import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings, settingsOpen } from "settings";
-import { blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, reduced, shortAddr, takeShownTime, voiceCommand } from "sheet";
-import { clockTick, goTo, planTemplate, show, showList, trayTasks } from "shell";
+import { openTaskSheet, blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, reduced, shortAddr, takeShownTime, voiceCommand } from "sheet";
+import { hideCoveredHours, clockTick, goTo, planTemplate, show, showList, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, monthCol, planHours, setWeekOffset, T_START, twoLines, weekHeadsHTML, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
 import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS } from "tasks";
 import { taskDragging } from "task-gestures";
 import { toggleWidgetButton, widgetButtons, widgetData, widgetRows, widgetTasks } from "widget";
 import { buildSearchIndex, searchHit, searchRefs } from "search";
-import { fixNames, guessVoice, mergeVoice, parseVoice, phonetic, voiceLang } from "voice";
+import { fixNames, guessVoice, mergeVoice, parseVoice, phonetic, speakPerson, voiceLang, withPerson } from "voice";
 import { CORPUS } from "voice-corpus";
 import { dictateText, endDictation, startDictation } from "dictate";
 import { kept, serviceOn, serviceRivals, setService } from "services";
+import { atQuery, contactOf, whoKind, whoOf } from "contacts";
 import { addSub, cleanUrl, editUrl, loadSubs, provider, removeSub, storeIcal, subEntries, subInfo, subList, subName } from "abo";
 import { csvOut, icsOut, readCsv, readJson } from "transfer";
 import { unbook, book, bookLogin, bookSignIn, bookSignOut, bookState, decide, parseSession } from "tubook";
@@ -171,6 +172,13 @@ function unitTests() {
         Q("erinnere mich morgen einkaufen zu gehen unter Notiz schreibe mir auf Zitronen als Icon Hund die Notiz ist Zitronen kaufen"), Q("Eintrag in Durance um 18 Uhr morgen")];
       eq("Sprache: Protokoll 24.12. (Befehl verhört, Titel ist, nicht-Wiederholung, als Notiz/Icon, Namen nach Klang)", r.map(x => [x.cmd || "", x.f.title, x.f.note || "", x.f.icon || ""].join("|")),
         ["drop|Einkaufen gehen||", "|Oded||", "|Meal prep||", "|Meal prep||", "|Einkaufen gehen|Petersilie kaufen|Elefant", "|Einkaufen gehen|Zitronen kaufen|Hund", "|Endurance||"]);
+      { const K = ["Tatjana Lerchbaumer", "Anna Lindner", "Anna Vogt", "Jan Weber", "Auto Müller", "Mama", "Klaus Mai"], S = t => { const f = speakPerson(t, K, x => parseVoice(x, { lang: "de" })).f, w = f.who; return w ? withPerson(f, w, w.q).title : f.maybe ? f.maybe.q + "?" + f.maybe.l.join("/") : "-"; };
+        eq("Sprache: Person mit Wort (anrufen …)", ["Tatjana anrufen", "Morgen um 10 Uhr Tatjana Lerchbaumer anrufen", "Ruf Mama an", "Brief schreiben an Klaus Mai"].map(S), ["Tatjana Lerchbaumer anrufen", "Tatjana Lerchbaumer anrufen", "Ruf Mama an", "Brief schreiben an Klaus Mai"]);
+        eq("Sprache: „at“ verknüpft und berichtigt", ["at Tatjana anrufen", "Add Tatiana anrufen", "ät Tatiana Lirchbaumer anrufen", "@tatjana anrufen", "Essen mit at Tatjana Lerch Baumer morgen um 12 Uhr"].map(S), ["Tatjana Lerchbaumer anrufen", "Tatjana Lerchbaumer anrufen", "Tatjana Lerchbaumer anrufen", "Tatjana Lerchbaumer anrufen", "Essen mit Tatjana Lerchbaumer"]);
+        eq("Sprache: ganzer Name falsch verstanden", S("Abendessen mit Tatiana Lirchbaumer am Freitag um 19 Uhr"), "Abendessen mit Tatjana Lerchbaumer");
+        eq("Sprache: mehrere oder ähnliche Namen nur als Vorschlag", ["Anna anrufen", "Tatiana anrufen", "Praxis Weber anrufen"].map(S), ["Anna?Anna Lindner/Anna Vogt", "Tatiana?Tatjana Lerchbaumer", "Weber?Jan Weber"]);
+        eq("Sprache: keine Person, wo keine gemeint ist", ["Milch kaufen", "Auto zur Inspektion am Dienstag", "Abendessen mit Anna am Freitag", "Bank anrufen", "Hat Tatjana Zeit"].map(S), ["-", "-", "-", "-", "-"]);
+        eq("Sprache: „bei“ einer Person ist kein Ort", S("Besuch bei Tatjana morgen um 15 Uhr"), "Besuch bei Tatjana Lerchbaumer"); }
       eq("Sprache: Klang-Code", ["Odet", "Odit", "Oded"].map(phonetic), ["022", "022", "022"]); }
     { const E = t => parseVoice(t, { lang: "en" }), a = E("shopping Reminder at 12 a clock correction the titless shopping delete"), b = E("i want to go shopping tomorrow at 12 Creator Reminder delete"), c = E("cooking tomorrow at 12 delete löschen verwerfen");
       eq("Sprache: Englisch in deutscher App (a clock, titless, creator reminder, Befehl in jeder Sprache)", [a.cmd, a.kind, a.f.title, a.f.start, b.kind, b.f.title, c.cmd, c.f.title], ["drop", "task", "Shopping", "12:00", "task", "Shopping", "drop", "Cooking"]); }
@@ -613,6 +621,22 @@ function unitTests() {
     eq("Zeitrad nur Stunden (Tag im Plan): ein Rad 0–24, 24 gewählt; sonst Stunde und Minute",
       (() => { const w = document.createElement("div"); w.innerHTML = wheelHTML("24:00", 25); const v = document.createElement("div"); v.innerHTML = wheelHTML("09:35"); return [w.querySelectorAll(".tp-col").length, w.querySelector(".is-sel").dataset.v, w.querySelector(".tp-col").children.length / 9, v.querySelectorAll(".tp-col").length, [...v.querySelectorAll(".is-sel")].map(x => x.dataset.v)]; })(),
       [1, "24", 25, 2, ["9", "35"]]);
+    { // Person im Titel (contacts.js)
+      const c = { n: "Tatjana Lerchbaumer", tel: [["Mobil", "0171 3920011"], ["Privat", "030 23125011"]], mail: [["Privat", "tatjana@example.com"]], ort: [] }, N = c.n;
+      eq("Kontakte: Art nach Titel", [N + " anrufen", N + " zurückrufen", N + " mailen", "E-Mail an " + N, "Essen bei " + N, "bei " + N + " anrufen", "Geschenk für " + N, "Call " + N, "Ring für " + N].map(t => whoKind(t, N)), ["tel", "tel", "mail", "mail", "ort", "tel", "", "tel", ""]);
+      const kinds = { tel: ["Ruf {} an", "{} per WhatsApp schreiben", "SMS an {}", "{} Bescheid geben", "{} zum Geburtstag gratulieren", "Mit {} telefonieren"], mail: ["{} antworten", "{} die Unterlagen schicken", "Rechnung an {}", "{} zurückschreiben", "Paket: {} mailen"],
+        ort: ["Brief an {}", "Postkarte schreiben an {}", "{} Blumen schicken", "Päckchen für {}", "Zu {} fahren", "Kuchen zu {} bringen", "Bei {} vorbeischauen", "Schlüssel bei {} abgeben", "Geburtstagskarte schreiben {}"], "": ["Geschenk für {}", "Konzertkarten mit {}", "{} fragen"] };
+      eq("Kontakte: Synonyme", Object.entries(kinds).flatMap(([k, l]) => l.map(t => t.replace("{}", N)).filter(t => whoKind(t, N) !== k).map(t => `${t} → ${whoKind(t, N) || "nichts"}`)), []);
+      eq("Kontakte: von Hand gewählte Art bleibt", whoOf(contactOf(whoOf({ ...c, pick: "mail" }, N + " anrufen")), N + " anrufen"), { n: N, k: "mail", v: "tatjana@example.com", l: "Privat", m: 1 });
+      eq("Kontakte: Brief und Paket ohne Knopf Route", ["Brief an ", "Besuch bei "].map(t => Object.keys(noticeActs({ title: t + N, extra: { who: { n: N, k: "ort", v: "Musterweg 12" } } })).join()), ["", "route"]);
+      eq("Kontakte: Wort im Namen zählt nicht", whoKind("Geschenk für Anna Call", "Anna Call"), "");
+      eq("Kontakte: @ nur am Wortanfang vor dem Cursor", [atQuery("@Tat"), atQuery("Mit @Tatjana K"), atQuery("a@b.de"), atQuery("@ Tat"), atQuery("@Tat anrufen", 4), atQuery("Tat")], [{ at: 0, q: "Tat" }, { at: 4, q: "Tatjana K" }, null, null, { at: 0, q: "Tat" }, null]);
+      eq("Kontakte: gespeichert wird nur die passende Angabe", [whoOf(c, N + " anrufen"), whoOf(c, "Essen bei " + N), whoOf(c, "Jemanden anrufen")], [{ n: N, k: "tel", v: "0171 3920011", l: "Mobil" }, { n: N }, undefined]);
+      eq("Kontakte: gespeicherte Form bleibt beim Bearbeiten gleich", whoOf(contactOf(whoOf(c, N + " mailen")), N + " mailen"), { n: N, k: "mail", v: "tatjana@example.com", l: "Privat" });
+      eq("Kontakte: Knöpfe der Meldung", [{ task: { who: whoOf(c, N + " anrufen") } }, { extra: { who: whoOf(c, N + " mailen") } }, { extra: { who: { n: N, k: "ort", v: "Musterweg 12, Berlin" } } }, { loc: "030 1234567", extra: { who: whoOf(c, N + " anrufen") } }].map(noticeActs),
+        [{ call: "tel:01713920011" }, { mail: "mailto:tatjana@example.com" }, { route: "https://www.google.com/maps/dir/?api=1&destination=Musterweg%2012%2C%20Berlin" }, { call: "tel:0301234567" }]);
+      eq("Java-Meldung: Task mit Person bekommt den Knopf", nativeItem({ task: "t1", act: "call", urls: { call: "tel:1" } }).acts, [{ k: "call", url: "tel:1" }]);
+    }
     eq("Java-Meldung: Ende wird mitgeschickt", nativeItem({ ch: "termine", end: 123 }, hex).end, 123);
     eq("Java-Meldung: Task mit Farbe nach Wichtigkeit", [nativeItem({ task: "t1", imp: true }).color, nativeItem({ task: "t2" }).color], [NOTIF_HEX.rose, NOTIF_HEX.grey]);
   }
@@ -912,14 +936,53 @@ async function uiTests() {
       if (Math.abs(sc().scrollTop - y) > 1) throw new Error(`Scrollstelle ${y} → ${sc().scrollTop}`);
     } finally { TASKS.splice(n0); if (st0 == null) localStorage.removeItem("box-open"); else localStorage.setItem("box-open", st0); show("future", 0, true); }
   });
+  await step("Agenda: Ablage-Markierung beim Ziehen in Kalenderfarbe, über Terminen und Tasks", async () => {
+    const d = new Date(), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, n0 = TASKS.length;
+    TASKS.push({ id: "dragtest1", title: "Ziehtest A", due: iso, time: "20:00", planned: true, list: "Alltag", important: true }, { id: "dragtest2", title: "Ziehtest B", due: iso, time: "20:30", planned: true, list: "Alltag" });
+    const pe = (n, x, y) => new PointerEvent(n, { bubbles: true, cancelable: true, pointerType: "mouse", button: n === "pointermove" ? -1 : 0, buttons: 1, clientX: x, clientY: y });
+    try {
+      show("today", 0, true); await sleep(100);
+      const card = [...document.querySelectorAll(".agenda .a-card")].find(c => /Ziehtest A/.test(c.textContent)), r = card.getBoundingClientRect(), x = r.left + 40, y = r.top + r.height / 2;
+      card.dispatchEvent(pe("pointerdown", x, y));
+      document.dispatchEvent(pe("pointermove", x, y + 12));
+      const over = [...document.querySelectorAll(".a-plan .g-event.is-reminder")].find(e => /Ziehtest B/.test(e.textContent)), o = over.getBoundingClientRect();
+      document.dispatchEvent(pe("pointermove", x, o.top + 1));
+      const m = document.querySelector(".a-plan .g-drop"), probe = Object.assign(document.createElement("i"), { style: "color: var(--drop)" });
+      if (!m || m.hidden || m.dataset.cal !== card.dataset.cal || !m.classList.contains("is-line")) throw new Error("Markierung fehlt oder ohne Kalender");
+      m.append(probe); const want = getComputedStyle(probe).color, got = getComputedStyle(m).borderTopColor; probe.remove();
+      if (got !== want) throw new Error(`Farbe ${got} statt ${want}`);
+      if (got !== getComputedStyle(card).backgroundColor) throw new Error("wichtiger Task: Linie nicht in seiner Farbe");
+      if (+getComputedStyle(m).zIndex <= +getComputedStyle(over).zIndex) throw new Error("Markierung liegt hinter dem Task");
+    } finally {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      TASKS.splice(n0); await sleep(400); show("week", 0, true);
+    }
+  });
   await step("Plan: mehr als 3 Erinnerungen zur gleichen Zeit zeigen 2 und ein Plus", async () => {
     const d = new Date(), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, n0 = TASKS.length;
     for (let i = 0; i < 4; i++) TASKS.push({ id: "pilltest" + i, title: "Pillentest " + i, due: iso, time: "10:00", list: "Alltag" });
     try {
       show("week", 0, true); await sleep(100);
       const col = document.querySelector(".g-col.is-today"), more = col?.querySelectorAll(".g-event.is-more") || [], pills = col?.querySelectorAll(".g-event.is-reminder:not(.is-more)") || [];
-      if (more.length !== 1 || !more[0].querySelector("svg") || more[0].textContent.trim() || [...pills].filter(p => /Pillentest/.test(p.textContent)).length !== 2) throw new Error(`Plus ${more.length}, Pillen ${pills.length}`);
+      if (more.length !== 1 || !more[0].querySelector("svg") || more[0].textContent.trim() || [...pills].filter(p => p.style.top === more[0].style.top).length !== 2) throw new Error(`Plus ${more.length}, Pillen ${[...pills].map(p => p.textContent.trim() + "@" + p.style.top).join(", ")}`);
     } finally { TASKS.splice(n0); show("week", 0, true); }
+  });
+  await step("Plan: Stundenzahl auf einem Termin steht lesbar darüber, unter Titel und Task-Pille nicht", async () => {
+    const mon = addDays(mondayOf(new Date()), 21), iso = isoDay(mon), n0 = EXTRA.length, t0 = TASKS.length, w0 = weekOffset;
+    EXTRA.push({ id: "hourtest", title: "Stundentest", calendar: "Privat", date: iso, start: "09:30", end: "20:50" });
+    TASKS.push({ id: "hourpill", title: "Pille", due: iso, time: "18:00", list: "Alltag" });
+    try {
+      setWeekOffset(3); show("week", 0, true); await sleep(100);
+      const at = t => [...document.querySelectorAll(".g-hour")].find(h => h.textContent === t), ev = [...document.querySelectorAll(".g-event")].find(e => /Stundentest/.test(e.textContent));
+      if (!ev) throw new Error("Termin fehlt");
+      ev.parentElement.querySelectorAll(".g-event").forEach(e => { if (e !== ev && !/Pille/.test(e.textContent)) e.remove(); }); // andere Termine der Testdaten an diesem Tag
+      ev.style.insetInlineStart = "0"; ev.style.width = "100%"; hideCoveredHours();
+      const h = document.querySelector(".g-hour.is-over"), z = h && +getComputedStyle(h).zIndex;
+      if (!h || h.hidden || !(z > +getComputedStyle(ev).zIndex)) throw new Error(`Zahl auf dem Termin fehlt, z ${z}`);
+      if (getComputedStyle(h).color === getComputedStyle(ev).backgroundColor) throw new Error("Zahl in Terminfarbe");
+      if (!at("18").hidden) throw new Error("Zahl unter der Task-Pille sichtbar");
+      if (at("08").hidden || at("08").classList.contains("is-over")) throw new Error("freie Zahl verändert");
+    } finally { EXTRA.splice(n0); TASKS.splice(t0); setWeekOffset(w0); show("week", 0, true); }
   });
   await step("Suche", () => { click("#bar-search"); const i = document.getElementById("search-in"); i.value = "cross"; i.dispatchEvent(new Event("input")); });
   await step("Suche: Tipp auf freie Stelle schließt sie", async () => { click(".search-list"); await sleep(400); if (!document.querySelector(".search").hidden) throw new Error("Suche blieb offen"); });
@@ -1346,6 +1409,54 @@ async function uiTests() {
     if (document.querySelector(".sheet.is-vx")) throw new Error("Blase blieb offen");
     EXTRA.splice(EXTRA.indexOf(x), 1); saveExtra();
   }, 700);
+  await step("Person sprechen: Name verknüpft, Auswahl bei mehreren, gespeichert", async () => {
+    const real = window.Capacitor, before = snap(), P = [["Tatjana Lerchbaumer", "0171 3920011"], ["Anna Lindner", "0171 3920014"], ["Anna Vogt", "0171 3920012"]].map(([n, t]) => ({ n, tel: [["Mobil", t]], mail: [], ort: [] }));
+    window.Capacitor = { isNativePlatform: () => true, Plugins: { Contacts: { names: async () => ({ list: P.map(p => p.n) }), search: async ({ q }) => ({ list: P.filter(c => c.n.startsWith(q)) }) } } };
+    const val = () => document.querySelector(".sheet .sh-title").value, line = () => document.querySelector(".sheet .sh-who")?.textContent || "";
+    try {
+      startDictation({ engine: false }); await sleep(500); dictateText("Erinnere mich daran at Tatiana anzurufen"); await sleep(60);
+      if (!val().startsWith("Tatjana Lerchbaumer") || !line().startsWith("0171 3920011") || !document.querySelector(".sheet .sh-mirror i")) throw new Error("at: " + val() + "|" + line());
+      dictateText("Anna anrufen"); await sleep(60);
+      if (val() !== "Anna anrufen" || line() || document.querySelectorAll(".sheet [data-vwho]").length !== 2) throw new Error("Auswahl: " + val() + "|" + line());
+      click('.sheet [data-vwho="1"]'); await sleep(60);
+      if (val() !== "Anna Vogt anrufen" || !line().startsWith("0171 3920012") || document.querySelector(".sheet [data-vwho]")) throw new Error("gewählt: " + val() + "|" + line());
+      endDictation(); click(".sheet .sh-save"); await sleep(500);
+      if (TASKS.find(t => t.title === "Anna Vogt anrufen")?.who?.v !== "0171 3920012") throw new Error("Task ohne Nummer");
+    } finally { closeLayers(); if (real) window.Capacitor = real; else delete window.Capacitor; restoreSnap(before); show("week", 0, true); }
+  }, 500);
+  await step("Person im Titel: Vorschläge, Name farbig, passende Angabe, gespeichert an Task und Termin", async () => {
+    const real = window.Capacitor, before = snap(), P = [{ n: "Tatjana Lerchbaumer", tel: [["Mobil", "0171 3920011"], ["Privat", "030 23125011"]], mail: [["Privat", "tatjana@example.com"]], ort: [] }, { n: "Tatjana Vogt", tel: [], mail: [], ort: [] }];
+    const type = async v => { const i = document.querySelector(".sheet .sh-title"); i.focus(); i.value = v; i.setSelectionRange(v.length, v.length); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(60); };
+    const line = () => { const w = document.querySelector(".sheet .sh-who"); return w.hidden ? "" : w.querySelector("span").textContent; }, list = () => [...document.querySelectorAll(".sheet .sh-at:not([hidden]) button")].map(b => b.textContent);
+    window.Capacitor = { isNativePlatform: () => true, Plugins: { Contacts: { search: async ({ q }) => ({ list: P.filter(c => c.n.toLowerCase().startsWith(q.toLowerCase())) }) } } };
+    try {
+      openTaskSheet({ id: "twho", title: "", done: false, list: "Alltag", due: isoDay(new Date()), time: "23:50" }, true); await sleep(400); const high = () => document.querySelector(".sheet").offsetHeight; let h0 = high(); await type("@Tat");
+      if (list().join() !== "Tatjana Lerchbaumer,Tatjana Vogt") throw new Error("Vorschläge: " + list());
+      click(".sheet [data-at]"); await sleep(60);
+      const i = document.querySelector(".sheet .sh-title");
+      if (i.value !== "Tatjana Lerchbaumer " || list().length || line() !== T("Nummer, E-Mail oder Anschrift") || document.querySelector(".sheet .sh-mirror i")?.textContent !== "Tatjana Lerchbaumer") throw new Error("Auswahl: " + i.value + "|" + line());
+      if (Math.abs(high() - h0) > 1) throw new Error("Task höher: " + h0 + " → " + high());
+      if (document.querySelector(".sheet .sh-wn").offsetParent) throw new Error("Task: Knopf Notiz zu viel");
+      await type("Tatjana Lerchbaumer mailen"); if (!line().startsWith("tatjana@")) throw new Error("mailen: " + line());
+      await type("Tatjana Lerchbaumer anrufen"); if (!line().startsWith("0171")) throw new Error("anrufen: " + line());
+      click('.sheet [data-who="more"]'); await sleep(30); click('.sheet [data-num="mail:0"]'); if (!line().startsWith("tatjana@")) throw new Error("von Hand E-Mail: " + line());
+      click('.sheet [data-who="more"]'); await sleep(30); click('.sheet [data-num="tel:1"]'); if (!line().startsWith("030")) throw new Error("andere Nummer: " + line());
+      click(".sheet .sh-save"); await sleep(400);
+      const t = TASKS.find(x => x.id === "twho"); if (JSON.stringify(t?.who) !== JSON.stringify({ n: "Tatjana Lerchbaumer", k: "tel", v: "030 23125011", l: "Privat" })) throw new Error("Task: " + JSON.stringify(t?.who));
+      openDetail(taskEvent(t), true); const a = document.querySelector('.detail a[href="tel:03023125011"]'); closeLayers(); if (!a) throw new Error("Details ohne Nummer");
+      openTaskSheet(t); await sleep(60); if (!line().startsWith("030")) throw new Error("Bearbeiten: " + line());
+      click(".sheet .sh-x"); await sleep(400); P[0].ort = [["Privat", "Musterweg 12"]]; t.title = "Brief schreiben an Tatjana Lerchbaumer"; t.who = { n: "Tatjana Lerchbaumer", k: "mail", v: "tatjana@example.com" };
+      openTaskSheet(t); await sleep(100); if (!line().startsWith("Musterweg")) throw new Error("Brief beim Öffnen: " + line());
+      await type("Jemanden anrufen"); if (line() || document.querySelector(".sheet .sh-mirror")) throw new Error("Name weg, Person noch da");
+      click(".sheet .sh-x"); await sleep(400);
+      openSheet(); await sleep(400); h0 = high(); await type("Mail an @tat"); click(".sheet [data-at]"); await sleep(60); if (!line() || Math.abs(high() - h0) > 1) throw new Error("Termin höher: " + h0 + " → " + high());
+      const ta = () => document.querySelector(".sheet .tk-note"); if (ta().offsetParent) throw new Error("Termin: Notiz neben der Angabe offen");
+      click(".sheet .sh-wn"); ta().value = "Hallo"; ta().dispatchEvent(new Event("input", { bubbles: true })); if (!ta().offsetParent || Math.abs(high() - h0) > 1) throw new Error("Notiz schreiben: " + h0 + " → " + high());
+      click(".sheet .sh-who"); if (ta().offsetParent || !document.querySelector(".sheet .sh-wn.is-set") || list().length) throw new Error("zurück zur Angabe"); click(".sheet .sh-save"); await sleep(400);
+      if (EXTRA.find(x => x.title === "Mail an Tatjana Lerchbaumer")?.who?.v !== "tatjana@example.com") throw new Error("Termin ohne Adresse");
+      if (EXTRA.find(x => x.title === "Mail an Tatjana Lerchbaumer").note !== "Hallo") throw new Error("Termin ohne Notiz");
+    } finally { closeLayers(); if (real) window.Capacitor = real; else delete window.Capacitor; restoreSnap(before); show("week", 0, true); }
+  }, 100);
   await step("Neuer Termin", () => openSheet());
   await step("Neuer Termin schließen", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   { // Plan: gespeicherter Termin leuchtet kurz in der dunklen Kalenderfarbe auf
@@ -1581,6 +1692,12 @@ async function uiTests() {
       if (at("Aboserie", addDays(day, 14)).length !== 1) throw new Error("Serie fehlt");
       setSetting("subs", [{ ...subList()[0], notify: true }]); if (at("Abotermin")[0].notify !== 30) throw new Error("Erinnerung");
       const n = EXTRA.length; moveEvent(e, day, 600 + 60); if (EXTRA.length !== n || at("Abotermin")[0].start !== "10:00") throw new Error("ließ sich verschieben");
+      { // Speichern im Plan: nur der eigene Termin leuchtet auf, abonnierte in derselben Woche nicht
+        const w0 = weekOffset, x = { title: "Neben Abo", calendar: "Sport", date: isoDay(day), start: "17:00", end: "18:00" }, lit = t => [...document.querySelectorAll("#view .g-event[data-ev]")].find(g => EVREFS[Number(g.dataset.ev)]?.title === t)?.getAnimations().length;
+        setWeekOffset(1); show("week", 0, true); EXTRA.push(x); openSheet(x); await sleep(300); click(".sh-save"); await sleep(100);
+        const got = [lit("Neben Abo"), lit("Abotermin"), lit("Aboserie")]; EXTRA.splice(n); saveExtra(); setWeekOffset(w0); show("week", 0, true);
+        if (!got[0] || got[1] !== 0 || got[2] !== 0) throw new Error("Aufleuchten: " + got);
+      }
       openDetail(e, true); const box = document.querySelector(".detail"); if (!box.querySelector(".dt-del").disabled || !box.querySelector(".dt-edit").disabled || !box.textContent.includes("Verein")) throw new Error("Details"); closeLayers();
       if (await err(addSub("https://verein.example/kal.ics", "Arbeit")) !== "twice" || await err(addSub("kein link", "Arbeit")) !== "url") throw new Error("falsche Adressen angenommen");
       body = ics(["u1", "Abotermin", d + "T120000", d + "T130000"], ["u3", "Aboserie", d + "T080000", d + "T083000", "RRULE:FREQ=WEEKLY\r\nEXDATE:" + d + "T080000\r\n"]);
@@ -1635,7 +1752,7 @@ async function uiTests() {
       const mine = () => eventsForWeek(mondayOf(day)).find(x => x.title === "Crossfit" && x.day && isoDay(x.day) === k && x.start === "11:00"), tap = q => box().querySelector(q).click();
       if (!mine().booked) throw new Error("Beispiel nicht angemeldet");
       setSetting("teamupDirect", false); openDetail(mine(), true); if (box()) throw new Error("Abmelden ohne Schalter"); closeLayers(); setSetting("teamupDirect", true);
-      openDetail(mine(), true); tap('[data-leave="ask"]'); if (sent.length || !box().querySelector(".tu-ask")) throw new Error("Rückfrage fehlt");
+      openDetail(mine(), true); box().querySelector(".dt-row").click(); if (box().querySelector(".tu-ask")) throw new Error("ganze Zeile meldet ab"); tap('[data-leave="ask"]'); if (sent.length || !box().querySelector(".tu-ask")) throw new Error("Rückfrage fehlt");
       tap('[data-leave=""]'); if (box().querySelector(".tu-ask")) throw new Error("Doch nicht"); tap('[data-leave="ask"]'); tap('[data-leave="go"]'); await sleep(80);
       if (sent.length !== 1 || !sent[0].startsWith(`/api/v2/events/${c.id}/unregister {"customer":42} `)) throw new Error("abgemeldet: " + sent);
       if (mine().booked || mine().status !== "planned" || !box().querySelector("[data-book]") || !document.querySelector(".detail .dt-title").textContent.includes(T("unbestätigt"))) throw new Error("Stand nach dem Abmelden: " + JSON.stringify([mine().booked, mine().status, box()?.textContent, document.querySelector(".detail .dt-title")?.textContent]));

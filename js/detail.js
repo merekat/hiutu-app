@@ -92,15 +92,19 @@ const cutHTML = at => at && `<button type="button" class="dt-join dt-cut" data-c
 const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
 const row = (icon, inner, btn = "") => `<div class="dt-row">${svg(icon)}<div>${inner}</div>${btn}</div>`;
 // Zeilen für Link, Telefonnummer (Tipp ruft an) und Ort; of = Subtask, zu dem sie gehören
+const beside = (html, l) => l ? `<span>${html}<span class="dt-aside"> · ${esc(l)}</span></span>` : html; // Bezeichnung aus dem Kontakt (Mobil, Privat) in derselben Zeile
 const under = of => of ? `<small>${esc(of)}</small>` : "";
 function linkRow(link, of = "") {
   const url = safeUrl(link);
   return url ? `<a class="dt-row dt-link" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer" data-copy="${esc(link.trim())}">${svg(LOC_SVG[isVideoUrl(url) ? "video" : "link"])}<div>${esc(url.host.replace(/^www\./, ""))}${under(of)}</div>${COPY_BTN}${isVideoUrl(url) ? joinHTML() : ""}</a>` : row(LOC_SVG.link, esc(link) + under(of));
 }
-const phoneRow = (v, of = "") => `<a class="dt-row dt-link" href="tel:${dialNumber(v)}" data-copy="${esc(v)}">${svg(LOC_SVG.phone)}<div><bdi dir="ltr">${esc(v)}</bdi>${under(of)}</div>${COPY_BTN}</a>`;
-function placeRow(loc, of = "", locLink = "") {
+const phoneRow = (v, of = "", tag = "") => `<a class="dt-row dt-link" href="tel:${dialNumber(v)}" data-copy="${esc(v)}">${svg(LOC_SVG.phone)}<div>${beside(`<bdi dir="ltr">${esc(v)}</bdi>`, tag)}${under(of)}</div>${COPY_BTN}</a>`;
+const mailRow = (v, tag = "") => `<a class="dt-row dt-link" href="mailto:${esc(encodeURIComponent(v).replace("%40", "@"))}" data-copy="${esc(v)}">${svg(LOC_SVG.mail)}<div>${beside(`<bdi dir="ltr">${esc(v)}</bdi>`, tag)}</div>${COPY_BTN}</a>`;
+// Person im Titel (contacts.js): die eine Angabe, die zum Titel passt; steht dasselbe schon unter Ort, keine zweite Zeile
+const whoRow = (w, loc = "") => !w?.k || w.v === loc.trim() ? "" : w.k === "tel" ? phoneRow(w.v, "", w.l) : w.k === "mail" ? mailRow(w.v, w.l) : placeRow(w.v, "", "", w.l);
+function placeRow(loc, of = "", locLink = "", tag = "") {
   const info = locUrl(loc);
-  return `<a class="dt-row dt-link" href="${info ? esc(info.url) : locLink && safeUrl(locLink) ? esc(safeUrl(locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(loc)}" target="_blank" rel="noopener" data-copy="${esc(loc.trim())}">${svg(LOC_SVG.place)}<div>${esc(shortAddr(info ? info.label : loc))}${under(of)}</div>${COPY_BTN}</a>`;
+  return `<a class="dt-row dt-link" href="${info ? esc(info.url) : locLink && safeUrl(locLink) ? esc(safeUrl(locLink).href) : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(loc)}" target="_blank" rel="noopener" data-copy="${esc(loc.trim())}">${svg(LOC_SVG.place)}<div>${beside(esc(shortAddr(info ? info.label : loc)), tag)}${under(of)}</div>${COPY_BTN}</a>`;
 }
 // Termin aus einem abonnierten Kalender: Herkunft als Zeile; Löschen geht nicht, Bearbeiten führt dorthin, wo er geführt wird
 const subOf = e => subList().find(x => x.id === e.extra.sub);
@@ -144,6 +148,7 @@ function detailHTML(e) {
     !e.reminder && lead ? row(`<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20a2 2 0 004 0"/>`, esc(lead)) : "", // ohne Benachrichtigung keine Zeile
     e.link ? linkRow(e.link) : "",
     e.loc && locPhone(e.loc) ? phoneRow(e.loc.trim()) : e.loc ? placeRow(e.loc, "", e.locLink) : "",
+    e.ro ? "" : whoRow((e.task || e.extra)?.who, e.loc),
     e.ro ? aboRow(e) : "",
     note.refs.map(r => r.kind === "phone" ? phoneRow(r.v, r.of) : r.kind === "place" ? placeRow(r.v, r.of) : linkRow(r.v, r.of)).join("") // aus der Notiz (subtasks.js)
   ].join("");
@@ -239,7 +244,20 @@ export function undoDetail(before, after) {
 }
 function drawDetail(html) { $detail.innerHTML = html; fitTitle(); fitWods(); }
 // Langer Titel: höchstens zwei Zeilen, dahinter „Mehr“ in derselben Textzeile; Tipp auf den Titel klappt ihn auf und zu. Der Text wird so gekürzt, dass „Mehr“ noch hineinpasst
-function fitTitle(open = !!$detail.querySelector(".dt-title.is-open")) {
+function fitTitle(open) { layTitle(open); markWho(); }
+// Name einer verknüpften Person im Titel einfärben, ohne den Text anzufassen (style.css, ::highlight(who)); gekürzter Name: keine Farbe
+function markWho() {
+  if (!window.CSS?.highlights) return;
+  CSS.highlights.delete("who");
+  const n = (detailEv?.task || detailEv?.extra)?.who?.n, b = n && $detail.querySelector(".dt-title b"); if (!b) return;
+  const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), nodes = []; let text = "";
+  while (w.nextNode()) { nodes.push([w.currentNode, text.length]); text += w.currentNode.data.replace(/\u00a0/g, " "); }
+  const i = text.indexOf(n); if (i < 0) return;
+  const r = document.createRange(), at = k => nodes.findLast(([, s]) => s <= k), a = at(i), z = at(i + n.length - 1);
+  r.setStart(a[0], i - a[1]); r.setEnd(z[0], i + n.length - z[1]);
+  CSS.highlights.set("who", new Highlight(r));
+}
+function layTitle(open = !!$detail.querySelector(".dt-title.is-open")) {
   const box = $detail.querySelector(".dt-title"), b = box?.querySelector("b");
   if (!b || !detailEv || $detail.hidden) return;
   const full = shortTitle(detailEv), line = parseFloat(getComputedStyle(b).lineHeight), fits = () => b.offsetHeight <= line * 2.5;

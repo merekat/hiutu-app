@@ -39,6 +39,7 @@ import { getSetting } from "store";
 import { openLink } from "applinks";
 import { openSearch } from "search";
 import { classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
+import { bookOn } from "tubook";
 import { tuKind } from "wod";
 import { iconFor, iconPath } from "icons";
 import { isPost } from "contacts";
@@ -155,7 +156,7 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
     const free = Math.max(0, c.max - c.n); // Stand beim letzten Laden der Kurse; max 0 = keine Obergrenze bekannt
     const wd = e.day.toLocaleDateString(LOCALE, { weekday: "short" }).replace(".", ""), dm = tr({ de: `${String(e.day.getDate()).padStart(2, "0")}.${String(e.day.getMonth() + 1).padStart(2, "0")}.`, en: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }), he: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) }); // „Do 31.12.“ wie in Teamup, englisch „Thu 31 Dec“
     out.push({ id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at: c.opens, cal: e.calendar, ch: "teamup", title: c.max ? free > 1 ? T("{0} | {1} Plätze frei", e.title, free) : free ? T("{0} | 1 Platz frei", e.title) : T("{0} | ausgebucht", e.title) : T("{0} | Anmeldung offen", e.title), ic: iconPath(iconFor(e)),
-      body: `${wd} ${dm} · ${T("{0} Uhr", e.start)}`, act: "signup", url: classLink(c.id), day: isoDay(e.day), start: e.start, name: e.title });
+      body: `${wd} ${dm} · ${T("{0} Uhr", e.start)}`, act: "signup", url: classLink(c.id), book: bookOn() ? { id: c.id, kind: tuKind(e) } : undefined, day: isoDay(e.day), start: e.start, name: e.title });
   }
   const list = out.sort((a, b) => a.at - b.at).slice(0, max - 1);
   const until = list.length === max - 1 ? list.at(-1).at : t1; // so weit reicht der Plan
@@ -185,7 +186,7 @@ const nEv = n => tr({ de: count(n, "Termin", "Termine"), en: count(n, "event", "
 // Texte für TaskAlarms.java (Knöpfe, Zählzeilen, Sammelmeldung, Kanäle): mit jeder Planung übergeben wie die Farben; {0} = Zahl
 const nativeTexts = () => ({
   done: tr({ de: "Erledigt", en: "Done", he: "בוצע" }), move: tr({ de: "Verschieben", en: "Postpone", he: "דחייה" }), tomorrow: tr({ de: "Morgen erledigen", en: "Do tomorrow", he: "לעשות מחר" }),
-  route: ACTS.route, call: ACTS.call, mail: ACTS.mail, join: ACTS.join, signup: SIGNUP,
+  route: ACTS.route, call: ACTS.call, mail: ACTS.mail, join: ACTS.join, signup: SIGNUP, book: SIGNUP, inapp: T("In Teamup anmelden"), look: T("In Teamup nachsehen"), bookBusy: T("Meldet dich bei Teamup an …"), bookUnclear: T("Anmeldung unklar"), bookUnclearText: T("Unklar, ob die Anmeldung geklappt hat."),
   more: T("+ {0} weitere"), sum: T("{0} Meldungen"), ev1: nEv(1), evN: nEv(2).replace("2", "{0}"), task1: nTask(1), taskN: nTask(2).replace("2", "{0}"),
   chEvents: CH.termine, chTasks: CH.aufgaben, chTeamup: CH.teamup, chDigest: CH.ueberblick
 });
@@ -234,8 +235,8 @@ export const TASK_HEX = { imp: NOTIF_HEX.rose, norm: NOTIF_HEX.grey };
 // Eintrag für TaskAlarms.java (alle Meldungen der Hülle laufen dort, mit eigenen Knöpfen): Task bzw. Termin, Teamup, „Hiutu kurz öffnen“
 export function nativeItem(a, hex = calHex) {
   if (a.task) return { id: a.id, at: a.at, title: a.title, body: a.body, color: a.imp ? TASK_HEX.imp : TASK_HEX.norm, task: a.task, occ: a.occ, move: a.move, ic: a.ic, acts: a.act ? Object.entries(a.urls).map(([k, url]) => ({ k, url })) : undefined };
-  const acts = a.act === "signup" ? [{ k: "signup", url: a.url }] : Object.entries(a.urls || {}).map(([k, url]) => ({ k, url })); // Reihenfolge wie noticeActs: Beitreten, dann Anrufen bzw. Route
-  return { id: a.id, at: a.at, title: a.title, body: a.body, color: (a.cal && hex(a.cal)) || "#e2506a", ic: a.ic || null, ch: a.ch, acts, day: a.day, start: a.start, name: a.name, end: a.end || 0 };
+  const acts = a.act === "signup" ? [{ k: a.book ? "book" : "signup", url: a.url }] : Object.entries(a.urls || {}).map(([k, url]) => ({ k, url })); // Reihenfolge wie noticeActs: Beitreten, dann Anrufen bzw. Route
+  return { id: a.id, at: a.at, title: a.title, body: a.body, color: (a.cal && hex(a.cal)) || "#e2506a", ic: a.ic || null, ch: a.ch, acts, day: a.day, start: a.start, name: a.name, end: a.end || 0, ...(a.book && { book: a.book }) }; // book: „Anmelden“ bucht, ohne die App zu öffnen (BookJob.java)
 }
 const TA = LN ? window.Capacitor.Plugins?.TaskAlarms : null; // eigenes Plugin: Tasks mit Uhrzeit, „Erledigt“/„Verschieben“ ohne die App zu öffnen
 let planned = "", planV = -1, planning = false;
@@ -248,7 +249,7 @@ export async function planAlarms(synced = false) { // liefert die Anzahl der gep
     planV = DATA_V;
     const tu = tuOpen(new Date(), Date.now() + 30 * 864e5).map(e => e.day); // wie in alarmPlan
     const cl = tu.length ? loadClasses(tu) : null; if (synced) await cl; // Kurse dieser Tage (Anmeldezeit, Belegung); sind sie neu, plant onClasses noch einmal
-    const list = alarmPlan(), dg = TA ? digestPlan() : [], signed = signedUp(), sig = JSON.stringify([signed, ...list, ...dg].map(a => typeof a !== "object" || Array.isArray(a) ? a : [a.id, a.at, a.title, a.body, a.act, a.urls, a.rows, a.move, a.imp, a.ic?.[2]]));
+    const list = alarmPlan(), dg = TA ? digestPlan() : [], signed = signedUp(), sig = JSON.stringify([signed, ...list, ...dg].map(a => typeof a !== "object" || Array.isArray(a) ? a : [a.id, a.at, a.title, a.body, a.act, a.urls, a.rows, a.move, a.imp, a.ic?.[2], a.book?.id]));
     if (sig === planned) return list.length + dg.length;
     let p = (await LN.checkPermissions()).display;
     if (p.startsWith("prompt")) p = (await LN.requestPermissions()).display;

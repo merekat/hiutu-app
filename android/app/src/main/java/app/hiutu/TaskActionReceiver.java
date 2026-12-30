@@ -20,6 +20,7 @@ public class TaskActionReceiver extends BroadcastReceiver {
         int id = i.getIntExtra(TaskAlarms.EXTRA_ID, -1);
         String act = i.getStringExtra(TaskAlarms.EXTRA_ACT);
         if ("gone".equals(act)) { if (TaskAlarms.summaryActive(c)) TaskAlarms.summary(c, id); return; } // weggewischt: nur die Sammelmeldung anpassen
+        if ("book".equals(act)) { try { BookJob.start(c, new JSONObject(i.getStringExtra(TaskAlarms.EXTRA_ITEM))); } catch (Exception e) { android.util.Log.w("HiutuBook", e); } return; } // Teamup „Anmelden“ mit Direktanmeldung
         if (i.hasExtra(EXTRA_TASK)) { send(c, i.getStringExtra(EXTRA_TASK), i.getStringExtra(EXTRA_OCC), act, i.getStringExtra(EXTRA_TITLE), i.getStringExtra(EXTRA_LIST)); return; } // Widgets (WidgetActivity, AddActivity)
         int row = i.getIntExtra(TaskAlarms.EXTRA_ROW, -1);
         JSONObject o;

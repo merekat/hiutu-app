@@ -61,15 +61,20 @@ export const feedStatus = () => status; // { at, ok, n } oder { at, ok: false, e
 // Fehler von fetchIcal als Text
 export const icalError = m => /^status /.test(m) ? T("Antwort {0}", m.slice(7)) : m === "noical" ? T("Unter der Adresse liegt kein Kalender") : m === "net" ? T("nicht erreichbar") : m;
 // Direkt an- oder abgemeldet (tubook.js): Der Feed zieht womöglich erst später nach. Bis er es bestätigt, höchstens eine halbe Stunde, gilt der neue Stand. entry null = abgemeldet
-const ahead = new Map(), store = () => { try { localStorage.setItem("teamup-feed", JSON.stringify(FEED)); } catch {} };
-export function patchFeed(uid, entry) { ahead.set(uid, { entry, until: Date.now() + 30 * 60e3 }); setFeed(withAhead(FEED)); store(); listeners.forEach(fn => fn()); }
+// Liegt im Speicher des Geräts: Gebucht wird auch ohne offene App (BookJob.java), sie übernimmt es beim nächsten Blick
+const AHEAD = "teamup-ahead"; let aheadSeen = localStorage.getItem(AHEAD);
+const readAhead = () => { try { return Object.entries(JSON.parse(localStorage.getItem(AHEAD) || "{}")).filter(([, a]) => a.until > Date.now()); } catch { return []; } };
+const store = () => { try { localStorage.setItem("teamup-feed", JSON.stringify(FEED)); } catch {} };
+export function patchFeed(uid, entry) { aheadSeen = JSON.stringify({ ...Object.fromEntries(readAhead()), [uid]: { entry, until: Date.now() + 30 * 60e3 } }); try { localStorage.setItem(AHEAD, aheadSeen); } catch {} setFeed(withAhead(FEED)); store(); listeners.forEach(fn => fn()); }
 function withAhead(list) {
-  for (const [uid, a] of ahead) {
-    if (Date.now() > a.until) { ahead.delete(uid); continue; }
+  for (const [uid, a] of readAhead()) {
     list = list.filter(x => x.uid !== uid); if (a.entry) list = [...list, a.entry];
   }
   return list;
 }
+const lookAhead = () => { const s = localStorage.getItem(AHEAD); if (s === aheadSeen) return; aheadSeen = s; setFeed(withAhead(FEED)); listeners.forEach(fn => fn()); };
+addEventListener("storage", e => { if (e.key === AHEAD) lookAhead(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) lookAhead(); });
 // Feed abrufen (höchstens alle 5 Minuten, außer force). Bei Fehler bleibt der letzte Stand stehen.
 export function loadFeed(force = false) {
   const url = feedUrl();

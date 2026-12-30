@@ -20,7 +20,7 @@ import org.json.JSONObject;
 final class TaskAlarms {
     static final String PREFS = "hiutu-task-alarms", KEY_ITEMS = "items", KEY_QUEUE = "queue", KEY_SHOWN = "shown", KEY_COLORS = "colors", KEY_TEXTS = "texts", KEY_SIG = "sig", CHANNEL = "aufgaben";
     static final long MISSED_MS = 3600000L; // nach einem Neustart oder Neuplanen: verpasste Meldungen der letzten Stunde nachholen
-    static final String EXTRA_ID = "id", EXTRA_ACT = "act";
+    static final String EXTRA_ID = "id", EXTRA_ACT = "act", EXTRA_ITEM = "item";
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
@@ -194,7 +194,7 @@ final class TaskAlarms {
                 JSONObject a = acts.optJSONObject(i);
                 String k = a != null ? a.optString("k") : "", u = a != null ? a.optString("url") : "";
                 kb[i] = new String[] { k, tx(c, k, LABELS.containsKey(k) ? LABELS.get(k) : k) };
-                pis[i] = linkIntent(c, k, u);
+                pis[i] = k.equals("book") ? bookIntent(c, o) : linkIntent(c, k, u);
             }
         }
         android.widget.RemoteViews big = new android.widget.RemoteViews(c.getPackageName(), R.layout.notif_task);
@@ -217,6 +217,7 @@ final class TaskAlarms {
         if (level >= 0) b.setSmallIcon(R.drawable.ic_notif, level); else b.setSmallIcon(smallIcon(c, o));
         if (!o.optString("body").isEmpty()) b.setContentText(o.optString("body"));
         if (end > 0) b.setTimeoutAfter(left);
+        if (o.optBoolean("quiet")) b.setOnlyAlertOnce(true); // Zwischenstand (BookJob): nicht noch einmal klingeln
         post(c, id, b, again);
     }
 
@@ -465,18 +466,23 @@ final class TaskAlarms {
     static final java.util.Map<String, String> LABELS = new java.util.HashMap<>();
     static final java.util.Map<String, Integer> ICONS = new java.util.HashMap<>();
     static {
-        LABELS.put("route", "Route"); LABELS.put("call", "Anrufen"); LABELS.put("join", "Beitreten"); LABELS.put("signup", "Anmelden"); LABELS.put("mail", "E-Mail");
+        LABELS.put("route", "Route"); LABELS.put("call", "Anrufen"); LABELS.put("join", "Beitreten"); LABELS.put("signup", "Anmelden"); LABELS.put("mail", "E-Mail"); LABELS.put("book", "Anmelden"); LABELS.put("inapp", "In Teamup anmelden"); LABELS.put("look", "In Teamup nachsehen");
         ICONS.put("done", R.drawable.kb_ic_done); ICONS.put("move", R.drawable.kb_ic_move); ICONS.put("tomorrow", R.drawable.kb_ic_tomorrow);
-        ICONS.put("route", R.drawable.kb_ic_route); ICONS.put("call", R.drawable.kb_ic_call); ICONS.put("join", R.drawable.kb_ic_join); ICONS.put("signup", R.drawable.kb_ic_signup); ICONS.put("mail", R.drawable.kb_ic_mail);
+        ICONS.put("route", R.drawable.kb_ic_route); ICONS.put("call", R.drawable.kb_ic_call); ICONS.put("join", R.drawable.kb_ic_join); ICONS.put("signup", R.drawable.kb_ic_signup); ICONS.put("mail", R.drawable.kb_ic_mail); ICONS.put("book", R.drawable.kb_ic_signup); ICONS.put("inapp", R.drawable.kb_ic_signup); ICONS.put("look", R.drawable.kb_ic_signup);
     }
     // Route, Anrufen, Beitreten öffnen den Link direkt (Maps, Telefon, Videocall), ohne Hiutu. Anmelden geht über Hiutu (hiutu://link):
     // die Teamup-App ignoriert einen Deep Link beim Kaltstart, applinks.js schickt ihn darum nach 400 ms erneut
     static PendingIntent linkIntent(Context c, String k, String url) {
-        Intent i = k.equals("signup")
+        Intent i = k.equals("signup") || k.equals("inapp") || k.equals("look")
             ? new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("hiutu://link?url=" + android.net.Uri.encode(url))).setClass(c, MainActivity.class)
             : new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         return PendingIntent.getActivity(c, (k + url).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+    // Teamup „Anmelden“ mit Direktanmeldung: bucht im Hintergrund (BookJob). Der Eintrag reist mit: Aus der Liste fällt er nach zwei Tagen, die Meldung kann länger stehen
+    static PendingIntent bookIntent(Context c, JSONObject o) {
+        Intent i = new Intent(c, TaskActionReceiver.class).setAction("app.hiutu.BOOK").putExtra(EXTRA_ID, o.optInt("id")).putExtra(EXTRA_ACT, "book").putExtra(EXTRA_ITEM, o.toString());
+        return PendingIntent.getBroadcast(c, o.optInt("id"), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
     // Kanäle wie in notify.js (dort legt die App sie an; hier nur, falls die App seit der Installation nie lief)
     static void channel(Context c, String id) {

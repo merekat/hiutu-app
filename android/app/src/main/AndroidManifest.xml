@@ -87,6 +87,7 @@
         <!-- Tasks mit Uhrzeit: Alarm, Knöpfe „Erledigt“/„Verschieben“, nach dem Neustart neu setzen (TaskAlarms.java) -->
         <!-- Abgleich im Hintergrund (SyncJob.java) -->
         <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".BookJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".TaskAlarmReceiver" android:exported="false" />
         <receiver android:name=".TaskActionReceiver" android:exported="false" />
         <!-- Agenda-Widget (AgendaWidget.java); WidgetActivity nimmt die Tipps in der Liste an, ohne sichtbar zu werden -->

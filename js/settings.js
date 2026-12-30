@@ -521,12 +521,12 @@ const PAGES = {
       </div>
       <p class="st-sec">${T("Direkt anmelden (Beta)")}</p>
       <div class="st-list">
-        ${switchRow("teamupDirect", T("In Hiutu anmelden"), T("Ein Tipp auf „Direkt anmelden“ in den Details bucht den Kurs verbindlich, ohne die Teamup-App. Klappt das nicht, bleibt der Link in die App. Teamup bietet das nicht offiziell an, es kann also jederzeit ausfallen."), false)}
+        ${switchRow("teamupDirect", T("In Hiutu anmelden"), T("Ein Tipp auf „Direkt anmelden“ in den Details oder „Anmelden“ in der Benachrichtigung bucht den Kurs verbindlich, ohne die Teamup-App. Klappt das nicht, bleibt der Link in die App. Teamup bietet das nicht offiziell an, es kann also jederzeit ausfallen."), false)}
       </div>${getSetting("teamupDirect", false) ? tuLoginHTML() : ""}
       <p class="st-sec">${T("Meldungen")}</p>
       <div class="st-list">
         ${switchRow("teamupNotify", T("Meldung zum Anmeldestart"), T("Sobald du dich für einen deiner offenen Kurse anmelden kannst, kommt eine Meldung mit „Anmelden“. Nur in der Android-App."))}
-        ${window.Capacitor?.isNativePlatform?.() ? setBox(T("Teamup-Kurs aus Benachrichtigungen öffnen"), T("„Anmelden“ in einer Benachrichtigung öffnet den Kurs in der Teamup-App. Ohne die Android-Erlaubnis „Über anderen Apps einblenden“ zeigt Teamup oft nur den Stundenplan von heute."), `<p class="pn-hint" data-ov>…</p><div class="st-actions" data-ov-act hidden><button type="button" class="st-link" data-act="overlay">${T("Erlauben")}</button></div>`) : ""}
+        ${window.Capacitor?.isNativePlatform?.() ? setBox(T("Teamup-Kurs aus Benachrichtigungen öffnen"), T("Ist „In Hiutu anmelden“ aus, öffnet „Anmelden“ in einer Benachrichtigung den Kurs in der Teamup-App. Ohne die Android-Erlaubnis „Über anderen Apps einblenden“ zeigt Teamup oft nur den Stundenplan von heute."), `<p class="pn-hint" data-ov>…</p><div class="st-actions" data-ov-act hidden><button type="button" class="st-link" data-act="overlay">${T("Erlauben")}</button></div>`) : ""}
       </div>`);
   },
   "svc-btwb"() {

@@ -35,16 +35,17 @@ public class SyncJob extends JobService {
     static final long PERIOD_MS = 15 * 60000L, LIMIT_MS = 90000L;
     static final String HOST = "localhost";
     static volatile boolean appVisible = false; // MainActivity: offen gleicht die App selbst ab
-    private static SyncJob running;
+    static SyncJob running;
 
     private static final String SHIM = "if (location.origin === 'https://localhost' && window === top) { const ok = v => Promise.resolve(v), no = () => ok({}), wait = {}; let n = 0;"
         + " window.hiutuHttp = (id, status, data) => { wait[id]({ status, data }); delete wait[id]; }; window.Capacitor = { isNativePlatform: () => true, Plugins: {"
         + " LocalNotifications: { checkPermissions: () => ok({ display: HiutuBg.granted() ? 'granted' : 'denied' }), requestPermissions: () => ok({ display: 'denied' }), getPending: () => ok({ notifications: [] }), cancel: no, schedule: no, createChannel: no, registerActionTypes: no, addListener: no },"
         + " CapacitorHttp: { get: x => new Promise(r => { wait[++n] = r; HiutuBg.get(n, x.url); }) },"
-        + " TaskAlarms: { schedule: x => { HiutuBg.schedule(JSON.stringify(x)); return ok({}); }, widget: x => { HiutuBg.widget(JSON.stringify(x)); return ok({}); }, takeQueue: () => ok({ actions: JSON.parse(HiutuBg.takeQueue()) }) } } }; }";
+        + " TaskAlarms: { schedule: x => { HiutuBg.schedule(JSON.stringify(x)); return ok({}); }, widget: x => { HiutuBg.widget(JSON.stringify(x)); return ok({}); }, takeQueue: () => ok({ actions: JSON.parse(HiutuBg.takeQueue()) }) },"
+        + " Teamup: { request: x => new Promise(r => { wait[++n] = v => r({ status: v.status, text: v.data }); HiutuBg.teamup(n, JSON.stringify(x)); }) } } }; }";
 
-    private final Handler main = new Handler(Looper.getMainLooper());
-    private JobParameters params;
+    final Handler main = new Handler(Looper.getMainLooper());
+    JobParameters params;
     private WebView web;
 
     static void ensure(Context c) {
@@ -59,13 +60,22 @@ public class SyncJob extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters p) {
-        if (appVisible) return false;
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return false;
-        params = p; running = this;
+        if (appVisible || BookJob.active) return false;
+        running = this;
+        return begin(p);
+    }
+
+    boolean begin(JobParameters p) {
+        params = p;
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) { finish("{\"res\":\"WebView zu alt\"}"); return false; }
         try { load(); } catch (Exception e) { finish("{\"res\":\"Start: " + e.getClass().getSimpleName() + "\"}"); return false; }
         main.postDelayed(() -> finish("{\"res\":\"Zeit abgelaufen\"}"), LIMIT_MS);
         return true;
     }
+    // Für BookJob: was zu tun ist (leer = Abgleich), das Ergebnis und was nach dem Ende kommt
+    String job() { return ""; }
+    void booked(String json) {}
+    void ended() {}
 
     @Override
     public boolean onStopJob(JobParameters p) { finish("{\"res\":\"von Android beendet: " + (android.os.Build.VERSION.SDK_INT >= 31 ? p.getStopReason() : 0) + "\"}"); return false; }
@@ -75,7 +85,7 @@ public class SyncJob extends JobService {
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
-        web.addJavascriptInterface(new Port(), "HiutuBg");
+        web.addJavascriptInterface(new Port(web), "HiutuBg");
         WebViewCompat.addDocumentStartJavaScript(web, SHIM, Collections.singleton("https://localhost"));
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(ConsoleMessage m) { android.util.Log.i("HiutuSync", m.message()); return true; }
@@ -101,18 +111,23 @@ public class SyncJob extends JobService {
         } catch (Exception e) { return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Collections.emptyMap(), new java.io.ByteArrayInputStream(new byte[0])); }
     }
 
-    private void finish(String json) {
+    void finish(String json) {
         if (Looper.myLooper() != Looper.getMainLooper()) { main.post(() -> finish(json)); return; }
         if (params == null) return;
-        JobParameters p = params; params = null; running = null;
+        JobParameters p = params; params = null; if (running == this) running = null;
         main.removeCallbacksAndMessages(null);
         android.util.Log.i("HiutuSync", json); // Ergebnis, nur im Logcat
         if (web != null) { web.destroy(); web = null; }
         jobFinished(p, false);
+        ended();
     }
 
     private class Port {
+        private final WebView own;
+        Port(WebView w) { own = w; }
         @JavascriptInterface public boolean granted() { return getSystemService(NotificationManager.class).areNotificationsEnabled(); }
+        @JavascriptInterface public String job() { return SyncJob.this.job(); }
+        @JavascriptInterface public void booked(String json) { main.post(() -> SyncJob.this.booked(json)); }
         @JavascriptInterface public String takeQueue() { return TaskAlarms.takeQueue(SyncJob.this).toString(); }
         @JavascriptInterface public void schedule(String json) {
             if (params == null) return; // schon beendet, die offene App plant selbst
@@ -139,9 +154,22 @@ public class SyncJob extends JobService {
                         }
                     } finally { c.disconnect(); }
                 } catch (Exception e) { status = 0; text = ""; }
-                String js = "hiutuHttp(" + id + "," + status + "," + JSONObject.quote(text).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")";
-                main.post(() -> { if (web != null) web.evaluateJavascript(js, null); });
+                answer(id, status, text);
             }).start();
+        }
+        // Anfrage an Teamup mit der Anmeldung aus der App (tubook.js): dieselbe wie TeamupPlugin.request
+        @JavascriptInterface public void teamup(int id, String json) {
+            new Thread(() -> {
+                try {
+                    JSONObject x = new JSONObject(json), h = x.optJSONObject("headers");
+                    TeamupPlugin.Answer a = TeamupPlugin.http(x.getString("path"), x.has("body") ? x.getString("body") : null, h == null ? new JSONObject() : h);
+                    answer(id, a.status, a.text);
+                } catch (Exception e) { answer(id, 0, ""); }
+            }).start();
+        }
+        private void answer(int id, int status, String text) {
+            String js = "hiutuHttp(" + id + "," + status + "," + JSONObject.quote(text).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")";
+            main.post(() -> { if (web == own) own.evaluateJavascript(js, null); }); // nie in die Seite des nächsten Auftrags (BookJob)
         }
         @JavascriptInterface public void done(String json) { finish(json); }
     }

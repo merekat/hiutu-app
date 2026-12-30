@@ -45,43 +45,50 @@ public class TeamupPlugin extends Plugin {
     public void request(PluginCall call) {
         String path = call.getString("path", ""), body = call.getString("body");
         JSObject headers = call.getObject("headers", new JSObject());
-        if (!path.startsWith("/p/") && !path.startsWith("/api/v2/")) { call.reject("Adresse"); return; }
-        new Thread(() -> {
-            JSObject out = new JSObject();
-            HttpURLConnection c = null;
-            int status = 0;
-            String text = "";
-            try {
-                CookieManager cm = CookieManager.getInstance();
-                c = (HttpURLConnection) new URL(HOST + path).openConnection();
-                c.setInstanceFollowRedirects(false);
-                c.setConnectTimeout(12000);
-                c.setReadTimeout(20000);
-                String cookie = cm.getCookie(HOST);
-                if (cookie != null) c.setRequestProperty("Cookie", cookie);
-                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36");
-                for (java.util.Iterator<String> k = headers.keys(); k.hasNext(); ) { String n = k.next(); c.setRequestProperty(n, headers.getString(n)); }
-                if (body != null) {
-                    byte[] b = body.getBytes(StandardCharsets.UTF_8);
-                    c.setRequestMethod("POST");
-                    c.setDoOutput(true);
-                    c.setFixedLengthStreamingMode(b.length); // verhindert, dass Android ein POST nach Verbindungsabbruch still wiederholt
-                    c.setRequestProperty("Content-Type", "application/json");
-                    c.getOutputStream().write(b);
-                }
-                int code = c.getResponseCode();
-                for (Map.Entry<String, List<String>> h : c.getHeaderFields().entrySet()) if ("Set-Cookie".equalsIgnoreCase(h.getKey())) for (String v : h.getValue()) cm.setCookie(HOST, v); // Teamup verlängert die Sitzung so
-                try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
-                    ByteArrayOutputStream buf = new ByteArrayOutputStream();
-                    byte[] x = new byte[16384];
-                    if (in != null) for (int n; (n = in.read(x)) > 0; ) buf.write(x, 0, n);
-                    text = buf.toString("UTF-8");
-                }
-                status = code;
-            } catch (Exception e) { status = 0; text = ""; }
-            finally { if (c != null) c.disconnect(); }
-            call.resolve(out.put("status", status).put("text", text));
-        }).start();
+        if (!allowed(path)) { call.reject("Adresse"); return; }
+        new Thread(() -> { Answer a = http(path, body, headers); call.resolve(new JSObject().put("status", a.status).put("text", a.text)); }).start();
+    }
+
+    static final class Answer { int status = 0; String text = ""; }
+    private static boolean allowed(String path) { return path.startsWith("/p/") || path.startsWith("/api/v2/"); }
+    // Auch für die Anmeldung aus der Benachrichtigung (SyncJob.Port.teamup); nicht im Hauptthread
+    static Answer http(String path, String body, org.json.JSONObject headers) {
+        Answer a = new Answer();
+        if (!allowed(path)) return a;
+        HttpURLConnection c = null;
+        int status = 0;
+        String text = "";
+        try {
+            CookieManager cm = CookieManager.getInstance();
+            c = (HttpURLConnection) new URL(HOST + path).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(12000);
+            c.setReadTimeout(20000);
+            String cookie = cm.getCookie(HOST);
+            if (cookie != null) c.setRequestProperty("Cookie", cookie);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36");
+            for (java.util.Iterator<String> k = headers.keys(); k.hasNext(); ) { String n = k.next(); c.setRequestProperty(n, headers.optString(n)); }
+            if (body != null) {
+                byte[] b = body.getBytes(StandardCharsets.UTF_8);
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setFixedLengthStreamingMode(b.length); // verhindert, dass Android ein POST nach Verbindungsabbruch still wiederholt
+                c.setRequestProperty("Content-Type", "application/json");
+                c.getOutputStream().write(b);
+            }
+            int code = c.getResponseCode();
+            for (Map.Entry<String, List<String>> h : c.getHeaderFields().entrySet()) if ("Set-Cookie".equalsIgnoreCase(h.getKey())) for (String v : h.getValue()) cm.setCookie(HOST, v); // Teamup verlängert die Sitzung so
+            try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] x = new byte[16384];
+                if (in != null) for (int n; (n = in.read(x)) > 0; ) buf.write(x, 0, n);
+                text = buf.toString("UTF-8");
+            }
+            status = code;
+        } catch (Exception e) { status = 0; text = ""; }
+        finally { if (c != null) c.disconnect(); }
+        a.status = status; a.text = text;
+        return a;
     }
 
     @PluginMethod

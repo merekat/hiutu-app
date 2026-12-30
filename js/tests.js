@@ -80,6 +80,7 @@ import { kept, serviceOn, serviceRivals, setService } from "services";
 import { atQuery, contactOf, whoKind, whoOf } from "contacts";
 import { addSub, cleanUrl, editUrl, loadSubs, provider, removeSub, storeIcal, subEntries, subInfo, subList, subName } from "abo";
 import { csvOut, icsOut, readCsv, readJson } from "transfer";
+import { bookJob } from "background";
 import { unbook, book, bookLogin, bookSignIn, bookSignOut, bookState, decide, parseSession } from "tubook";
 import { makeQuota, period } from "quota";
 import { classKind, FEED, feedUrl, loadClasses, parseIcs, patchFeed, setClassesDay, setFeed, teamupAppUrl } from "teamup";
@@ -669,6 +670,7 @@ function unitTests() {
         [{ call: "tel:01713920011" }, { mail: "mailto:tatjana@example.com" }, { route: "https://www.google.com/maps/dir/?api=1&destination=Musterweg%2012%2C%20Berlin" }, { call: "tel:0301234567" }]);
       eq("Java-Meldung: Task mit Person bekommt den Knopf", nativeItem({ task: "t1", act: "call", urls: { call: "tel:1" } }).acts, [{ k: "call", url: "tel:1" }]);
     }
+    eq("Java-Meldung: Teamup mit Direktanmeldung bucht ohne Link", (x => [x.acts, x.book])(nativeItem({ act: "signup", url: "u", cal: "Sport", ch: "teamup", book: { id: 7, kind: "crossfit" } }, hex)), [[{ k: "book", url: "u" }], { id: 7, kind: "crossfit" }]);
     eq("Java-Meldung: Ende wird mitgeschickt", nativeItem({ ch: "termine", end: 123 }, hex).end, 123);
     eq("Java-Meldung: Task mit Farbe nach Wichtigkeit", [nativeItem({ task: "t1", imp: true }).color, nativeItem({ task: "t2" }).color], [NOTIF_HEX.rose, NOTIF_HEX.grey]);
   }
@@ -1842,8 +1844,13 @@ async function uiTests() {
       if (mine().booked || mine().status !== "planned" || !box().querySelector("[data-book]") || !document.querySelector(".detail .dt-title").textContent.includes(T("unbestätigt"))) throw new Error("Stand nach dem Abmelden: " + JSON.stringify([mine().booked, mine().status, box()?.textContent, document.querySelector(".detail .dt-title")?.textContent]));
       onPost = () => { el = elig([], ["already_attending"]); return { status: 200, text: "{}" }; }; tap("[data-book]"); await sleep(80); if (!mine().booked || !box().querySelector("[data-leave]")) throw new Error("wieder angemeldet"); closeLayers();
       sent = []; onPost = () => ({ status: 0, text: "" }); const u = await unbook(c); if (u.why !== "unknown" || sent.length !== 1 || !mine().booked) throw new Error("Abbruch beim Abmelden");
+      // Knopf in der Benachrichtigung (background.js bookJob): bucht einmal, meldet das Ergebnis, sonst Begründung und Knopf zum Kurs
+      const tap2 = async id => { const r = await bookJob({ day: k, name: "Crossfit", body: "Mo", book: { id, kind: "crossfit" } }); return [r.title.split(" | ")[1], r.body, r.k || ""].join("/"); }, is = (got, ...want) => { if (got !== want.join("/")) throw new Error("Benachrichtigung: " + got); };
+      sent = []; el = elig(); onPost = () => { el = elig([], ["already_attending"]); return { status: 200, text: "{}" }; }; c = cls(); is(await tap2(c.id), T("Angemeldet"), "Mo", ""); is(await tap2(c.id), T("Angemeldet"), "Mo", ""); if (sent.length !== 1) throw new Error("Benachrichtigung sendet " + sent.length + "-mal");
+      patchFeed("e" + c.id, null); sent = []; el = elig([], ["event_full"]); is(await tap2(cls().id), T("Nicht angemeldet"), T("Der Kurs ist inzwischen voll."), "inapp"); is(await tap2(-1), T("Nicht angemeldet"), T("Den Kurs gibt es nicht mehr."), "inapp"); if (sent.length) throw new Error("Benachrichtigung: trotzdem gesendet");
+      el = elig(); onPost = () => ({ status: 0, text: "" }); is(await tap2(cls().id), T("Anmeldung unklar"), T("Unklar, ob die Anmeldung geklappt hat."), "look"); if (sent.length !== 1) throw new Error("Benachrichtigung: unklar und noch einmal gesendet");
       user = false; if (await why() !== "link:login" || !bookLogin().lost) throw new Error("abgelaufen");
-    } finally { await bookSignOut().catch(() => {}); window.Capacitor = cap; setClassesDay(k, null); setFeed(feed0); ["teamupDirect", "teamupStudio", "teamupUrl"].forEach((x, i) => setSetting(x, keep[i])); restoreSnap(before); closeLayers(); }
+    } finally { await bookSignOut().catch(() => {}); window.Capacitor = cap; setClassesDay(k, null); localStorage.removeItem("teamup-ahead"); setFeed(feed0); ["teamupDirect", "teamupStudio", "teamupUrl"].forEach((x, i) => setSetting(x, keep[i])); restoreSnap(before); closeLayers(); }
   });
   await step("Kein Kurs zur Uhrzeit: Tipp auf eine Kurszeit verschiebt und schließt die Details", async () => {
     const before = snap(), day = addDays(mondayOf(new Date()), 1), at = () => EXTRA.find(x => x.title === "Kurstest")?.start;

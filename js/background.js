@@ -4,7 +4,11 @@
 import { loadSubs } from "abo";
 import { dbStatus, dbWritten } from "db";
 import { planAlarms } from "notify";
-import { feedStatus, loadFeed } from "teamup";
+import { parseDay } from "core";
+import { T } from "i18n";
+import { classesOn, classLink, feedStatus, loadClasses, loadFeed } from "teamup";
+import { book } from "tubook";
+import { whyNot } from "wod";
 const BG = window.HiutuBg; // Brücke aus SyncJob.java, sonst nirgends vorhanden
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function run() {
@@ -21,4 +25,19 @@ async function run() {
   await dbWritten();
   return { ...out, res: "ok" };
 }
-if (BG) setTimeout(() => run().catch(e => ({ res: "Fehler", err: String(e?.message || e) })).then(r => BG.done(JSON.stringify(r))), 0);
+// „Anmelden“ in der Meldung „Plätze frei“ (BookJob.java): derselbe Ablauf wie in den Details. x: Eintrag aus notify.js (nativeItem) mit book { id, kind }; gibt die Meldung danach zurück
+export async function bookJob(x) {
+  const day = parseDay(x.day), list = () => classesOn(day, x.book.kind), say = (state, body, k) => ({ title: `${x.name} | ${state}`, body, ...(k && { k, url: classLink(x.book.id) }) });
+  await loadClasses([day]);
+  for (const end = Date.now() + 4000; !list() && Date.now() < end;) await wait(100); // der Abruf lief womöglich schon; nach Uhrzeit, weil Timer in der unsichtbaren Seite nur jede Sekunde laufen
+  const c = list()?.find(c => c.id === x.book.id), r = c ? await book(c) || { why: "login" } : { why: list() ? "gone" : "net" };
+  if (r.state === "ok") return say(T("Angemeldet"), x.body);
+  return r.why === "unknown" ? say(T("Anmeldung unklar"), whyNot(r.why), "look") : say(T("Nicht angemeldet"), whyNot(r.why), "inapp");
+}
+async function runBook(x) {
+  BG.booked(JSON.stringify(await bookJob(x)));
+  await wait(1500); await Promise.race([dbWritten(), wait(8000)]); // die Anmeldung bestätigt den eigenen Termin: noch speichern und abgleichen
+  return { res: "Anmeldung" };
+}
+const job = BG?.job?.() || "";
+if (BG) setTimeout(() => (job ? runBook(JSON.parse(job)) : run()).catch(e => ({ res: "Fehler", err: String(e?.message || e) })).then(r => BG.done(JSON.stringify(r))), 0);

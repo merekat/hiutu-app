@@ -46,7 +46,8 @@ import {
   TASKS,
   closeLayers,
   layerCount,
-  longPart
+  longPart,
+  sameDay
 } from "core";
 import { doneSubs, nestTask, readNote, subCount, subRows, toggleSub, writeNote } from "subtasks";
 import { cutTime, detailOpen, leadText, openDetail, sameEntries, taskEvent } from "detail";
@@ -54,6 +55,9 @@ import { wheelHTML } from "wheel";
 import { bandsOf, dayHTML, openPlanMonth } from "planmonth";
 import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, signedUp, takeActions } from "notify";
 import { dnd, fingerLift, resizeGrip, nearestCol, moveEvent, moveTask, nightMove } from "dnd";
+import { cardHeight, monthTiles } from "desktop";
+import { desk } from "dom";
+import { helpGroups } from "help";
 import { agendaDay, agSuggestions, nestParents, tp } from "agenda";
 import { freeSlots } from "panels";
 import { icalEntries, noEmoji, parseIcal } from "ical";
@@ -1949,16 +1953,53 @@ async function uiTests() {
   await step("Erledigt-Archiv schließen", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
 }
 
+// Desktop-Ansicht (js/desktop.js): eigener Durchlauf in breitem Fenster, ?test=desktop (test/run.ps1)
+async function desktopTests() {
+  const step = async (name, fn) => { const n = window.__testErr.length; try { await fn(); } catch (e) { window.__testErr.push(e.message); } await sleep(200); check("Desktop: " + name, window.__testErr.length === n, window.__testErr.slice(n).join(" | ")); };
+  const need = (ok, msg) => { if (!ok) throw new Error(msg); }, $ = s => document.querySelector("#view " + s), all = s => [...document.querySelectorAll("#view " + s)];
+  const key = (k, o) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...o })), hit = el => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  const mouse = (t, el, x, y) => el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerType: "mouse", pointerId: 1, isPrimary: true, button: t === "pointermove" ? -1 : 0, buttons: t === "pointerup" ? 0 : 1, clientX: x, clientY: y }));
+  const mid = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const drag = async (el, to) => { const [x, y] = mid(el), [X, Y] = to; mouse("pointerdown", el, x, y); for (let i = 1; i <= 6; i++) { mouse("pointermove", document.elementFromPoint(x + (X - x) * i / 6, y + (Y - y) * i / 6) || document.body, x + (X - x) * i / 6, y + (Y - y) * i / 6); await sleep(30); } mouse("pointerup", document.elementFromPoint(X, Y) || document.body, X, Y); await sleep(500); };
+  await step("drei Spalten statt Reitern", () => { show("week", 0, true); need(desk() && $(".dk-a .a-list") && $(".dk-p .g-body") && $(".dk-t .imp-box"), "Spalte fehlt"); need(getComputedStyle(document.querySelector(".top")).display === "none", "Reiter sichtbar"); need(document.documentElement.scrollWidth <= innerWidth, "Seite breiter als das Fenster"); });
+  await step("Agenda und Tasks beginnen auf Höhe des Rasters", () => { const y = [".dk-p .g-body", ".dk-t .imp-box"].map(s => $(s).getBoundingClientRect().top); need(Math.abs(y[0] - y[1]) < 1.5, y.join(" / ")); });
+  eq("Desktop: Kartenhöhe nach Dauer", [5, 15, 60, 600].map(cardHeight), [32, 32, 62, 150]);
+  { const at = (start, end, title = "Test") => ({ start, end, title, calendar: calOrder()[0], day: new Date(2030, 0, 7) }), now = new Date(2029, 0, 1), t = l => monthTiles(l, 150, now);
+    eq("Desktop: Monat, Gleichzeitiges steht nebeneinander", t([at("09:00", "12:00", "A"), at("09:00", "12:00", "B")]).list.map(u => u.col), [0, 1]);
+    eq("Desktop: Monat, kurze gleiche Termine hintereinander sind ein Feld", t([at("10:00", "10:20"), at("10:20", "10:40"), at("10:40", "11:00")]).list.map(u => u.n), [3]);
+    const many = Array.from({ length: 60 }, (_, i) => at("09:00", "20:00", "X" + i)), r = t(many); check("Desktop: Monat, Überzähliges wird gezählt, nichts ragt hinaus", r.list.length + r.rest === 60 && r.rest > 0 && r.list.every(u => u.col < 4 && u.y + u.h <= 150.01)); }
+  await step("Blättern: Pfeile und Tasten, heute", () => { setWeekOffset(0); show("week", 0, true); hit($('[data-pweek="1"]')); need(weekOffset === 1, "Pfeil: " + weekOffset); key(dirX > 0 ? "ArrowRight" : "ArrowLeft"); need(weekOffset === 2, "Taste: " + weekOffset); key("t"); need(weekOffset === 0, "heute: " + weekOffset); });
+  await step("Tag im Plan wählt den Tag der Agenda", async () => { const i = all(".dk-p .g-head").findIndex(h => !h.classList.contains("is-today")); hit(all(".dk-p .g-head")[i]); await sleep(50); need(sameDay(agendaDay(), addDays(mondayOf(new Date()), i)), "falscher Tag"); need(all(".dk-p .g-head")[i].classList.contains("is-shown"), "nicht markiert"); key("t"); need(sameDay(agendaDay(), new Date()), "nicht zurück"); });
+  await step("Monat: öffnen, blättern, bleibt beim Neuzeichnen, zurück", async () => {
+    hit($('[data-mode="m"]')); await sleep(400); need(planMonth && $(".pm-day") && $(".pm-ev"), "kein Monat"); const m = planMonth.first.getMonth(); show("future", 0, true); await sleep(50); need(planMonth, "Neuzeichnen der Tasks schließt den Monat");
+    need(all(".pm-ev").every(e => e.offsetWidth <= e.parentElement.offsetWidth / 3.5), "Feld zu breit"); hit($('[data-pweek="1"]')); await sleep(400); need(planMonth.first.getMonth() === (m + 1) % 12, "blättert nicht"); key("w"); await sleep(400); need(!planMonth && $(".g-body"), "nicht zurück"); key("t"); });
+  await step("Erledigt: Spalte je Liste, einzeln scrollbar, zurückholen", async () => {
+    const n0 = TASKS.length, L = TASK_LISTS[0]; for (let i = 0; i < 40; i++) TASKS.push({ id: "dk" + i, title: "Probe " + i, list: L, done: true, doneAt: Date.now() });
+    try { hit($("[data-tdone]")); await sleep(400); need(all(".dk-col").length === TASK_LISTS.length, "Spalten"); const u = $(".dk-col ul"); need(u.scrollHeight > u.clientHeight + 100, "scrollt nicht einzeln"); hit($('[data-undone="dk5"]')); await sleep(500); need(!TASKS.find(t => t.id === "dk5").done, "nicht zurückgeholt"); key("e"); await sleep(400); need($(".g-body") && !$(".dk-done"), "schließt nicht"); }
+    finally { TASKS.splice(n0); saveTasks(); show("week", 0, true); } });
+  await step("Details neben dem Eintrag", async () => { const el = all(".dk-p .g-event[data-ev]:not(.is-reminder)")[0], r = el.getBoundingClientRect(); el.click(); await sleep(400); const d = document.querySelector(".sheet.detail"), b = d.getBoundingClientRect(); need(detailOpen && d.classList.contains("dk-pop"), "nicht am Eintrag"); need(b.left >= r.right || b.right <= r.left, "verdeckt den Eintrag"); need(b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight, "ragt hinaus"); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(400); need(!detailOpen, "bleibt offen"); });
+  await step("Task aus der Liste in Plan und Agenda ziehen", async () => {
+    const before = snap(), st = localStorage.getItem("box-open"), L = TASK_LISTS[0]; TASKS.unshift({ id: "dkzug", title: "Zugprobe", list: L }); localStorage.setItem("box-open", JSON.stringify({ [L]: true }));
+    try {
+      show("week", 0, true); const row = () => $('.dk-t .imp-row[data-id="dkzug"]'), t = () => TASKS.find(x => x.id === "dkzug"); need(row(), "Zeile fehlt");
+      await drag(row(), mid($(".dk-p .g-body"))); need(t().due && t().time, "nicht im Plan: " + JSON.stringify(t())); need(!document.querySelector(".dk-proxy"), "Stellvertreter bleibt liegen");
+      Object.assign(t(), { due: undefined, time: undefined, planned: false }); show("week", 0, true); await drag(row(), mid($(".dk-a"))); need(t().due === isoDay(agendaDay()) && !t().time, "nicht in der Agenda: " + JSON.stringify(t()));
+    } finally { restoreSnap(before); if (st == null) localStorage.removeItem("box-open"); else localStorage.setItem("box-open", st); show("week", 0, true); } });
+  await step("Navigation und Tastenübersicht", async () => { click("#bar-set"); await sleep(400); need(settingsOpen, "Einstellungen zu"); closeSettings(); await sleep(400); const h = helpGroups().map(g => g[0]); need(h.includes(T("Drei Spalten")) && !h.includes(T("Überall")), h.join()); });
+}
+
 (async () => {
   const saved = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); saved[k] = localStorage.getItem(k); }
   await sleep(600);
   seedTestData(); // die App startet leer: Testdaten laden
-  try { unitTests(); } catch (e) { check("Unit-Tests liefen durch", false, e.stack || e.message); }
-  try {
+  const DESK = /[?&]test=desktop\b/.test(location.search);
+  if (DESK) try { await desktopTests(); } catch (e) { check("Desktop-Tests liefen durch", false, e.stack || e.message); }
+  else try { unitTests(); } catch (e) { check("Unit-Tests liefen durch", false, e.stack || e.message); }
+  if (!DESK) try {
     await loadAllIcons();
     check("alle Icons: deutsch und englisch findbar, auch außerhalb der Auswahl", searchIcons("traktor").includes("fa:tractor") && searchIcons("tractor").includes("fa:tractor") && iconHTML("fa:tractor").includes("<svg"));
   } catch (e) { check("alle Icons laden", false, e.stack || e.message); }
-  try { await uiTests(); } catch (e) { check("UI-Tests liefen durch", false, e.stack || e.message); }
+  if (!DESK) try { await uiTests(); } catch (e) { check("UI-Tests liefen durch", false, e.stack || e.message); }
   check("keine Fehler beim Laden und Bedienen", window.__testErr.length === 0, window.__testErr.join(" | "));
   localStorage.clear(); for (const [k, v] of Object.entries(saved)) localStorage.setItem(k, v); // Speicherstand wie vorher
   const bad = results.filter(r => !r.ok);

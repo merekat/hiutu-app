@@ -20,7 +20,7 @@ import {
   lateBeyond,
   suppressClickUntil
 } from "dnd";
-import { $view } from "dom";
+import { $view, desk } from "dom";
 import { dirX, hebTag, T, tr } from "i18n";
 import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
@@ -258,7 +258,7 @@ export function agendaHTML(now) {
       <div class="a-strip-clip"><div class="a-strip-track">${agendaStrip(addDays(mon, -7), now, weekOff(-1))}${agendaStrip(mon, now, agendaOffset)}${agendaStrip(addDays(mon, 7), now, weekOff(1))}</div></div>
     </div>
     ${chips ? `<div class="a-row">${chips}</div>` : ""}
-    ${agGrid ? `<div class="a-grid">${agendaPlanHTML(day, now, {}, 28 / Math.max(200, innerHeight - 280) * SPAN)}</div>${dayTasks ? `<div class="a-grid-tasks">${dayTasks}</div>` : ""}` : `<div class="a-scroll"><div class="a-list">${parts.join("")}${dayTasks ? `<div class="a-undated">${dayTasks}</div>` : ""}</div></div>`}
+    ${agGrid && !desk() ? `<div class="a-grid">${agendaPlanHTML(day, now, {}, 28 / Math.max(200, innerHeight - 280) * SPAN)}</div>${dayTasks ? `<div class="a-grid-tasks">${dayTasks}</div>` : ""}` : `<div class="a-scroll"><div class="a-list">${parts.join("")}${dayTasks ? `<div class="a-undated">${dayTasks}</div>` : ""}</div></div>`}
   </div>`;
 }
 

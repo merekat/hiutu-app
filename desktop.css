@@ -1,0 +1,70 @@
+/* Desktop-Ansicht (js/desktop.js): Agenda, Plan und Tasks nebeneinander, Navigation als Spalte am Rand. Gilt nur mit der Klasse is-desk am <html> (ab 1280 px Breite mit Maus oder Trackpad); darunter bleibt style.css unberührt.
+   Größen der Spalten: --dk-r Navigation, --dk-a Agenda, --dk-t Tasks, --dk-l alles vor dem Plan, --dk-mid Plan */
+#bar-set { display: none; } /* Einstellungen in der Leiste: nur hier, am Handy liegen sie in der Suche */
+[dir="rtl"] [data-aday] svg { transform: scaleX(-1); }
+.is-desk { --dk-side: color-mix(in srgb, var(--seg-track) 55%, var(--bg)); --dk-r: 76px; --dk-a: clamp(300px, 23vw, 390px); --dk-t: clamp(290px, 22vw, 380px); --dk-l: calc(var(--dk-r) + var(--dk-a)); --dk-mid: calc(100vw - var(--dk-l) - var(--dk-t)); }
+.is-desk .top { display: none; }
+.is-desk main { max-width: none; margin: 0; padding: 0; overflow: visible; }
+.dk-g { height: 100%; display: grid; grid-template-columns: var(--dk-r) var(--dk-a) minmax(0, 1fr) var(--dk-t); } .dk-g::before { content: ""; height: 100vh; background: var(--dk-side); }
+.dk-c { min-width: 0; min-height: 0; display: flex; flex-direction: column; } .dk-b { flex: 1; min-height: 0; }
+/* Agenda und Tasks: getönte Flächen bis zum Fensterrand, der Plan steht frei dazwischen */
+.dk-a, .dk-t { height: 100vh; padding: 28px 24px 0; background: var(--dk-side); } .is-desk :is(.dk-a, .dk-t) { padding-inline: 20px; } .is-desk .dk-p { padding-inline: 34px 30px; }
+.dk-p { padding-block: 28px 24px; }
+.dk-h { flex: none; margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.02em; line-height: 30px; color: var(--fg); } .dk-h small { margin-inline-start: 7px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.dk-w, .dk-d { flex: none; display: flex; align-items: center; min-height: 30px; margin-bottom: 8px; } .dk-w .dk-h, .dk-d > span { flex: 1; min-width: 0; } .dk-d { align-items: flex-start; margin-bottom: 12px; }
+.dk-d > b { display: none; } .dk-d > span { font-size: 22px; font-weight: 600; letter-spacing: -.02em; line-height: 30px; color: var(--fg); } .dk-d small { display: block; font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 18px; color: var(--muted); }
+:is(.dk-w, .dk-d) button { height: 30px; min-width: 30px; padding: 0 6px; border-radius: 10px; display: grid; place-items: center; font-size: 13px; font-weight: 500; color: var(--seg-text); } :is(.dk-w, .dk-d) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dk-d button.is-active { background: var(--seg-active); color: #fff; } .dk-d [data-agsug] { margin-inline-end: 4px; }
+.is-desk .sheet.is-overbar { top: 0; bottom: 0; height: fit-content; margin-block: auto; max-height: calc(100% - 48px); } /* Erledigt: mittig wie die Details statt über der Leiste, die es hier nicht mehr gibt */
+.is-desk .month-handle { visibility: hidden; } .dk-a .a-head { display: none; } /* Datumsauswahl und Wochenzeile: ersetzt durch Blättern bzw. die Tage im Plan */
+.is-desk .g-head { cursor: pointer; } .is-desk .g-head.is-shown:not(.is-today) { align-self: start; border-radius: 16px; background: var(--seg-track); }
+.dk-a .dk-b, .dk-t .dk-b { overflow-y: auto; scrollbar-width: none; margin-inline: -6px; padding: 5px 6px 28px; } .dk-t .dk-b { padding-top: 0; }
+.is-desk .dk-t .tasks { height: auto; display: block; overflow: visible; margin: 0; padding: 0; } .is-desk .dk-t .imp-box { max-height: none !important; background: var(--sheet) !important; box-shadow: none !important; } .is-desk .dk-t .imp-box > .imp-body > div { -webkit-mask-image: none !important; mask-image: none !important; }
+/* Erster Eintrag der Agenda und erste Liste beginnen auf Höhe des Rasters im Plan (level() misst) */
+.dk-a .dk-b { margin-top: var(--dk-ay, 0px); } .dk-t .dk-b { margin-top: var(--dk-ty, 0px); }
+/* Ablage (Tasks oder Vorlagen einplanen) nur unter dem Plan */
+.is-desk body::before { inset-inline: var(--dk-l) var(--dk-t); height: var(--row-h); } .is-desk .tray { width: auto; margin-block: 0; margin-inline: calc(var(--dk-l) + 20px) calc(var(--dk-t) + 20px); overflow: hidden; }
+
+/* ---------- Navigation: die Leiste selbst (.bar) steht anderswo, Plus mit Spracheingabe bleibt derselbe Knopf ---------- */
+.is-desk .bar { position: fixed; width: auto; max-width: none; margin: 0; padding: 0; gap: 6px; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; } .is-desk .bar::after { display: none; }
+.is-desk .bar .bar-btn { display: grid !important; flex: none; width: 44px; height: 44px; } .is-desk .bar :is(#bar-stale, #bar-aggrid, #bar-agtasks, #bar-done) { display: none !important; }
+.is-desk .bar .bar-add { position: relative; inset: auto; flex: none; width: 56px; height: 56px; }
+/* Spalte am linken Rand, Plus genau in der Mitte, darüber Suche und Vorlagen, darunter Einplanen und Einstellungen */
+.is-desk .bar { inset-block: 0; inset-inline: 0 auto; width: 76px; border-radius: 0 !important; flex-direction: column; justify-content: center; gap: 10px; } .is-desk .bar-add { order: 3 !important; margin-block: 10px; } .is-desk #bar-search { order: 1 !important; } .is-desk #bar-plan { order: 4 !important; } .is-desk #bar-tpl { order: 2 !important; } .is-desk #bar-set { order: 5; } .is-desk .bar-btn.is-active { background: var(--seg-track); }
+
+/* ---------- Agenda ---------- */
+/* Für alle: kein Verlauf oben, Höhe nach Dauer (tall() im Modul), Ganztägiges und Tasks ohne Uhrzeit wie in der App, Tasks weiß */
+.dk-a .agenda { height: 100%; } .dk-a .dk-b { margin-inline: 0; padding: 0; overflow: visible; } .dk-a .a-scroll { --bg: var(--dk-side); --page: var(--dk-side); -webkit-mask-image: none; mask-image: none; } .dk-a .a-list { padding: 6px 0 40px; } .dk-a .a-row { padding: 0 0 8px; }
+.dk-a .a-card:not(.is-task):not(.is-planned), .dk-a .a-chip:not(.is-task) { background: color-mix(in srgb, var(--cdot, var(--c)) 14%, var(--c)) !important; box-shadow: none; } .is-desk .dk-a .a-item.is-parent .a-card:not(.is-task):not(.is-planned) { box-shadow: none; } .dk-a .a-card.is-planned { background: color-mix(in srgb, var(--sheet) 60%, transparent) !important; }
+.dk-a :is(.a-card, .a-chip).is-task:not(.is-imp) { background: var(--sheet) !important; color: var(--fg) !important; } .dk-a .is-task:not(.is-imp) .a-check { border-color: var(--muted) !important; } .dk-a .is-task:not(.is-imp) .a-check svg { stroke: var(--fg); }
+/* Karten wie am Handy, direkt auf der blauen Fläche */
+.dk-a .a-card:not(.is-task) { min-height: var(--h, 40px); padding-block: 0; } .dk-a .a-card:not(.is-task) .a-txt b { line-height: 1.25; } .dk-a .a-card:not(.is-task) .a-tag { line-height: 1.1; } .dk-a .a-item.is-live:not(.is-parent) .a-card:not(.is-task) { box-shadow: inset 0 0 0 2px var(--seg-active); }
+.dk-a .a-linkchip { gap: 0; padding: 4px 9px; font-size: 0 !important; } .dk-a .a-linkchip * { font-size: 0 !important; } .dk-a .a-linkchip svg { width: 15px; height: 15px; } /* Link nur als Symbol, damit der Titel Platz hat */
+/* Ab 45 min stehen Titel, Uhrzeit und Abzweig der Klammer oben statt in der Mitte */
+.dk-a .a-item.is-tall { align-items: flex-start; } .dk-a .is-tall > .a-time { padding-top: 9px; } .dk-a .is-tall > .a-card { align-items: flex-start; padding-top: 9px; } .dk-a .is-tall .a-ico { height: 19px; } .dk-a .is-tall .a-linkchip { margin-top: -3px; }
+.dk-a .is-tall > .a-link.is-mid::after { top: 17px; } .dk-a .is-tall:not(.a-endrow) > .a-link.is-end { bottom: calc(100% - 19px); }
+
+/* ---------- Ziehen über die Spalten: Ziel ist der Plan, im Monat ein Tag, für Tasks auch die Agenda (an diesem Tag) ---------- */
+.dk-proxy:not(.g-ghost) { opacity: 0; pointer-events: none; } .dk-proxy.g-event { display: flex; flex-direction: row; align-items: center; gap: 7px; padding: 0 10px; font-size: 13px; color: var(--cfg, var(--fg)); } .dk-proxy.g-event .ico { display: block; position: static; } .dk-proxy.g-event .txt { flex: 1; font-size: 13px; }
+.is-desk .dk-src { opacity: .4; } .is-desk .dk-a.dk-over { box-shadow: inset 0 0 0 2px var(--seg-active); } .is-desk .pm-day.dk-over { background: color-mix(in srgb, var(--seg-active) 14%, transparent); box-shadow: inset 0 0 0 2px var(--seg-active); } .is-desk .dk-t .imp-row { cursor: grab; }
+/* ---------- Details am Termin statt in der Mitte, ohne Abdunkeln ---------- */
+.is-desk .dk-pop { inset: var(--dk-py) auto auto var(--dk-px) !important; width: 380px !important; max-width: none; max-height: calc(100vh - 32px); margin: 0 !important; translate: none !important; box-shadow: 0 0 0 1px var(--rim), 0 18px 50px rgba(40, 50, 90, .26); } .is-desk .dk-pop > .sh-grab { visibility: hidden; } .is-desk .dk-clear { background: none !important; pointer-events: none; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.is-desk .dk-open { outline: 2px solid var(--seg-active) !important; outline-offset: 1px; } .is-desk .imp-row { border-radius: 10px; } /* geöffneter Eintrag */
+/* ---------- Kopf des Plans: zwei gleich hohe Kapseln, Woche/Monat und Blättern ---------- */
+.dk-w .dk-cap { display: flex; align-items: center; gap: 6px; } .dk-w .dk-cap .dt-back { width: 34px; height: 34px; margin: 0; padding: 0; border-radius: 50%; color: var(--fg); background: var(--seg-track); } .dk-w .dk-cap .m-chip { height: 34px; padding: 0 14px; border-radius: 999px; font-weight: 600; color: var(--fg); background: var(--seg-track); } /* Bausteine der App: runder Pfeil wie im Detailfenster, „Heute“ wie die Monats-Chips */
+.dk-w .dk-seg { width: 164px; margin-block: 0; margin-inline: 0 10px; } .dk-w .dk-seg button { height: 28px; padding: 0; border-radius: 999px; } .dk-w .dk-seg .is-on { color: #fff; }
+
+.dk-p .pm-ttl { display: none; } .dk-p .pm { height: 100% !important; } .dk-p .pm-wd { font-size: 12.5px; }
+.dk-p .pm-ev { padding: 0; align-items: center; } .dk-p .pm-ev .pm-ic { font-size: 11.5px; } .dk-p .pm-ev.is-tk .pm-ic { font-size: 10px; } .dk-p .pm-more { inset-inline: auto 0; }
+/* ---------- Erledigt: statt des Plans eine Spalte je Liste; passen nicht alle nebeneinander, scrollt es seitlich ---------- */
+.dk-t .dk-w button.is-active { background: var(--seg-active); color: #fff; }
+.dk-done { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: minmax(136px, 1fr); gap: 10px; margin-inline: -12px; padding: 4px 12px 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; box-sizing: border-box; }
+.dk-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: 20px; background: var(--dk-side); } .dk-col h2 { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 13px 14px 9px; font-size: 14.5px; font-weight: 600; color: var(--fg); } .dk-col h2 i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c); } .dk-col h2 span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dk-col h2 small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.dk-col ul { flex: 1; min-height: 0; list-style: none; margin: 0; padding: 0 7px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; } .dk-col li.dk-when { padding: 9px 7px 5px; font-size: 11.5px; color: var(--muted); } .dk-col li.dk-when:first-child { padding-top: 0; } .dk-col p { margin: 0; padding: 0 14px; font-size: 12.5px; color: var(--muted); }
+.dk-it { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 5px; padding: 8px 9px; border-radius: 11px; background: var(--sheet); font-size: 13px; line-height: 17px; color: var(--fg); overflow: hidden; } .dk-it span { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; opacity: .8; }
+.dk-it button { flex: none; position: relative; width: 17px; height: 17px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--muted) 65%, var(--sheet)); color: var(--sheet); } .dk-it button svg { position: absolute; inset: 3px; display: block; width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+/* „Rückgängig“ unten in der Mitte des Plans statt über seinem Kopf */
+.is-desk .undo { top: auto !important; bottom: 26px !important; left: calc(var(--dk-l) + var(--dk-mid) / 2) !important; } [dir="rtl"].is-desk .undo { left: calc(var(--dk-t) + var(--dk-mid) / 2) !important; }
+/* ---------- Name und Taste beim Überfahren ---------- */
+.dk-tip { position: fixed; z-index: 70; display: flex; align-items: center; gap: 8px; padding-block: 6px; padding-inline: 11px 7px; border-radius: 10px; background: var(--fg); color: var(--sheet); font-size: 12.5px; font-weight: 500; white-space: nowrap; pointer-events: none; } .dk-tip[hidden] { display: none; } .dk-tip kbd { min-width: 20px; padding: 2px 5px; border-radius: 6px; background: color-mix(in srgb, var(--sheet) 22%, transparent); font: inherit; font-weight: 600; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .is-desk * { transition: none !important; } }

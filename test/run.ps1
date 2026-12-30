@@ -94,23 +94,34 @@ $profileDir = Join-Path $env:TEMP ("kalender-test-" + [guid]::NewGuid().ToString
 $server = Start-Process powershell -ArgumentList @("-NoProfile", "-File", "$root\serve.ps1", "-Port", $Port) -PassThru -WindowStyle Hidden
 try {
   Start-Sleep -Seconds 2
-  $outFile = Join-Path $env:TEMP ("kalender-test-" + [guid]::NewGuid().ToString("N") + ".html")
+  # Zwei Durchläufe gleichzeitig: schmal (alles außer der Desktop-Ansicht) und breit (js/desktop.js)
+  $runs = @(@{ name = "schmal"; size = "480,900"; query = "test" }, @{ name = "breit"; size = "1500,950"; query = "test=desktop" })
+  foreach ($r in $runs) { $r.file = Join-Path $env:TEMP ("kalender-test-" + [guid]::NewGuid().ToString("N") + ".html"); $r.done = $false }
   # Chrome bleibt im Headless-Betrieb gelegentlich stehen (nicht die App): nach 40 s beenden und neu versuchen, höchstens dreimal
   foreach ($try in 1..3) {
-    $run = Start-Process -FilePath $edge -ArgumentList @("--headless=new", "--disable-gpu", "--no-first-run", "--force-prefers-reduced-motion", "--user-data-dir=$profileDir-$try", "--window-size=480,900", "--virtual-time-budget=90000", "--dump-dom", "http://localhost:$Port/index.html?test") -RedirectStandardOutput $outFile -RedirectStandardError "$outFile.err" -PassThru -NoNewWindow
-    $null = $run.Handle
-    if ($run.WaitForExit(40000)) { break }
-    "Browser nach 40 s ohne Ergebnis (Versuch $try von 3)"
-    Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(chrome|msedge)\.exe$' -and $_.CommandLine -like "*$(Split-Path $profileDir -Leaf)-$try*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    Start-Sleep -Milliseconds 500
+    $open = @($runs | Where-Object { -not $_.done }); if (-not $open) { break }
+    foreach ($r in $open) {
+      $r.proc = Start-Process -FilePath $edge -ArgumentList @("--headless=new", "--disable-gpu", "--no-first-run", "--force-prefers-reduced-motion", "--user-data-dir=$profileDir-$($r.name)-$try", "--window-size=$($r.size)", "--virtual-time-budget=90000", "--dump-dom", "http://localhost:$Port/index.html?$($r.query)") -RedirectStandardOutput $r.file -RedirectStandardError "$($r.file).err" -PassThru -NoNewWindow
+      $null = $r.proc.Handle
+    }
+    $end = (Get-Date).AddSeconds(40)
+    foreach ($r in $open) {
+      if ($r.proc.WaitForExit([Math]::Max(1, [int]($end - (Get-Date)).TotalMilliseconds))) { $r.done = $true; continue }
+      "Browser ($($r.name)) nach 40 s ohne Ergebnis (Versuch $try von 3)"
+      Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(chrome|msedge)\.exe$' -and $_.CommandLine -like "*$(Split-Path $profileDir -Leaf)-$($r.name)-$try*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+      Start-Sleep -Milliseconds 500
+    }
   }
-  $dom = ""; foreach ($i in 1..40) { try { $dom = [IO.File]::ReadAllText($outFile, [Text.Encoding]::UTF8); break } catch { Start-Sleep -Milliseconds 250 } } # Chrome gibt die Datei erst kurz nach dem Beenden frei
-  Remove-Item $outFile, "$outFile.err" -ErrorAction SilentlyContinue
-  $m = [regex]::Match($dom, '<pre id="test-result" data-status="(\w+)"[^>]*>([\s\S]*?)</pre>')
-  if (-not $m.Success) { "Laufzeit: kein Ergebnis (App lädt nicht oder der Test hängt)"; $fail += "kein Laufzeitergebnis" }
-  else {
-    [System.Net.WebUtility]::HtmlDecode($m.Groups[2].Value)
-    if ($m.Groups[1].Value -ne "PASS") { $fail += "Laufzeittest" }
+  foreach ($r in $runs) {
+    $dom = ""; foreach ($i in 1..40) { try { $dom = [IO.File]::ReadAllText($r.file, [Text.Encoding]::UTF8); break } catch { Start-Sleep -Milliseconds 250 } } # Chrome gibt die Datei erst kurz nach dem Beenden frei
+    Remove-Item $r.file, "$($r.file).err" -ErrorAction SilentlyContinue
+    $m = [regex]::Match($dom, '<pre id="test-result" data-status="(\w+)"[^>]*>([\s\S]*?)</pre>')
+    "`nLaufzeit, $($r.name):"
+    if (-not $m.Success) { "kein Ergebnis (App lädt nicht oder der Test hängt)"; $fail += "kein Laufzeitergebnis ($($r.name))" }
+    else {
+      [System.Net.WebUtility]::HtmlDecode($m.Groups[2].Value)
+      if ($m.Groups[1].Value -ne "PASS") { $fail += "Laufzeittest ($($r.name))" }
+    }
   }
 } finally {
   Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue

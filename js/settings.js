@@ -44,7 +44,7 @@ import {
 } from "core";
 import { tabs } from "dom";
 import { listName, TASK_COLORS, TASK_LISTS } from "tasks";
-import { HELP } from "help";
+import { helpGroups } from "help";
 import { detailOpen } from "detail";
 import { panelOpen } from "panels";
 import { searchOpen } from "search";
@@ -407,7 +407,7 @@ const PAGES = {
       <p class="st-sec">${T("Symbol-Zuordnungen")}</p>${PAGES.icons()}`;
   },
   keys() {
-    return HELP.map(([h, rows], i) => `<p class="st-sec${i ? "" : " st-sec-first"}">${h}</p><div class="st-list">${rows.map(([k, t]) => `<div class="st-key"><span class="st-kbd">${k.split(" ").map(x => `<kbd>${x}</kbd>`).join("")}</span><span>${t}</span></div>`).join("")}</div>`).join("");
+    return helpGroups().map(([h, rows], i) => `<p class="st-sec${i ? "" : " st-sec-first"}">${h}</p><div class="st-list">${rows.map(([k, t]) => `<div class="st-key"><span class="st-kbd">${k.split(" ").map(x => `<kbd>${x}</kbd>`).join("")}</span><span>${t}</span></div>`).join("")}</div>`).join("");
   },
   tplEdit() {
     const t = editIdx === "new" ? { title: "", calendar: "Privat", dur: 60 } : loadTemplates()[editIdx] || {};

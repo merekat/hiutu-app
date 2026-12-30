@@ -17,7 +17,7 @@
     { let d = "pastell"; try { d = localStorage.getItem("design") || "pastell"; } catch {} document.documentElement.dataset.design = { original: "sonnenaufgang", klar: "koralle" }[d] || d; } /* Design (design.css, Standard "pastell"; frühere Namen: "original" = "sonnenaufgang", "klar" = "koralle"); dieselbe Regel steht in settings.js (applyDesign) */
     try { const o = JSON.parse(localStorage.getItem("cal-colors-v1") || "{}"); for (const [k, v] of Object.entries(o)) { const n = parseInt(v.slice(1), 16), l = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; document.documentElement.style.setProperty("--cal-" + k.toLowerCase(), v); document.documentElement.style.setProperty("--calfg-" + k.toLowerCase(), l < 0.45 ? "#fff" : "#2b0b3a"); } } catch {} /* eigene Kalenderfarben */
     if (window.HiutuOverlay || /[?&]overlay\b/.test(location.search)) document.documentElement.classList.add("is-overlay"); /* nur das Sprachfenster, durchsichtig über dem Startbildschirm (overlay.js) */
-    window.APP_V = Date.now(); ["style.css", "design.css"].forEach(f => document.write(`<link rel="stylesheet" href="${f}?v=${APP_V}">`));</script>
+    window.APP_V = Date.now(); ["style.css", "design.css", "desktop.css"].forEach(f => document.write(`<link rel="stylesheet" href="${f}?v=${APP_V}">`));</script>
 </head>
 <body>
   <header class="top">
@@ -54,6 +54,10 @@
     <button class="bar-btn" id="bar-done" aria-label="Erledigt: abgehakte Aufgaben ansehen und zurückholen">
       <svg viewBox="0 0 24 24"><path d="M4.5 8.5h15v9.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z"/><path d="M3.5 4.5h17v4h-17z"/><path d="M9.3 13.6l1.9 1.9 3.6-3.9"/></svg>
     </button>
+    <!-- nur in der Desktop-Ansicht (desktop.js) -->
+    <button class="bar-btn" id="bar-set" aria-label="Einstellungen">
+      <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
+    </button>
     <button class="bar-add" aria-label="Neuer Termin">
       <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
       <svg class="add-ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30"/></svg>
@@ -63,7 +67,7 @@
   <!-- ES-Module (js/*.js): jedes Modul steht in der Import-Map, damit alle Dateien bei jedem Aufruf mit frischer Versionsnummer geladen werden (kein veralteter Cache).
        Einstieg ist start; ein neues Modul braucht hier einen Eintrag und, falls es nur Ereignisse anmeldet, einen "import" in start.js. -->
   <script>
-    const MODULES = ["dom", "store", "en-settings", "en-sheet", "en-views", "en-help", "en-notify", "he", "i18n", "cals", "fa-icons", "fa-all", "icons", "templates", "services", "teamup", "quota", "tubook", "btwb", "ical", "abo", "debug", "holidays", "contacts", "core", "subtasks", "subedit", "voice", "db", "undo", "help", "views", "tasks", "shell", "task-gestures", "month", "planmonth", "wheel", "sheet", "dictate", "wod", "applinks", "detail", "dnd", "widget", "notify", "authform", "gate", "mailpage", "background", "overlay", "search", "panels", "agenda", "transfer", "icsin", "settings", "start"];
+    const MODULES = ["dom", "store", "en-settings", "en-sheet", "en-views", "en-help", "en-notify", "he", "i18n", "cals", "fa-icons", "fa-all", "icons", "templates", "services", "teamup", "quota", "tubook", "btwb", "ical", "abo", "debug", "holidays", "contacts", "core", "subtasks", "subedit", "voice", "db", "undo", "help", "views", "tasks", "shell", "task-gestures", "month", "planmonth", "wheel", "sheet", "dictate", "wod", "applinks", "detail", "dnd", "widget", "notify", "authform", "gate", "mailpage", "background", "overlay", "search", "panels", "agenda", "transfer", "icsin", "settings", "desktop", "start"];
     const TEST = /[?&]test\b/.test(location.search); // Selbsttest (js/tests.js) nur auf Anfrage
     const imports = Object.fromEntries([...MODULES, ...(TEST ? ["tests", "voice-corpus"] : [])].map(n => [n, `./js/${n}.js` + "?v=" + APP_V]));
     document.write(`<script type="importmap">${JSON.stringify({ imports })}<\/script><script type="module">import "start";${TEST ? ` import "tests";` : ""}<\/script>`);

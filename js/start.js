@@ -17,6 +17,7 @@ import { initGate } from "gate";
 import "icsin";
 import "applinks";
 import "dictate";
+import "desktop";
 import { CACHE, loadSubs, onSubs } from "abo";
 import { adoptFeed, isoDay, layerCount } from "core";
 import { dbStatus, initDb, ITEM_KEYS, onDb, onRemote } from "db";
@@ -25,7 +26,7 @@ import { monthOpen } from "month";
 import { panelOpen } from "panels";
 import { searchOpen } from "search";
 import { settingsOpen } from "settings";
-import { tabs } from "dom";
+import { desk, tabs } from "dom";
 import { sheetOpen } from "sheet";
 import { clockTick, show, trayOpen, VIEW_HASH } from "shell";
 import { getSetting, reloadStore, SYNC_KEYS } from "store";
@@ -45,7 +46,7 @@ const initial = Object.keys(VIEW_HASH).find(v => VIEW_HASH[v] === location.hash.
 const DEFAULT_VIEW = getSetting("startView", "today"); // Startseite (Einstellungen): today | week | future
 rolloverTasks(); // Aufgaben vom Vortag (oder länger) nachziehen, bevor etwas gezeichnet wird
 localizeStatic(); // feste Texte aus index.html in die gewählte Sprache
-if (!launched || !await launched) show(VIEWS[initial] ? initial : DEFAULT_VIEW);
+if (!launched || !await launched) show(desk() ? "week" : VIEWS[initial] ? initial : DEFAULT_VIEW);
 
 // Tageswechsel, während die App offen ist: einmal pro Minute prüfen und beim Zurückkehren in die App
 let lastDay = isoDay(new Date());

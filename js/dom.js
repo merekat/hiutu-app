@@ -4,3 +4,4 @@ export const $range = document.getElementById("range");
 export const $toggle = document.querySelector(".toggle");
 export const tabs = [...document.querySelectorAll(".toggle button")];
 export const $bar = document.querySelector(".bar");
+export const desk = () => document.documentElement.classList.contains("is-desk"); // Desktop-Ansicht: alle drei Seiten nebeneinander (desktop.js)

@@ -39,7 +39,7 @@ import {
 import { detailOpen, openDetail, taskEvent } from "detail";
 import { tp } from "agenda";
 import { dnd, fmtMin, lastDragEnd, markDragEnd, suppressClickUntil } from "dnd";
-import { $bar, $range, $toggle, $view, tabs } from "dom";
+import { $bar, $range, $toggle, $view, desk, tabs } from "dom";
 import { dirX, RTL, T, tr } from "i18n";
 import { iconFor, iconHTML, titleIcon } from "icons";
 import { closeMonth, monthOpen, shiftMonth } from "month";
@@ -337,7 +337,7 @@ export function showList(key) {
 export function show(name, slide = 0, keep = false) {
   if (name !== "today") leaveAgenda(); // Reiterwechsel beendet Vorschlagsmodus und Zeitraster der Agenda
   closeMonth(true);
-  if (name !== "week") { closeTray(); setPlanMonth(null); }
+  if (name !== "week") { closeTray(); if (!desk()) setPlanMonth(null); } // nebeneinander (desktop.js) bleibt der Monat stehen, wenn Agenda oder Tasks neu gezeichnet werden
   resetEvrefs();
   if (name === "today" && !slide && !keep) resetAgendaOffset(); // Agenda: Fokus ist immer heute (die Woche im Plan bleibt dagegen stehen)
   if (name === "future" && !keep) try { localStorage.setItem("box-open", JSON.stringify({ [META_LIST]: true })); } catch {} // zu Tasks gewechselt: immer nur "Wichtig" offen
@@ -374,7 +374,7 @@ export function show(name, slide = 0, keep = false) {
     const dx = (slide ? slide * 24 : next > prev ? 24 : -24) * dirX; // RTL: Folgeseite kommt von links
     if (name === "week" && slide) weekAnim(); // Wochenwechsel: gleiche Bewegung wie der Tagwechsel in der Agenda
     else if (name === "today" && slide && prev === next && agendaDayAnim(agOld)) { /* Tagwechsel in der Agenda: eigene Animation (agenda.js) */ }
-    else if (name !== "week" || prev !== next) $view.animate( // auch Plan gleitet beim Seitenwechsel ein
+    else if ((name !== "week" || prev !== next) && !desk()) $view.animate( // auch Plan gleitet beim Seitenwechsel ein
       [{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: "none" }],
       { duration: 320, easing: "cubic-bezier(.2, .8, .2, 1)" }
     );
@@ -386,7 +386,7 @@ export function show(name, slide = 0, keep = false) {
   }
   tabs.forEach(t => t.setAttribute("aria-selected", String(t.dataset.view === name)));
   const barBefore = new Set([...$bar.querySelectorAll(".bar-btn")].filter(b => b.offsetParent));
-  $bar.dataset.view = name; // die Leiste zeigt je Reiter andere Symbole (Platz 2 und 3)
+  $bar.dataset.view = desk() ? "week" : name; // die Leiste zeigt je Reiter andere Symbole (Platz 2 und 3)
   if (prev >= 0 && !inPlace && prev !== next && !reduced()) [...$bar.querySelectorAll(".bar-btn")].filter(b => b.offsetParent && !barBefore.has(b)).forEach((b, i) => // neu erscheinende Symbole blenden nacheinander ein
     b.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 240, delay: i * 50, easing: "cubic-bezier(.2, .8, .2, 1)", fill: "backwards" })); // sanft einblenden, kein Einfedern
   try { history.replaceState(null, "", "#" + VIEW_HASH[name]); } catch {}

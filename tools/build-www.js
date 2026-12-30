@@ -6,7 +6,7 @@ const root = path.join(__dirname, ".."), out = path.join(root, "www");
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out);
 const copy = (from, to = from) => fs.cpSync(path.join(root, from), path.join(out, to), { recursive: true });
-["js", "icons", "style.css", "design.css", "manifest.json", "sw.js"].forEach(f => copy(f));
+["js", "icons", "style.css", "design.css", "desktop.css", "manifest.json", "sw.js"].forEach(f => copy(f));
 copy("index.html");
 copy("alarmtest.html");
 console.log("www/ gebaut");

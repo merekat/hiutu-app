@@ -5,6 +5,7 @@ import { ALLDAY_CAL, calName, CAL_COLORS, CAL_ICONS } from "cals";
 import { addDays, esc, eventsForWeek, fmtDay, isWeekend, mins, mondayOf, ref, sameDay, startOfDay, longEnd, longPart } from "core";
 import { iconFor, iconHTML } from "icons";
 import { hebTag, LOCALE, T } from "i18n";
+import { planMonthHTML } from "planmonth";
 import { getSetting } from "store";
 import { tasksHTML } from "tasks";
 // ---------- Listenansicht (Seite 1 und 3) ----------
@@ -215,11 +216,15 @@ function ganttWeekHTML(monday, now, showNow) {
 
 // Verschiebung der Wochenansicht in Wochen (0 = aktuelle Woche, jede Woche beginnt am Montag)
 export let weekOffset = 0;
-export const setWeekOffset = n => { weekOffset = n; };
+export const setWeekOffset = n => { weekOffset = n; planMonth = null; }; // Sprung in eine Woche: der Monat ist zu
+// Plan als Monat (planmonth.js): { first: 1. des Monats, sel: gewählter Tag oder null, unfold } oder null = Woche
+export let planMonth = null;
+export const setPlanMonth = v => { planMonth = v; };
 
 export const VIEWS = {
   today: now => ({ range: "", wide: false, html: agendaHTML(now) }), // Agenda: js/agenda.js
   week: now => {
+    if (planMonth) return { range: "", wide: true, html: planMonthHTML(now) };
     const m = addDays(mondayOf(now), weekOffset * 7);
     return { range: "", wide: true, html: ganttWeekHTML(m, now, true) };
   },

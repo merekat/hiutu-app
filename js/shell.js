@@ -44,6 +44,7 @@ import { dirX, RTL, T, tr } from "i18n";
 import { iconFor, iconHTML, titleIcon } from "icons";
 import { closeMonth, monthOpen, shiftMonth } from "month";
 import { panelOpen } from "panels";
+import { closePlanMonth, openPlanMonth, shiftPlanMonth, syncPlanMonth } from "planmonth";
 import { searchOpen } from "search";
 import { settingsOpen } from "settings";
 import { reduced, sheetOpen, SPRING_TOGGLE } from "sheet";
@@ -65,7 +66,7 @@ import {
 } from "tasks";
 import { buildTemplates, TEMPLATES } from "templates";
 import { offerUndo } from "undo";
-import { labelParts, setWeekOffset, twoLines, VIEWS, weekHeadsHTML, weekOffset } from "views";
+import { labelParts, planMonth, setPlanMonth, setWeekOffset, twoLines, VIEWS, weekHeadsHTML, weekOffset } from "views";
 import { preloadView } from "wod";
 
 // Tasks: Die offene Liste wird höchstens so hoch, dass sie bis zum unteren Rand reicht und vom nächsten Kopf nur ein Streifen (PEEK) hervorlugt;
@@ -323,7 +324,7 @@ const shown = () => $view.firstElementChild && tabs.find(t => t.getAttribute("ar
 // Tipp auf ein Widget oder eine Meldung: Steht die Seite schon da (Agenda: heute), bleibt sie, wie sie ist, statt noch einmal hereinzugleiten
 // day: Plan in der Woche dieses Tages (Termin im Agenda-Widget)
 export function goTo(name, day) {
-  const off = day ? Math.round((mondayOf(day) - mondayOf(new Date())) / (7 * 864e5)) : weekOffset, moved = off !== weekOffset;
+  const off = day ? Math.round((mondayOf(day) - mondayOf(new Date())) / (7 * 864e5)) : weekOffset, moved = off !== weekOffset || !!planMonth;
   if (moved) setWeekOffset(off);
   if (shown() !== name || moved || (name === "today" && agendaOffset !== 0)) show(name);
 }
@@ -336,7 +337,7 @@ export function showList(key) {
 export function show(name, slide = 0, keep = false) {
   if (name !== "today") leaveAgenda(); // Reiterwechsel beendet Vorschlagsmodus und Zeitraster der Agenda
   closeMonth(true);
-  if (name !== "week") closeTray();
+  if (name !== "week") { closeTray(); setPlanMonth(null); }
   resetEvrefs();
   if (name === "today" && !slide && !keep) resetAgendaOffset(); // Agenda: Fokus ist immer heute (die Woche im Plan bleibt dagegen stehen)
   if (name === "future" && !keep) try { localStorage.setItem("box-open", JSON.stringify({ [META_LIST]: true })); } catch {} // zu Tasks gewechselt: immer nur "Wichtig" offen
@@ -345,6 +346,7 @@ export function show(name, slide = 0, keep = false) {
   const agOld = name === "today" && slide ? agendaDayCapture() : null; // Agenda, Tagwechsel: alter Inhalt und alte Lage der gewählten Pille
   const { range, html, wide } = VIEWS[name](new Date());
   $view.innerHTML = html;
+  syncPlanMonth(); // Plan als Monat: Tageskarte und Ebenen
   preloadView($view); // Workouts (BTWB) der sichtbaren Tage schon laden, nicht erst beim Öffnen der Details
   const agNew = $view.querySelector(".a-scroll");
   if (agNew) { // Agenda: Scrollstand behalten; sonst bei heute zur aktuellen Uhrzeit, sonst oben
@@ -394,6 +396,7 @@ export function show(name, slide = 0, keep = false) {
 tabs.forEach(t => t.addEventListener("click", () => {
   const onWeek = tabs.findIndex(x => x.getAttribute("aria-selected") === "true") === 1;
   if (t.dataset.view === "week" && onWeek && monthOpen) return closeMonth(); // Plan antippen bei offener Monatsansicht: sie fährt animiert zu (wie sie aufgeht), der Plan bleibt stehen
+  if (t.dataset.view === "week" && onWeek && planMonth) return closePlanMonth(); // Plan antippen im Monat: zurück zur Woche
   if (t.dataset.view === "week" && onWeek && weekOffset !== 0 && !monthOpen && !sheetOpen && !detailOpen) return slideHeads(0, () => { setWeekOffset(0); show("week"); }); // Plan nochmal antippen: zurück zu heute, Köpfe gleiten
   show(t.dataset.view);
 }));
@@ -402,6 +405,7 @@ tabs.forEach(t => t.addEventListener("click", () => {
 export function shiftWeek(d) {
   if (monthOpen || sheetOpen || detailOpen) return;
   if (tabs.findIndex(t => t.getAttribute("aria-selected") === "true") !== 1) return;
+  if (planMonth) return shiftPlanMonth(d);
   setWeekOffset(weekOffset + d);
   show("week", d);
 }
@@ -412,6 +416,7 @@ function jumpToToday() {
   const cur = tabs.findIndex(t => t.getAttribute("aria-selected") === "true"), onWeek = cur === 1;
   if (cur === 0) return agendaGo(0); // Agenda: zurück zu heute (statt in den Plan zu springen)
   if (!onWeek) return show("week");
+  if (planMonth) return shiftPlanMonth(0);
   if (weekOffset === 0) return;
   const dir = weekOffset > 0 ? -1 : 1;
   slideHeads(0, () => { setWeekOffset(0); show("week", dir); });
@@ -467,6 +472,7 @@ function openTray(mode) {
   }
   if (tabs.findIndex(t => t.getAttribute("aria-selected") === "true") !== 1) show("week");
   closeMonth(true);
+  if (planMonth) { setPlanMonth(null); show("week", 0, true); } // eingeplant wird in der Woche
   trayOpen = true; trayMode = mode;
   measureUnder();
   renderTray();
@@ -588,7 +594,7 @@ let sx, sy, onDates = false, canPull = false, fromEdge = false;
 const EDGE = .2; // Plan: Wischen, das in den äußeren 20 % links oder rechts beginnt, wechselt den Reiter, überall sonst die Woche (mit 15 % war der Bereich für die Woche zu groß, mit 25 % zu schmal)
 document.addEventListener("touchstart", e => {
   if (sheetOpen || detailOpen || searchOpen || panelOpen || settingsOpen) { sx = null; return; } // Geste gehört dem offenen Menü (auch wenn es beim Loslassen schon zu ist, z. B. Detail nach unten weggewischt: kein Sprung zu heute)
-  if (e.target.closest(".tray, .bar, .a-grid-tasks")) { sx = null; return; } // Ablage und Task-Reihe im Tagesplan scrollen selbst, Leiste wechselt keine Seiten
+  if (e.target.closest(".tray, .bar, .a-grid-tasks, .pm-card")) { sx = null; return; } // Ablage und Task-Reihe im Tagesplan scrollen selbst, Leiste wechselt keine Seiten
   sx = e.touches[0].clientX; sy = e.touches[0].clientY;
   fromEdge = sx < innerWidth * EDGE || sx > innerWidth * (1 - EDGE);
   canPull = scrollY <= 0 && $view.scrollTop <= 0 && !e.target.closest(".month-handle, .m-close, .g-event, .month");
@@ -610,7 +616,8 @@ document.addEventListener("touchend", e => {
     if (tabs[1].getAttribute("aria-selected") === "true" && !fromEdge) shiftWeek(dx * dirX < 0 ? 1 : -1); // Plan: Wischen in der Mitte wechselt die Woche
     else step(dx * dirX < 0 ? 1 : -1); // sonst (Agenda, Tasks, Rand im Plan): Wischen wechselt den Reiter (Tage wechseln nur über die Datumszeile)
   }
-  else if (canPull && tabs[1].getAttribute("aria-selected") === "true" && dy > 90 && dy > Math.abs(dx) * 1.5) jumpToToday(); // Ziehen nach unten am Anfang: nur im Plan zurück zu heute (in Agenda und Tasks passiert nichts)
+  else if (Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx) * 1.5 && tabs[1].getAttribute("aria-selected") === "true" && (planMonth ? dy > 0 : dy < 0)) { if (planMonth) closePlanMonth(); else openPlanMonth(); } // Plan: nach oben wischen = Monat, dort nach unten = Woche
+  else if (canPull && !planMonth && tabs[1].getAttribute("aria-selected") === "true" && dy > 90 && dy > Math.abs(dx) * 1.5) jumpToToday(); // Ziehen nach unten am Anfang: nur im Plan zurück zu heute (in Agenda und Tasks passiert nichts)
 }, { passive: true });
 
 // Tasks: Die Seite scrollt nie. Wischen (Touch) und Mausrad blättern von Liste zu Liste: nach unten die nächste (die offene klappt zu), nach oben die vorige.

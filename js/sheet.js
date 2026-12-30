@@ -30,6 +30,7 @@ import {
   uniqueIcons
 } from "icons";
 import { closeMonth } from "month";
+import { planMonth } from "views";
 import { panelOpen } from "panels";
 import { searchOpen } from "search";
 import { closeTray, show } from "shell";
@@ -1301,6 +1302,7 @@ export function newDaySheet(day, instant) {
 document.querySelector(".bar-add").addEventListener("click", () => {
   if (tabs.findIndex(x => x.getAttribute("aria-selected") === "true") === 2) { const st = boxState(); newTaskSheet([META_LIST, ...TASK_LISTS].find(k => k in st ? !!st[k] : k === META_LIST)); } // auf Tasks: neue Aufgabe in der offenen Box („Wichtig“: mit Stern; offen wie in tasks.js taskBox)
   else if (tabs[0].getAttribute("aria-selected") === "true") newDaySheet(agendaDay());
+  else if (planMonth?.sel) newDaySheet(planMonth.sel); // Plan als Monat: am gewählten Tag
   else openSheet(null, null);
 });
 document.addEventListener("keydown", e => {

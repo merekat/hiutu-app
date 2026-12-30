@@ -754,5 +754,7 @@ export default {
   "Er ist abgelaufen oder wurde schon benutzt. In Hiutu kannst du einen neuen anfordern.": "פג תוקפו או שכבר נעשה בו שימוש. אפשר לבקש קישור חדש ב-Hiutu.",
   "Neuen Link anfordern": "בקשת קישור חדש",
   "Hiutu öffnen": "פתיחת Hiutu",
+  "Woche öffnen": "פתיחת השבוע",
+  "Nichts geplant": "אין שום דבר מתוכנן",
   "Das hat nicht geklappt": "זה לא הצליח",
 };

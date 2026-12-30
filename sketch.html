@@ -2,76 +2,170 @@
 <html lang="de" data-design="pastell">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sketch</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="design.css">
 <style>
-/* Skizze: Seite, die sich nach dem Klick auf einen Link aus einer Hiutu-Mail öffnet (statt der Seite von Firebase). Erfundene Beispieldaten. Die Anmeldung davor ist gebaut (gate.js).
-   Frühere Skizzen stehen in der Git-Historie: Notizfeld mit Angabe und Knöpfe der Erinnerung „git show 3829a6e:sketch.html“, Kontingent beim Anmelden „git show 2966de4:sketch.html“, Leiste für Vorlagen und Tasks „git show 9fd16e0:sketch.html“, neues Eingabefenster „git show 1d366bb:sketch.html“, Monat im Plan „git show c6f009e:sketch.html“, Widgets „git show 6390931:sketch.html“ */
-html { height: auto; background: var(--bg); overflow: auto; }
-html body { display: flex; flex-direction: column; align-items: center; gap: 16px; height: auto; width: 100%; max-width: none; overflow: visible; padding: 14px 0 40px; }
-.bar-top { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.pg-sw { display: flex; padding: 3px; border-radius: 12px; background: var(--seg-track); }
-.pg-sw button { min-width: 40px; height: 40px; padding: 0 9px; white-space: nowrap; border-radius: 9px; font-size: 13px; font-weight: 500; color: var(--muted); }
-.pg-sw [aria-pressed="true"] { background: var(--seg-active); color: #fff; }
-.ph { position: relative; transform: translateZ(0); width: 390px; max-width: 100vw; height: 760px; overflow: hidden; border-radius: 28px; background: var(--bg); box-shadow: 0 0 0 1px var(--rim); }
-[data-d="d"] .ph { width: min(1100px, 96vw); }
-.is-off { background: color-mix(in srgb, var(--fg) 8%, var(--sheet)); color: var(--muted); }
-.ph main { position: absolute; inset: 0; max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
-.ph h1 { margin: 0; font-size: 25px; font-weight: 700; line-height: 1.2; color: var(--fg); } .ph .tx p { margin: 8px 0 0; font-size: 15px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
-.ph .sh-save { width: 100%; height: 48px; margin: 0; padding: 0; position: static; box-shadow: 0 8px 18px var(--warm-glow); }
-.brand { display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 17px; font-weight: 700; color: var(--fg); } .brand img { width: 32px; height: 32px; border-radius: 10px; }
-.ln { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-/* 1: Karte wie das Anmeldefenster auf leerem Grund, Logo darüber */
-.ph .v1 { align-items: center; justify-content: center; gap: 22px; padding: 20px; }
-.v1 .card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 18px; padding: 22px 20px; border-radius: 28px; background: var(--sheet); box-shadow: 0 0 0 1px var(--rim), 0 18px 44px rgba(40, 50, 90, .13); } .v1 .au-h { padding-top: 0; }
-/* 2: Kopf in der Akzentfarbe mit Zeichen und Titel, darunter das Blatt mit dem Knopf */
-.ph .v2 { background: var(--seg-active); } .v2 .top2 { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; color: #fff; }
-.v2 .top2 .ln { width: 76px; height: 76px; stroke-width: 1.5; } .ph .v2 h1 { font-size: 28px; color: #fff; } .ph .v2 .tx p { max-width: 300px; margin-inline: auto; color: rgba(255, 255, 255, .88); }
-.v2 .low { display: flex; flex-direction: column; gap: 18px; padding: 24px 20px 26px; border-radius: 28px 28px 0 0; background: var(--sheet); } .v2 .brand { font-size: 14px; } .v2 .brand img { width: 24px; height: 24px; border-radius: 7px; }
-[data-d="d"] .ph .v2 { inset: 50% auto auto 50%; width: 440px; transform: translate(-50%, -50%); border-radius: 28px; box-shadow: 0 24px 60px rgba(40, 50, 90, .2); } [data-d="d"] .v2 .top2 { padding-block: 44px 38px; }
-/* 3: Hiutu-Symbol groß mit kleinem Zeichen an der Ecke, Text links, Knopf unten am Daumen */
-.ph .v3 { gap: 26px; padding: 72px 24px 28px; } .v3 .sym { position: relative; width: 88px; height: 88px; } .v3 .sym img { width: 100%; height: 100%; border-radius: 26px; box-shadow: 0 12px 28px rgba(40, 50, 90, .16); }
-.v3 .sym span { position: absolute; inset-inline-end: -12px; bottom: -10px; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; border: 4px solid var(--bg); background: var(--seg-active); color: #fff; } .v3 .sym .off { background: var(--muted); } .v3 .sym .ln { width: 21px; height: 21px; stroke-width: 2.4; }
-.ph .v3 h1 { font-size: 32px; letter-spacing: -.01em; } .ph .v3 .tx p { font-size: 17px; } .v3 .sh-save { margin-top: auto !important; }
-[data-d="d"] .ph .v3 { inset: 50% auto auto 50%; width: 400px; transform: translate(-50%, -50%); padding: 20px; overflow: visible; } [data-d="d"] .v3 .sh-save { margin-top: 4px !important; }
+/* Skizze: Monatsansicht im Plan am Handy, mit den Icons der App (icons.js). Nach oben wischen = Monat, nach unten = Woche, seitlich = nächster Monat bzw. nächste Woche. Zeigt die Einträge aus dem Speicher dieses Browsers (Anmeldung in der App unter derselben Adresse); in der Datei steht nichts davon.
+   Woche und Monat sind dasselbe Raster: In der Woche hat eine Zeile die ganze Höhe, im Monat teilen sich alle Zeilen den Platz.
+   Frühere Skizzen stehen in der Git-Historie: Seite hinter den Mail-Links „git show 6bb360d:sketch.html“, Notizfeld mit Angabe und Knöpfe der Erinnerung „git show 3829a6e:sketch.html“, Kontingent beim Anmelden „git show 2966de4:sketch.html“, Leiste für Vorlagen und Tasks „git show 9fd16e0:sketch.html“, neues Eingabefenster „git show 1d366bb:sketch.html“, Monat im Plan „git show c6f009e:sketch.html“, Widgets „git show 6390931:sketch.html“ */
+html { background: var(--seg-track); } html body { display: block; width: 100%; max-width: 412px; height: 100dvh; max-height: 900px; margin: 0 auto; overflow: hidden; } body::before { display: none; }
+.ph { position: relative; transform: translateZ(0); height: 100%; overflow: hidden; background: var(--bg); display: flex; flex-direction: column; touch-action: none; user-select: none; -webkit-user-select: none; }
+.topline { flex: none; padding: calc(14px + env(safe-area-inset-top)) 20px 0; }
+/* Langer Termin mit Inhalt: Die Tagesspalte hat drei Unterspalten, er selbst steht in der ersten, was in ihm liegt, in der zweiten und dritten */
+.mo .ev.host { width: calc((100% - 2px) / 3) !important; }
+.cells { position: absolute; inset-inline: calc((100% + 1px) / 3) 0; } .cells i.c { position: absolute; display: flex; align-items: center; justify-content: center; gap: 1px; width: calc((100% - 1px) / 2); height: 13px; border-radius: 4px; background: var(--c); color: var(--cf); font-style: normal; } .cells i.c2 { inset-inline-end: 0; } .cells i.w { width: 100%; } .cells i.tk { height: 12px; } .cells i.no-bg { background: none; color: var(--muted); }
+.cells .ic { font-size: 9px; } .cells b { font-size: 9px; font-weight: 700; line-height: 13px; } .cells i.past { background: color-mix(in srgb, var(--c) 45%, var(--bg)); } .cells i.past > *, .cells i.plan > * { opacity: .5; }
+.fr { position: absolute; inset-inline: 0; display: flex; justify-content: center; } .fr .ic { font-size: 9px; color: var(--cf); opacity: .7; } /* Serie unter 30 Minuten außerhalb langer Termine: nur ein kleines Icon */
+.card li.sub { padding-inline-start: 36px; } .card li[hidden] { display: none; } .card .fold { display: flex; align-items: center; gap: 4px; padding: 0; } .fold svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .2s; } .fold[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ttl { flex: none; height: 0; overflow: hidden; opacity: 0; padding: 0 20px; transition: height .42s cubic-bezier(.2, .8, .2, 1), opacity .25s; } .ttl b { font-size: 20px; font-weight: 700; line-height: 44px; color: var(--fg); } .ttl span { margin-inline-start: 6px; font-size: 15px; color: var(--muted); } .is-m .ttl { height: 44px; opacity: 1; }
+.wd { flex: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: 5px; padding: 8px 8px 0; font-size: 11px; line-height: 14px; text-align: center; color: var(--muted); }
+.cal { flex: 1; min-height: 0; display: grid; padding: 0 8px 94px; /* endet über dem Plus-Knopf */ transition: grid-template-rows .42s cubic-bezier(.2, .8, .2, 1); }
+.wk { position: relative; min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 5px; } .is-m .wk { border-top: 1px solid var(--line); } .is-m .wk.first { border-top-color: transparent; }
+.no { grid-row: 1; justify-self: center; display: grid; place-items: center; width: 40px; height: 30px; margin: 2px 0 6px; border-radius: 12px; font-size: 17px; font-weight: 700; color: var(--ink); transition: font-size .3s, height .3s, margin .3s; } .no.we { color: var(--ink-we); } .no.out { opacity: .35; } .no.now { background: var(--ds-day-bg); color: #fff; }
+.is-m .no { width: 26px; height: 19px; margin: 3px 0 2px; font-size: 12px; font-weight: 600; border-radius: 8px; } .is-m .no.old { color: var(--muted); }
+svg { display: block; } .ic { flex: none; display: grid; place-items: center; font-style: normal; } .ic svg { width: 1em; height: 1em; }
+.band { grid-row: 2; align-self: start; margin-top: calc(var(--l, 0) * 17px); display: flex; align-items: center; gap: 3px; height: 15px; margin-bottom: 2px; padding: 0 4px; border-radius: 5px; font-size: 9.5px; font-weight: 600; white-space: nowrap; overflow: hidden; background: var(--c); color: var(--cf); } .band.empty { visibility: hidden; height: 0; margin: 0; } .band.out { opacity: .5; }
+/* Tagesspalte 8 bis 21 Uhr */
+.col { grid-row: 3; position: relative; isolation: isolate; min-height: 0; border-radius: 10px; } .ph:not(.is-m) .col.we { background: rgba(120, 125, 190, .06); } .is-m .col { margin-bottom: 4px; border-radius: 6px; } .out.col { opacity: .35; }
+.col::before { content: ""; position: absolute; inset: 0 -3px; background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px calc(100% / 13)); transition: opacity .25s; } .is-m .col::before { opacity: 0; }
+.mo, .wo { position: absolute; inset: 0; transition: opacity .3s; } .mo, .is-m .wo { opacity: 0; } .is-m .mo { opacity: 1; }
+.ev { position: absolute; border-radius: var(--ds-r-event); padding: 4px 4px; overflow: hidden; background: var(--c); color: var(--cf); font-size: 10px; font-weight: 600; line-height: 1.2; white-space: nowrap; } .ev .ic { width: max-content; margin-bottom: 2px; font-size: 13px; } .ev b { font-size: 10px; font-weight: 700; }
+.ev.tk, .ev.cl { display: flex; align-items: center; gap: 3px; padding-block: 0; } .ev:is(.tk, .cl) .ic { margin: 0; } .ev.nx { justify-content: center; padding: 0; } .ev.nx .tx { display: none; }
+.ev.over { background: var(--bg); } .ev.ring { box-shadow: 0 0 0 1.5px var(--bg); } /* wie im Plan (is-over, is-ringed), Rand schmaler; auch Task über Task */
+.ev.past { background: color-mix(in srgb, var(--c) 45%, var(--bg)); } .ev.past > * { opacity: .5; } .ev.plan { background: color-mix(in srgb, var(--c) 45%, var(--bg)); } .ev.plan > * { opacity: .45; } /* vergangen und offen: blass, aber deckend */
+.more { position: absolute; inset-inline: 0; font-size: 10px; font-weight: 600; line-height: 12px; text-align: center; color: var(--muted); }
+.now-l { position: absolute; inset-inline: -3px; height: 2px; background: var(--ds-now); z-index: 2; } .is-m .now-l { display: none; }
+/* Monat: jeder Eintrag als Icon auf seiner Uhrzeit, Tasks in derselben Form, ohne Titel */
+.mo .ev { display: flex; align-items: flex-start; justify-content: center; gap: 2px; padding: 2px 0 0; border-radius: 5px; } .mo .ev .ic { margin: 0; font-size: 12px; } .mo .ic + .tx { display: none; } .mo .ev.big { padding-top: 3px; } .wo .ev.sh:not(.tk) .tx { display: none; } .mo .ev.tk { align-items: center; padding: 0; border-radius: 4px; } .mo .ev.tk .ic { font-size: 9px; } /* Tasks flacher als Termine */ .mo .ev b { font-size: 9px; line-height: 12px; }
+/* angetippter Tag */
+.tap { grid-row: 1 / 4; z-index: 3; border-radius: 10px; } .is-m .tap.sel { box-shadow: inset 0 0 0 2px var(--seg-active); }
+.card { position: absolute; inset-inline: 10px; bottom: 82px; z-index: 10; padding: 14px 16px 12px; border-radius: 22px; background: var(--sheet); box-shadow: 0 0 0 1px var(--rim), 0 14px 40px rgba(40, 50, 90, .22); } .card[hidden] { display: none; }
+.card header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; } .card b { font-size: 15px; } .card button { min-height: 36px; padding: 0 4px; font-size: 14px; font-weight: 600; color: var(--seg-active); }
+.card ul { list-style: none; margin: 0; padding: 0; } .card li { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; color: var(--fg); } .card li .ic { width: 26px; height: 26px; border-radius: 8px; background: var(--c); color: var(--cf); font-size: 14px; } .card time { width: 86px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; } .card p { margin: 0; font-size: 14px; color: var(--muted); }
+.ph .bar { position: absolute; inset: auto 10px calc(10px + env(safe-area-inset-bottom)); width: auto; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .ph * { transition: none !important; } }
 </style>
+<script>{ let o = {}; try { document.documentElement.dataset.design = localStorage.getItem("design") || "pastell"; o = JSON.parse(localStorage.getItem("cal-colors-v1") || "{}"); } catch {} for (const [c, h] of Object.entries(o)) for (const v of ["cal", "caldot"]) document.documentElement.style.setProperty(`--${v}-${c.toLowerCase()}`, h); }
+{ const v = Date.now(); document.write(`<script type="importmap">${JSON.stringify({ imports: Object.fromEntries(["store", "en-settings", "en-sheet", "en-views", "en-help", "en-notify", "he", "i18n", "cals", "fa-icons", "fa-all", "icons", "templates", "services", "teamup", "ical", "abo", "holidays", "core"].map(n => [n, `./js/${n}.js?v=${v}`])) })}<\/script>`); }</script>
 </head>
 <body>
-<div class="bar-top"><div class="pg-sw" data-sw="v"><button data-x="1">1</button><button data-x="2">2</button><button data-x="3">3</button></div><div class="pg-sw" data-sw="s"><button data-x="ok">Bestätigt</button><button data-x="pw">Passwort</button><button data-x="done">Geändert</button><button data-x="err">Ungültig</button></div><div class="pg-sw" data-sw="d"><button data-x="m">Handy</button><button data-x="d">Rechner</button></div></div>
 <div class="ph" id="p"></div>
 <script type="module">
-const ln = p => `<svg class="ln" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
-const EYE = ln('<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/>'), OK = ln('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), KEY = ln('<circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16 7l3 3"/>'), OFF = ln('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>');
-const BRAND = `<div class="brand"><img src="icons/icon.svg" alt="">Hiutu</div>`;
-const S = { // Zeichen, Art, Titel, Text, Knopf
-  ok: [OK, "ok", "E-Mail bestätigt", "Dein Konto ist bereit. Du kannst dich jetzt anmelden.", "Hiutu öffnen"],
-  pw: [KEY, "", "Neues Passwort", "Für tatjana@example.org", "Passwort speichern"],
-  done: [OK, "ok", "Passwort geändert", "Melde dich ab jetzt mit dem neuen Passwort an.", "Hiutu öffnen"],
-  err: [OFF, "off", "Link gilt nicht mehr", "Er ist abgelaufen oder wurde schon benutzt.", "Neuen Link anfordern"]
-};
-const form = () => st.s !== "pw" ? "" : `<div class="st-form"><label>Passwort<span class="au-pw"><input class="st-in" type="password" autocomplete="new-password"><button type="button" data-eye aria-label="Passwort zeigen">${EYE}</button></span></label><p class="au-t">Mindestens 8 Zeichen</p></div>`;
-const btn = t => `<button type="button" class="sh-save"${st.s === "pw" ? " data-go" : ""}>${t}</button>`;
-const tx = (t, s) => `<div class="tx"><h1>${t}</h1><p>${s}</p></div>`;
-const V = {
-  1: ([ic, k, t, s, b]) => `<main class="v1 au">${BRAND}<section class="card"><div class="au-h"><span class="au-ic${k && " is-" + k}">${ic}</span><div><b>${t}</b><span>${s}</span></div></div>${form()}${btn(b)}</section></main>`,
-  2: ([ic, k, t, s, b]) => `<main class="v2 au"><div class="top2">${ic}${tx(t, s)}</div><div class="low">${form()}${btn(b)}${BRAND}</div></main>`,
-  3: ([ic, k, t, s, b]) => `<main class="v3 au"><div class="sym"><img src="icons/icon.svg" alt=""><span class="${k}">${ic}</span></div>${tx(t, s)}${form()}${btn(b)}</main>`
-};
-const st = { v: "1", s: "ok", d: innerWidth < 700 ? "m" : "d" }; for (const k in st) st[k] = sessionStorage.getItem("skl-" + k) ?? st[k];
-function paint() {
-  for (const k in st) { sessionStorage.setItem("skl-" + k, st[k]); document.querySelectorAll(`[data-sw="${k}"] button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.x === st[k])); }
-  document.body.dataset.d = st.d;
-  document.getElementById("p").innerHTML = V[st.v](S[st.s]);
+import { iconFor, iconHTML, loadAllIcons, onAllIcons } from "icons";
+import { CAL_COLORS } from "cals";
+import { addDays as add, esc, eventsForWeek, isoDay, isWeekend, mins, mondayOf as mon, startOfDay } from "core";
+const st = { z: "m" }; for (const k in st) st[k] = sessionStorage.getItem("skn-" + k) ?? st[k];
+const NOW = startOfDay(new Date());
+let first = new Date(2027, 0, 1), row = 2, sel = null; // Start im Januar: ein normaler Monat
+const hm = h => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.round(h % 1 * 60)).padStart(2, "0")}`, nowH = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
+// Einträge der App (core.js), je Woche einmal geholt. Ganztägiges wird über aufeinanderfolgende Tage zu einem Band
+const weeks = new Map(), week = m => { const k = isoDay(m); if (!weeks.has(k)) weeks.set(k, eventsForWeek(m).filter(e => !e.hideInWeek)); return weeks.get(k); };
+const evs = d => week(mon(d)).filter(e => !e.allDay && e.start && isoDay(e.day) === isoDay(d)).map(e => { const a = mins(e.start) / 60, b = mins(e.end || e.start) / 60; return { src: e, cal: e.calendar.toLowerCase(), t: esc(e.title), a, b: e.reminder ? a + .5 : Math.max(b, a + .25), task: e.reminder, imp: e.task?.important, rt: !!(e.repeat || e.feed), plan: e.status === "planned" }; }).sort((x, y) => x.a - y.a || y.b - x.b);
+function bands(m) { const out = []; for (const e of week(m).filter(e => e.allDay).sort((x, y) => x.day - y.day)) { const n = Math.round((e.day - m) / 864e5), k = `${e.title}|${e.calendar}`, o = out.find(o => o.k === k && o.b === n - 1); if (o) o.b = n; else out.push({ k, src: e, cal: e.calendar.toLowerCase(), t: esc(e.title), s: n, b: n }); }
+  const end = []; out.sort((x, y) => x.s - y.s || y.b - x.b).forEach(o => { let l = end.findIndex(v => v < o.s); if (l < 0) l = end.length; end[l] = o.b; o.lane = l; }); return out; }
+const C = e => e.task ? (e.imp ? "--c:var(--ds-task-imp-bg);--cf:var(--ds-task-imp-fg);--cd:var(--ds-task-imp-bg)" : "--c:var(--ds-task-bg);--cf:var(--ds-task-fg);--cd:var(--ds-task-drop)") : `--c:var(--cal-${e.cal},${CAL_COLORS[e.src.calendar]});--cf:var(--calfg-${e.cal},#2b0b3a);--cd:var(--caldot-${e.cal},${CAL_COLORS[e.src.calendar]})`;
+// Tasks: eigenes Icon, sonst die Glocke, damit man sie nicht mit Terminen verwechselt
+const ico = e => { const i = iconFor(e.src); return i ? `<i class="ic">${iconHTML(i)}</i>` : ""; }, k = e => (e.task ? " tk" : "") + (e.plan ? " plan" : "");
+// Ein Tag nach den Grundregeln des Plans (views.js): Stapelfolge = Beginn; überlappende Termine je Spur 22 % eingerückt; liegt ein Termin ganz auf einem desselben Kalenders, wird er weiß, sonst trennt ein Rand (nur Vergangenes nicht);
+// Tasks liegen über allem, fast gleichzeitige (unter 20 Min.) stehen nebeneinander, ab dem vierten als Plus; kurze Termine (unter 30 Min.) direkt hintereinander werden ein Sammeltermin.
+// Für den Monat angepasst: Jeder Eintrag ist mindestens P px hoch und rückt so weit nach unten, dass das Icon darunter frei bleibt; gleiche kurze Termine sammeln sich über größere Abstände; passt nicht alles, steht unten „+N“
+// Was in einem langen Termin liegt, in zwei Unterspalten auf seiner Uhrzeit; gleiche kurze Termine dicht hintereinander werden ein Feld mit Anzahl, das wie ein einzelner Task beide Unterspalten nimmt; ebenso, was allein im langen Termin liegt
+const CELL = 14;
+function units(M) { const U = []; for (const e of M) { const c = U.at(-1), short = !e.task && e.b - e.a < .5; if (c?.short && short && ico(c) === ico(e) && e.a <= c.b + 1 / 6) { c.items.push(e); c.b = Math.max(c.b, e.b); } else U.push({ ...e, short, items: [e] }); }
+  U.forEach(u => { u.w = U.length === 1 || u.items.length > 1 || u.task && !U.some(x => x !== u && x.task && Math.abs(x.a - u.a) < 1 / 3); }); return U; }
+function pack(U, want, H) { // Lage je Feld [Unterspalte, y]; null, wenn es nicht in H passt
+  const E = [0, 0], R = U.map(u => { const v = want(u), c = u.w ? 0 : E[0] <= v ? 0 : E[1] <= v ? 1 : E[0] <= E[1] ? 0 : 1, y = Math.max(v, u.w ? Math.max(...E) : E[c]); if (u.w) E[0] = E[1] = y + CELL; else E[c] = y + CELL; return [c, y]; });
+  const B = [H + 1, H + 1]; for (let i = U.length - 1; i >= 0; i--) { const u = U[i], c = R[i][0], y = R[i][1] = Math.min(R[i][1], (u.w ? Math.min(...B) : B[c]) - CELL); if (y < -.5) return null; if (u.w) B[0] = B[1] = y; else B[c] = y; }
+  return R; }
+const dense = U => { let h = CELL; while (!pack(U, () => 0, h - 1)) h += CELL; return h; };
+function cells(e, M, top, H, past) {
+  let U = units(M), rest = 0, R; const want = u => (Math.max(8, u.a) - Math.max(8, e.a)) / (Math.min(21, e.b) - Math.max(8, e.a)) * H, more = { w: true, more: true, items: [], a: 21 };
+  while (!(R = pack(rest ? [...U, more] : U, want, H) || pack(rest ? [...U, more] : U, () => 0, H)) && U.length) rest += U.pop().items.length;
+  return `<div class="cells" style="top:${top.toFixed(1)}px;height:${H.toFixed(1)}px">${(rest ? [...U, more] : U).map((u, i) => { const [c, y] = R?.[i] || [0, 0], at = `top:${y.toFixed(1)}px`; return u.more ? `<i class="c w no-bg" style="${at}"><b>+${rest}</b></i>` : `<i class="c${c ? " c2" : ""}${u.w ? " w" : ""}${u.task ? " tk" : ""}${past(u) ? " past" : u.plan ? " plan" : ""}" style="${at};${C(u)}">${ico(u)}${u.items.length > 1 ? `<b>${u.items.length}</b>` : ""}</i>`; }).join("")}</div>`;
 }
+function layer(d, L, H, P, cls) {
+  const nest = new Map(), mo = cls === "mo", TP = mo ? 12 : P, vis = e => Math.min(21, e.b) - Math.max(8, e.a), small = [];
+  if (mo) { const long = L.filter(e => !e.task && vis(e) >= 3).sort((x, y) => vis(y) - vis(x)), out = []; for (const e of L) { const h = long.find(x => x !== e && x.a <= e.a && (e.task ? x.b > e.a : x.b >= e.b) && vis(x) > vis(e)); if (h) nest.set(h, [...(nest.get(h) || []), e]); else (!e.task && e.rt && e.b - e.a < .5 ? small : out).push(e); } L = out; }
+  const at = h => (h - 8) / 13 * H, pillH = P / H * 13, S = [], tasks = L.filter(e => e.task), X = [];
+  for (const e of L.filter(e => !e.task && Math.max(e.b, e.a + pillH) > 8 && e.a < 21)) { const c = X.at(-1), short = e.b - e.a < .5, same = c && ico(c) === ico(e); if (c && short && c.short && e.a <= c.a + Math.max(c.b - c.a, same ? pillH : 25 / 60)) { c.items.push(e); c.b = Math.max(c.b, e.b); } else X.push({ ...e, short, items: [e] }); }
+  const ends = []; X.forEach(e => { let l = ends.findIndex(v => v <= e.a); if (l < 0) l = ends.length; ends[l] = e.b; e.lane = Math.min(l, 3); });
+  const G = []; for (const e of tasks) { const g = G.at(-1); if (g && e.a - g.items.at(-1).a < 1 / 3) g.items.push(e); else G.push({ a: e.a, b: e.a + .5, task: true, items: [e] }); }
+  for (const m of small) S.push({ ...m, mini: true, items: [m] });
+  for (const e of X) if (nest.has(e.items[0])) { e.nest = nest.get(e.items[0]); e.lane = 0; e.min = Math.max(P + 1, dense(units(e.nest))); }
+  S.push(...X, ...G); S.sort((x, y) => x.a - y.a || !!x.task - !!y.task || y.b - x.b);
+  // Volle Tage (ab fünf Zeilen): Termine desselben Kalenders mit höchstens 30 Minuten Pause stehen nebeneinander, der frühere links; reicht der Platz dann immer noch nicht, auch die verschiedener Kalender
+  const solo = e => !e.task && !e.mini && !e.nest && !e.pair && vis(e) < 3, join = any => { for (let i = 0; i + 1 < S.length; i++) { const x = S[i], z = S[i + 1]; if (solo(x) && solo(z) && (any || x.cal === z.cal) && z.a - x.b <= .5) S.splice(i, 2, { pair: [x, z], a: x.a, b: Math.max(x.b, z.b), lane: 0, items: [...x.items, ...z.items] }); } };
+  if (mo && S.length > 4) join(false);
+  const sz = e => e.min || (e.mini ? 11 : e.task ? TP + 1 : P + 1), sum = (n, f) => S.slice(0, n - 1).filter(f).reduce((v, e) => v + sz(e), 0), scale = (n, lim) => { const v = lim - sz(S[n - 1]) + 1 - sum(n, e => e.min), w = sum(n, e => !e.min); return v < 0 ? 0 : w ? v / w : 1; };
+  let n = S.length, lim = H; const fits = () => n < 1 || scale(n, lim) >= 15 / 18, shrink = () => { const e = S.slice(0, n).filter(e => e.min > P + 1).sort((x, y) => y.min - x.min)[0]; return e ? (e.min = Math.max(P + 1, e.min - CELL), true) : false; };
+  while (!fits() && shrink()); if (mo && !fits()) { join(true); n = S.length; } if (!fits()) { lim = H - 12; while (n > 1 && !fits()) n--; }
+  const q = n ? Math.min(1, scale(n, lim)) : 1, y = [], step = i => i === n - 1 ? sz(S[i]) - 1 : S[i].min || sz(S[i]) * q; let end = 0;
+  for (let i = 0; i < n; i++) { y[i] = Math.max(at(Math.min(Math.max(8, S[i].a), 21)), end); end = y[i] + step(i); }
+  for (let i = n - 1, m = lim; i >= 0; i--) { y[i] = Math.max(0, Math.min(y[i], m - step(i))); m = y[i]; }
+  const hit = (x, z) => x.a < z.b && x.b > z.a, shown = S.slice(0, n), past = e => d < NOW || +d === +NOW && e.b <= nowH();
+  const h = shown.map((e, i) => { if (e.mini) return 10; if (e.task) return TP; let b = Math.max(y[i] + (e.min || P + 1) - 1, at(Math.min(21, e.b)) - 1); shown.forEach((x, j) => { if (j > i && hit(x, e) && x.b <= e.b + (x.task ? .5 : 0)) b = Math.max(b, y[j] + P + 2); }); shown.forEach((x, j) => { if (j > i && !hit(x, e)) b = Math.min(b, Math.max(y[j] - 1, y[i] + 12)); }); return Math.min(b, lim) - y[i]; });
+  return `<div class="${cls}">${shown.map((e, i) => {
+    const pos = `top:${y[i].toFixed(1)}px;height:${h[i].toFixed(1)}px`, under = shown.slice(0, i).filter((x, j) => !x.mini && (hit(x, e) || y[j] + h[j] > y[i] + .5));
+    if (e.mini) return `<div class="fr" style="${pos};z-index:${i + 1};${C(e)}">${ico(e)}</div>`;
+    if (e.task) { const N = e.items.length, m = Math.min(N, 3); return e.items.slice(0, m).map((t, q) => { const more = N > 3 && q === 2; return `<div class="ev tk${m > 1 ? " nx" : ""}${under.length ? " ring" : ""}" style="${pos};inset-inline-start:calc(${q} * (100% + 1.5px) / ${m});width:calc((100% - ${(m - 1) * 1.5}px) / ${m});z-index:${40 + i};${C(t)}">${more ? `<b>+${N - 2}</b>` : ico(t) + `<span class="tx">${t.t}</span>`}</div>`; }).join(""); }
+    return (e.pair || [e]).map((e, q, A) => { const two = A.length > 1, ev = under.filter(x => !x.task && hit(x, e)), over = ev.length && ev.every(x => x.cal === e.cal && x.lane < e.lane && x.a <= e.a && x.b >= e.b), c = e.items.length, eq = e.items.every(x => ico(x) === ico(e)), old = past(e);
+    return `<div class="ev${e.nest ? " host" : ""}${e.plan ? " plan" : ""}${old ? " past" : over ? " over" : ev.length ? " ring" : ""}${h[i] > P * 1.6 ? " big" : h[i] < 34 ? " sh" : ""}${c > 1 ? " cl" : ""}" style="${pos};${two ? `inset-inline-start:calc(${q} * (50% + .5px));width:calc(50% - .5px)` : `inset-inline-start:${e.lane * 22}%;width:${100 - e.lane * 22}%`};z-index:${i + 1};${C(e)}">${ico(e)}${c > 1 ? `<b>${eq ? c : "+" + (c - 1)}</b>` : `<span class="tx">${e.t}</span>`}</div>${e.nest ? cells(e, e.nest, y[i], h[i], past) : ""}`; }).join(""); }).join("")}${n < S.length ? `<div class="more" style="top:${H - 12}px">+${S.slice(n).reduce((v, x) => v + x.items.length, 0)}</div>` : ""}</div>`;
+}
+function weekHTML(m, i, rowH) {
+  const D = [0, 1, 2, 3, 4, 5, 6].map(n => add(m, n)), B = bands(m), H = rowH - 24 - (B.length ? Math.max(...B.map(b => b.lane)) + 1 : 0) * 17 - 5, HW = document.body.clientHeight - 59 - 22 - 94 - 38 - (rowH - 29 - H);
+  const cls = d => [isWeekend(d) ? "we" : "", d.getMonth() !== first.getMonth() && +d !== +NOW ? "out" : "", +d === +NOW ? "now" : d < NOW ? "old" : ""].join(" ");
+  return `<div class="wk${i ? "" : " first"}">${D.map((d, n) => { const L = evs(d), c = cls(d), g = `style="grid-column:${n + 1}"`;
+    return `<div class="no ${c}" ${g}>${d.getDate()}</div>
+    <div class="col ${c}" ${g}>${layer(d, L, H, 17, "mo")}${layer(d, L, HW, 24, "wo")}${+d === +NOW && nowH() > 8 && nowH() < 21 ? `<div class="now-l" style="top:${(nowH() - 8) / 13 * 100}%"></div>` : ""}</div>
+    <div class="tap" data-day="${+d}" data-r="${i}" ${g}></div>`; }).join("")}${B.map(l => `<div class="band" style="--l:${l.lane};grid-column:${l.s + 1}/${l.b + 2};${C(l)}">${ico(l)}${l.t}</div>`).join("") || `<div class="band empty" style="grid-column:1"></div>`}</div>`;
+}
+const count = () => { const l = new Date(first.getFullYear(), first.getMonth() + 1, 0); return Math.round((mon(l) - mon(first)) / (7 * 864e5)) + 1; };
+const rows = () => Array.from({ length: count() }, (_, i) => st.z === "m" || i === row ? "minmax(0,1fr)" : "minmax(0,0fr)").join(" ");
+const $p = document.getElementById("p");
+const icons = `<nav class="bar"><button class="bar-btn"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button><button class="bar-btn"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3M12 13v4M10 15h4"/></svg></button><button class="bar-btn"><svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M8.7 12.2l2.3 2.3 4.3-4.8"/></svg></button><button class="bar-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></nav>`;
+function paint() {
+  for (const x in st) sessionStorage.setItem("skn-" + x, st[x]);
+  row = Math.min(row, count() - 1);
+  const rowH = (document.body.clientHeight - 59 - 44 - 22 - 94) / count();
+  $p.innerHTML = `<div class="topline"><nav class="toggle" style="--i:1">${["Agenda", "Plan", "Tasks"].map((l, i) => `<button type="button" role="tab" aria-selected="${i === 1}">${l}</button>`).join("")}</nav></div>
+    <div class="ttl"><b>${first.toLocaleDateString("de-DE", { month: "long" })}</b><span>${first.getFullYear()}</span></div>
+    <div class="wd">${[0, 1, 2, 3, 4, 5, 6].map(n => `<span>${add(mon(NOW), n).toLocaleDateString("de-DE", { weekday: "short" })}</span>`).join("")}</div>
+    <div class="cal">${Array.from({ length: count() }, (_, i) => weekHTML(add(mon(first), i * 7), i, rowH)).join("")}</div>
+    <section class="card" hidden></section>${icons}`;
+  mode();
+}
+function mode() { $p.classList.toggle("is-m", st.z === "m"); $p.querySelector(".cal").style.gridTemplateRows = rows(); card(); }
+function card() {
+  const c = $p.querySelector(".card"); $p.querySelectorAll(".tap").forEach(x => x.classList.toggle("sel", !!sel && +x.dataset.day === +sel)); c.hidden = !sel || st.z !== "m"; if (c.hidden) return;
+  const L = evs(sel), B = bands(mon(sel)).filter(l => { const n = Math.round((sel - mon(sel)) / 864e5); return l.s <= n && l.b >= n; }); c.style.cssText = +c.parentElement.querySelector(".tap.sel").dataset.r >= count() - 2 ? "bottom:auto;top:128px" : "";
+  // Serientermine in einem langen Termin (ab 3 Stunden) sind eingeklappt, ab drei davon; Tasks und Einmaliges bleiben sichtbar
+  const inn = (e, min) => L.find(x => x !== e && !x.task && x.b - x.a > Math.max(min, e.b - e.a) && x.a <= e.a && x.b >= e.b), li = (e, fold) => `<li class="${k(e)}${inn(e, 0) ? " sub" : ""}"${fold ? " data-fold hidden" : ""} style="${C(e)}">${ico(e)}<time>${hm(e.a)}${e.task ? "" : "–" + hm(e.b)}</time>${e.t}</li>`;
+  const fold = L.filter(e => e.rt && !e.task && inn(e, 3)), rows = L.map(e => { const f = fold.filter(x => inn(x, 3) === e), F = f.length > 2; return (fold.includes(e) && fold.filter(x => inn(x, 3) === inn(e, 3)).length > 2 ? li(e, true) : li(e)) + (F ? `<li class="sub"><button type="button" class="fold" data-unfold aria-expanded="false">${f.length} Termine<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></li>` : ""); }).join("");
+  c.innerHTML = `<header><b>${sel.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</b><button type="button" data-open>Woche öffnen</button></header>${B.length + L.length ? `<ul>${B.map(l => `<li style="${C(l)}">${ico(l)}<time>ganztägig</time>${l.t}</li>`).join("")}${rows}</ul>` : "<p>Nichts geplant</p>"}`;
+}
+function zoom(z) { if (z === st.z) return; st.z = z; sessionStorage.setItem("skn-z", z); if (z === "w") sel = null; mode(); } // dasselbe Raster, nur die Zeilenhöhen ändern sich
+function side(n) {
+  if (st.z === "w" && row + n >= 0 && row + n < count()) { row += n; return mode(); }
+  first = new Date(first.getFullYear(), first.getMonth() + n, 1); sel = null; row = n > 0 ? 0 : 9; paint();
+  $p.querySelector(".cal").animate([{ opacity: 0, transform: `translateX(${n * 28}px)` }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.8,.2,1)" });
+}
+let x0 = null, y0 = 0, moved = false;
+$p.addEventListener("pointerdown", e => { x0 = e.clientX; y0 = e.clientY; moved = false; });
+addEventListener("pointerup", e => { if (x0 == null) return; const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
+  if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.5) { moved = true; zoom(dy < 0 ? "m" : "w"); } else if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { moved = true; side(dx < 0 ? 1 : -1); } });
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-x], [data-go], [data-eye]"); if (!b) return;
-  if ("eye" in b.dataset) { const i = b.previousElementSibling; i.type = i.type === "password" ? "text" : "password"; return; }
-  if ("go" in b.dataset) st.s = "done"; else st[b.closest("[data-sw]").dataset.sw] = b.dataset.x;
-  paint();
+  if (moved) { moved = false; return; }
+  const b = e.target.closest("[data-unfold], [data-open], [data-day]");
+  if (!b) { if (sel && !e.target.closest(".card")) { sel = null; card(); } return; }
+  if ("unfold" in b.dataset) { const on = b.getAttribute("aria-expanded") !== "true"; b.setAttribute("aria-expanded", on); $p.querySelectorAll("[data-fold]").forEach(x => { x.hidden = !on; }); return; }
+  if ("open" in b.dataset) { row = Math.round((mon(sel) - mon(first)) / (7 * 864e5)); return zoom("w"); }
+  if (st.z !== "m") return; const d = new Date(+b.dataset.day); row = +b.dataset.r; sel = sel && +sel === +d ? null : d; card();
 });
-paint();
+addEventListener("resize", paint); onAllIcons(paint); loadAllIcons(); paint();
+addEventListener("storage", e => { if (["extra-entries", "tasks-v2", "settings-v1", "teamup-feed"].includes(e.key)) location.reload(); }); // in der App geändert
 </script>
 </body>
 </html>

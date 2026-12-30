@@ -45,11 +45,13 @@ import {
   suggestsList,
   TASKS,
   closeLayers,
+  layerCount,
   longPart
 } from "core";
 import { doneSubs, nestTask, readNote, subCount, subRows, toggleSub, writeNote } from "subtasks";
 import { cutTime, detailOpen, leadText, openDetail, sameEntries, taskEvent } from "detail";
 import { wheelHTML } from "wheel";
+import { bandsOf, dayHTML, openPlanMonth } from "planmonth";
 import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, signedUp, takeActions } from "notify";
 import { dnd, fingerLift, resizeGrip, nearestCol, moveEvent, moveTask, nightMove } from "dnd";
 import { agendaDay, agSuggestions, nestParents, tp } from "agenda";
@@ -61,7 +63,7 @@ import { mustVerify, applyWritten, mergeItems, orderKeys, planKv, resetForAccoun
 import { closeSettings, DESIGNS, openSettings, settingsOpen } from "settings";
 import { openTaskSheet, blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, reduced, shortAddr, takeShownTime, voiceCommand } from "sheet";
 import { hideCoveredHours, clockTick, goTo, planTemplate, show, showList, trayTasks } from "shell";
-import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, monthCol, planHours, setWeekOffset, T_START, twoLines, weekHeadsHTML, weekOffset } from "views";
+import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, monthCol, planHours, planMonth, setWeekOffset, T_START, twoLines, weekHeadsHTML, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
 import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS, tasksHTML } from "tasks";
 import { taskDragging } from "task-gestures";
@@ -438,6 +440,22 @@ function unitTests() {
       eq("Anmelden: Kontingent als Label, ohne Limit keins", r.map(x => x?.trim() ?? null), [null, "7,10", "is-last 9,10"]);
       eq("Belegung: steht bei offen, angemeldet und voll", [["18:00", "planned"], ["18:00", "confirmed"], ["19:00", "planned"]].map(a => /\d+\/14</.test(tuSlot(e(...a)))), [true, true, true]);
     }); } finally { setSetting("quota", keep); setClassesDay(k, []); }
+  }
+  // ---------- Plan als Monat ----------
+  {
+    const d = new Date(2030, 0, 8), E = (title, start, end, more) => ({ title, calendar: "Arbeit", day: d, start, end, allDay: false, reminder: false, repeat: "weekly", ...more }), box = document.createElement("div"), draw = (evs, H = 100) => { box.innerHTML = dayHTML(evs, d, new Date(2029, 0, 1), H); return [...box.children]; };
+    const work = E("Büro", "08:00", "17:00"), ein = { repeat: undefined, calendar: "Sport" };
+    draw([work, E("Runde", "09:00", "10:00"), E("Date 1", "10:00", "10:20"), E("Date 2", "10:20", "10:40"), E("Date 3", "10:40", "11:00"), E("Sport", "18:00", "19:00", ein)]);
+    eq("Monat: Termine in der Arbeitszeit stehen in Unterspalten, gleiche kurze als ein Feld", [box.querySelectorAll(".is-host").length, box.querySelectorAll(".pm-c").length, box.querySelector(".pm-c.is-wide b")?.textContent, box.querySelectorAll(".pm-ev").length], [1, 2, "3", 2]);
+    draw([work, E("Sport", "18:00", "19:00", ein)]); eq("Monat: langer Termin ohne Inhalt bleibt breit", box.querySelectorAll(".is-host").length, 0);
+    draw([E("Kurz", "08:00", "08:15")]); eq("Monat: kurze Serie ist nur ein kleines Icon", [box.querySelectorAll(".pm-mini").length, box.querySelectorAll(".pm-ev").length], [1, 0]);
+    const full = Array.from({ length: 9 }, (_, i) => E("T" + i, `${String(8 + i).padStart(2, "0")}:00`, `${String(8 + i).padStart(2, "0")}:45`, { repeat: undefined, calendar: i % 2 ? "Sport" : "Privat" }));
+    const rows = draw(full, 60), cut = +box.querySelector(".pm-more")?.textContent.slice(1), seen = box.querySelectorAll(".pm-ev").length;
+    eq("Monat: zu voller Tag zählt den Rest vollständig", cut + seen, 9);
+    check("Monat: nichts ragt aus der Tagesspalte", rows.every(x => parseFloat(x.style.top) >= 0 && parseFloat(x.style.top) + (parseFloat(x.style.height) || 12) <= 60.5), rows.map(x => x.style.top + "+" + x.style.height).join(" "));
+    check("Monat: Tasks behalten die Glocke", iconHTML(iconFor({ calendar: "Tasks", title: "Xyzzy" })).includes(draw([{ title: "Einkaufen", calendar: "Tasks", day: d, start: "10:00", end: "10:00", reminder: true, task: {} }])[0].querySelector("path").getAttribute("d")));
+    const m = mondayOf(d), all = i => ({ title: "Reise", calendar: "Reisen", day: addDays(m, i), allDay: true });
+    eq("Monat: Ganztägiges an Folgetagen wird ein Band", bandsOf([all(1), all(2), all(3), { ...all(2), title: "Fest" }], m).map(b => [b.s, b.b, b.lane]), [[1, 3, 0], [2, 2, 1]]);
   }
   // Teamup-Abgleich
   const wk = eventsForWeek(mon);
@@ -999,6 +1017,34 @@ async function uiTests() {
       if (!at("18").hidden) throw new Error("Zahl unter der Task-Pille sichtbar");
       if (at("08").hidden || at("08").classList.contains("is-over")) throw new Error("freie Zahl verändert");
     } finally { EXTRA.splice(n0); TASKS.splice(t0); setWeekOffset(w0); show("week", 0, true); }
+  });
+  await step("Plan als Monat: nach oben wischen öffnet ihn, seitlich blättert, Zurück und nach unten wischen schließen", async () => {
+    const swipe = (dx, dy) => { const t = $v(), r = t.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, ev = (n, X, Y) => { const p = new Touch({ identifier: 1, target: t, clientX: X, clientY: Y }); t.dispatchEvent(new TouchEvent(n, { bubbles: true, touches: n === "touchend" ? [] : [p], changedTouches: [p] })); }; ev("touchstart", x, y); ev("touchend", x + dx, y + dy); };
+    const $v = () => document.querySelector("#view .pm-grid, #view .gantt"), month = () => document.querySelector("#view .pm-ttl")?.textContent, w0 = weekOffset;
+    try {
+      setWeekOffset(0); show("week", 0, true); swipe(0, -120); await sleep(500);
+      const m1 = month(); if (!m1 || document.querySelector("#view .gantt")) throw new Error("Monat nicht offen");
+      swipe(-120 * dirX, 0); await sleep(350); const m2 = month(); if (!m2 || m2 === m1) throw new Error("Monat blättert nicht: " + m2);
+      swipe(120 * dirX, 0); await sleep(350); if (month() !== m1) throw new Error("zurückblättern: " + month());
+      history.back(); await sleep(600); if (planMonth || !document.querySelector("#view .gantt") || weekOffset !== 0) throw new Error("Zurück-Taste führt nicht in die Woche");
+      swipe(0, -120); await sleep(500); swipe(0, 120); await sleep(500); if (planMonth) throw new Error("nach unten wischen schließt nicht");
+      swipe(0, -120); await sleep(500); click('[data-view="future"]'); await sleep(350); if (planMonth) throw new Error("Reiterwechsel lässt den Monat offen");
+      if (layerCount()) throw new Error("Ebenen offen: " + layerCount());
+    } finally { setWeekOffset(w0); show("week", 0, true); }
+  });
+  await step("Plan als Monat: Tageskarte klappt Serientermine der Arbeitszeit ein, öffnet Details und die Woche", async () => {
+    const day = addDays(mondayOf(new Date()), 15), iso = isoDay(day), n0 = EXTRA.length, w0 = weekOffset, S = (title, start, end) => EXTRA.push({ id: "pm" + title, title, calendar: "Arbeit", date: iso, start, end, repeat: "weekly" });
+    S("Schicht", "09:00", "17:00"); S("Runde A", "10:00", "11:00"); S("Runde B", "12:00", "13:00"); S("Runde C", "14:00", "15:00");
+    try {
+      setWeekOffset(2); show("week", 0, true); openPlanMonth(); await sleep(500);
+      const cell = document.querySelector(`[data-pm="${day.getTime()}"]`); if (!cell) throw new Error("Tag fehlt");
+      cell.click(); await sleep(250);
+      const li = t => [...document.querySelectorAll(".pm-card li")].find(x => x.textContent.includes(t)); if (!li("Schicht") || !li("Runde A")?.hidden) throw new Error("nicht eingeklappt");
+      click(".pm-fold"); if (li("Runde A").hidden) throw new Error("klappt nicht auf");
+      li("Runde B").querySelector("button").click(); await sleep(400); if (!detailOpen) throw new Error("Details öffnen nicht");
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(400); if (!planMonth || !document.querySelector(".pm-card")) throw new Error("Karte nach den Details weg");
+      click(".pm-open"); await sleep(500); if (planMonth || weekOffset !== 2) throw new Error("Woche " + weekOffset);
+    } finally { EXTRA.splice(n0); setWeekOffset(w0); show("week", 0, true); }
   });
   await step("Suche", () => { click("#bar-search"); const i = document.getElementById("search-in"); i.value = "cross"; i.dispatchEvent(new Event("input")); });
   await step("Suche: Tipp auf freie Stelle schließt sie", async () => { click(".search-list"); await sleep(400); if (!document.querySelector(".search").hidden) throw new Error("Suche blieb offen"); });

@@ -83,6 +83,8 @@ export default {
   "Tischa beAv": "Tisha B’Av",
   "Jüdisches Datum": "Hebrew date",
   "Klein unter dem Tag in Agenda, Plan und Monatsansicht.": "Shown small under the day in Agenda, Plan and month view.",
+  "Woche öffnen": "Open week",
+  "Nichts geplant": "Nothing planned",
   "min": "min",
   "h": "h",
 };

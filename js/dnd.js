@@ -64,7 +64,7 @@ export function lateBeyond(y, b) { // Minuten über T_END hinaus, Finger unter d
 }
 export const fmtMin = m => m >= 1440 ? "24:00" : `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
 export const shownMonday = () => addDays(mondayOf(new Date()), weekOffset * 7);
-export const gridDay = i => $view.querySelector(".agenda") ? agendaDay() : addDays(shownMonday(), i); // Tag einer Rasterspalte: im Tagesplan der Agenda der gezeigte Tag
+export const gridDay = i => $view.querySelector(".a-grid") ? agendaDay() : addDays(shownMonday(), i); // Tag einer Rasterspalte: im Tagesplan der Agenda der gezeigte Tag
 export let dnd = null, suppressClickUntil = 0, lastDragEnd = 0;
 export const blockClicks = ms => { suppressClickUntil = Date.now() + ms; }; // kurz keine Klicks auswerten (nach einem Ziehen oder Wischen)
 export const markDragEnd = (clickGap = 400) => { lastDragEnd = Date.now(); suppressClickUntil = Date.now() + clickGap; }; // das Loslassen zählt weder als Seitenwechsel-Wisch noch als Klick

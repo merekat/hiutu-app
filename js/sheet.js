@@ -440,18 +440,21 @@ function saveTask() {
   flashSaved(e => e.task === t);
   offerUndo(d.isNew ? T("Angelegt") : T("Gespeichert"), before);
 }
-// Plan: gerade gespeicherten Termin bzw. Task markieren („Welle“): ein Ring in der dunklen Kalenderfarbe läuft nach außen, der Termin hebt sich kurz. Liegt er in einem Sammeltermin, dieser
+// Eintrag markieren („Welle“): ein Ring in der dunklen Kalenderfarbe läuft nach außen, die Fläche wächst kurz. Sie wächst als Schatten in ihrer eigenen Farbe, nicht über scale: sonst zittert die Schrift
+export function wave(el) {
+  const css = getComputedStyle(el), dark = css.getPropertyValue("--cfg").trim() || "#1a1a1a", grow = reduced() || /^(rgba\(.*, 0\)|transparent)$/.test(css.backgroundColor) ? 0 : 3; // bei „weniger Bewegung“ und ohne Fläche nur der Ring
+  const ring = (g, px, pct) => `0 0 0 ${g}px ${css.backgroundColor}, 0 0 0 ${g + px}px color-mix(in srgb, ${dark} ${pct}%, transparent)`;
+  const col = el.closest(".g-col"); // eigene Stapelebene je Tag: ohne das läge die Welle unter den Terminen des Folgetags
+  if (col) col.style.zIndex = "2";
+  const box = el.getBoundingClientRect(), z = [...col?.querySelectorAll(".g-event") || []].some(o => { const r = o.getBoundingClientRect(); return +o.dataset.lane > +el.dataset.lane && r.top < box.bottom && r.bottom > box.top; }) ? css.zIndex : 50; // liegen Termine auf ihm, bleiben sie sichtbar
+  return el.animate([{ boxShadow: ring(0, 0, 55), zIndex: z }, { boxShadow: ring(grow, 6, 28), zIndex: z, offset: .35 }, { boxShadow: ring(0, 14, 0), zIndex: z }], { duration: 1100, easing: "cubic-bezier(.2, .8, .2, 1)" })
+    .finished.catch(() => {}).then(() => { if (col) col.style.zIndex = ""; });
+}
+// Plan: gerade gespeicherten Termin bzw. Task markieren. Liegt er in einem Sammeltermin, dieser
 function flashSaved(hit) {
   if (tabs.find(x => x.getAttribute("aria-selected") === "true")?.dataset.view !== "week") return;
   const els = [...document.querySelectorAll("#view .g-event[data-ev], #view .g-event[data-group]")].filter(el => (el.dataset.ev ?? el.dataset.group).split(",").some(i => { const e = EVREFS[Number(i)]; return e && hit(e); }));
-  els.forEach(el => {
-    const dark = getComputedStyle(el).getPropertyValue("--cfg").trim() || "#1a1a1a", ring = (px, pct) => `0 0 0 ${px}px color-mix(in srgb, ${dark} ${pct}%, transparent)`;
-    const lift = reduced() ? "none" : "scale(1.04)"; // bei „weniger Bewegung“ nur der Ring
-    const col = el.closest(".g-col"); // eigene Stapelebene je Tag: ohne das läge die Welle unter den Terminen des Folgetags
-    if (col) col.style.zIndex = "2";
-    el.animate([{ boxShadow: ring(0, 55), transform: "none", zIndex: 50 }, { boxShadow: ring(6, 28), transform: lift, zIndex: 50, offset: .35 }, { boxShadow: ring(14, 0), transform: "none", zIndex: 50 }], { duration: 1100, easing: "cubic-bezier(.2, .8, .2, 1)" })
-      .finished.catch(() => {}).then(() => { if (col) col.style.zIndex = ""; });
-  });
+  els.forEach(wave);
 }
 function taskSheetClick(e) {
   const t = e.target, d = draft;

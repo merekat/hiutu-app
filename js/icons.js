@@ -18,7 +18,7 @@ export const ICON_DB = [
   ["🍽️", "restaurant abendessen essen gehen dinner supper eating out מסעדה ערב"],
   ["☕", "kaffee café pause coffee break קפה הפסקה"],
   ["🧺", "einkaufen wäsche korb supermarkt einkaufswagen shopping groceries laundry supermarket shop קניות לקנות סופר סופרמרקט כביסה"],
-  ["🪚", "tischlern handwerk säge basteln carpentry woodwork woodworking saw crafts diy נגרות נגר מסור יצירה יצירות"],
+  ["🪚", "tischlern tischler tischlerei tischlein kreissäge handkreissäge handwerk säge basteln carpentry woodwork woodworking saw circular-saw crafts diy נגרות נגר מסור יצירה יצירות"],
   ["💼", "arbeit job büro work office עבודה משרד"],
   ["📞", "telefon anruf call anrufen phone calling טלפון שיחה שיחות להתקשר"],
   ["💻", "computer laptop meeting online webinar מחשב לפטופ וובינר זום מקוון"],
@@ -80,7 +80,7 @@ const EMOJI_FA = {
   0x1F487: "scissors", // 💇 Friseur
   0x1F9B7: "tooth", // 🦷 Zahnarzt
   0x1F64B: "user-group", // 🙋 Freunde
-  0x1FA9A: "hammer", // 🪚 Tischlern
+  0x1FA9A: "kreissaege", // 🪚 Tischlern (eigenes Icon)
   0x1F372: "bowl-food", // 🍲 Meal Prep
   0x1F9FA: "cart-shopping", 0x1F6D2: "cart-shopping", // 🧺 Einkaufen, 🛒
   0x1F393: "graduation-cap", // 🎓 Seminare

@@ -201,40 +201,62 @@ function paintCard(anim) {
 function select(d) { if (!planMonth) return; const had = !!planMonth.sel; planMonth.sel = d; planMonth.unfold = false; paintCard(!had); }
 
 // ---------- Öffnen, schließen, blättern ----------
-let monthLayer = false, closing = false;
+let monthLayer = false;
 // Nach jedem show: Karte und Ebenen (Zurück-Taste) an den Zustand angleichen, z. B. nach einem Reiterwechsel oder einem Sprung in eine andere Woche
 export function syncPlanMonth() {
   if (planMonth) return paintCard();
   if (cardOpen) { cardOpen = false; layerClosed("pm-card"); }
   if (monthLayer) { monthLayer = false; layerClosed("planmonth"); }
 }
-const EASE = "cubic-bezier(.2, .8, .2, 1)", grid = () => $view.querySelector(".pm-grid");
-// Die Zeile der Woche wächst aus der vollen Höhe auf ihren Platz im Monat bzw. zurück
-const frames = (n, row) => [{ gridTemplateRows: Array.from({ length: n }, (_, i) => `minmax(0, ${i === row ? 1 : 0}fr)`).join(" "), opacity: .2 }, { gridTemplateRows: Array(n).fill("minmax(0, 1fr)").join(" "), opacity: 1 }];
+const EASE = "cubic-bezier(.2, .8, .2, 1)", MORPH = 380;
+// Übergang zwischen Woche und Monat: Die Zeile der Woche geht zur ganzen Höhe auf (bzw. klappt in sie zusammen), die Zeilen darüber und darunter weichen aus, dabei blenden beide Ansichten ineinander.
+// Die neue Ansicht steht schon fertig da, die alte (old) liegt bis zum Ende darüber; bewegt wird nur per transform, clip-path und Deckkraft, es springt also nichts.
+function morph(old, row, open) {
+  const now = $view.firstElementChild; if (!old || !now || reduced()) return;
+  const pm = open ? now : old, week = open ? old : now, at = { top: old.dataset.top, left: old.dataset.left, width: old.dataset.w, height: old.dataset.h };
+  Object.assign(old.style, { position: "absolute", pointerEvents: "none", margin: 0 }, Object.fromEntries(Object.entries(at).map(([k, v]) => [k, v + "px"])));
+  old.inert = true; $view.append(old);
+  const rows = [...pm.querySelectorAll(".pm-wk")], R = rows[row], top = R.offsetTop, H = week.offsetHeight, bottom = top + R.offsetHeight;
+  const run = (el, from, to, a = 0, b = 1) => { // from = Monat, to = Woche; a bis b: Abschnitt der Bewegung vom Monat zur Woche
+    const f = [{ ...from, offset: 0 }, { ...from, offset: a }, { ...to, offset: b }, { ...to, offset: 1 }];
+    return el.animate(open ? f.reverse().map(k => ({ ...k, offset: 1 - k.offset })) : f, { duration: MORPH, easing: EASE });
+  };
+  const grid = pm.querySelector(".pm-grid"); grid.style.overflow = "hidden"; // die Zeilen laufen nicht über Monatsname und Wochentage
+  rows.forEach((el, i) => run(el, { transform: "none" }, { transform: `translateY(${i > row ? H - bottom : -top}px)` }));
+  run(pm, { opacity: 1 }, { opacity: 0 }, .1, .8);
+  run(week, { opacity: 0 }, { opacity: 1 }, .1, .8);
+  run(week, { transform: `translateY(${top}px)`, clipPath: `inset(0 0 ${H - R.offsetHeight}px 0)` }, { transform: "translateY(0)", clipPath: "inset(0 0 0px 0)" }).finished.catch(() => {}).then(() => { old.remove(); grid.style.overflow = ""; });
+}
+// Die gezeigte Ansicht samt ihrer Lage merken, bevor show sie ersetzt
+function keepView() {
+  $view.querySelectorAll(":scope > [inert]").forEach(x => x.remove()); // Übergang läuft noch
+  const el = $view.firstElementChild; if (!el) return null;
+  Object.assign(el.dataset, { top: el.offsetTop, left: el.offsetLeft, w: el.offsetWidth, h: el.offsetHeight });
+  return el;
+}
 const rowOfWeek = (first, monday) => Math.min(rowsOf(first) - 1, Math.max(0, Math.round((monday - mondayOf(first)) / (7 * 864e5))));
 export function openPlanMonth() {
   if (planMonth || tabs[1].getAttribute("aria-selected") !== "true") return;
   closeTray();
   const monday = addDays(mondayOf(new Date()), weekOffset * 7), th = addDays(monday, 3), first = new Date(th.getFullYear(), th.getMonth(), 1); // Monat der Woche: der, in dem ihr Donnerstag liegt
+  const old = keepView();
   setPlanMonth({ first, sel: null, unfold: false });
   show("week", 0, true);
   monthLayer = true; layerOpen("planmonth", () => closePlanMonth());
-  if (!reduced()) grid().animate(frames(rowsOf(first), rowOfWeek(first, monday)), { duration: 420, easing: EASE });
+  morph(old, rowOfWeek(first, monday), true);
 }
 // monday: Woche, die danach zu sehen ist. Ohne Angabe die des gewählten Tages, sonst die zuletzt gezeigte (falls sie in diesem Monat liegt), sonst die von heute bzw. die erste des Monats
 export function closePlanMonth(monday) {
-  if (!planMonth || closing) return;
+  if (!planMonth) return;
   const { first, sel } = planMonth, m0 = mondayOf(new Date()), n = rowsOf(first), last = addDays(mondayOf(first), (n - 1) * 7), within = m => m >= mondayOf(first) && m <= last;
   const to = monday || (sel ? mondayOf(sel) : [addDays(m0, weekOffset * 7), m0].find(within) || mondayOf(first));
-  const done = () => { closing = false; if (!planMonth) return; setWeekOffset(Math.round((to - m0) / (7 * 864e5))); show("week", 0, true); if (!reduced()) $view.animate([{ opacity: .2 }, { opacity: 1 }], { duration: 200, easing: "ease-out" }); };
-  if (reduced() || !grid()) return done();
-  closing = true;
-  $view.querySelector(".pm-card")?.remove();
-  grid().animate(frames(n, rowOfWeek(first, to)).reverse(), { duration: 260, easing: "ease-in", fill: "forwards" });
-  setTimeout(done, 250); // kurz vor dem Ende der Bewegung, damit kein leeres Bild dazwischen steht
+  const old = keepView();
+  old?.querySelector(".pm-card")?.remove();
+  setWeekOffset(Math.round((to - m0) / (7 * 864e5))); show("week", 0, true);
+  morph(old, rowOfWeek(first, to), false);
 }
 export function shiftPlanMonth(d) {
-  if (!planMonth || closing) return;
+  if (!planMonth) return;
   const { first } = planMonth, now = new Date();
   setPlanMonth({ first: d ? new Date(first.getFullYear(), first.getMonth() + d, 1) : new Date(now.getFullYear(), now.getMonth(), 1), sel: null, unfold: false }); // 0 = zurück zum heutigen Monat
   show("week", 0, true);
@@ -242,7 +264,7 @@ export function shiftPlanMonth(d) {
 }
 
 $view.addEventListener("click", e => {
-  if (!planMonth || closing) return;
+  if (!planMonth) return;
   const fold = e.target.closest(".pm-fold"), day = e.target.closest("[data-pm]");
   if (fold) { planMonth.unfold = !planMonth.unfold; fold.setAttribute("aria-expanded", planMonth.unfold); $view.querySelectorAll("[data-fold]").forEach(x => { x.hidden = !planMonth.unfold; }); }
   else if (e.target.closest(".pm-open")) closePlanMonth(mondayOf(planMonth.sel));
@@ -251,4 +273,4 @@ $view.addEventListener("click", e => {
 });
 // Andere Fenstergröße (gedreht, Tastatur auf oder zu): Die Lage der Einträge hängt an der Höhe
 let sizeT = null;
-addEventListener("resize", () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (planMonth && !closing) show("week", 0, true); }, 150); });
+addEventListener("resize", () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (planMonth) show("week", 0, true); }, 150); });

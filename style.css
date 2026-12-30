@@ -1264,7 +1264,7 @@ body.is-overbar .bar { z-index: 32; }
 .a-card.is-task { min-height: 27px; padding: 0 10px; border-radius: 9px; font-size: 12px; font-weight: 500; background: var(--c); color: #fff; box-shadow: 0 0 0 1px var(--bg); } /* wie die Erinnerungen im Plan; Karte, Zeile und Kreis ungerade (27/17/17): nur so steht die 9 px hohe Schrift genau mittig */
 .a-card.is-task .a-ico { font-size: 11px; }
 .a-card.is-task .a-txt { flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 6px; } /* flach wie die Erinnerungen im Plan: „in 4 Min“ rechts neben dem Titel statt darunter */
-.a-card.is-task .a-txt b { line-height: 17px; flex: 0 1 auto; min-width: 0; }
+.a-card.is-task .a-txt b { font-weight: inherit; line-height: 17px; flex: 0 1 auto; min-width: 0; }
 .a-card.is-task .a-txt small { flex: none; }
 .a-card.is-task .a-check { width: 17px; height: 17px; border-color: rgba(255, 255, 255, .85); }
 .a-card.is-task.is-done > .a-check { background: rgba(255, 255, 255, .3); border-color: rgba(255, 255, 255, .85); }

@@ -1,171 +1,309 @@
 <!DOCTYPE html>
-<html lang="de" data-design="pastell">
+<html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sketch</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="design.css">
 <style>
-/* Skizze: Monatsansicht im Plan am Handy, mit den Icons der App (icons.js). Nach oben wischen = Monat, nach unten = Woche, seitlich = nächster Monat bzw. nächste Woche. Zeigt die Einträge aus dem Speicher dieses Browsers (Anmeldung in der App unter derselben Adresse); in der Datei steht nichts davon.
-   Woche und Monat sind dasselbe Raster: In der Woche hat eine Zeile die ganze Höhe, im Monat teilen sich alle Zeilen den Platz.
-   Frühere Skizzen stehen in der Git-Historie: Seite hinter den Mail-Links „git show 6bb360d:sketch.html“, Notizfeld mit Angabe und Knöpfe der Erinnerung „git show 3829a6e:sketch.html“, Kontingent beim Anmelden „git show 2966de4:sketch.html“, Leiste für Vorlagen und Tasks „git show 9fd16e0:sketch.html“, neues Eingabefenster „git show 1d366bb:sketch.html“, Monat im Plan „git show c6f009e:sketch.html“, Widgets „git show 6390931:sketch.html“ */
-html { background: var(--seg-track); } html body { display: block; width: 100%; max-width: 412px; height: 100dvh; max-height: 900px; margin: 0 auto; overflow: hidden; } body::before { display: none; }
-.ph { position: relative; transform: translateZ(0); height: 100%; overflow: hidden; background: var(--bg); display: flex; flex-direction: column; touch-action: none; user-select: none; -webkit-user-select: none; }
-.topline { flex: none; padding: calc(14px + env(safe-area-inset-top)) 20px 0; }
-/* Langer Termin mit Inhalt: Die Tagesspalte hat drei Unterspalten, er selbst steht in der ersten, was in ihm liegt, in der zweiten und dritten */
-.mo .ev.host { width: calc((100% - 2px) / 3) !important; }
-.cells { position: absolute; inset-inline: calc((100% + 1px) / 3) 0; } .cells i.c { position: absolute; display: flex; align-items: center; justify-content: center; gap: 1px; width: calc((100% - 1px) / 2); height: 13px; border-radius: 4px; background: var(--c); color: var(--cf); font-style: normal; } .cells i.c2 { inset-inline-end: 0; } .cells i.w { width: 100%; } .cells i.tk { height: 12px; } .cells i.no-bg { background: none; color: var(--muted); }
-.cells .ic { font-size: 9px; } .cells b { font-size: 9px; font-weight: 700; line-height: 13px; } .cells i.past { background: color-mix(in srgb, var(--c) 45%, var(--bg)); } .cells i.past > *, .cells i.plan > * { opacity: .5; }
-.fr { position: absolute; inset-inline: 0; display: flex; justify-content: center; } .fr .ic { font-size: 9px; color: var(--cf); opacity: .7; } /* Serie unter 30 Minuten außerhalb langer Termine: nur ein kleines Icon */
-.card li.sub { padding-inline-start: 36px; } .card li[hidden] { display: none; } .card .fold { display: flex; align-items: center; gap: 4px; padding: 0; } .fold svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .2s; } .fold[aria-expanded="true"] svg { transform: rotate(180deg); }
-.ttl { flex: none; height: 0; overflow: hidden; opacity: 0; padding: 0 20px; transition: height .42s cubic-bezier(.2, .8, .2, 1), opacity .25s; } .ttl b { font-size: 20px; font-weight: 700; line-height: 44px; color: var(--fg); } .ttl span { margin-inline-start: 6px; font-size: 15px; color: var(--muted); } .is-m .ttl { height: 44px; opacity: 1; }
-.wd { flex: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: 5px; padding: 8px 8px 0; font-size: 11px; line-height: 14px; text-align: center; color: var(--muted); }
-.cal { flex: 1; min-height: 0; display: grid; padding: 0 8px 94px; /* endet über dem Plus-Knopf */ transition: grid-template-rows .42s cubic-bezier(.2, .8, .2, 1); }
-.wk { position: relative; min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 5px; } .is-m .wk { border-top: 1px solid var(--line); } .is-m .wk.first { border-top-color: transparent; }
-.no { grid-row: 1; justify-self: center; display: grid; place-items: center; width: 40px; height: 30px; margin: 2px 0 6px; border-radius: 12px; font-size: 17px; font-weight: 700; color: var(--ink); transition: font-size .3s, height .3s, margin .3s; } .no.we { color: var(--ink-we); } .no.out { opacity: .35; } .no.now { background: var(--ds-day-bg); color: #fff; }
-.is-m .no { width: 26px; height: 19px; margin: 3px 0 2px; font-size: 12px; font-weight: 600; border-radius: 8px; } .is-m .no.old { color: var(--muted); }
-svg { display: block; } .ic { flex: none; display: grid; place-items: center; font-style: normal; } .ic svg { width: 1em; height: 1em; }
-.band { grid-row: 2; align-self: start; margin-top: calc(var(--l, 0) * 17px); display: flex; align-items: center; gap: 3px; height: 15px; margin-bottom: 2px; padding: 0 4px; border-radius: 5px; font-size: 9.5px; font-weight: 600; white-space: nowrap; overflow: hidden; background: var(--c); color: var(--cf); } .band.empty { visibility: hidden; height: 0; margin: 0; } .band.out { opacity: .5; }
-/* Tagesspalte 8 bis 21 Uhr */
-.col { grid-row: 3; position: relative; isolation: isolate; min-height: 0; border-radius: 10px; } .ph:not(.is-m) .col.we { background: rgba(120, 125, 190, .06); } .is-m .col { margin-bottom: 4px; border-radius: 6px; } .out.col { opacity: .35; }
-.col::before { content: ""; position: absolute; inset: 0 -3px; background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px calc(100% / 13)); transition: opacity .25s; } .is-m .col::before { opacity: 0; }
-.mo, .wo { position: absolute; inset: 0; transition: opacity .3s; } .mo, .is-m .wo { opacity: 0; } .is-m .mo { opacity: 1; }
-.ev { position: absolute; border-radius: var(--ds-r-event); padding: 4px 4px; overflow: hidden; background: var(--c); color: var(--cf); font-size: 10px; font-weight: 600; line-height: 1.2; white-space: nowrap; } .ev .ic { width: max-content; margin-bottom: 2px; font-size: 13px; } .ev b { font-size: 10px; font-weight: 700; }
-.ev.tk, .ev.cl { display: flex; align-items: center; gap: 3px; padding-block: 0; } .ev:is(.tk, .cl) .ic { margin: 0; } .ev.nx { justify-content: center; padding: 0; } .ev.nx .tx { display: none; }
-.ev.over { background: var(--bg); } .ev.ring { box-shadow: 0 0 0 1.5px var(--bg); } /* wie im Plan (is-over, is-ringed), Rand schmaler; auch Task über Task */
-.ev.past { background: color-mix(in srgb, var(--c) 45%, var(--bg)); } .ev.past > * { opacity: .5; } .ev.plan { background: color-mix(in srgb, var(--c) 45%, var(--bg)); } .ev.plan > * { opacity: .45; } /* vergangen und offen: blass, aber deckend */
-.more { position: absolute; inset-inline: 0; font-size: 10px; font-weight: 600; line-height: 12px; text-align: center; color: var(--muted); }
-.now-l { position: absolute; inset-inline: -3px; height: 2px; background: var(--ds-now); z-index: 2; } .is-m .now-l { display: none; }
-/* Monat: jeder Eintrag als Icon auf seiner Uhrzeit, Tasks in derselben Form, ohne Titel */
-.mo .ev { display: flex; align-items: flex-start; justify-content: center; gap: 2px; padding: 2px 0 0; border-radius: 5px; } .mo .ev .ic { margin: 0; font-size: 12px; } .mo .ic + .tx { display: none; } .mo .ev.big { padding-top: 3px; } .wo .ev.sh:not(.tk) .tx { display: none; } .mo .ev.tk { align-items: center; padding: 0; border-radius: 4px; } .mo .ev.tk .ic { font-size: 9px; } /* Tasks flacher als Termine */ .mo .ev b { font-size: 9px; line-height: 12px; }
-/* angetippter Tag */
-.tap { grid-row: 1 / 4; z-index: 3; border-radius: 10px; } .is-m .tap.sel { box-shadow: inset 0 0 0 2px var(--seg-active); }
-.card { position: absolute; inset-inline: 10px; bottom: 82px; z-index: 10; padding: 14px 16px 12px; border-radius: 22px; background: var(--sheet); box-shadow: 0 0 0 1px var(--rim), 0 14px 40px rgba(40, 50, 90, .22); } .card[hidden] { display: none; }
-.card header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; } .card b { font-size: 15px; } .card button { min-height: 36px; padding: 0 4px; font-size: 14px; font-weight: 600; color: var(--seg-active); }
-.card ul { list-style: none; margin: 0; padding: 0; } .card li { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; color: var(--fg); } .card li .ic { width: 26px; height: 26px; border-radius: 8px; background: var(--c); color: var(--cf); font-size: 14px; } .card time { width: 86px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; } .card p { margin: 0; font-size: 14px; color: var(--muted); }
-.ph .bar { position: absolute; inset: auto 10px calc(10px + env(safe-area-inset-bottom)); width: auto; margin: 0; }
-@media (prefers-reduced-motion: reduce) { .ph * { transition: none !important; } }
+/* Skizze: Desktop-Ansicht, Agenda, Plan und Tasks nebeneinander statt als drei Reiter. Seitenspalte links statt der Leiste unten. Im Rahmen läuft die echte App (index.html) mit den Einträgen dieses Browsers; Änderungen sind also echt.
+   Die Skizze ersetzt nur VIEWS (views.js): Jedes Neuzeichnen zeichnet alle drei Spalten. Welcher Reiter „gewählt“ ist, folgt der Spalte, in die man klickt, denn daran hängen in der App z. B. Blättern und Neuzeichnen. Unter 1280 px Breite bleibt die App, wie sie ist.
+   Frühere Skizzen stehen in der Git-Historie: Monatsansicht im Plan „git show 1980707:sketch.html“, Seite hinter den Mail-Links „git show 6bb360d:sketch.html“, Notizfeld mit Angabe und Knöpfe der Erinnerung „git show 3829a6e:sketch.html“, Kontingent beim Anmelden „git show 2966de4:sketch.html“, Leiste für Vorlagen und Tasks „git show 9fd16e0:sketch.html“, neues Eingabefenster „git show 1d366bb:sketch.html“, Monat im Plan „git show c6f009e:sketch.html“, Widgets „git show 6390931:sketch.html“ */
+html, body { height: 100%; margin: 0; overflow: hidden; }
+iframe { display: block; width: 100%; height: 100%; border: 0; }
+iframe { opacity: 0; } iframe.is-ready { opacity: 1; }
 </style>
-<script>{ let o = {}; try { document.documentElement.dataset.design = localStorage.getItem("design") || "pastell"; o = JSON.parse(localStorage.getItem("cal-colors-v1") || "{}"); } catch {} for (const [c, h] of Object.entries(o)) for (const v of ["cal", "caldot"]) document.documentElement.style.setProperty(`--${v}-${c.toLowerCase()}`, h); }
-{ const v = Date.now(); document.write(`<script type="importmap">${JSON.stringify({ imports: Object.fromEntries(["store", "en-settings", "en-sheet", "en-views", "en-help", "en-notify", "he", "i18n", "cals", "fa-icons", "fa-all", "icons", "templates", "services", "teamup", "ical", "abo", "holidays", "core"].map(n => [n, `./js/${n}.js?v=${v}`])) })}<\/script>`); }</script>
 </head>
 <body>
-<div class="ph" id="p"></div>
-<script type="module">
-import { iconFor, iconHTML, loadAllIcons, onAllIcons } from "icons";
+<iframe src="index.html" title="App"></iframe>
+<script>
+const CSS = `
+.d3 { --side: color-mix(in srgb, var(--seg-track) 55%, var(--bg)); --r: 76px; --a: clamp(300px, 23vw, 390px); --t: clamp(290px, 22vw, 380px); --l: calc(var(--r) + var(--a)); --mid: calc(100vw - var(--l) - var(--t)); }
+.d3 .top { display: none; }
+.d3 main { max-width: none; margin: 0; padding: 0; overflow: visible; }
+.d3-g { height: 100%; display: grid; grid-template-columns: var(--r) var(--a) minmax(0, 1fr) var(--t); } .d3-g::before { content: ""; height: 100vh; background: var(--side); }
+.d3-c { min-width: 0; min-height: 0; display: flex; flex-direction: column; } .d3-b { flex: 1; min-height: 0; }
+/* Agenda und Tasks: getönte Flächen bis zum Fensterrand, der Plan steht frei dazwischen */
+.d3-a, .d3-t { height: 100vh; padding: 28px 24px 0; background: var(--side); } .d3 :is(.d3-a, .d3-t) { padding-inline: 20px; } .d3 .d3-p { padding-inline: 34px 30px; }
+.d3-p { padding: 28px 40px 24px 44px; }
+.d3-h { flex: none; margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.02em; line-height: 30px; color: var(--fg); } .d3-h small { margin-inline-start: 7px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.d3-w, .d3-d { flex: none; display: flex; align-items: center; min-height: 30px; margin-bottom: 8px; } .d3-w .d3-h, .d3-d > span { flex: 1; min-width: 0; } .d3-d { align-items: flex-start; margin-bottom: 12px; }
+.d3-d > b { display: none; } .d3-d > span { font-size: 22px; font-weight: 600; letter-spacing: -.02em; line-height: 30px; color: var(--fg); } .d3-d small { display: block; font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 18px; color: var(--muted); }
+:is(.d3-w, .d3-d) button { height: 30px; min-width: 30px; padding: 0 6px; border-radius: 10px; display: grid; place-items: center; font-size: 13px; font-weight: 500; color: var(--seg-text); } :is(.d3-w, .d3-d) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.d3-d button.is-active { background: var(--seg-active); color: #fff; } .d3-d [data-agsug] { margin-inline-end: 4px; }
+.d3 .sheet.is-overbar { top: 0; bottom: 0; height: fit-content; margin-block: auto; max-height: calc(100% - 48px); } /* Erledigt: mittig wie die Details statt über der Leiste, die es hier nicht mehr gibt */
+.d3 .month-handle { visibility: hidden; } .d3-a .a-head { display: none; } /* Datumsauswahl und Wochenzeile: ersetzt durch Blättern bzw. die Tage im Plan */
+.d3 .g-head { cursor: pointer; } .d3 .g-head.is-shown:not(.is-today) { align-self: start; border-radius: 16px; background: var(--seg-track); }
+.d3-a .d3-b, .d3-t .d3-b { overflow-y: auto; scrollbar-width: none; margin-inline: -6px; padding: 5px 6px 28px; } .d3-t .d3-b { padding-top: 0; }
+.d3 .d3-t .tasks { height: auto; display: block; overflow: visible; margin: 0; padding: 0; } .d3 .d3-t .imp-box { max-height: none !important; background: var(--sheet) !important; box-shadow: none !important; } .d3 .d3-t .imp-box > .imp-body > div { -webkit-mask-image: none !important; mask-image: none !important; }
+/* Erster Eintrag der Agenda und erste Liste beginnen auf Höhe des Rasters im Plan (level() misst) */
+.d3-a .d3-b { margin-top: var(--ay, 0px); } .d3-t .d3-b { margin-top: var(--ty, 0px); }
+/* Ablage (Tasks oder Vorlagen einplanen) nur unter dem Plan */
+.d3 body::before { inset-inline: var(--l) var(--t); height: var(--row-h); } .d3 .tray { width: auto; margin: 0 calc(var(--t) + 20px) 0 calc(var(--l) + 20px); overflow: hidden; }
+
+/* ---------- Navigation: die Leiste selbst (.bar) steht anderswo, Plus mit Spracheingabe bleibt derselbe Knopf ---------- */
+.d3 .bar { position: fixed; width: auto; max-width: none; margin: 0; padding: 0; gap: 6px; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; } .d3 .bar::after { display: none; }
+.d3 .bar .bar-btn { display: grid !important; flex: none; width: 44px; height: 44px; } .d3 .bar :is(#bar-stale, #bar-aggrid, #bar-agtasks, #bar-done) { display: none !important; }
+.d3 .bar .bar-add { position: relative; inset: auto; flex: none; width: 56px; height: 56px; }
+/* Spalte am linken Rand, Plus genau in der Mitte, darüber Suche und Vorlagen, darunter Einplanen und Einstellungen */
+.d3 .bar { inset: 0 auto 0 0; width: 76px; border-radius: 0 !important; flex-direction: column; justify-content: center; gap: 10px; } .d3 .bar-add { order: 3 !important; margin-block: 10px; } .d3 #bar-search { order: 1 !important; } .d3 #bar-plan { order: 4 !important; } .d3 #bar-tpl { order: 2 !important; } .d3 #x-set { order: 5; } .d3 .bar-btn.is-active { background: var(--seg-track); }
+
+/* ---------- Agenda ---------- */
+/* Für alle: kein Verlauf oben, Höhe nach Dauer (tall() im Modul), Ganztägiges und Tasks ohne Uhrzeit wie in der App, Tasks weiß */
+.d3-a .agenda { height: 100%; } .d3-a .d3-b { margin-inline: 0; padding: 0; overflow: visible; } .d3-a .a-scroll { --bg: var(--side); --page: var(--side); -webkit-mask-image: none; mask-image: none; } .d3-a .a-list { padding: 6px 0 40px; } .d3-a .a-row { padding: 0 0 8px; }
+.d3-a .a-card:not(.is-task):not(.is-planned), .d3-a .a-chip:not(.is-task) { background: color-mix(in srgb, var(--cdot, var(--c)) 14%, var(--c)) !important; box-shadow: none; } .d3 .d3-a .a-item.is-parent .a-card:not(.is-task):not(.is-planned) { box-shadow: none; } .d3-a .a-card.is-planned { background: color-mix(in srgb, var(--sheet) 60%, transparent) !important; }
+.d3-a :is(.a-card, .a-chip).is-task:not(.is-imp) { background: var(--sheet) !important; color: var(--fg) !important; } .d3-a .is-task:not(.is-imp) .a-check { border-color: var(--muted) !important; } .d3-a .is-task:not(.is-imp) .a-check svg { stroke: var(--fg); }
+/* Karten wie am Handy, direkt auf der blauen Fläche */
+.d3-a .a-card:not(.is-task) { min-height: var(--h, 40px); padding-block: 0; } .d3-a .a-card:not(.is-task) .a-txt b { line-height: 1.25; } .d3-a .a-card:not(.is-task) .a-tag { line-height: 1.1; } .d3-a .a-item.is-live:not(.is-parent) .a-card:not(.is-task) { box-shadow: inset 0 0 0 2px var(--seg-active); }
+.d3-a .a-linkchip { gap: 0; padding: 4px 9px; font-size: 0 !important; } .d3-a .a-linkchip * { font-size: 0 !important; } .d3-a .a-linkchip svg { width: 15px; height: 15px; } /* Link nur als Symbol, damit der Titel Platz hat */
+/* Ab 45 min stehen Titel, Uhrzeit und Abzweig der Klammer oben statt in der Mitte */
+.d3-a .a-item.is-tall { align-items: flex-start; } .d3-a .is-tall > .a-time { padding-top: 9px; } .d3-a .is-tall > .a-card { align-items: flex-start; padding-top: 9px; } .d3-a .is-tall .a-ico { height: 19px; } .d3-a .is-tall .a-linkchip { margin-top: -3px; }
+.d3-a .is-tall > .a-link.is-mid::after { top: 17px; } .d3-a .is-tall:not(.a-endrow) > .a-link.is-end { bottom: calc(100% - 19px); }
+
+/* ---------- Ziehen über die Spalten: Ziel ist der Plan, im Monat ein Tag, für Tasks auch die Agenda (an diesem Tag) ---------- */
+.x-proxy:not(.g-ghost) { opacity: 0; pointer-events: none; } .x-proxy.g-event { display: flex; flex-direction: row; align-items: center; gap: 7px; padding: 0 10px; font-size: 13px; color: var(--cfg, var(--fg)); } .x-proxy.g-event .ico { display: block; position: static; } .x-proxy.g-event .txt { flex: 1; font-size: 13px; }
+.d3 .x-src { opacity: .4; } .d3 .d3-a.x-over { box-shadow: inset 0 0 0 2px var(--seg-active); } .d3 .pm-day.x-over { background: color-mix(in srgb, var(--seg-active) 14%, transparent); box-shadow: inset 0 0 0 2px var(--seg-active); } .d3 .d3-t .imp-row { cursor: grab; }
+/* ---------- Details am Termin statt in der Mitte, ohne Abdunkeln ---------- */
+.d3 .x-pop { inset: var(--py) auto auto var(--px) !important; width: 380px !important; max-width: none; max-height: calc(100vh - 32px); margin: 0 !important; translate: none !important; box-shadow: 0 0 0 1px var(--rim), 0 18px 50px rgba(40, 50, 90, .26); } .d3 .x-pop > .sh-grab { visibility: hidden; } .d3 .x-clear { background: none !important; pointer-events: none; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.d3 .x-open { outline: 2px solid var(--seg-active) !important; outline-offset: 1px; } .d3 .imp-row { border-radius: 10px; } /* geöffneter Eintrag */
+/* ---------- Kopf des Plans: zwei gleich hohe Kapseln, Woche/Monat und Blättern ---------- */
+.d3-w .x-cap { display: flex; align-items: center; gap: 6px; } .d3-w .x-cap .dt-back { width: 34px; height: 34px; margin: 0; padding: 0; border-radius: 50%; color: var(--fg); background: var(--seg-track); } .d3-w .x-cap .m-chip { height: 34px; padding: 0 14px; border-radius: 999px; font-weight: 600; color: var(--fg); background: var(--seg-track); } /* Bausteine der App: runder Pfeil wie im Detailfenster, „Heute“ wie die Monats-Chips */
+.d3-w .x-seg { width: 164px; margin: 0 10px 0 0; } .d3-w .x-seg button { height: 28px; padding: 0; border-radius: 999px; } .d3-w .x-seg .is-on { color: #fff; }
+
+.d3-p .pm-ttl { display: none; } .d3-p .pm { height: 100% !important; } .d3-p .pm-wd { font-size: 12.5px; }
+.d3-p .pm-ev { padding: 0; align-items: center; } .d3-p .pm-ev .pm-ic { font-size: 11.5px; } .d3-p .pm-ev.is-tk .pm-ic { font-size: 10px; } .d3-p .pm-more { inset-inline: auto 0; }
+/* ---------- Erledigt: statt des Plans eine Spalte je Liste; passen nicht alle nebeneinander, scrollt es seitlich ---------- */
+.d3-t .d3-w button.is-active { background: var(--seg-active); color: #fff; }
+.x-done { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: minmax(136px, 1fr); gap: 10px; margin-inline: -12px; padding: 4px 12px 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; box-sizing: border-box; }
+.x-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: 20px; background: var(--side); } .x-col h2 { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 13px 14px 9px; font-size: 14.5px; font-weight: 600; color: var(--fg); } .x-col h2 i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c); } .x-col h2 span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .x-col h2 small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.x-col ul { flex: 1; min-height: 0; list-style: none; margin: 0; padding: 0 7px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; } .x-col li.x-when { padding: 9px 7px 5px; font-size: 11.5px; color: var(--muted); } .x-col li.x-when:first-child { padding-top: 0; } .x-col p { margin: 0; padding: 0 14px; font-size: 12.5px; color: var(--muted); }
+.x-it { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 5px; padding: 8px 9px; border-radius: 11px; background: var(--sheet); font-size: 13px; line-height: 17px; color: var(--fg); overflow: hidden; } .x-it span { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; opacity: .8; }
+.x-it button { flex: none; position: relative; width: 17px; height: 17px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--muted) 65%, var(--sheet)); color: var(--sheet); } .x-it button svg { position: absolute; inset: 3px; display: block; width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+/* „Rückgängig“ unten in der Mitte des Plans statt über seinem Kopf */
+.d3 .undo { top: auto !important; bottom: 26px !important; left: calc(var(--l) + var(--mid) / 2) !important; }
+/* ---------- Name und Taste beim Überfahren ---------- */
+.x-tip { position: fixed; z-index: 70; display: flex; align-items: center; gap: 8px; padding: 6px 7px 6px 11px; border-radius: 10px; background: var(--fg); color: var(--sheet); font-size: 12.5px; font-weight: 500; white-space: nowrap; pointer-events: none; } .x-tip[hidden] { display: none; } .x-tip kbd { min-width: 20px; padding: 2px 5px; border-radius: 6px; background: color-mix(in srgb, var(--sheet) 22%, transparent); font: inherit; font-weight: 600; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .d3 * { transition: none !important; } }`;
+const APP = `
+import { isPast, planMonth, setPlanMonth, setWeekOffset, shortTitle, T_END, T_START, VIEWS, weekOffset } from "views";
 import { CAL_COLORS } from "cals";
-import { addDays as add, esc, eventsForWeek, isoDay, isWeekend, mins, mondayOf as mon, startOfDay } from "core";
-const st = { z: "m" }; for (const k in st) st[k] = sessionStorage.getItem("skn-" + k) ?? st[k];
-const NOW = startOfDay(new Date());
-let first = new Date(2027, 0, 1), row = 2, sel = null; // Start im Januar: ein normaler Monat
-const hm = h => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.round(h % 1 * 60)).padStart(2, "0")}`, nowH = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
-// Einträge der App (core.js), je Woche einmal geholt. Ganztägiges wird über aufeinanderfolgende Tage zu einem Band
-const weeks = new Map(), week = m => { const k = isoDay(m); if (!weeks.has(k)) weeks.set(k, eventsForWeek(m).filter(e => !e.hideInWeek)); return weeks.get(k); };
-const evs = d => week(mon(d)).filter(e => !e.allDay && e.start && isoDay(e.day) === isoDay(d)).map(e => { const a = mins(e.start) / 60, b = mins(e.end || e.start) / 60; return { src: e, cal: e.calendar.toLowerCase(), t: esc(e.title), a, b: e.reminder ? a + .5 : Math.max(b, a + .25), task: e.reminder, imp: e.task?.important, rt: !!(e.repeat || e.feed), plan: e.status === "planned" }; }).sort((x, y) => x.a - y.a || y.b - x.b);
-function bands(m) { const out = []; for (const e of week(m).filter(e => e.allDay).sort((x, y) => x.day - y.day)) { const n = Math.round((e.day - m) / 864e5), k = `${e.title}|${e.calendar}`, o = out.find(o => o.k === k && o.b === n - 1); if (o) o.b = n; else out.push({ k, src: e, cal: e.calendar.toLowerCase(), t: esc(e.title), s: n, b: n }); }
-  const end = []; out.sort((x, y) => x.s - y.s || y.b - x.b).forEach(o => { let l = end.findIndex(v => v < o.s); if (l < 0) l = end.length; end[l] = o.b; o.lane = l; }); return out; }
-const C = e => e.task ? (e.imp ? "--c:var(--ds-task-imp-bg);--cf:var(--ds-task-imp-fg);--cd:var(--ds-task-imp-bg)" : "--c:var(--ds-task-bg);--cf:var(--ds-task-fg);--cd:var(--ds-task-drop)") : `--c:var(--cal-${e.cal},${CAL_COLORS[e.src.calendar]});--cf:var(--calfg-${e.cal},#2b0b3a);--cd:var(--caldot-${e.cal},${CAL_COLORS[e.src.calendar]})`;
-// Tasks: eigenes Icon, sonst die Glocke, damit man sie nicht mit Terminen verwechselt
-const ico = e => { const i = iconFor(e.src); return i ? `<i class="ic">${iconHTML(i)}</i>` : ""; }, k = e => (e.task ? " tk" : "") + (e.plan ? " plan" : "");
-// Ein Tag nach den Grundregeln des Plans (views.js): Stapelfolge = Beginn; überlappende Termine je Spur 22 % eingerückt; liegt ein Termin ganz auf einem desselben Kalenders, wird er weiß, sonst trennt ein Rand (nur Vergangenes nicht);
-// Tasks liegen über allem, fast gleichzeitige (unter 20 Min.) stehen nebeneinander, ab dem vierten als Plus; kurze Termine (unter 30 Min.) direkt hintereinander werden ein Sammeltermin.
-// Für den Monat angepasst: Jeder Eintrag ist mindestens P px hoch und rückt so weit nach unten, dass das Icon darunter frei bleibt; gleiche kurze Termine sammeln sich über größere Abstände; passt nicht alles, steht unten „+N“
-// Was in einem langen Termin liegt, in zwei Unterspalten auf seiner Uhrzeit; gleiche kurze Termine dicht hintereinander werden ein Feld mit Anzahl, das wie ein einzelner Task beide Unterspalten nimmt; ebenso, was allein im langen Termin liegt
-const CELL = 14;
-function units(M) { const U = []; for (const e of M) { const c = U.at(-1), short = !e.task && e.b - e.a < .5; if (c?.short && short && ico(c) === ico(e) && e.a <= c.b + 1 / 6) { c.items.push(e); c.b = Math.max(c.b, e.b); } else U.push({ ...e, short, items: [e] }); }
-  U.forEach(u => { u.w = U.length === 1 || u.items.length > 1 || u.task && !U.some(x => x !== u && x.task && Math.abs(x.a - u.a) < 1 / 3); }); return U; }
-function pack(U, want, H) { // Lage je Feld [Unterspalte, y]; null, wenn es nicht in H passt
-  const E = [0, 0], R = U.map(u => { const v = want(u), c = u.w ? 0 : E[0] <= v ? 0 : E[1] <= v ? 1 : E[0] <= E[1] ? 0 : 1, y = Math.max(v, u.w ? Math.max(...E) : E[c]); if (u.w) E[0] = E[1] = y + CELL; else E[c] = y + CELL; return [c, y]; });
-  const B = [H + 1, H + 1]; for (let i = U.length - 1; i >= 0; i--) { const u = U[i], c = R[i][0], y = R[i][1] = Math.min(R[i][1], (u.w ? Math.min(...B) : B[c]) - CELL); if (y < -.5) return null; if (u.w) B[0] = B[1] = y; else B[c] = y; }
-  return R; }
-const dense = U => { let h = CELL; while (!pack(U, () => 0, h - 1)) h += CELL; return h; };
-function cells(e, M, top, H, past) {
-  let U = units(M), rest = 0, R; const want = u => (Math.max(8, u.a) - Math.max(8, e.a)) / (Math.min(21, e.b) - Math.max(8, e.a)) * H, more = { w: true, more: true, items: [], a: 21 };
-  while (!(R = pack(rest ? [...U, more] : U, want, H) || pack(rest ? [...U, more] : U, () => 0, H)) && U.length) rest += U.pop().items.length;
-  return `<div class="cells" style="top:${top.toFixed(1)}px;height:${H.toFixed(1)}px">${(rest ? [...U, more] : U).map((u, i) => { const [c, y] = R?.[i] || [0, 0], at = `top:${y.toFixed(1)}px`; return u.more ? `<i class="c w no-bg" style="${at}"><b>+${rest}</b></i>` : `<i class="c${c ? " c2" : ""}${u.w ? " w" : ""}${u.task ? " tk" : ""}${past(u) ? " past" : u.plan ? " plan" : ""}" style="${at};${C(u)}">${ico(u)}${u.items.length > 1 ? `<b>${u.items.length}</b>` : ""}</i>`; }).join("")}</div>`;
-}
-function layer(d, L, H, P, cls) {
-  const nest = new Map(), mo = cls === "mo", TP = mo ? 12 : P, vis = e => Math.min(21, e.b) - Math.max(8, e.a), small = [];
-  if (mo) { const long = L.filter(e => !e.task && vis(e) >= 3).sort((x, y) => vis(y) - vis(x)), out = []; for (const e of L) { const h = long.find(x => x !== e && x.a <= e.a && (e.task ? x.b > e.a : x.b >= e.b) && vis(x) > vis(e)); if (h) nest.set(h, [...(nest.get(h) || []), e]); else (!e.task && e.rt && e.b - e.a < .5 ? small : out).push(e); } L = out; }
-  const at = h => (h - 8) / 13 * H, pillH = P / H * 13, S = [], tasks = L.filter(e => e.task), X = [];
-  for (const e of L.filter(e => !e.task && Math.max(e.b, e.a + pillH) > 8 && e.a < 21)) { const c = X.at(-1), short = e.b - e.a < .5, same = c && ico(c) === ico(e); if (c && short && c.short && e.a <= c.a + Math.max(c.b - c.a, same ? pillH : 25 / 60)) { c.items.push(e); c.b = Math.max(c.b, e.b); } else X.push({ ...e, short, items: [e] }); }
-  const ends = []; X.forEach(e => { let l = ends.findIndex(v => v <= e.a); if (l < 0) l = ends.length; ends[l] = e.b; e.lane = Math.min(l, 3); });
-  const G = []; for (const e of tasks) { const g = G.at(-1); if (g && e.a - g.items.at(-1).a < 1 / 3) g.items.push(e); else G.push({ a: e.a, b: e.a + .5, task: true, items: [e] }); }
-  for (const m of small) S.push({ ...m, mini: true, items: [m] });
-  for (const e of X) if (nest.has(e.items[0])) { e.nest = nest.get(e.items[0]); e.lane = 0; e.min = Math.max(P + 1, dense(units(e.nest))); }
-  S.push(...X, ...G); S.sort((x, y) => x.a - y.a || !!x.task - !!y.task || y.b - x.b);
-  // Volle Tage (ab fünf Zeilen): Termine desselben Kalenders mit höchstens 30 Minuten Pause stehen nebeneinander, der frühere links; reicht der Platz dann immer noch nicht, auch die verschiedener Kalender
-  const solo = e => !e.task && !e.mini && !e.nest && !e.pair && vis(e) < 3, join = any => { for (let i = 0; i + 1 < S.length; i++) { const x = S[i], z = S[i + 1]; if (solo(x) && solo(z) && (any || x.cal === z.cal) && z.a - x.b <= .5) S.splice(i, 2, { pair: [x, z], a: x.a, b: Math.max(x.b, z.b), lane: 0, items: [...x.items, ...z.items] }); } };
-  if (mo && S.length > 4) join(false);
-  const sz = e => e.min || (e.mini ? 11 : e.task ? TP + 1 : P + 1), sum = (n, f) => S.slice(0, n - 1).filter(f).reduce((v, e) => v + sz(e), 0), scale = (n, lim) => { const v = lim - sz(S[n - 1]) + 1 - sum(n, e => e.min), w = sum(n, e => !e.min); return v < 0 ? 0 : w ? v / w : 1; };
-  let n = S.length, lim = H; const fits = () => n < 1 || scale(n, lim) >= 15 / 18, shrink = () => { const e = S.slice(0, n).filter(e => e.min > P + 1).sort((x, y) => y.min - x.min)[0]; return e ? (e.min = Math.max(P + 1, e.min - CELL), true) : false; };
-  while (!fits() && shrink()); if (mo && !fits()) { join(true); n = S.length; } if (!fits()) { lim = H - 12; while (n > 1 && !fits()) n--; }
-  const q = n ? Math.min(1, scale(n, lim)) : 1, y = [], step = i => i === n - 1 ? sz(S[i]) - 1 : S[i].min || sz(S[i]) * q; let end = 0;
-  for (let i = 0; i < n; i++) { y[i] = Math.max(at(Math.min(Math.max(8, S[i].a), 21)), end); end = y[i] + step(i); }
-  for (let i = n - 1, m = lim; i >= 0; i--) { y[i] = Math.max(0, Math.min(y[i], m - step(i))); m = y[i]; }
-  const hit = (x, z) => x.a < z.b && x.b > z.a, shown = S.slice(0, n), past = e => d < NOW || +d === +NOW && e.b <= nowH();
-  const h = shown.map((e, i) => { if (e.mini) return 10; if (e.task) return TP; let b = Math.max(y[i] + (e.min || P + 1) - 1, at(Math.min(21, e.b)) - 1); shown.forEach((x, j) => { if (j > i && hit(x, e) && x.b <= e.b + (x.task ? .5 : 0)) b = Math.max(b, y[j] + P + 2); }); shown.forEach((x, j) => { if (j > i && !hit(x, e)) b = Math.min(b, Math.max(y[j] - 1, y[i] + 12)); }); return Math.min(b, lim) - y[i]; });
-  return `<div class="${cls}">${shown.map((e, i) => {
-    const pos = `top:${y[i].toFixed(1)}px;height:${h[i].toFixed(1)}px`, under = shown.slice(0, i).filter((x, j) => !x.mini && (hit(x, e) || y[j] + h[j] > y[i] + .5));
-    if (e.mini) return `<div class="fr" style="${pos};z-index:${i + 1};${C(e)}">${ico(e)}</div>`;
-    if (e.task) { const N = e.items.length, m = Math.min(N, 3); return e.items.slice(0, m).map((t, q) => { const more = N > 3 && q === 2; return `<div class="ev tk${m > 1 ? " nx" : ""}${under.length ? " ring" : ""}" style="${pos};inset-inline-start:calc(${q} * (100% + 1.5px) / ${m});width:calc((100% - ${(m - 1) * 1.5}px) / ${m});z-index:${40 + i};${C(t)}">${more ? `<b>+${N - 2}</b>` : ico(t) + `<span class="tx">${t.t}</span>`}</div>`; }).join(""); }
-    return (e.pair || [e]).map((e, q, A) => { const two = A.length > 1, ev = under.filter(x => !x.task && hit(x, e)), over = ev.length && ev.every(x => x.cal === e.cal && x.lane < e.lane && x.a <= e.a && x.b >= e.b), c = e.items.length, eq = e.items.every(x => ico(x) === ico(e)), old = past(e);
-    return `<div class="ev${e.nest ? " host" : ""}${e.plan ? " plan" : ""}${old ? " past" : over ? " over" : ev.length ? " ring" : ""}${h[i] > P * 1.6 ? " big" : h[i] < 34 ? " sh" : ""}${c > 1 ? " cl" : ""}" style="${pos};${two ? `inset-inline-start:calc(${q} * (50% + .5px));width:calc(50% - .5px)` : `inset-inline-start:${e.lane * 22}%;width:${100 - e.lane * 22}%`};z-index:${i + 1};${C(e)}">${ico(e)}${c > 1 ? `<b>${eq ? c : "+" + (c - 1)}</b>` : `<span class="tx">${e.t}</span>`}</div>${e.nest ? cells(e, e.nest, y[i], h[i], past) : ""}`; }).join(""); }).join("")}${n < S.length ? `<div class="more" style="top:${H - 12}px">+${S.slice(n).reduce((v, x) => v + x.items.length, 0)}</div>` : ""}</div>`;
-}
-function weekHTML(m, i, rowH) {
-  const D = [0, 1, 2, 3, 4, 5, 6].map(n => add(m, n)), B = bands(m), H = rowH - 24 - (B.length ? Math.max(...B.map(b => b.lane)) + 1 : 0) * 17 - 5, HW = document.body.clientHeight - 59 - 22 - 94 - 38 - (rowH - 29 - H);
-  const cls = d => [isWeekend(d) ? "we" : "", d.getMonth() !== first.getMonth() && +d !== +NOW ? "out" : "", +d === +NOW ? "now" : d < NOW ? "old" : ""].join(" ");
-  return `<div class="wk${i ? "" : " first"}">${D.map((d, n) => { const L = evs(d), c = cls(d), g = `style="grid-column:${n + 1}"`;
-    return `<div class="no ${c}" ${g}>${d.getDate()}</div>
-    <div class="col ${c}" ${g}>${layer(d, L, H, 17, "mo")}${layer(d, L, HW, 24, "wo")}${+d === +NOW && nowH() > 8 && nowH() < 21 ? `<div class="now-l" style="top:${(nowH() - 8) / 13 * 100}%"></div>` : ""}</div>
-    <div class="tap" data-day="${+d}" data-r="${i}" ${g}></div>`; }).join("")}${B.map(l => `<div class="band" style="--l:${l.lane};grid-column:${l.s + 1}/${l.b + 2};${C(l)}">${ico(l)}${l.t}</div>`).join("") || `<div class="band empty" style="grid-column:1"></div>`}</div>`;
-}
-const count = () => { const l = new Date(first.getFullYear(), first.getMonth() + 1, 0); return Math.round((mon(l) - mon(first)) / (7 * 864e5)) + 1; };
-const rows = () => Array.from({ length: count() }, (_, i) => st.z === "m" || i === row ? "minmax(0,1fr)" : "minmax(0,0fr)").join(" ");
-const $p = document.getElementById("p");
-const icons = `<nav class="bar"><button class="bar-btn"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button><button class="bar-btn"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3M12 13v4M10 15h4"/></svg></button><button class="bar-btn"><svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M8.7 12.2l2.3 2.3 4.3-4.8"/></svg></button><button class="bar-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></nav>`;
-function paint() {
-  for (const x in st) sessionStorage.setItem("skn-" + x, st[x]);
-  row = Math.min(row, count() - 1);
-  const rowH = (document.body.clientHeight - 59 - 44 - 22 - 94) / count();
-  $p.innerHTML = `<div class="topline"><nav class="toggle" style="--i:1">${["Agenda", "Plan", "Tasks"].map((l, i) => `<button type="button" role="tab" aria-selected="${i === 1}">${l}</button>`).join("")}</nav></div>
-    <div class="ttl"><b>${first.toLocaleDateString("de-DE", { month: "long" })}</b><span>${first.getFullYear()}</span></div>
-    <div class="wd">${[0, 1, 2, 3, 4, 5, 6].map(n => `<span>${add(mon(NOW), n).toLocaleDateString("de-DE", { weekday: "short" })}</span>`).join("")}</div>
-    <div class="cal">${Array.from({ length: count() }, (_, i) => weekHTML(add(mon(first), i * 7), i, rowH)).join("")}</div>
-    <section class="card" hidden></section>${icons}`;
-  mode();
-}
-function mode() { $p.classList.toggle("is-m", st.z === "m"); $p.querySelector(".cal").style.gridTemplateRows = rows(); card(); }
-function card() {
-  const c = $p.querySelector(".card"); $p.querySelectorAll(".tap").forEach(x => x.classList.toggle("sel", !!sel && +x.dataset.day === +sel)); c.hidden = !sel || st.z !== "m"; if (c.hidden) return;
-  const L = evs(sel), B = bands(mon(sel)).filter(l => { const n = Math.round((sel - mon(sel)) / 864e5); return l.s <= n && l.b >= n; }); c.style.cssText = +c.parentElement.querySelector(".tap.sel").dataset.r >= count() - 2 ? "bottom:auto;top:128px" : "";
-  // Serientermine in einem langen Termin (ab 3 Stunden) sind eingeklappt, ab drei davon; Tasks und Einmaliges bleiben sichtbar
-  const inn = (e, min) => L.find(x => x !== e && !x.task && x.b - x.a > Math.max(min, e.b - e.a) && x.a <= e.a && x.b >= e.b), li = (e, fold) => `<li class="${k(e)}${inn(e, 0) ? " sub" : ""}"${fold ? " data-fold hidden" : ""} style="${C(e)}">${ico(e)}<time>${hm(e.a)}${e.task ? "" : "–" + hm(e.b)}</time>${e.t}</li>`;
-  const fold = L.filter(e => e.rt && !e.task && inn(e, 3)), rows = L.map(e => { const f = fold.filter(x => inn(x, 3) === e), F = f.length > 2; return (fold.includes(e) && fold.filter(x => inn(x, 3) === inn(e, 3)).length > 2 ? li(e, true) : li(e)) + (F ? `<li class="sub"><button type="button" class="fold" data-unfold aria-expanded="false">${f.length} Termine<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></li>` : ""); }).join("");
-  c.innerHTML = `<header><b>${sel.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</b><button type="button" data-open>Woche öffnen</button></header>${B.length + L.length ? `<ul>${B.map(l => `<li style="${C(l)}">${ico(l)}<time>ganztägig</time>${l.t}</li>`).join("")}${rows}</ul>` : "<p>Nichts geplant</p>"}`;
-}
-function zoom(z) { if (z === st.z) return; st.z = z; sessionStorage.setItem("skn-z", z); if (z === "w") sel = null; mode(); } // dasselbe Raster, nur die Zeilenhöhen ändern sich
-function side(n) {
-  if (st.z === "w" && row + n >= 0 && row + n < count()) { row += n; return mode(); }
-  first = new Date(first.getFullYear(), first.getMonth() + n, 1); sel = null; row = n > 0 ? 0 : 9; paint();
-  $p.querySelector(".cal").animate([{ opacity: 0, transform: `translateX(${n * 28}px)` }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.8,.2,1)" });
-}
-let x0 = null, y0 = 0, moved = false;
-$p.addEventListener("pointerdown", e => { x0 = e.clientX; y0 = e.clientY; moved = false; });
-addEventListener("pointerup", e => { if (x0 == null) return; const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
-  if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.5) { moved = true; zoom(dy < 0 ? "m" : "w"); } else if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { moved = true; side(dx < 0 ? 1 : -1); } });
-document.addEventListener("click", e => {
-  if (moved) { moved = false; return; }
-  const b = e.target.closest("[data-unfold], [data-open], [data-day]");
-  if (!b) { if (sel && !e.target.closest(".card")) { sel = null; card(); } return; }
-  if ("unfold" in b.dataset) { const on = b.getAttribute("aria-expanded") !== "true"; b.setAttribute("aria-expanded", on); $p.querySelectorAll("[data-fold]").forEach(x => { x.hidden = !on; }); return; }
-  if ("open" in b.dataset) { row = Math.round((mon(sel) - mon(first)) / (7 * 864e5)); return zoom("w"); }
-  if (st.z !== "m") return; const d = new Date(+b.dataset.day); row = +b.dataset.r; sel = sel && +sel === +d ? null : d; card();
+import { addDays, esc, eventsForWeek, EVREFS, isoDay, mins, mondayOf, sameDay, saveTasks, snap, startOfDay, TASKS } from "core";
+import { openSettings } from "settings";
+import { LOCALE, T } from "i18n";
+import { closeTray, keysBlocked, shiftWeek, show } from "shell";
+import { shiftPlanMonth } from "planmonth";
+import { dnd, moveEvent, suppressClickUntil } from "dnd";
+import { tgCancel } from "task-gestures";
+import { detailOpen } from "detail";
+import { gateOpen } from "gate";
+import { iconFor, iconHTML } from "icons";
+import { offerUndo } from "undo";
+import { listName, listOf, TASK_COLORS, TASK_LISTS } from "tasks";
+import { reduced, wave } from "sheet";
+import { agendaDay, agendaGo, agendaShift, agGrid, agMode } from "agenda";
+import { $view, $bar, tabs } from "dom";
+const root = document.documentElement, orig = { ...VIEWS }, wide = () => innerWidth >= 1280, active = () => tabs.find(t => t.getAttribute("aria-selected") === "true")?.dataset.view;
+const month = now => { if (planMonth) return [planMonth.first.toLocaleDateString(LOCALE, { month: "long" }), planMonth.first.getFullYear()]; const m = addDays(mondayOf(now), weekOffset * 7), e = addDays(m, 6), f = (d, o) => d.toLocaleDateString(LOCALE, o); return m.getMonth() === e.getMonth() ? [f(m, { month: "long" }), f(m, { year: "numeric" })] : [f(m, { month: "long" }) + " – " + f(e, { month: "long" }), f(e, { year: "numeric" })]; };
+// ---------- Agenda: Liste der App, Höhe nach Dauer ----------
+// gestaucht (Wurzel): 15 min 32 px, 30 min 44, 1 h 62, 2 h 88, ab 6 h 150
+const tall = m => Math.round(Math.min(150, Math.max(32, 8 * Math.sqrt(m))));
+const agenda = now => {
+  const box = document.createElement("template"); box.innerHTML = orig.today(now).html;
+  box.content.querySelectorAll(".a-card[data-ev]:not(.is-task)").forEach(c => { const e = EVREFS[c.dataset.ev], it = c.closest(".a-item"), h = it.matches(".is-parent") ? 40 : tall(mins(e.end) - mins(e.start)); c.style.setProperty("--h", h + "px"); it.classList.toggle("is-tall", h >= 54); });
+  return box.innerHTML;
+};
+if (agGrid) document.getElementById("bar-aggrid").click(); // Zeitraster der Agenda gibt es hier nicht
+const set = document.createElement("button"); Object.assign(set, { type: "button", id: "x-set", className: "bar-btn", innerHTML: '<svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>' }); set.onclick = () => openSettings(); $bar.append(set);
+for (const [q, t, k] of [["#bar-search", "Suche", "/"], ["#bar-tpl", "Vorlagen", "V"], [".bar-add", "Neu", "N"], ["#bar-plan", "Tasks einplanen", "P"], ["#x-set", "Einstellungen", ","]]) { const b = $bar.querySelector(q); b.removeAttribute("title"); b.dataset.tip = t; b.dataset.key = k; }
+// Der Monat misst seine Höhe an der ganzen Seite und am Plus-Knopf unten: solange gemessen wird, zählen hier Kopf und Rand des Plans
+const chev = d => '<svg viewBox="0 0 24 24"><path d="' + d + '"/></svg>', turn = (d, t) => '<button type="button" class="dt-back" data-pweek="' + d + '" aria-label="' + t + '" data-tip="' + t + '" data-key="' + (d < 0 ? "←" : "→") + '">' + chev(d < 0 ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6") + "</button>";
+const planHead = (m, y) => {
+  const pm = !!planMonth, back = turn(-1, pm ? "Voriger Monat" : "Vorige Woche"), fwd = turn(1, pm ? "Nächster Monat" : "Nächste Woche"), name = m + "<small>" + y + "</small>", tip = ' data-pweek="0" data-tip="Zurück zu heute" data-key="T">';
+  const seg = (k, t, on) => '<button type="button" data-mode="' + k.toLowerCase() + '" data-tip="' + t + '" data-key="' + k + '"' + (on ? ' class="is-on"' : "") + ">" + t + "</button>";
+  return '<h1 class="d3-h">' + name + '</h1><div class="sh-seg x-seg">' + seg("W", "Woche", !pm) + seg("M", "Monat", pm) + '</div><div class="x-cap">' + back + '<button type="button" class="m-chip"' + tip + "Heute</button>" + fwd + "</div>";
+};
+const plan = now => { if (!planMonth) return orig.week(now).html; const add = $bar.querySelector(".bar-add"); $view.style.padding = "28px 0 26px"; add.style.display = "none"; const h = orig.week(now).html; $view.style.padding = add.style.display = ""; return h; };
+let keep = null, held = null, doneOn = false;
+// Erledigt: je Liste eine Spalte, darin nach Tagen, das Neueste oben
+const doneView = now => {
+  const D = TASKS.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)), when = t => { if (!t.doneAt) return "Früher"; const d = new Date(t.doneAt), n = Math.round((startOfDay(now) - startOfDay(d)) / 864e5); return n === 0 ? "Heute" : n === 1 ? "Gestern" : d.toLocaleDateString(LOCALE, { day: "numeric", month: "long" }); };
+  return '<div class="x-done">' + TASK_LISTS.map(l => { let g = null; const L = D.filter(t => listOf(t) === l); return '<section class="x-col"><h2><i style="--c:' + (TASK_COLORS[l] || "#999") + '"></i><span>' + esc(listName(l)) + "</span><small>" + (L.length || "") + "</small></h2>" + (L.length ? "<ul>" + L.map(t => { const w = when(t), h = w === g ? "" : '<li class="x-when">' + w + "</li>"; g = w; return h + '<li class="x-it"><button type="button" data-undone="' + t.id + '" data-tip="Zurückholen" aria-label="Zurückholen"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></button><span>' + esc(t.title) + "</span></li>"; }).join("") + "</ul>" : "<p>Noch nichts erledigt</p>") + "</section>"; }).join("") + "</div>";
+};
+const all = now => {
+  const a = ($view.querySelector(".a-scroll") || $view.querySelector(".d3-a .d3-b")), t = $view.querySelector(".d3-t .d3-b"); keep = { a: active() !== "today" && a?.scrollTop, t: t?.scrollTop };
+  const [m, y] = month(now), day = agendaDay(now), dn = day.toLocaleDateString(LOCALE, { weekday: "long" }), dd = day.toLocaleDateString(LOCALE, { day: "numeric", month: "long" });
+  return { range: "", wide: true, html: '<div class="d3-g"><section class="d3-c d3-a" data-col="today"><header class="d3-d"><b>' + day.getDate() + "</b><span>" + (sameDay(day, now) ? T("Heute") + "<small>" + dn + ", " + dd : dn + "<small>" + dd) + '</small></span><button type="button" data-agsug data-tip="Tasks in den Tag holen" aria-label="Tasks in den Tag holen" aria-pressed="' + agMode + '"' + (agMode ? ' class="is-active"' : "") + '>' + document.querySelector("#bar-agtasks svg").outerHTML + '</button><button type="button" data-aday="-1" aria-label="Voriger Tag"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button type="button" data-aday="1" aria-label="Nächster Tag"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></header><div class="d3-b">' + agenda(now) + '</div></section><section class="d3-c d3-p" data-col="week"><div class="d3-w">' + (doneOn ? '<h1 class="d3-h">' + T("Erledigt") + "</h1>" : planHead(m, y)) + '</div><div class="d3-b">' + (doneOn ? doneView(now) : plan(now)) + '</div></section><section class="d3-c d3-t" data-col="future"><header class="d3-w"><h1 class="d3-h">' + T("Tasks") + '</h1><button type="button" data-tdone' + (doneOn ? ' class="is-active"' : "") + ' data-tip="' + (doneOn ? "Zurück zum Plan" : "Erledigt") + '" data-key="E" aria-label="Erledigt">' + document.querySelector("#bar-done svg").outerHTML + '</button></header><div class="d3-b">' + orig.future(now).html + "</div></section></div>" };
+};
+// show schließt den Monat, sobald nicht der Plan neu gezeichnet wird: hier bleibt er stehen
+for (const k in orig) VIEWS[k] = now => { if (!wide()) return orig[k](now); if (k === "week") held = planMonth; else if (held) setPlanMonth(held); return all(now); };
+// Scrollstand der Spalten über das Neuzeichnen halten
+new MutationObserver(() => { if (!keep) return; const a = ($view.querySelector(".a-scroll") || $view.querySelector(".d3-a .d3-b")), t = $view.querySelector(".d3-t .d3-b"); if (a && keep.a) a.scrollTop = keep.a; if (t && keep.t) t.scrollTop = keep.t; keep = null; }).observe($view, { childList: true });
+// Agenda und Tasks auf die Höhe des Rasters im Plan bringen. Ohne Raster (Monat, Erledigt) bleibt die letzte Lage; Ganztägiges der Agenda steht darüber
+const topOf = el => { let y = 0; for (; el; el = el.offsetParent) y += el.offsetTop; return y; }; // ohne laufende Bewegung und Scrollstand
+const level = () => {
+  const g = wide() && $view.querySelector(".d3-p .g-body"); if (!g) return; const y = topOf(g);
+  for (const [k, box, first] of [["--ay", ".d3-a .d3-b", ".a-list > *"], ["--ty", ".d3-t .d3-b", ".imp-box"]]) {
+    const b = $view.querySelector(box), f = b?.querySelector(first); if (!f) continue; const c = f.querySelector(".a-card") || f, now = parseFloat(root.style.getPropertyValue(k)) || 0, to = Math.max(0, y - topOf(c) + now);
+    if (Math.abs(to - now) > .4) root.style.setProperty(k, to + "px");
+  }
+};
+new MutationObserver(level).observe($view, { childList: true }); addEventListener("resize", () => setTimeout(level, 0));
+// Die ganze Seite gleitet nie: Es gibt keinen Reiterwechsel mehr
+const anim = $view.animate; $view.animate = (f, o) => anim.call($view, wide() ? [] : f, o);
+// Spalte unter dem Klick wird der „gewählte Reiter“, die Leiste gehört immer zum Plan
+const pick = v => tabs.forEach(t => t.setAttribute("aria-selected", String(t.dataset.view === v)));
+const col = e => { if (!wide()) return; const c = e.target.closest?.("[data-col]"); if (c) pick(c.dataset.col); else if (e.target.closest?.(".bar")) pick("week"); };
+addEventListener("pointerdown", col, true); addEventListener("contextmenu", col, true);
+new MutationObserver(() => { if (wide() && $bar.dataset.view !== "week") $bar.dataset.view = "week"; }).observe($bar, { attributes: true, attributeFilter: ["data-view"] });
+// Tag der Agenda im Plan markieren, Klick auf einen Tag im Plan wählt ihn
+const monday = () => addDays(mondayOf(new Date()), weekOffset * 7);
+const mark = () => $view.querySelectorAll(".d3-p .g-head").forEach((h, i) => h.classList.toggle("is-shown", sameDay(addDays(monday(), i), agendaDay()))) || $view.querySelectorAll(".pm-day").forEach(b => b.classList.toggle("is-sel", sameDay(new Date(+b.dataset.pm), agendaDay())));
+new MutationObserver(() => { if (wide()) mark(); }).observe($view, { childList: true });
+$view.addEventListener("click", e => {
+  const n = e.target.closest("[data-aday]"), h = e.target.closest(".d3-p .g-head"); if (!n && !h) return;
+  pick("today");
+  if (n) agendaShift(+n.dataset.aday); else agendaGo(Math.round((addDays(monday(), [...$view.querySelectorAll(".d3-p .g-head")].indexOf(h)) - startOfDay(new Date())) / 864e5));
 });
-addEventListener("resize", paint); onAllIcons(paint); loadAllIcons(); paint();
-addEventListener("storage", e => { if (["extra-entries", "tasks-v2", "settings-v1", "teamup-feed"].includes(e.key)) location.reload(); }); // in der App geändert
+// Vorschläge aus den Task-Listen: derselbe Schalter wie Platz 3 der Agenda-Leiste am Handy
+$view.addEventListener("click", e => { if (e.target.closest("[data-agsug]")) document.getElementById("bar-agtasks").click(); });
+// ---------- Wechsel in der mittleren Spalte: Altes geht, Neues kommt ----------
+let swapping = 0;
+const swap = (change, inn) => {
+  const run = ++swapping, old = $view.querySelector(".d3-p"), go = () => { if (run !== swapping) return; pick("week"); change(); if (!reduced()) inn($view.querySelector(".d3-p")); }; if (reduced() || !old) return go();
+  [...old.children].forEach(x => x.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.985)" }], { duration: 150, easing: "ease-in", fill: "forwards" })); setTimeout(go, 150);
+};
+const EASE = "cubic-bezier(.2, .8, .2, 1)", rise = (x, i = 0, dy = 14) => x.animate([{ opacity: 0, transform: "translateY(" + dy + "px)" }, { opacity: 1, transform: "none" }], { duration: 340, delay: i * 35, easing: EASE, fill: "backwards" });
+const zoom = k => p => [...p.children].forEach(x => x.animate([{ opacity: 0, transform: "scale(" + k + ")" }, { opacity: 1, transform: "none" }], { duration: 300, easing: EASE }));
+const setDone = (on, now) => { if (on === doneOn) return; if (on) closeTray(); if (now) { swapping++; doneOn = on; pick("week"); show("week", 0, true); return; } swap(() => { doneOn = on; show("week", 0, true); }, on ? p => { rise(p.children[0]); p.querySelectorAll(".x-col").forEach((c, i) => rise(c, i, 26)); } : zoom(.985)); };
+// Noch ein Klick auf „Erledigt“, ein Klick in Agenda, Tasks oder Seitenspalte: zurück zum Plan (der Klick wirkt trotzdem)
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-tdone]")) return setDone(!doneOn);
+  if (doneOn && !detailOpen && e.isTrusted && e.target.closest(".d3-a, .d3-t, .bar")) return void setTimeout(() => setDone(false), 0);
+  const b = e.target.closest("[data-undone]"), t = b && TASKS.find(x => x.id === b.dataset.undone); if (!t) return;
+  const li = b.closest("li"), end = () => { const before = snap(); t.done = false; saveTasks(); show(active(), 0, true); offerUndo("Zurückgeholt", before); };
+  if (reduced()) end(); else li.animate([{ height: li.offsetHeight + "px", opacity: 1 }, { height: li.offsetHeight + "px", opacity: 0, offset: .45 }, { height: 0, opacity: 0, marginBottom: 0, paddingBlock: 0 }], { duration: 320, easing: "ease-out", fill: "forwards" }).onfinish = end;
+});
+const thisWeek = () => { if (planMonth) return shiftPlanMonth(0); if (weekOffset) { const to = weekOffset > 0 ? -1 : 1; setWeekOffset(0); show("week", to); } };
+$view.addEventListener("click", e => { const b = e.target.closest("[data-pweek]"); if (!b) return; const d = +b.dataset.pweek; pick("week"); if (d) shiftWeek(d); else thisWeek(); });
+
+// ---------- Monat: jeder Tag hat vier schmale Spalten ----------
+// Jeder Eintrag steht auf der Höhe seiner Uhrzeit in der ersten freien Spalte, Länge nach Dauer; gleiche kurze Termine hintereinander sind ein Feld mit Anzahl. Was nicht passt, steht unten als „+N“
+const tiles = (evs, H, now) => {
+  const n = 4, gap = 2, len = T_END - T_START, end = Array(n).fill(0), U = []; let rest = 0, out = "";
+  evs.filter(e => !e.allDay && e.start).map(e => { const a = mins(e.start) / 60, b = Math.max(a, mins(e.end || e.start) / 60); return { e, a, b, task: !!e.reminder, past: isPast(e, now), ico: iconFor(e), n: 1 }; }).filter(x => x.b > T_START && x.a < T_END || x.task).sort((x, y) => x.a - y.a || y.b - x.b).forEach(x => {
+    const c = U.findLast(u => !u.task && u.b - u.a < 1.5 && u.ico === x.ico && x.a >= u.b - .01 && x.a <= u.b + 1 / 6); if (c && !x.task && x.b - x.a < .5) { c.b = x.b; c.n++; c.past = c.past && x.past; } else U.push(x); });
+  for (const u of U) {
+    const min = u.task ? 14 : 17, y0 = Math.max(0, Math.min((Math.max(u.a, T_START) - T_START) / len * H, H - min)), h0 = Math.max(min, (Math.min(u.b, T_END) - Math.max(u.a, T_START)) / len * H - 1);
+    let c = end.findIndex(v => v <= y0 + 2); if (c < 0) c = end.indexOf(Math.min(...end)); const y = Math.max(y0, end[c]), h = Math.min(h0, H - y); if (h < min - .5) { rest += u.n; continue; } end[c] = y + h + gap;
+    out += '<span class="pm-ev' + (u.task ? " is-tk" : "") + (u.e.task?.important ? " is-imp" : "") + (u.e.status === "planned" ? " is-plan" : "") + (u.past && !u.task ? " is-past" : "") + '" data-cal="' + esc(u.e.calendar) + '" style="top:' + y.toFixed(1) + "px;height:" + h.toFixed(1) + "px;inset-inline-start:calc(" + c + " * (100% + " + gap + "px) / " + n + ");width:calc((100% - " + gap * (n - 1) + "px) / " + n + ");--c:" + CAL_COLORS[u.e.calendar] + '">' + (u.ico ? '<i class="pm-ic">' + iconHTML(u.ico) + "</i>" : "<b>" + esc(u.e.title.slice(0, 2)) + "</b>") + (u.n > 1 ? "<b>" + u.n + "</b>" : "") + "</span>";
+  }
+  return out + (rest ? '<span class="pm-more" style="top:' + (H - 12) + 'px">+' + rest + "</span>" : "");
+};
+new MutationObserver(() => { if (wide() && planMonth) $view.querySelectorAll(".pm-wk").forEach(wk => { const days = [...wk.querySelectorAll(".pm-day")].map(b => new Date(+b.dataset.pm)), evs = eventsForWeek(mondayOf(days[0])).filter(e => !e.hideInWeek), now = new Date(); wk.querySelectorAll(".pm-col").forEach((c, i) => { c.innerHTML = tiles(evs.filter(e => sameDay(e.day, days[i])), c.clientHeight, now); }); }); }).observe($view, { childList: true });
+
+// ---------- Woche und Monat ----------
+const toMonth = () => { if (planMonth) return; closeTray(); doneOn = false; const th = addDays(monday(), 3); swap(() => { setPlanMonth({ first: new Date(th.getFullYear(), th.getMonth(), 1), sel: null, unfold: false }); show("week", 0, true); }, zoom(1.04)); };
+const toWeek = day => { if (!planMonth) return; const f = planMonth.first, a = agendaDay(), d = day || (a.getMonth() === f.getMonth() && a.getFullYear() === f.getFullYear() ? a : f); swap(() => { setWeekOffset(Math.round((mondayOf(d) - mondayOf(new Date())) / 6048e5)); show("week", 0, true); }, zoom(.96)); };
+document.addEventListener("click", e => { const b = e.target.closest("[data-mode]"); if (b) b.dataset.mode === "m" ? toMonth() : toWeek(); });
+// Tag im Monat: ein Klick zeigt ihn links in der Agenda (statt der Tageskarte), ein Doppelklick öffnet seine Woche
+$view.addEventListener("click", e => { const b = wide() && e.target.closest("[data-pm]"); if (!b) return; e.stopImmediatePropagation(); pick("today"); agendaGo(Math.round((+b.dataset.pm - startOfDay(new Date())) / 864e5)); }, true);
+$view.addEventListener("dblclick", e => { const b = wide() && e.target.closest("[data-pm]"); if (b) toWeek(new Date(+b.dataset.pm)); });
+
+// ---------- Ziehen aus Agenda und Task-Listen in den Plan ----------
+// Ab der ersten Bewegung (Listen: sobald es zur Seite geht, senkrecht wird umsortiert) übernimmt das Ziehen des Plans (dnd.js): Es bekommt einen unsichtbaren Stellvertreter gereicht, als wäre er aus dem Plan bzw. der Ablage gegriffen
+let src = null, lifting = false, over = null;
+const setOver = z => { if (z === over) return; over?.classList.remove("x-over"); z?.classList.add("x-over"); over = z; };
+const endSrc = () => { if (!src) return; src.el.classList.remove("x-src"); const p = src.proxy; setTimeout(() => p?.remove(), 0); setOver(null); src = null; };
+addEventListener("pointerdown", e => {
+  if (lifting) return; endSrc();
+  if (!wide() || e.button || e.pointerType === "touch" || document.querySelector(".scrim:not([hidden]):not(.x-clear)")) return;
+  const el = e.target.closest?.(".d3-a :is(.a-card, .a-chip.is-task), .d3-t .imp-row"); if (!el || e.target.closest(".a-check, .a-linkchip, .a-sadd, .task-check, .task-star, input")) return;
+  const row = el.matches(".imp-row"), id = el.dataset.id || el.dataset.sugg || el.dataset.task, ev = el.dataset.ev != null ? EVREFS[+el.dataset.ev] : null, task = ev ? ev.task : TASKS.find(t => t.id === id);
+  if (ev ? !ev.allDay && ev.start && !ev.ro && !ev.feed : task) src = { el, row, ev, task, x: e.clientX, y: e.clientY };
+}, true);
+$view.addEventListener("pointerdown", e => { if (src && !src.row) e.stopPropagation(); }); // sonst legt die Agenda ihren eigenen Tagesplan über die Spalte
+const lift = () => { if (doneOn) setDone(false, true); // der Plan ist das Ziel
+  const s = src, p = document.createElement("button"), ico = iconHTML(s.ev ? iconFor(s.ev) : s.task.icon || iconFor({ calendar: "Tasks", title: s.task.title }));
+  if (tgCancel()) document.querySelectorAll(".row-ghost").forEach(x => x.remove());
+  p.type = "button"; p.className = "x-proxy " + (s.ev ? "g-event has-ico" + (s.task ? " is-reminder" + (s.task.important ? " is-imp" : "") : "") : "task-chip" + (s.task.important ? " is-imp" : ""));
+  if (s.ev) { p.dataset.ev = s.el.dataset.ev; p.dataset.cal = s.ev.calendar; p.style.setProperty("--c", s.el.style.getPropertyValue("--c")); p.innerHTML = '<i class="ico">' + ico + '</i><span class="txt">' + esc(shortTitle(s.ev)) + "</span>"; }
+  else { p.dataset.task = s.task.id; p.innerHTML = "<i>" + ico + "</i>" + esc(s.task.title); }
+  Object.assign(p.style, { position: "fixed", left: s.x - 30 + "px", top: s.y - 6 + "px" }); if (s.ev) Object.assign(p.style, { width: "150px", height: "32px" });
+  document.body.append(p); lifting = true;
+  p.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, clientX: s.x, clientY: s.y, button: 0, buttons: 1, pointerType: "mouse", isPrimary: true })); lifting = false;
+  if (!dnd) { p.remove(); src = null; return; }
+  dnd.firstStart = -1; // im Plan heißt „dort losgelassen, wo er war“ nichts ändern; hier kommt er von außen
+  s.proxy = p; s.on = true; s.el.classList.add("x-src"); hint.hidden = true;
+};
+addEventListener("pointermove", e => {
+  if (!src) return;
+  if (!src.on) {
+    const dx = e.clientX - src.x, dy = e.clientY - src.y; if (Math.hypot(dx, dy) < 7) return;
+    if (src.row) { const c = $view.querySelector(".d3-t").getBoundingClientRect(); if (e.clientX >= c.left && e.clientX <= c.right && Math.abs(dx) < Math.abs(dy) * 1.2) return; }
+    return lift();
+  }
+  if (!dnd) return endSrc(); // abgebrochen (Esc, Rechtsklick)
+  const t = document.elementFromPoint(e.clientX, e.clientY); setOver(planMonth && t?.closest("[data-pm]") || src.row && t?.closest(".d3-a") || null);
+}, true);
+addEventListener("pointerup", e => {
+  if (!src || e.button === 2) return; const s = src, z = s.on && dnd?.active ? over : null; if (s.on && dnd?.target && s.task?.inCal === false) delete s.task.inCal; endSrc();
+  if (z) setTimeout(() => {
+    const day = z.dataset.pm ? new Date(+z.dataset.pm) : agendaDay(), t = s.task;
+    if (s.ev) { if (!sameDay(day, s.ev.day)) moveEvent(s.ev, day, mins(s.ev.start)); return; }
+    const before = snap(); t.due = isoDay(day); t.planned = !!t.time; t.carried = undefined; if (t.inCal === false) delete t.inCal; saveTasks(); show(active(), 0, true); offerUndo(T("Eingeplant"), before);
+  }, 0);
+}, true);
+
+// ---------- Details am Termin ----------
+const $d = document.querySelector(".sheet.detail"), $ds = $d.previousElementSibling; let cur = null;
+const place = () => {
+  const on = wide() && !$d.hidden && cur; $d.classList.toggle("x-pop", !!on); $ds.classList.toggle("x-clear", !!on); if (!on) return;
+  const r = cur.r, w = 380, h = $d.offsetHeight, left = r.left - 10 - w, x = cur.left && left > 12 ? left : r.right + 10 + w < innerWidth - 12 ? r.right + 10 : left > 12 ? left : innerWidth - w - 12;
+  $d.style.setProperty("--px", Math.round(x) + "px"); $d.style.setProperty("--py", Math.round(Math.max(16, Math.min(r.top - 8, innerHeight - h - 16))) + "px");
+};
+const drop = () => { cur?.el.classList.remove("x-open"); cur = null; };
+addEventListener("click", e => {
+  if (!wide() || e.target === $ds || $d.contains(e.target) || Date.now() < suppressClickUntil) return;
+  const hit = e.target.closest?.("[data-ev], [data-group], .task-title"), same = cur && hit === cur.el;
+  if (detailOpen && !e.target.closest(".undo, .sheet")) { $ds.click(); if (!hit || same) { e.stopPropagation(); e.preventDefault(); return; } } // daneben: nur schließen; auf einem anderen Eintrag: gleich dessen Details
+  if (hit) { drop(); const day = hit.closest(".d3-p") && EVREFS[+(hit.dataset.ev || (hit.dataset.group || "").split(",")[0])]?.day; cur = { el: hit, r: hit.getBoundingClientRect(), left: !!day && Math.round((startOfDay(day) - monday()) / 864e5) > 3 }; // die letzten drei Tage im Plan (Fr bis So): links davon, sonst läge das Fenster über den Tasks
+     setTimeout(() => { if (!detailOpen) drop(); else cur?.el.classList.add("x-open"); }, 0); }
+}, true);
+new MutationObserver(() => { if ($d.hidden) drop(); place(); }).observe($d, { attributes: true, attributeFilter: ["hidden"], childList: true }); new ResizeObserver(place).observe($d);
+
+// ---------- Überfahren: derselbe Eintrag macht in den anderen Spalten eine Welle, wie nach dem Speichern ----------
+const keysOf = el => el.dataset.id || el.dataset.task || el.dataset.sugg ? ["t" + (el.dataset.id || el.dataset.task || el.dataset.sugg)] : (el.dataset.group || el.dataset.ev || "").split(",").map(i => EVREFS[+i]).filter(Boolean).map(e => e.task ? "t" + e.task.id : [e.title, e.start, e.calendar, e.day && isoDay(e.day)].join("|"));
+const LINK = "[data-ev], [data-group], [data-task], [data-sugg], .imp-row[data-id]", busy = new Set(); let lit = null, soon = 0;
+$view.addEventListener("mouseover", e => {
+  const el = wide() && !dnd && e.target.closest(LINK); if (el === lit) return; lit = el || null;
+  clearTimeout(soon); if (!el) return;
+  soon = setTimeout(() => { // kurz warten: wer nur darüber hinwegfährt, löst nichts aus
+    if (dnd || !el.isConnected) return; const k = new Set(keysOf(el)), c = el.closest("[data-col]");
+    $view.querySelectorAll(LINK).forEach(x => { if (x.closest("[data-col]") !== c && !busy.has(x) && keysOf(x).some(y => k.has(y))) { busy.add(x); wave(x).then(() => busy.delete(x)); } });
+  }, 120);
+});
+$view.addEventListener("mouseleave", () => { lit = null; clearTimeout(soon); });
+
+// ---------- Tasten, mit Hinweis beim Überfahren ----------
+const press = q => () => $bar.querySelector(q).click(), KEYS = { n: press(".bar-add"), "+": press(".bar-add"), "/": press("#bar-search"), v: press("#bar-tpl"), p: press("#bar-plan"), e: () => setDone(!doneOn), ",": press("#x-set"), w: () => toWeek(), m: toMonth, t: () => { if (agendaDay() - startOfDay(new Date())) agendaGo(0); pick("week"); setDone(false, true); thisWeek(); } };
+addEventListener("keydown", e => {
+  if (!wide() || gateOpen || e.ctrlKey || e.metaKey || e.altKey || e.repeat && !e.key.startsWith("Arrow") || keysBlocked() || dnd || src?.on) return;
+  if (e.key === "Escape" && doneOn) { e.stopImmediatePropagation(); return setDone(false); }
+  const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], f = KEYS[e.key.toLowerCase()]; if (!side && !f) return;
+  e.preventDefault(); e.stopImmediatePropagation(); hint.hidden = true;
+  if (!side) f(); else if (e.shiftKey) { pick("today"); agendaShift(side); } else { pick("week"); setDone(false, true); shiftWeek(side); } // ← → blättert den Plan, mit Umschalt den Tag der Agenda
+}, true);
+const hint = Object.assign(document.createElement("div"), { className: "x-tip", hidden: true }); document.body.append(hint);
+let hintT = 0;
+document.addEventListener("mouseover", e => {
+  clearTimeout(hintT); const b = wide() && !dnd && e.target.closest("[data-tip]"); if (!b) { hint.hidden = true; return; }
+  const open = () => { if (!b.isConnected || dnd) return; hint.innerHTML = "<span>" + b.dataset.tip + "</span>" + (b.dataset.key ? "<kbd>" + b.dataset.key + "</kbd>" : ""); hint.hidden = false; const r = b.getBoundingClientRect(), w = hint.offsetWidth, h = hint.offsetHeight; Object.assign(hint.style, b.closest(".bar") ? { left: r.right + 10 + "px", top: r.top + r.height / 2 - h / 2 + "px" } : { left: Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2) + "px", top: r.bottom + 6 + "px" }); };
+  if (hint.hidden) hintT = setTimeout(open, 350); else open();
+});
+document.addEventListener("pointerdown", () => { clearTimeout(hintT); hint.hidden = true; }, true);
+let was = null; const fit = () => { if (was === wide()) return; was = wide(); root.classList.toggle("d3", was); show(was ? "week" : active(), 0, true); };
+addEventListener("resize", fit); fit(); parent.document.querySelector("iframe").classList.add("is-ready");`;
+const frame = document.querySelector("iframe");
+frame.addEventListener("load", () => { const d = frame.contentDocument; d.head.append(Object.assign(d.createElement("style"), { textContent: CSS })); d.body.append(Object.assign(d.createElement("script"), { type: "module", textContent: APP })); });
 </script>
 </body>
 </html>

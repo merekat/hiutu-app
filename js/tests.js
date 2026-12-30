@@ -58,7 +58,7 @@ import { agendaDay, agSuggestions, nestParents, tp } from "agenda";
 import { freeSlots } from "panels";
 import { icalEntries, noEmoji, parseIcal } from "ical";
 import { openIcs, previewRows, takeBackup, takeTasks } from "icsin";
-import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
+import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon, wordIcon } from "icons";
 import { mustVerify, applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings, settingsOpen } from "settings";
 import { openTaskSheet, blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, reduced, shortAddr, takeShownTime, voiceCommand } from "sheet";
@@ -441,6 +441,7 @@ function unitTests() {
       eq("Belegung: steht bei offen, angemeldet und voll", [["18:00", "planned"], ["18:00", "confirmed"], ["19:00", "planned"]].map(a => /\d+\/14</.test(tuSlot(e(...a)))), [true, true, true]);
     }); } finally { setSetting("quota", keep); setClassesDay(k, []); }
   }
+  eq("Icon: Kreissäge bei Tischlern, Tischlein und Kreissäge", ["Tischlern", "Tischlein", "Kreissäge"].map(t => [faNameOf(wordIcon(t)), searchIcons(t).slice(0, 3).some(i => faNameOf(i) === "kreissaege")]), Array(3).fill(["kreissaege", true]));
   // ---------- Plan als Monat ----------
   {
     const d = new Date(2030, 0, 8), E = (title, start, end, more) => ({ title, calendar: "Arbeit", day: d, start, end, allDay: false, reminder: false, repeat: "weekly", ...more }), box = document.createElement("div"), draw = (evs, H = 100) => { box.innerHTML = dayHTML(evs, d, new Date(2029, 0, 1), H); return [...box.children]; };
@@ -1027,7 +1028,8 @@ async function uiTests() {
       swipe(-120 * dirX, 0); await sleep(350); const m2 = month(); if (!m2 || m2 === m1) throw new Error("Monat blättert nicht: " + m2);
       swipe(120 * dirX, 0); await sleep(350); if (month() !== m1) throw new Error("zurückblättern: " + month());
       history.back(); await sleep(600); if (planMonth || !document.querySelector("#view .gantt") || weekOffset !== 0) throw new Error("Zurück-Taste führt nicht in die Woche");
-      swipe(0, -120); await sleep(500); swipe(0, 120); await sleep(500); if (planMonth) throw new Error("nach unten wischen schließt nicht");
+      swipe(0, -120); await sleep(500); swipe(0, 120); if (!reduced() && document.querySelectorAll("#view > *").length !== 2) throw new Error("kein Übergang: alte Ansicht fehlt");
+      await sleep(500); if (planMonth) throw new Error("nach unten wischen schließt nicht"); if (document.querySelectorAll("#view > *").length !== 1) throw new Error("alte Ansicht liegt nach dem Übergang noch da");
       swipe(0, -120); await sleep(500); click('[data-view="future"]'); await sleep(350); if (planMonth) throw new Error("Reiterwechsel lässt den Monat offen");
       if (layerCount()) throw new Error("Ebenen offen: " + layerCount());
     } finally { setWeekOffset(w0); show("week", 0, true); }

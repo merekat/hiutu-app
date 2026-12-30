@@ -243,7 +243,7 @@ const place = () => {
 const drop = () => { cur?.el.classList.remove("dk-open"); cur = null; };
 addEventListener("click", e => {
   if (!desk() || e.target === $ds || $d.contains(e.target) || Date.now() < suppressClickUntil) return;
-  const hit = e.target.closest?.("[data-ev], [data-group], .task-title"), same = cur && hit === cur.el;
+  const hit = e.target.closest?.("[data-ev], [data-group], .task-title, .a-chip[data-task]"), same = cur && hit === cur.el;
   if (detailOpen && !e.target.closest(".undo, .sheet")) { $ds.click(); if (!hit || same) { e.stopPropagation(); e.preventDefault(); return; } } // daneben: nur schließen; auf einem anderen Eintrag: gleich dessen Details
   if (!hit) return;
   drop(); const day = hit.closest(".dk-p") && EVREFS[+(hit.dataset.ev || (hit.dataset.group || "").split(",")[0])]?.day;

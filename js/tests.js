@@ -65,7 +65,7 @@ import { openIcs, previewRows, takeBackup, takeTasks } from "icsin";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon, wordIcon } from "icons";
 import { mustVerify, applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings, settingsOpen } from "settings";
-import { openTaskSheet, blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, reduced, shortAddr, takeShownTime, voiceCommand } from "sheet";
+import { openTaskSheet, blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, reduced, sheetOpen, shortAddr, takeShownTime, voiceCommand } from "sheet";
 import { hideCoveredHours, clockTick, goTo, planTemplate, show, showList, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, monthCol, planHours, planMonth, setWeekOffset, T_START, twoLines, weekHeadsHTML, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
@@ -1072,6 +1072,11 @@ async function uiTests() {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(400); if (detailOpen) throw new Error("Details blieben offen"); show("week", 0, true); setWeekOffset(0); show("week", 0, true);
     click("#bar-search"); const i = document.getElementById("search-in"); i.value = "cross"; i.dispatchEvent(new Event("input"));
   });
+  await step("Suche: Task ohne Uhrzeit öffnet die Details", async () => {
+    const n0 = TASKS.length, i = document.getElementById("search-in"); TASKS.push({ id: "tksuche", title: "Suchprobe Quarkbrot", list: TASK_LISTS[0] }); saveTasks();
+    try { if (document.querySelector(".search").hidden) click("#bar-search"); i.value = "quarkbrot"; i.dispatchEvent(new Event("input")); document.querySelector(".search-list .s-hit").click(); await sleep(400);
+      if (!detailOpen || sheetOpen || !document.querySelector(".detail").textContent.includes("Quarkbrot")) throw new Error("keine Details"); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(400); }
+    finally { TASKS.splice(n0); saveTasks(); show("week", 0, true); click("#bar-search"); } });
   await step("Suche: Unterseite der Einstellungen als Treffer, auch über eine einzelne Option", async () => {
     const find = v => { const i = document.getElementById("search-in"); i.value = v; i.dispatchEvent(new Event("input")); return [...document.querySelectorAll(".search-list [data-page]")].map(x => x.dataset.page); };
     const got = ["Automatismen", "Integrationen", "widget", "listenfarb", "tastatur", "design", "wochenanf", "Einstellungen", "xqzv"].map(v => find(v).join());
@@ -1947,6 +1952,10 @@ async function uiTests() {
       more().click(); if (li.some(x => getComputedStyle(x).visibility !== "visible")) throw new Error("offen, aber Zeilen fehlen");
     } finally { closeLayers(); }
   });
+  await step("Agenda: Task ohne Uhrzeit öffnet die Details", async () => {
+    const n0 = TASKS.length; TASKS.push({ id: "tkohne", title: "Ohne Uhrzeit", list: TASK_LISTS[0], due: isoDay(new Date()) });
+    try { show("today", 0, true); document.querySelector('.a-chip[data-task="tkohne"]').click(); await sleep(400); if (!detailOpen || sheetOpen) throw new Error("keine Details"); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(400); }
+    finally { TASKS.splice(n0); show("today", 0, true); } });
   await step("Termin-Details", () => openDetail(eventsForWeek(mondayOf(new Date())).find(e => !e.reminder && !e.allDay)));
   await step("Details schließen", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   await step("Erledigt-Archiv", () => { show("future", 0, true); click("#bar-done"); });
@@ -1978,6 +1987,10 @@ async function desktopTests() {
     try { hit($("[data-tdone]")); await sleep(400); need(all(".dk-col").length === TASK_LISTS.length, "Spalten"); const u = $(".dk-col ul"); need(u.scrollHeight > u.clientHeight + 100, "scrollt nicht einzeln"); hit($('[data-undone="dk5"]')); await sleep(500); need(!TASKS.find(t => t.id === "dk5").done, "nicht zurückgeholt"); key("e"); await sleep(400); need($(".g-body") && !$(".dk-done"), "schließt nicht"); }
     finally { TASKS.splice(n0); saveTasks(); show("week", 0, true); } });
   await step("Details neben dem Eintrag", async () => { const el = all(".dk-p .g-event[data-ev]:not(.is-reminder)")[0], r = el.getBoundingClientRect(); el.click(); await sleep(400); const d = document.querySelector(".sheet.detail"), b = d.getBoundingClientRect(); need(detailOpen && d.classList.contains("dk-pop"), "nicht am Eintrag"); need(b.left >= r.right || b.right <= r.left, "verdeckt den Eintrag"); need(b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight, "ragt hinaus"); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(400); need(!detailOpen, "bleibt offen"); });
+  await step("Task ohne Uhrzeit: Details daneben", async () => {
+    const n0 = TASKS.length; TASKS.push({ id: "tkohne", title: "Ohne Uhrzeit", list: TASK_LISTS[0], due: isoDay(new Date()) });
+    try { show("today", 0, true); document.querySelector('.a-chip[data-task="tkohne"]').click(); await sleep(400); if (!detailOpen || sheetOpen) throw new Error("keine Details"); if (!document.querySelector(".sheet.detail").classList.contains("dk-pop")) throw new Error("nicht am Eintrag"); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(400); }
+    finally { TASKS.splice(n0); show("week", 0, true); } });
   await step("Task aus der Liste in Plan und Agenda ziehen", async () => {
     const before = snap(), st = localStorage.getItem("box-open"), L = TASK_LISTS[0]; TASKS.unshift({ id: "dkzug", title: "Zugprobe", list: L }); localStorage.setItem("box-open", JSON.stringify({ [L]: true }));
     try {

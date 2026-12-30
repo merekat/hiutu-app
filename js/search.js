@@ -16,11 +16,11 @@ import {
   TASKS,
   longText
 } from "core";
-import { detailOpen, openDetail } from "detail";
+import { detailOpen, openDetail, taskEvent } from "detail";
 import { iconFor, iconHTML, norm } from "icons";
 import { closeMonth } from "month";
 import { openSettings, settingsButtonHTML, settingsPages } from "settings";
-import { openTaskSheet, reduced, repeatText, sheetOpen } from "sheet";
+import { reduced, repeatText, sheetOpen } from "sheet";
 import { closeTray, show } from "shell";
 import { LOCALE, T } from "i18n";
 import { DATA_V } from "store";
@@ -174,7 +174,6 @@ $sList.addEventListener("click", e => {
     const e = searchRefs[Number(b.dataset.ev)];
     closeSearch();
     if (e.day) { setWeekOffset(Math.round((mondayOf(e.day) - mondayOf(new Date())) / (7 * 864e5))); show("week", 0, true); } // dahinter der Plan mit der Woche des Treffers
-    if (e.taskOnly) openTaskSheet(e.task); // Aufgabe ohne Uhrzeit: gleich das Aufgaben-Menü
-    else openDetail(e);
+    openDetail(e.taskOnly ? taskEvent(e.task) : e);
   }
 });

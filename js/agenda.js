@@ -2,7 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import { CAL_COLORS } from "cals";
 import { addDays, esc, eventLink, eventsForWeek, EVREFS, FLOW, fmtDay, fmtShort, HOLD_MS, isoDay, isVideoUrl, isWeekend, listWindows, mins, mondayOf, occurrenceStart, pad2, parseDay, ref, sameDay, saveExtra, saveTasks, snap, startOfDay, suggestsList, taskDurs, TASKS, longPart } from "core";
-import { detailOpen } from "detail";
+import { detailOpen, openDetail, taskEvent } from "detail";
 import {
   applyGhost,
   blockClicks,
@@ -26,7 +26,7 @@ import { iconFor, iconHTML } from "icons";
 import { monthOpen } from "month";
 import { freeSlots, GAP_STEP, panelOpen, renderPanel } from "panels";
 import { searchOpen } from "search";
-import { openTaskSheet, reduced, sheetOpen } from "sheet";
+import { reduced, sheetOpen } from "sheet";
 import { hideCoveredHours, placeX, show, snapEvents } from "shell";
 import { bySuggest, checkSVG, listOf, nextDue } from "tasks";
 import { offerUndo, showNote } from "undo";
@@ -343,24 +343,24 @@ export function agendaFlip(old) {
   const list = $view.querySelector(".a-list");
   if (!old || !list || reduced() || old.day !== $view.querySelector(".agenda")?.dataset.day) return; // nur beim Neuzeichnen desselben Tages
   const ease = "cubic-bezier(.2, .8, .2, 1)", used = new Set();
+  agMap(agRows(), (el, key) => used.add(key));
+  const gone = [...old].filter(([key, o]) => !used.has(key) && o.h >= 2).map(([, o]) => o), wait = gone.length ? 160 : 0; // Verschwindet etwas, blendet es erst aus, dann rücken die anderen nach: sonst lägen die Schriften übereinander
   agMap(agRows(), (el, key) => {
-    used.add(key);
     const o = old.get(key), r = el.getBoundingClientRect();
     if (!o) { // neu: erst öffnet sich der Platz (die Zeilen darunter gleiten), dann blendet der Inhalt ein; die Verbindungslinie bleibt sichtbar
       const kids = el.classList.contains("a-item") ? [...el.children].filter(c => !c.classList.contains("a-link")) : [el];
-      return void kids.forEach(k => k.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 280, easing: "ease-out", fill: "backwards" }));
+      return void kids.forEach(k => k.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 280 + wait, easing: "ease-out", fill: "backwards" }));
     }
     const dy = o.top - r.top;
-    if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 300, easing: ease });
+    if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 300, delay: wait, easing: ease, fill: "backwards" });
   });
   const lr = list.getBoundingClientRect();
-  old.forEach((o, key) => {
-    if (used.has(key) || o.h < 2) return;
+  gone.forEach(o => {
     const g = o.node;
     g.querySelectorAll("[data-ev], [data-task]").forEach(x => { x.removeAttribute("data-ev"); x.removeAttribute("data-task"); }); // ausblendender Abdruck ist kein echter Eintrag mehr
     g.style.cssText += `;position:absolute;left:0;right:0;top:${o.top - lr.top}px;margin:0;pointer-events:none`;
     list.appendChild(g);
-    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "ease-out" }).onfinish = () => g.remove();
+    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: wait, easing: "ease-out", fill: "forwards" }).onfinish = () => g.remove();
   });
 }
 // Erledigt: der Haken füllt sich, dann wird der Eintrag unsichtbar und erst danach schließt sich die Lücke (samt Abstand); die Verbindungslinie bleibt stehen. Neu gezeichnet wird zum Schluss.
@@ -424,7 +424,7 @@ $view.addEventListener("click", e => {
     return void agendaAway(card.closest(".a-item") || card, () => agendaDone(t, ev ? ev.occ : isoDay(agendaDay()))); // Chip ohne Uhrzeit: das Vorkommen dieses Tages
   }
   const un = e.target.closest(".a-chip[data-task]");
-  if (un) { const t = TASKS.find(x => x.id === un.dataset.task); if (t) openTaskSheet(t); }
+  if (un) { const t = TASKS.find(x => x.id === un.dataset.task); if (t) openDetail(taskEvent(t)); }
 }, true);
 
 // ---------- Task ohne Uhrzeit in den Tagesplan ziehen ----------

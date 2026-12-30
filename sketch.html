@@ -3,10 +3,122 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sketch</title>
-<!-- Zurzeit keine offene Skizze. Zuletzt: Desktop-Ansicht (gebaut in js/desktop.js und desktop.css), „git show d72f25b:sketch.html“.
+<title>Sketch: App-Icon</title>
+<!-- App-Icon: 10 Vorschläge (0 = bisheriges Icon), dann 10 weitere Motive. Zuletzt davor: Desktop-Ansicht (gebaut in js/desktop.js und desktop.css), „git show d72f25b:sketch.html“.
      Frühere Skizzen stehen in der Git-Historie: Monatsansicht im Plan „git show 1980707:sketch.html“, Seite hinter den Mail-Links „git show 6bb360d:sketch.html“, Notizfeld mit Angabe und Knöpfe der Erinnerung „git show 3829a6e:sketch.html“, Kontingent beim Anmelden „git show 2966de4:sketch.html“, Leiste für Vorlagen und Tasks „git show 9fd16e0:sketch.html“, neues Eingabefenster „git show 1d366bb:sketch.html“, Monat im Plan „git show c6f009e:sketch.html“, Widgets „git show 6390931:sketch.html“ -->
+<style>
+:root { --bg: #f8fafd; --fg: #1d2b45; --muted: #5d6b82; --line: #e0e7f0; --sheet: #fff; --act: #4471c4; --soft: #e3edf8; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.45 Inter, -apple-system, Roboto, "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 48px; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 36px; align-items: start; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+svg { display: block; width: 100%; height: 100%; }
+.pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.pick button { padding: 16px 8px 12px; border-radius: 18px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+.pick button[aria-pressed="true"] { background: var(--soft); }
+.pick .ic { width: 92px; height: 92px; margin: 0 auto 10px; }
+.pick b { display: block; font-weight: 600; font-size: 14px; }
+.ic { border-radius: 25%; overflow: hidden; box-shadow: 0 1px 2px rgba(29, 43, 69, .12); flex: none; }
+.ic.round { border-radius: 50%; }
+.side { position: sticky; top: 24px; display: grid; gap: 18px; }
+.side p { color: var(--muted); min-height: 44px; }
+h2 { grid-column: 1 / -1; font-size: 15px; margin-top: 14px; } h2:first-child { margin-top: 0; }
+h1 { font-size: 20px; line-height: 1.3; }
+.seg { display: flex; background: #edf2fa; border-radius: 14px; padding: 3px; }
+.seg button { flex: 1; padding: 9px 4px; border-radius: 11px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--act); color: #fff; }
+.home { border-radius: 26px; padding: 22px 16px 18px; background: linear-gradient(160deg, #c9d8ee, #9fb4d6 60%, #8298c2); display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 8px; justify-items: center; font-size: 12px; color: #14203a; text-align: center; }
+.home .ic { width: 58px; height: 58px; margin: 0 auto 6px; }
+.fake { background: #ffffff80; }
+.note { background: var(--sheet); border: 1px solid var(--line); border-radius: 22px; padding: 14px 16px; display: flex; gap: 12px; align-items: center; }
+.note i { width: 34px; height: 34px; border-radius: 50%; flex: none; padding: 3px; }
+.note small { display: block; color: var(--muted); font-size: 13px; }
+.tabs { display: flex; gap: 14px; align-items: center; background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; font-size: 13px; }
+.tabs .t { display: flex; align-items: center; gap: 8px; } .tabs .ic { box-shadow: none; }
+@media (max-width: 900px) {
+  main { grid-template-columns: minmax(0, 1fr); padding: 16px 14px 32px; gap: 22px; }
+  .side { position: static; order: -1; } .pick { grid-template-columns: repeat(3, 1fr); gap: 6px; } .pick .ic { width: 78px; height: 78px; } .pick button { padding: 12px 4px 10px; }
+}
+</style>
 </head>
 <body>
+<main>
+  <div class="pick" id="pick"></div>
+  <div class="side">
+    <div><h1 id="name"></h1><p id="why"></p></div>
+    <div class="seg" id="seg"></div>
+    <div class="home" id="home"></div>
+    <div class="note"><i id="mono"></i><div>Crossfit | 3 Plätze frei<small>Mo 04.01. · 11:00 Uhr</small></div></div>
+    <div class="tabs" id="tabs"></div>
+  </div>
+</main>
+<script>
+// Farben je Grund: g = Verlauf, a = Hauptform, b = zweite Form, c = Akzent
+const PAL = {
+  blau: { n: "Blau", g: ["#5d88d8", "#3a62b3"], a: "#ffffff", b: "#adc7f2", c: "#ffd675" },
+  hell: { n: "Hell", g: ["#ffffff", "#e6eefa"], a: "#4471c4", b: "#a4c0ed", c: "#e96f86" },
+  koralle: { n: "Koralle", g: ["#f06a7f", "#d23f62"], a: "#ffffff", b: "#fabbc6", c: "#ffe08c" },
+  nacht: { n: "Nacht", g: ["#2b3f69", "#16213a"], a: "#ffffff", b: "#7f9ed8", c: "#ffcf5c" }
+};
+const R = (x, y, w, h, r, f, more = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${more}/>`;
+const L = (d, w, s, more = "") => `<path d="${d}" fill="none" stroke="${s}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
+const C = (x, y, r, f, more = "") => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${more}/>`;
+// Teile aussparen: cut (schwarz) stanzt aus x aus, der Verlauf scheint durch
+const M = (x, cut) => { const id = "m" + ++uid; return `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="108" height="108"><rect width="108" height="108" fill="#fff"/>${cut}</mask><g mask="url(#${id})">${x}</g>`; };
+// Zeichenfläche 108 wie bei Android, sichtbar ist die Mitte (72); p.bg = Farbe des Grundes für Aussparungen
+const ICONS = [
+  ["Bisher", "koralle", "Das jetzige Platzhalter-Icon.", p => R(31, 30, 30, 48, 7, p.a, 'opacity=".55"') + R(44, 40, 33, 22, 7, p.a) + R(44, 66, 33, 12, 6, p.a, 'opacity=".85"')],
+  ["h aus Terminen", "blau", "Drei Terminblöcke ergeben das kleine h von Hiutu.", p => R(34, 31, 14, 46, 5, p.a) + R(50, 44, 25, 13, 5, p.c) + R(61, 59, 14, 18, 5, p.a)],
+  ["h mit Punkt", "nacht", "Ein h in einem Zug, das rechte Bein endet in einem Task-Punkt.", p => L("M40 33V75M40 60c0-8.500 5.500-14 13.500-14S66 51 66.800 57.500", 10.500, p.a) + C(67, 73.500, 6.200, p.c)],
+  ["Offen und bestätigt", "hell", "Gestrichelt geplant, gefüllt bestätigt: so zeigt Hiutu deine Kurse.", p => R(32.500, 32.500, 32, 28, 8, "none", `stroke="${p.b}" stroke-width="4.500" stroke-dasharray="7 5.200" stroke-linecap="round"`) + R(43, 45, 35, 32, 9, p.a) + L("M53 61.500l5.500 5.500 10-11", 5, p.bg)],
+  ["Jetzt-Linie", "koralle", "Der Tag als zwei Blöcke, dazwischen die Linie für jetzt.", p => R(37, 31, 36, 16, 6, p.b) + R(37, 61, 36, 16, 6, p.a) + L("M31 54H79", 4.500, p.c) + C(31, 54, 6, p.c)],
+  ["Haken aus zwei Balken", "hell", "Kurzer Balken Task, langer Balken Termin, zusammen erledigt.", p => L("M35 56L48 69", 14, p.c) + L("M48 69L74 39", 14, p.a)],
+  ["In die Lücke", "blau", "Ein Task rutscht in die freie Zeit zwischen zwei Terminen.", p => R(33, 30, 36, 14, 5.500, p.a) + R(33, 64, 36, 14, 5.500, p.a) + R(42, 47, 36, 14, 5.500, p.c, 'transform="rotate(-9 60 54)"')],
+  ["Drei Seiten", "koralle", "Agenda, Plan und Tasks nebeneinander, der Plan in der Mitte.", p => R(29, 40, 13, 28, 5.500, p.b) + R(46, 31, 16, 46, 6.500, p.a) + R(66, 40, 13, 28, 5.500, p.b)],
+  ["Aquarell", "hell", "Drei Farbflecken überlagern sich wie Termine, Tasks und Sport.", p => C(54, 44, 16.500, p.mono ? p.a : "#6f9be0", 'opacity=".78"') + C(44, 61, 16.500, p.mono ? p.a : "#4fb3bb", 'opacity=".7"') + C(64, 61, 16.500, p.mono ? p.a : "#e96f86", 'opacity=".7"')],
+  ["Tagesanfang", "nacht", "Die Sonne geht über den Zeilen der Agenda auf.", p => `<path d="M36 56a18 18 0 0 1 36 0z" fill="${p.c}"/>` + R(30, 60.500, 48, 7, 3.500, p.a) + R(38, 71.500, 32, 7, 3.500, p.b)],
+  ["Wochenring", "blau", "Sieben Tage im Kreis, heute hervorgehoben.", p => [0, 1, 2, 3, 4, 5, 6].map(i => { const w = (i / 7) * 2 * Math.PI - Math.PI / 2; return C((54 + 21 * Math.cos(w)).toFixed(2), (55 + 21 * Math.sin(w)).toFixed(2), i ? 5.800 : 8.500, i ? (i < 4 ? p.a : p.b) : p.c); }).join("")],
+  // Zweite Runde: zehn neue Motive
+  ["Tagesbogen", "nacht", "So weit ist der Tag: Der Punkt wandert über den Bogen.", p => M(L("M32 65a22 22 0 0 1 44 0", 9.500, p.b) + L("M32 65A22 22 0 0 1 65 45.950", 9.500, p.a), C(65, 45.950, 11.500, "#000")) + C(65, 45.950, 8, p.c) + R(45, 62, 18, 7.500, 3.750, p.a)],
+  ["Kalender mit Lächeln", "koralle", "Ein Kalenderblatt, das dich freundlich ansieht.", p => M(R(32, 35, 44, 42, 12, p.a), L("M45 32V42M63 32V42", 10.500, "#000") + L("M44.500 58c3.500 7 15.500 7 19 0", 5, "#000")) + L("M45 32V42M63 32V42", 6, p.c)],
+  ["Kartenstapel", "blau", "Das Nächste liegt vorn, der Rest wartet dahinter.", p => R(42, 32, 24, 6.500, 3.250, p.c) + R(37, 42, 34, 6.500, 3.250, p.b) + R(31, 52, 46, 25, 8, p.a)],
+  ["Blockuhr", "koralle", "Ein Terminblock als Uhr, mit Punkt für die Erinnerung.", p => M(R(32, 33, 43, 43, 13, p.a), L("M53 43V56L62 61.500", 5.500, "#000") + C(74, 35, 11, "#000")) + C(74, 35, 7, p.c)],
+  ["Passt zusammen", "hell", "Termine und Tasks greifen ineinander, in der Mitte bleibt Platz für dich.", p => L("M38 38V70H54", 12.500, p.a) + L("M54 38H70V70", 12.500, p.b) + R(47.500, 47.500, 13, 13, 4.500, p.c)],
+  ["Kompass", "nacht", "Eine Nadel, die dir zeigt, was als Nächstes dran ist.", p => `<g transform="rotate(38 54 54)" stroke-linejoin="round" stroke-width="4"><path d="M54 27L64 51.500H44Z" fill="${p.c}" stroke="${p.c}"/><path d="M54 81L64 56.500H44Z" fill="${p.a}" stroke="${p.a}"/></g>`],
+  ["Sprich es ein", "blau", "Sprechblase mit Tonspur, für die Spracheingabe.", p => M(R(30, 32, 48, 36, 13, p.a) + `<path d="M41 62v16l17-13z" fill="${p.a}" stroke="${p.a}" stroke-width="2" stroke-linejoin="round"/>`, L("M42.500 47V53M50.200 41.500V58.500M57.900 45V55M65.600 48.500V51.500", 4.800, "#000"))],
+  ["Weg durch den Tag", "koralle", "Ein Weg vom Morgen bis zum Ziel.", p => M(L("M36 70C62 70 46 38 72 38", 8.500, p.a), C(36, 70, 11.500, "#000") + C(72, 38, 11.500, "#000")) + C(36, 70, 8, p.b) + C(72, 38, 8, p.c)],
+  ["Zwei Ringe", "hell", "Termine und Tasks, fest miteinander verbunden.", p => {
+    const o = (x, c) => `<circle cx="${x}" cy="54" r="14" fill="none" stroke="${c}" stroke-width="6.500"/>`, k = d => `<path d="${d}" fill="none" stroke="#000" stroke-width="10"/>`;
+    return M(o(45.500, p.a), k("M59.490 67.670A14 14 0 0 1 50.090 60.490")) + M(o(62.500, p.c), k("M48.510 40.330A14 14 0 0 1 57.910 47.510"));
+  }],
+  ["Vier Felder", "blau", "Drei Termine, ein Task: eckig und rund wie in der App.", p => R(32.500, 32.500, 20, 20, 6, p.a) + R(55.500, 32.500, 20, 20, 6, p.b) + R(32.500, 55.500, 20, 20, 6, p.b) + C(65.500, 65.500, 10, p.c)]
+];
+let sel = 11, ground = "", uid = 0;
+const pal = i => PAL[ground || ICONS[i][1]];
+function icon(i) {
+  const p = pal(i), id = "g" + ++uid;
+  return `<svg viewBox="18 18 72 72" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p.g[0]}"/><stop offset="1" stop-color="${p.g[1]}"/></linearGradient></defs><rect x="18" y="18" width="72" height="72" fill="url(#${id})"/>${ICONS[i][3]({ ...p, bg: p.g[0] })}</svg>`;
+}
+const box = (i, px = "", cls = "") => `<div class="ic ${cls}"${px ? ` style="width:${px}px;height:${px}px"` : ""}>${icon(i)}</div>`;
+const $ = id => document.getElementById(id);
+function draw() {
+  const one = i => `<button type="button" data-i="${i}" aria-pressed="${i === sel}">${box(i)}<b>${i} · ${ICONS[i][0]}</b></button>`, row = l => l.map(one).join("");
+  $("pick").innerHTML = "<h2>Neu</h2>" + row([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]) + "<h2>Deine Auswahl</h2>" + row([4, 7]) + "<h2>Erste Runde</h2>" + row([0, 1, 2, 3, 5, 6, 8, 9, 10]);
+  $("name").textContent = `${sel} · ${ICONS[sel][0]}`; $("why").textContent = ICONS[sel][2];
+  $("seg").innerHTML = [["", "Vorschlag"], ...Object.entries(PAL).map(([k, v]) => [k, v.n])].map(([k, n]) => `<button type="button" data-g="${k}" aria-pressed="${k === ground}">${n}</button>`).join("");
+  const f = n => `<div><div class="ic round fake"></div>${n}</div>`;
+  $("home").innerHTML = f("Telefon") + `<div>${box(sel, "", "round")}Hiutu</div>` + f("Kamera") + `<div>${box(sel)}Hiutu</div>`;
+  const dark = pal(sel) === PAL.hell ? "#4471c4" : pal(sel).g[1], m = { a: "#fff", b: "#ffffff99", c: "#fff", bg: dark, mono: true };
+  $("mono").style.background = dark; $("mono").innerHTML = `<svg viewBox="21 21 66 66">${ICONS[sel][3](m)}</svg>`;
+  $("tabs").innerHTML = `<span class="t">${box(sel, 16)}Hiutu</span><span class="t">${box(sel, 32)}32 px</span><span class="t">${box(sel, 48)}48 px</span>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-i], [data-g]"); if (!b) return;
+  if (b.dataset.i) sel = +b.dataset.i; else ground = b.dataset.g;
+  const q = b.dataset.i ? `[data-i="${sel}"]` : `[data-g="${ground}"]`; draw(); document.querySelector(q).focus({ preventScroll: true });
+});
+draw();
+</script>
 </body>
 </html>

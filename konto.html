@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <!-- Seite hinter den Links in den Mails (Aktions-URL in der Firebase-Konsole): js/mailpage.js. Lädt nur, was sie braucht, nicht die App -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff4ec">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="strict-origin-when-cross-origin"><!-- der Code im Link geht nicht an fremde Server -->
+  <title>Hiutu</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Heebo:wght@400;500;600;700;800&display=swap"><!-- Schrift der Designs (design.css), Heebo für Hebräisch; ohne Netz greift die Systemschrift -->
+  <script>{ let d = "pastell"; try { d = localStorage.getItem("design") || "pastell"; } catch {} document.documentElement.dataset.design = { original: "sonnenaufgang", klar: "koralle" }[d] || d; } /* Design wie in index.html */
+    window.APP_V = Date.now(); ["style.css", "design.css"].forEach(f => document.write(`<link rel="stylesheet" href="${f}?v=${APP_V}">`));</script>
+</head>
+<body class="is-konto">
+  <div class="kt-brand"><img src="icons/icon.svg" alt="">Hiutu</div>
+  <section class="kt au" id="konto" aria-live="polite"></section>
+  <script>
+    const imports = Object.fromEntries(["store", "en-settings", "en-sheet", "en-views", "en-help", "en-notify", "he", "i18n", "db", "authform", "mailpage"].map(n => [n, `./js/${n}.js?v=${APP_V}`]));
+    document.write(`<script type="importmap">${JSON.stringify({ imports })}<\/script><script type="module">import "mailpage";<\/script>`);
+  </script>
+</body>
+</html>

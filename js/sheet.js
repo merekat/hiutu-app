@@ -289,7 +289,7 @@ function whoHTML(d) {
   const tag = more ? "button" : "div";
   return `<${tag} class="sh-who"${more ? ` type="button" data-who="more"` : ""}>${k ? kindSVG(k) : ""}<span>${!k ? T("Nummer, E-Mail oder Anschrift") : w.k ? `<bdi>${esc(w.v)}</bdi>${w.l ? ` · ${esc(w.l)}` : ""}` : NO_ENTRY[k]}</span>${more ? `<svg class="sh-who-v" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>` : ""}</${tag}>`;
 }
-// Name im Titelfeld einfärben: Ein Eingabefeld kann das nicht, darum liegt derselbe Text farbig darüber und der eigene ist durchsichtig
+// Name im Titelfeld hinterlegen: Ein Eingabefeld kann das nicht, darum liegt derselbe Text mit Markierung darüber und der eigene ist durchsichtig
 function paintWho() {
   const inp = $sheet.querySelector(".sh-title"), n = draft?.contact?.n, i = n ? inp?.value.indexOf(n) ?? -1 : -1;
   let m = $sheet.querySelector(".sh-mirror");

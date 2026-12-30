@@ -31,6 +31,7 @@ import {
   listWindows,
   leads,
   mondayOf,
+  COUNT_OFF_DEFAULT,
   SUGGEST_OFF_DEFAULT,
   saveExtra,
   saveTasks,
@@ -62,7 +63,8 @@ import { dpHTML, fmtLead, NOTIFS, reduced, sheetOpen, xSVG } from "sheet";
 import { initWheels, pickRow, wheelHTML, wheelInput } from "wheel";
 import { renderTray, show, tintPast, trayOpen } from "shell";
 import { getSetting, readStore, saveLocal, setSetting } from "store";
-import { backupText, dbStatus, listBackups, onDb, signIn, signOutDb, syncAgain } from "db";
+import { backupText, dbStatus, listBackups, onDb, signOutDb, syncAgain } from "db";
+import { accountBusy, accountClick, accountHTML, resetAccount } from "gate";
 import { serviceOn, serviceRivals, SERVICES, setService } from "services";
 import { btwbLogin, btwbMe, btwbNames, btwbReady, btwbSignIn, btwbSignOut, canLogin, findBtwb, isMe, resetBtwb } from "btwb";
 import { addSub, changeSub, loadSubs, onSubs, removeSub, subInfo, subList, subName } from "abo";
@@ -238,7 +240,7 @@ const clockSVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 const twLabel = t => `${clockSVG}<b>${t}</b>${tr({ de: "<small>Uhr</small>", en: "", he: "" })}`;
 const timeIn = (id, attrs, val, hours = 0) => { const on = twOpen === page + "|" + id, t = hhmm(hours ? val * 60 : val); return `<span class="st-tw"><button type="button" class="st-in st-num st-time${on ? " is-on" : ""}" data-tw="${id}" aria-expanded="${on}" aria-label="${tr({ de: t + " Uhr", en: t, he: t })}">${twLabel(t)}</button><input type="hidden" ${attrs} data-kind="${hours ? "hr" : "min"}" value="${t}">${on ? `<div class="tp st-tp${hours ? " is-hr" : ""}">${wheelHTML(t, hours)}<button type="button" class="tp-ok" data-tw-ok>${T("Fertig")}</button></div>` : ""}</span>`; };
 const nestIn = (key, path, kind, val) => kind === "min" ? timeIn(key + "." + path, `data-sk="${key}" data-sp="${path}"`, val) : `<input class="st-in st-num" type="number" data-sk="${key}" data-sp="${path}" data-kind="num" min="5" step="5" value="${val}">`;
-const switchRow = (key, title, sub, def = true) => `<div class="st-sw-row"><span class="st-txt"><b>${title}</b><small>${sub}</small></span><button type="button" class="st-switch" role="switch" aria-checked="${getSetting(key, def)}" data-set="${key}" data-def="${def}"><i></i></button></div>`;
+const switchRow = (key, title, sub, def = true) => `<div class="st-sw-row"><span class="st-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span><button type="button" class="st-switch" role="switch" aria-checked="${getSetting(key, def)}" data-set="${key}" data-def="${def}"><i></i></button></div>`;
 const askHTML = (name, sub, attr) => `<div class="st-rule st-ask" ${attr}><span class="st-txt"><b>${T("„{0}“ löschen?", esc(name))}</b>${sub ? `<small>${sub}</small>` : ""}</span><button type="button" class="st-link" data-act="delNo">${T("Abbrechen")}</button><button type="button" class="st-del" data-act="delOk">${T("Löschen")}</button></div>`; // Rückfrage in der Zeile
 const row = (go, icon, title, sub, state = "") => `<button type="button" class="st-row" data-go="${go}"><i class="st-ico">${icon}</i><span class="st-txt"><b>${title}</b><small>${sub}</small></span>${state ? `<span class="st-state">${state}</span>` : ""}${chev}</button>`;
 
@@ -341,7 +343,8 @@ const PAGES = {
     const line = s.state === "error" ? T("Fehler: {0}", esc(s.error)) : s.uid ? T("Angemeldet als {0}.", esc(s.email)) : s.state === "loading" ? T("Verbinde …") : s.linked ? T("Abgemeldet. Änderungen bleiben nur auf diesem Gerät, bis du dich wieder anmeldest.") : T("Nicht verbunden. Die Daten liegen nur auf diesem Gerät.");
     return `<p class="st-sec st-sec-first">${T("Anmeldung")}</p>
       <p class="pn-hint">${line}</p>
-      <div class="dt-actions">${s.uid ? `${s.state === "error" ? btn("bt-soft", "dbNow", T("Erneut versuchen")) : ""}${btn("bt-red", "dbOut", T("Abmelden"))}` : btn("bt-soft", "dbIn", T("Mit Google anmelden"), s.state === "loading" ? " disabled" : "")}</div>
+      ${s.uid ? accountHTML() : ""}
+      ${s.uid || s.state === "error" ? `<div class="dt-actions ac-out">${s.state === "error" ? btn("bt-soft", "dbNow", T("Erneut versuchen")) : ""}${s.uid ? btn("bt-red", "dbOut", T("Abmelden")) : ""}</div>` : ""}<!-- abgemeldet steht das Anmeldefenster davor (gate.js) -->
       ${s.uid ? backupsHTML() : ""}
       <p class="st-sec">${T("Import")}</p>
       <p class="pn-hint">${T("Termine aus Google, Outlook oder Apple (.ics, .vcs, .csv) und Tasks aus Google Tasks, Todoist oder TickTick (.json, .csv), auch als ZIP.")}</p>
@@ -378,7 +381,10 @@ const PAGES = {
         <button type="button" class="st-switch" role="switch" aria-checked="${!hid.has(c)}" data-act="calVis" data-c="${c}" aria-label="${T("Sichtbar")}"><i></i></button>${c === "Tasks" ? `<button type="button" class="pn-ico is-del" disabled style="visibility:hidden" aria-hidden="true">${xSVG}</button>` : `<button type="button" class="pn-ico is-del" data-act="calDel" data-c="${c}" aria-label="${T("Kalender entfernen")}">${xSVG}</button>`}</div>${calIconEdit === c ? iconEditHTML(c) : ""}`).join("")}</div>
       ${calRemoved().size ? `<button type="button" class="st-link" data-act="calRestore">${T("Entfernte Kalender wiederherstellen ({0})", calRemoved().size)}</button>` : ""}
       <p class="st-sec">${T("Aufgabenlisten")}</p>
-      ${listsHTML(delAsk?.kind === "list" ? delAsk.id : null, askHTML)}`;
+      ${listsHTML(delAsk?.kind === "list" ? delAsk.id : null, askHTML)}
+      <div class="st-list">
+        ${setBox(T("Anzahl offener Tasks"), T("Zeigt unter Tasks neben dem Namen der Liste, wie viele offen sind."), "") + TASK_LISTS.map(l => switchRow("count-" + l, esc(listName(l)), "", !COUNT_OFF_DEFAULT.includes(l))).join("")}
+      </div>`;
   },
   colors() { // Farben zum Aufklappen
     const head = (title, cs) => `<b>${title}</b><span class="st-dots" aria-hidden="true">${cs.map(c => `<i class="st-dot" style="background:${c}"></i>`).join("")}</span>`, cals = [...calOrder().filter(c => c !== "Tasks"), "Tasks"];
@@ -439,7 +445,7 @@ const PAGES = {
       ${app ? "" : `<p class="pn-hint">${T("Diese Meldungen kommen nur in der Android-App.")}</p>`}
       <div class="st-list">
         ${digestRow("digestDay", "digestDayAt", 480, T("Tagesüberblick"), T("Termine und Tasks des Tages. Antippen öffnet die Agenda."))}
-        ${digestRow("digestEve", "digestEveAt", 1260, T("Abendrückblick"), T("Nur wenn Tasks des Tages offen sind. „Morgen erledigen“ verschiebt sie, ohne die App zu öffnen."))}
+        ${digestRow("digestEve", "digestEveAt", 1260, T("Abendrückblick"), getSetting("rollover", true) ? T("Nur wenn Tasks des Tages offen sind. Offene rücken um Mitternacht von selbst nach.") : T("Nur wenn Tasks des Tages offen sind. „Morgen erledigen“ verschiebt sie, ohne die App zu öffnen."))}
       </div>
       <p class="st-sec">${T("Termine")}</p>
       <div class="st-list">
@@ -788,6 +794,7 @@ $set.addEventListener("click", e => {
   const tu = t.closest("[data-tn-u]"); if (tu) { tu.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("is-on", b === tu)); return; }
   const chip = t.closest("[data-chip]"); if (chip) { const box = chip.parentElement; box.dataset.val = chip.dataset.chip; box.querySelectorAll(".st-chip").forEach(b => b.classList.toggle("is-on", b === chip)); return; }
   const cs = t.closest("[data-cal-set]"); if (cs) { setCalColor(cs.dataset.calSet, cs.dataset.color); return keepScroll(); }
+  const how = t.closest("[data-ac]"); if (how) { accountClick(how, redrawAccount); return; }
   const cr = t.closest("[data-cal-reset]"); if (cr) { setCalColor(cr.dataset.calReset, null); return keepScroll(); }
   const dg = t.closest(".st-theme[data-design]"); // nicht [data-design]: das trägt auch <html>
   if (dg) { applyDesign(dg.dataset.design); render(); requestAnimationFrame(tintPast); return; }
@@ -839,8 +846,7 @@ $set.addEventListener("click", e => {
   if (act === "btwbLogin" || act === "btwbLogout") { btwbAccount(act === "btwbLogout"); return; }
   if (act === "teamupFetch") { loadFeed(true); return; }
   if (act === "overlay") { requestOverlay(); return; }
-  if (act === "dbIn") { signIn(); return; }
-  if (act === "dbOut") { signOutDb(); return; }
+  if (act === "dbOut") { closeSettings(); signOutDb(); return; }
   if (act === "dbNow") { syncAgain(); return; }
   if (act === "outIcs" || act === "outCsv" || act === "outAll") return exportData(act);
   if (act === "bkLoad") { backups = "loading"; keepScroll(); listBackups().then(l => { backups = l; }, e => { backups = T("Laden fehlgeschlagen: {0}", e.message); }).then(() => { if (settingsOpen && page === "sync") keepScroll(); }); return; }
@@ -940,13 +946,14 @@ $set.addEventListener("change", e => {
   refreshViews();
 });
 onFeed(() => { if (settingsOpen && page === "svc-teamup") keepScroll(); }); // Stand des Abrufs aktualisieren
-onDb(() => { if (settingsOpen && page === "sync") keepScroll(); }); // Anmelde- und Abgleichstand aktualisieren
+const redrawAccount = () => { if (settingsOpen && page === "sync") { $set.style.height = ""; keepScroll(); } };
+onDb(() => { if (settingsOpen && page === "sync" && !accountBusy()) keepScroll(); }); // Anmelde- und Abgleichstand aktualisieren
 $sscrim.addEventListener("click", closeSettings);
 
 export function openSettings(quiet = false, start = "main") { // quiet: Übergabe von einem anderen Fenster, der abgedunkelte Hintergrund bleibt ruhig stehen
   $set.style.height = ""; // feste Höhe vom letzten Mal (keepScroll) gilt nicht mehr
   if (settingsOpen) return;
-  settingsOpen = true; page = start; folds = {}; editIdx = null; delAsk = null; lastPage = start;
+  settingsOpen = true; resetAccount(); page = start; folds = {}; editIdx = null; delAsk = null; lastPage = start;
   render();
   $sscrim.hidden = $set.hidden = false;
   layerOpen("settings", settingsBack);

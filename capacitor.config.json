@@ -16,5 +16,6 @@
         "google.com"
       ]
     }
-  }
+  },
+  "loggingBehavior": "none"
 }

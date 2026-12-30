@@ -37,6 +37,8 @@ const DAY_DEMO = {};
 export const LIST_WINDOWS_DEFAULT = { Arbeit: { from: 9 * 60, to: 17 * 60, weekdays: true }, Shopping: { from: 10 * 60, to: 20 * 60 } };
 export const listWindows = () => { const w = { ...LIST_WINDOWS_DEFAULT, ...getSetting("windows", {}) }; w.Arbeit = { ...w.Arbeit, weekdays: getSetting("workdaysOnly", true) }; return w; };
 export const SUGGEST_OFF_DEFAULT = ["Geschenke"]; // Listen, aus denen die Agenda standardmäßig nichts vorschlägt
+export const COUNT_OFF_DEFAULT = ["Geschenke", "Wünsche"]; // Listen, bei denen unter Tasks standardmäßig keine Anzahl steht
+export const countsList = l => getSetting("count-" + l, !COUNT_OFF_DEFAULT.includes(l));
 export const suggestsList = l => getSetting("suggest-" + l, !SUGGEST_OFF_DEFAULT.includes(l));
 export const DURS_DEFAULT = { short: 15, normal: 30, long: 60 };
 export const taskDurs = () => ({ ...DURS_DEFAULT, ...getSetting("durs", {}) });

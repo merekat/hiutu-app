@@ -57,13 +57,13 @@ import { freeSlots } from "panels";
 import { icalEntries, noEmoji, parseIcal } from "ical";
 import { openIcs, previewRows, takeBackup, takeTasks } from "icsin";
 import { faNameOf, iconFor, iconHTML, loadAllIcons, loadIconRules, saveIconRules, searchIcons, titleIcon } from "icons";
-import { applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
+import { mustVerify, applyWritten, mergeItems, orderKeys, planKv, resetForAccount } from "db";
 import { closeSettings, DESIGNS, openSettings, settingsOpen } from "settings";
 import { openTaskSheet, blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, reduced, shortAddr, takeShownTime, voiceCommand } from "sheet";
 import { hideCoveredHours, clockTick, goTo, planTemplate, show, showList, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, monthCol, planHours, setWeekOffset, T_START, twoLines, weekHeadsHTML, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
-import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS } from "tasks";
+import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS, tasksHTML } from "tasks";
 import { taskDragging } from "task-gestures";
 import { toggleWidgetButton, widgetButtons, widgetData, widgetRows, widgetTasks } from "widget";
 import { buildSearchIndex, searchHit, searchRefs } from "search";
@@ -78,6 +78,9 @@ import { unbook, book, bookLogin, bookSignIn, bookSignOut, bookState, decide, pa
 import { makeQuota, period } from "quota";
 import { classKind, FEED, feedUrl, loadClasses, parseIcs, patchFeed, setClassesDay, setFeed, teamupAppUrl } from "teamup";
 import { fitWods, forSex, hasClass, joinSlot, noClass, tuSlot } from "wod";
+import { checkForm } from "authform";
+import { needsGate } from "gate";
+import { linkError, openHref, VIEWS_MAIL } from "mailpage";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
 import { enoughKnown, sexOf, sexReady, parseResultPage, findBtwb, heroNote, lbsKg, parseBtwbPage, parseResult, parseWod, rankList, wodHead, wodKind, wodLine } from "btwb";
@@ -410,14 +413,20 @@ function unitTests() {
     try {
       eq("Kontingent: Zeiträume", [["day"], ["week"], ["month", 1], ["month", 15], ["year"]].map(([per, from]) => period({ per, from }, at(1, 10)).map(isoDay).join()), ["2030-01-10,2030-01-11", "2030-01-07,2030-01-14", "2030-01-01,2030-02-01", "2029-12-15,2030-01-15", "2030-01-01,2031-01-01"]);
       const free = st(15); q.setPlan({ model: "limit" }); q.addLimit({ n: 30 }); q.addLimit({ n: 1, per: "day" }); const [a, b] = q.plan().limits;
-      regs = Array.from({ length: 12 }, (_, i) => reg(i + 1, i % 2 ? "WOD" : "Yoga")); const ok = st(15); regs.push(...[1, 2, 3, 4, 5].map(i => reg(20 + i))); const fast = st(15), day = st(21); q.setUsed(a, 29, at(1, 15)); const last = st(15); q.removeLimit(b.id); q.changeLimit(a.id, { for: "yoga" });
-      eq("Kontingent: im Schnitt, zu schnell, letzte, Tageslimit, nur eine Kursart", [free, ok, fast, day, last, st(15), st(15, "yoga"), other.plan().model], [null, "ok 13/30", "fast 18/30", "over 2/1", "last 30/30", null, "fast 19/30", "free"]);
+      regs = Array.from({ length: 12 }, (_, i) => reg(i + 1, i % 2 ? "WOD" : "Yoga")); const ok = st(15); regs.push(...[1, 2, 3, 4, 5].map(i => reg(20 + i))); const spread = st(15), day = st(21); q.setUsed(a, 29, at(1, 15)); const last = st(15); q.removeLimit(b.id); q.changeLimit(a.id, { for: "yoga" });
+      eq("Kontingent: im Schnitt (auch mit späteren Anmeldungen), letzte, Tageslimit, nur eine Kursart", [free, ok, spread, day, last, st(15), st(15, "yoga"), other.plan().model], [null, "ok 13/30", "ok 18/30", "over 2/1", "last 30/30", null, "fast 19/30", "free"]);
       q.setPlan({ fix: {} }); q.changeLimit(a.id, { for: "" }); const L = q.plan().limits[0], x = reg(28), y = reg(29); regs = [reg(5), x, y]; const n = () => q.used(L, at(1, 20)), r = [n()];
       const gone = (z, seen) => { const list = regs; regs = regs.filter(w => w !== z); q.track({ at: seen, list }, regs, z.s - 36e5); r.push(n()); };
       gone(x, x.s - 20 * 36e5); gone(y, y.s - 2 * 36e5); q.setPlan({ late: false }); r.push(n()); q.setPlan({ late: true }); regs.push(y); q.track({ at: 0, list: [] }, regs, y.s - 36e5); r.push(n(), q.lateList().length);
       eq("Kontingent: rechtzeitig abgesagt zählt nicht, zu spät abgesagt schon, wieder angemeldet nur einmal", r, [3, 2, 2, 1, 2, 0]);
       regs = [reg(20)]; q.setPlan({ model: "card" }); q.setCard({ left: 3, total: 10 }, at(1, 10)); const c = [q.cardLeft()]; regs.push(reg(21)); c.push(q.cardLeft(), st(22)); const p = regs; regs = [reg(21)]; q.track({ at: at(1, 11), list: p }, regs, at(1, 12)); c.push(q.cardLeft()); q.setCard({ until: "2030-01-22" }); c.push(st(22), st(23));
       eq("Kontingent: Kurskarte zählt neue Anmeldungen ab, rechtzeitige Absage kommt zurück, Ablauf", c, [3, 2, "ok 9/10", 3, "ok 8/10", "over 8/10"]);
+      setSetting("quota", {}); q.setPlan({ model: "limit", limits: [{ id: "a", n: 30, per: "month", from: 1, for: "" }] });
+      regs = [1, 2, 3, 4, 5].map(n => reg(n)); const plan5 = st(2); // jeden Tag einer: im Plan, auch wenn spätere Tage schon gebucht sind
+      regs = [1, 2, 3, 4, 5].flatMap(n => [reg(n), reg(n, "WOD b")]); const dense = st(2); // zwei am Tag: zu schnell
+      regs = [20, 21, 22].map(n => reg(n)); const later = st(2);
+      regs = [...[8, 9, 10].flatMap(n => [1, 2, 3, 4].map(k => reg(n, "WOD" + k))), reg(31)]; const bunch = st(2); // Häufung nach diesem Kurs, ein später Kurs verdeckt sie nicht
+      eq("Kontingent: spätere Anmeldungen zählen erst an ihrem Tag", [plan5, dense, later, bunch], ["ok 6/30", "fast 11/30", "ok 4/30", "fast 14/30"]);
     } finally { setSetting("quota", keep); }
   }
   { // Anmelden: Kontingent hinter den freien Plätzen, Belegung bleibt in der Datumsbox
@@ -916,6 +925,13 @@ function unitTests() {
   check("Kalender: eingebauter verschwindet aus der Auswahl", !calOrder().includes("Reisen"));
   undoB();
   check("Kalender: eingebauter zurück", calOrder().includes("Reisen"));
+  // Anmeldung (gate.js, db.js)
+  check("Anmeldung: Eingaben werden geprüft", checkForm("anna", "12345678", true) === "mail" && checkForm("anna@example.com", "1234567", true) === "short" && checkForm("anna@example.com", "1234567", false) === "" && checkForm("anna@example.com", "", false) === "empty" && checkForm("anna@example.com", null, false) === "");
+  check("Anmeldung: Fenster nur ohne Konto, verbundenes Gerät bleibt ohne Netz benutzbar", needsGate({ state: "off", linked: true }) && needsGate({ state: "verify" }) && needsGate({ state: "switch", linked: true }) && needsGate({ state: "error", linked: false }) && !needsGate({ state: "error", linked: true }) && !needsGate({ state: "loading", linked: true }, false) && !needsGate({ state: "in", linked: true }));
+  check("Mail-Seite: Fehler von Firebase richtig eingeordnet", linkError("auth/invalid-action-code") === "old" && linkError("auth/expired-action-code") === "old" && linkError("auth/network-request-failed") === "net" && linkError("auth/too-many-requests") === "other");
+  check("Mail-Seite: Knopf öffnet am Handy die App, sonst die Webseite", openHref("Mozilla/5.0 (Linux; Android 16)", "https://example.com/a/") === "intent://open#Intent;scheme=hiutu;package=app.hiutu;S.browser_fallback_url=https%3A%2F%2Fexample.com%2Fa%2F;end" && openHref("Mozilla/5.0 (Windows NT 10.0)", "https://example.com/a/") === "https://example.com/a/");
+  check("Mail-Seite: jede Ansicht zeichnet, Adresse wird maskiert", Object.values(VIEWS_MAIL).every(v => { const h = v({ mail: '"><img src=x>@example.com', pw: "", err: "" }); return h.includes("au-h") && !h.includes("<img"); }));
+  check("Anmeldung: nur ein reines Passwort-Konto muss die Adresse bestätigen", mustVerify({ emailVerified: false, providerData: [{ providerId: "password" }] }) && !mustVerify({ emailVerified: true, providerData: [{ providerId: "password" }] }) && !mustVerify({ emailVerified: false, providerData: [{ providerId: "google.com" }, { providerId: "password" }] }));
 }
 
 async function uiTests() {
@@ -1117,6 +1133,15 @@ async function uiTests() {
       if (!TASKS.some(t => t.id === "nzc") || TASKS.find(t => t.id === "nza").note) throw new Error("Rückgängig stellt den Task nicht her");
     } finally { restoreSnap(before); show("future", 0, true); }
   });
+  await step("Anzahl je Liste: abschaltbar, Geschenke standardmäßig aus", () => {
+    const was = getSetting("count-Alltag", undefined), add = ["Alltag", "Geschenke"].map((list, i) => ({ id: "cn" + i, title: "Z", list, done: false }));
+    const num = l => { const d = document.createElement("div"); d.innerHTML = tasksHTML(); return !!d.querySelector(`[data-box="${l}"] .imp-label small`); };
+    TASKS.push(...add);
+    try {
+      setSetting("count-Alltag", undefined); if (!num("Alltag") || num("Geschenke")) throw new Error("falscher Standard");
+      setSetting("count-Alltag", false); if (num("Alltag")) throw new Error("aus, aber Zahl da");
+    } finally { setSetting("count-Alltag", was); add.forEach(t => TASKS.splice(TASKS.indexOf(t), 1)); }
+  });
   await step("Vorschlagslisten: Geschenke standardmäßig aus, Alltag an", () => { if (suggestsList("Geschenke") || !suggestsList("Alltag")) throw new Error("falscher Standard"); });
   await step("Anzeigen: „Nur Kalender“ und „Versteckt“ stehen in der Liste hinter dem Augen-Symbol, „Überall“ offen", () => {
     if (!listHidden({ noList: true }) || !listHidden({ inCal: false }) || listHidden({})) throw new Error("falsch einsortiert");
@@ -1193,7 +1218,7 @@ async function uiTests() {
     } finally { restoreSnap(before); show("week", 0, true); }
   });
   await step("Tagesüberblick und Abendrückblick: nur eingeschaltet, abends nur mit offenen Tasks; „Morgen erledigen“ verschiebt einmalige", () => {
-    const keys = ["digestDay", "digestEve", "digestDayAt", "digestEveAt"], was = keys.map(k => getSetting(k, undefined));
+    const keys = ["digestDay", "digestEve", "digestDayAt", "digestEveAt", "rollover"], was = keys.map(k => getSetting(k, undefined));
     const d = new Date(); d.setDate(d.getDate() + 3); const iso = isoDay(d), next = isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
     const tk = [{ id: "td1", title: "Abend A", done: false, list: "Alltag", due: iso }, { id: "td2", title: "Abend B", done: false, list: "Alltag", due: iso, time: "18:00" }, { id: "td3", title: "Serie", done: false, list: "Alltag", due: iso, repeat: "weekly" }];
     try {
@@ -1204,6 +1229,8 @@ async function uiTests() {
       const p = digestPlan().filter(x => x.occ === iso), eve = p.find(x => x.kind === "eve"), day = p.find(x => x.kind === "day");
       if (!day || new Date(day.at).getHours() !== 7) throw new Error("Tagesüberblick fehlt oder falsche Zeit");
       if (!eve || new Date(eve.at).getHours() !== 20 || !eve.rows.some(r => r.k === "task" && r.title === "Abend B" && !r.time) || !eve.rows.some(r => r.title === "Abend A")) throw new Error("Abendrückblick: " + JSON.stringify(eve?.lines));
+      const btn = on => { setSetting("rollover", on); return digestPlan().find(x => x.occ === iso && x.kind === "eve").move; };
+      if (btn(true) || !btn(false)) throw new Error("„Morgen erledigen“ nur ohne automatisches Nachziehen");
       if (!applyTaskAction({ act: "tomorrow", occ: iso }) || tk[0].due !== next || tk[1].due !== next || tk[1].time !== "18:00" || tk[2].due !== iso) throw new Error("Morgen erledigen: " + tk.map(t => t.due).join(","));
     } finally { tk.forEach(x => { const i = TASKS.indexOf(x); if (i >= 0) TASKS.splice(i, 1); }); keys.forEach((k, i) => setSetting(k, was[i])); }
   });
@@ -1841,6 +1868,16 @@ async function uiTests() {
       closeLayers(); await sleep(50);
     }
     for (const t of ["Kurz", "Donaudampfschifffahrtsgesellschaft".repeat(8)]) { openDetail(mk(t)[0], true); const more = !!document.querySelector(".detail .t-more"); if (more !== (t !== "Kurz") || lines() > 2) throw new Error(t.slice(0, 9) + lines()); closeLayers(); await sleep(50); }
+  });
+  await step("Details: Name einer Person hinterlegt, Text und Mehr/Weniger bleiben", async () => {
+    const n = "Tatjana Lerchbaumer", b = () => document.querySelector(".detail .dt-title b"), mark = () => [...b().querySelectorAll(".dt-who")].map(x => x.textContent).join("|"), long = "Geschenk für die Feier absprechen, Uhrzeit klären, Kuchen bestellen, Einladungen schreiben und danach alles in Ruhe durchgehen mit ";
+    const open = (title, who = { n }) => openDetail(taskEvent({ id: "tWho", title, list: TASK_LISTS[0], who }), true);
+    for (const t of ["Call: " + n, n + " anrufen"]) { open(t); if (mark() !== n || b().textContent !== t) throw new Error(t + ": " + mark()); closeLayers(); await sleep(50); }
+    open("Call: " + n, null); if (mark()) throw new Error("ohne Person markiert"); closeLayers(); await sleep(50);
+    open(long + n); if (mark()) throw new Error("gekürzt, trotzdem markiert: " + mark());
+    click(".detail .t-more"); if (mark() !== n || b().textContent !== long + n + "\u00a0Weniger") throw new Error("offen: " + mark() + "|" + b().textContent); // der Name reicht in das letzte Wort, an dem „Weniger“ hängt
+    click(".detail .t-more"); if (mark()) throw new Error("bleibt markiert");
+    closeLayers(); await sleep(50);
   });
   await step("Workout: zu lang für die Details wird gekürzt, Knopf zeigt alles", () => {
     openDetail({ ...eventsForWeek(mondayOf(new Date())).find(e => !e.reminder && !e.allDay) }, true); const box = document.querySelector(".detail"), slot = document.createElement("div");

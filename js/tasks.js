@@ -2,6 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import {
   addDays,
+  countsList,
   esc,
   isoDay,
   parseDay,
@@ -65,12 +66,13 @@ export function openBox(key) {
 // Hinter einer Linie mit Augen-Symbol (klappen erst auf Tipp auf): im Kalender ausgeblendete Aufgaben („Versteckt“) und solche, die nur im Kalender erscheinen sollen („Nur Kalender“, noList)
 export const listHidden = t => t.inCal === false || !!t.noList;
 const eyeOffSVG = `<svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/><path class="eye-x" pathLength="1" d="M4.5 4.5l15 15"/></svg>`; // aufgeklappt verschwindet der Strich (style.css .eye-x): offenes Auge
+const hidCount = (key, n) => countsList(key) ? `<small>${n}</small>` : ""; // Zahl am Augen-Symbol, wie die Anzahl der Liste abschaltbar
 function taskListHTML(key, tasks, state) {
   const vis = tasks.filter(t => !listHidden(t)), hid = tasks.filter(listHidden);
   const open = !!state[key + ":hidden"];
   return `${vis.length ? `<ul class="task-list">${vis.map(boxRow).join("")}</ul>` : ""}
     ${hid.length ? `<div class="nocal${open ? " is-open" : ""}" data-nocal="${key}">
-      <div class="nocal-sep"><span></span><button type="button" class="nocal-btn" aria-expanded="${open}" aria-label="${T("Versteckte Aufgaben")}">${eyeOffSVG}<small>${hid.length}</small></button><span></span></div>
+      <div class="nocal-sep"><span></span><button type="button" class="nocal-btn" aria-expanded="${open}" aria-label="${T("Versteckte Aufgaben")}">${eyeOffSVG}${hidCount(key, hid.length)}</button><span></span></div>
       <div class="nocal-body"><div><ul class="task-list">${hid.map(boxRow).join("")}</ul></div></div>
     </div>` : ""}`;
 }
@@ -79,8 +81,8 @@ function taskBox(key, icon, tasks, count, state) {
   const open = key in state ? !!state[key] : key === META_LIST;
   const hid = tasks.filter(listHidden).length, hidOpen = !!state[key + ":hidden"];
   return `<section class="task-card imp-box${open ? " is-open" : ""}" data-box="${key}">
-    <button type="button" class="imp-head" aria-expanded="${open}">${icon}<span class="imp-label">${key === META_LIST ? T(key) : esc(listName(key))}${count ? `<small>${count}</small>` : ""}</span><svg class="imp-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-    ${hid ? `<button type="button" class="nocal-head" aria-expanded="${hidOpen}" aria-label="${T("Versteckte Aufgaben")}">${eyeOffSVG}<small>${hid}</small></button>` : ""}<!-- kleine Displays: Schalter für die ausgeblendeten Aufgaben im Kopf statt eigener Trennzeile -->
+    <button type="button" class="imp-head" aria-expanded="${open}">${icon}<span class="imp-label">${key === META_LIST ? T(key) : esc(listName(key))}${count && countsList(key) ? `<small>${count}</small>` : ""}</span><svg class="imp-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    ${hid ? `<button type="button" class="nocal-head" aria-expanded="${hidOpen}" aria-label="${T("Versteckte Aufgaben")}">${eyeOffSVG}${hidCount(key, hid)}</button>` : ""}<!-- kleine Displays: Schalter für die ausgeblendeten Aufgaben im Kopf statt eigener Trennzeile -->
     <div class="imp-body"><div><button type="button" class="imp-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${T("Neue Aufgabe")}</button>${tasks.length ? taskListHTML(key, tasks, state) : `<p class="imp-empty">${T("Keine Aufgaben.")}</p>`}</div></div><!-- Eingabe für neue Aufgaben oben, über der Liste -->
   </section>`;
 }

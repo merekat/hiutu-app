@@ -7,90 +7,69 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="design.css">
 <style>
-/* Skizze: Angabe zur Person im Terminfenster luftiger (gleiche Fensterhöhe), Symbole auf drei Knöpfen der Erinnerung. Erfundene Beispieldaten.
-   Frühere Skizzen stehen in der Git-Historie: Kontingent beim Anmelden „git show 2966de4:sketch.html“, Leiste für Vorlagen und Tasks „git show 9fd16e0:sketch.html“, neues Eingabefenster „git show 1d366bb:sketch.html“, Monat im Plan „git show c6f009e:sketch.html“, Widgets „git show 6390931:sketch.html“ */
+/* Skizze: Seite, die sich nach dem Klick auf einen Link aus einer Hiutu-Mail öffnet (statt der Seite von Firebase). Erfundene Beispieldaten. Die Anmeldung davor ist gebaut (gate.js).
+   Frühere Skizzen stehen in der Git-Historie: Notizfeld mit Angabe und Knöpfe der Erinnerung „git show 3829a6e:sketch.html“, Kontingent beim Anmelden „git show 2966de4:sketch.html“, Leiste für Vorlagen und Tasks „git show 9fd16e0:sketch.html“, neues Eingabefenster „git show 1d366bb:sketch.html“, Monat im Plan „git show c6f009e:sketch.html“, Widgets „git show 6390931:sketch.html“ */
 html { height: auto; background: var(--bg); overflow: auto; }
-html body { display: flex; flex-flow: row wrap; align-content: flex-start; justify-content: center; gap: 24px; height: auto; width: 100%; max-width: none; overflow: visible; padding: 14px 0 40px; }
-.sk { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.sk > b { height: 20px; font-size: 14px; font-weight: 600; }
-.pg-row { display: flex; gap: 6px; min-height: 50px; }
+html body { display: flex; flex-direction: column; align-items: center; gap: 16px; height: auto; width: 100%; max-width: none; overflow: visible; padding: 14px 0 40px; }
+.bar-top { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .pg-sw { display: flex; padding: 3px; border-radius: 12px; background: var(--seg-track); }
-.pg-sw button { min-width: 38px; height: 44px; padding: 0 9px; white-space: nowrap; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.pg-sw button { min-width: 40px; height: 40px; padding: 0 9px; white-space: nowrap; border-radius: 9px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .pg-sw [aria-pressed="true"] { background: var(--seg-active); color: #fff; }
-.ph { position: relative; transform: translateZ(0); width: 390px; max-width: 100vw; height: 640px; overflow: hidden; border-radius: 28px; background: color-mix(in srgb, var(--bg) 60%, #8d86a0); box-shadow: 0 0 0 1px var(--rim); }
-.ph .sheet { max-height: 96%; }
-.bar-top { flex: 0 0 100%; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
-.at { color: var(--seg-active); }
-.ti { min-height: 42px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; }
-.w { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; background: none; text-align: start; font-size: 13px; color: var(--muted); }
-.w svg, .at-list svg, .bell, .pen { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .at-list svg { stroke: var(--muted); }
-.w b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--fg); } .w small { flex: none; font-size: 13px; } .w .chev { width: 14px; height: 14px; stroke-width: 2.2; margin-inline-start: auto; }
-.bx { display: flex; height: 49px; border: var(--bw) solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); overflow: hidden; }
-.bx textarea { flex: 1; min-width: 0; padding: 6px 12px; border: 0; background: none; font: inherit; font-size: 13px; line-height: 1.35; color: var(--fg); resize: none; outline: none; } .bx textarea::placeholder { color: #a5a5ae; }
-.v0 { flex-direction: column; } .v0 textarea { padding-block: 3px 1px; } .v0 .w { height: 24px; border-top: var(--bw) solid var(--line); }
-.two { display: flex; gap: 8px; } .two .bx { flex: 1; min-width: 0; } .two .bx:last-child { flex: 1.25; } .two .w { flex: 1; gap: 7px; padding-inline: 11px; } .two .w span { flex: 1; min-width: 0; display: grid; line-height: 1.3; } .two .w small { font-size: 11px; }
-.v2 .w { flex: 1; } .v2 .nt-b { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 13px; border-inline-start: var(--bw) solid var(--line); background: none; font-size: 13px; color: var(--muted); } .v2 .w.sm { flex: none; border-inline-start: var(--bw) solid var(--line); }
-.v3 { height: 72px; flex-direction: column; } .v3 textarea { padding: 9px 12px 0; } .v3 .w { height: 34px; border-top: var(--bw) solid var(--line); }
-.nbell { display: flex; align-items: center; gap: 9px; height: 35px; } .nbell .bell { color: var(--muted); margin-inline-start: 2px; } .nbell .sh-cals { flex: 1; min-width: 0; margin: 0; padding-inline: 2px; }
-.at-list { position: absolute; z-index: 999; inset-inline: 16px; } .at-list .st-sugg-row { min-height: 42px; align-items: center; } .at-list small { flex: none; font-size: 12px; color: var(--muted); }
-/* Meldung wie von Android gezeichnet */
-.nt { width: 366px; max-width: calc(100vw - 24px); display: flex; gap: 14px; padding: 16px; border-radius: 26px; background: #fff; color: #1b1b1f; box-shadow: 0 0 0 1px var(--rim), 0 6px 20px rgba(40, 20, 70, .12); } .nt > div { flex: 1; min-width: 0; }
-.nt > i { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #6b7487; } .nt > i svg { width: 15px; height: 15px; fill: #fff; }
-.nt small { display: block; font-size: 12px; color: #5c5c66; } .nt > div > b { display: block; margin-top: 3px; font-size: 15px; font-weight: 500; } .nt p { margin: 2px 0 10px; font-size: 14px; color: #5c5c66; }
-.kb { display: flex; gap: 6px; } .kb span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; background: #edeef1; color: #3a404c; font-size: 13px; font-weight: 500; white-space: nowrap; } .kb svg { flex: none; width: 13px; height: 13px; fill: currentColor; } .kb .ln { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-[data-n="0"] .kb svg { display: none; }
-[data-n="1"] .kb span { gap: 4px; padding: 0 9px; font-size: 12px; } [data-n="1"] .kb svg { width: 11px; height: 11px; } [data-n="1"] .kb .ln { width: 13px; height: 13px; }
-[data-n="2"] .kb span:not(:first-child) { width: 44px; padding: 0; font-size: 0; gap: 0; } [data-n="2"] .kb span:not(:first-child) svg { width: 15px; height: 15px; } [data-n="2"] .kb span:not(:first-child) .ln { width: 18px; height: 18px; }
-[data-n="3"] .kb span { flex: 1; flex-direction: column; gap: 3px; height: 48px; padding: 0; border-radius: 14px; font-size: 11.5px; line-height: 1.1; } [data-n="3"] .kb svg { width: 15px; height: 15px; } [data-n="3"] .kb .ln { width: 17px; height: 17px; }
+.ph { position: relative; transform: translateZ(0); width: 390px; max-width: 100vw; height: 760px; overflow: hidden; border-radius: 28px; background: var(--bg); box-shadow: 0 0 0 1px var(--rim); }
+[data-d="d"] .ph { width: min(1100px, 96vw); }
+.is-off { background: color-mix(in srgb, var(--fg) 8%, var(--sheet)); color: var(--muted); }
+.ph main { position: absolute; inset: 0; max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.ph h1 { margin: 0; font-size: 25px; font-weight: 700; line-height: 1.2; color: var(--fg); } .ph .tx p { margin: 8px 0 0; font-size: 15px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.ph .sh-save { width: 100%; height: 48px; margin: 0; padding: 0; position: static; box-shadow: 0 8px 18px var(--warm-glow); }
+.brand { display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 17px; font-weight: 700; color: var(--fg); } .brand img { width: 32px; height: 32px; border-radius: 10px; }
+.ln { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* 1: Karte wie das Anmeldefenster auf leerem Grund, Logo darüber */
+.ph .v1 { align-items: center; justify-content: center; gap: 22px; padding: 20px; }
+.v1 .card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 18px; padding: 22px 20px; border-radius: 28px; background: var(--sheet); box-shadow: 0 0 0 1px var(--rim), 0 18px 44px rgba(40, 50, 90, .13); } .v1 .au-h { padding-top: 0; }
+/* 2: Kopf in der Akzentfarbe mit Zeichen und Titel, darunter das Blatt mit dem Knopf */
+.ph .v2 { background: var(--seg-active); } .v2 .top2 { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; color: #fff; }
+.v2 .top2 .ln { width: 76px; height: 76px; stroke-width: 1.5; } .ph .v2 h1 { font-size: 28px; color: #fff; } .ph .v2 .tx p { max-width: 300px; margin-inline: auto; color: rgba(255, 255, 255, .88); }
+.v2 .low { display: flex; flex-direction: column; gap: 18px; padding: 24px 20px 26px; border-radius: 28px 28px 0 0; background: var(--sheet); } .v2 .brand { font-size: 14px; } .v2 .brand img { width: 24px; height: 24px; border-radius: 7px; }
+[data-d="d"] .ph .v2 { inset: 50% auto auto 50%; width: 440px; transform: translate(-50%, -50%); border-radius: 28px; box-shadow: 0 24px 60px rgba(40, 50, 90, .2); } [data-d="d"] .v2 .top2 { padding-block: 44px 38px; }
+/* 3: Hiutu-Symbol groß mit kleinem Zeichen an der Ecke, Text links, Knopf unten am Daumen */
+.ph .v3 { gap: 26px; padding: 72px 24px 28px; } .v3 .sym { position: relative; width: 88px; height: 88px; } .v3 .sym img { width: 100%; height: 100%; border-radius: 26px; box-shadow: 0 12px 28px rgba(40, 50, 90, .16); }
+.v3 .sym span { position: absolute; inset-inline-end: -12px; bottom: -10px; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; border: 4px solid var(--bg); background: var(--seg-active); color: #fff; } .v3 .sym .off { background: var(--muted); } .v3 .sym .ln { width: 21px; height: 21px; stroke-width: 2.4; }
+.ph .v3 h1 { font-size: 32px; letter-spacing: -.01em; } .ph .v3 .tx p { font-size: 17px; } .v3 .sh-save { margin-top: auto !important; }
+[data-d="d"] .ph .v3 { inset: 50% auto auto 50%; width: 400px; transform: translate(-50%, -50%); padding: 20px; overflow: visible; } [data-d="d"] .v3 .sh-save { margin-top: 4px !important; }
 </style>
 </head>
 <body>
-<div class="bar-top"><div class="pg-sw" data-sw="k"><button data-x="tel">anrufen</button><button data-x="mail">mailen</button><button data-x="ort">besuchen</button></div><div class="pg-sw" data-sw="w"><button data-x="0">ohne</button><button data-x="1">mit</button></div></div>
-<div class="sk"><b>Notizfeld im Termin</b><div class="pg-sw" data-sw="v"><button data-x="0">0 jetzt</button><button data-x="1">1 daneben</button><button data-x="2">2 Knopf</button><button data-x="3">3 Glocke</button></div><div class="ph" id="p1" style="height:560px"></div></div>
-<div class="sk"><b>Symbole in der Erinnerung</b><div class="pg-sw" data-sw="n"><button data-x="0">0 jetzt</button><button data-x="1">1 kleiner</button><button data-x="2">2 nur Symbol</button><button data-x="3">3 darüber</button></div><div id="p2"></div></div>
+<div class="bar-top"><div class="pg-sw" data-sw="v"><button data-x="1">1</button><button data-x="2">2</button><button data-x="3">3</button></div><div class="pg-sw" data-sw="s"><button data-x="ok">Bestätigt</button><button data-x="pw">Passwort</button><button data-x="done">Geändert</button><button data-x="err">Ungültig</button></div><div class="pg-sw" data-sw="d"><button data-x="m">Handy</button><button data-x="d">Rechner</button></div></div>
+<div class="ph" id="p"></div>
 <script type="module">
-const svg = (p, c = "") => `<svg class="${c}" viewBox="0 0 24 24">${p}</svg>`;
-const ICON = { tel: svg('<path d="M6.8 3.5h2.5l1.5 4-2 1.3a11 11 0 006.4 6.4l1.3-2 4 1.5v2.5a2 2 0 01-2.2 2A16.5 16.5 0 014.8 5.7a2 2 0 012-2.2z"/>'), mail: svg('<rect x="3" y="5.5" width="18" height="13.5" rx="3"/><path d="M4 8l8 5.5L20 8"/>'), ort: svg('<path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0113 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>') };
-const KB = {"call": "<svg class=\"\" viewBox=\"0 0 512 512\"><path d=\"M160.2 25C152.3 6.1 131.7-3.9 112.1 1.4l-5.5 1.5c-64.6 17.6-119.8 80.2-103.7 156.4 37.1 175 174.8 312.7 349.8 349.8 76.3 16.2 138.8-39.1 156.4-103.7l1.5-5.5c5.4-19.7-4.7-40.3-23.5-48.1l-97.3-40.5c-16.5-6.9-35.6-2.1-47 11.8l-38.6 47.2C233.9 335.4 177.3 277 144.8 205.3L189 169.3c13.9-11.3 18.6-30.4 11.8-47L160.2 25z\"/></svg>", "mail": "<svg class=\"\" viewBox=\"0 0 512 512\"><path d=\"M48 64c-26.5 0-48 21.5-48 48 0 15.1 7.1 29.3 19.2 38.4l208 156c17.1 12.8 40.5 12.8 57.6 0l208-156c12.1-9.1 19.2-23.3 19.2-38.4 0-26.5-21.5-48-48-48L48 64zM0 196L0 384c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-188-198.4 148.8c-34.1 25.6-81.1 25.6-115.2 0L0 196z\"/></svg>", "route": "<svg class=\"\" viewBox=\"0 0 512 512\"><path d=\"M477.9 75.5c4.5-11.8 1.7-25.2-7.2-34.1s-22.3-11.8-34.1-7.2l-416 160C7.9 199-.3 211.2 0 224.7s9.1 25.4 21.9 29.6l176.8 58.9 58.9 176.8c4.3 12.8 16.1 21.6 29.6 21.9s25.7-7.9 30.6-20.5l160-416z\"/></svg>", "done": "<svg class=\"ln\" viewBox=\"0 0 24 24\"><path d=\"M4.5,12.8l4.8,4.8L19.5,7\"/></svg>", "move": "<svg class=\"\" viewBox=\"0 0 448 512\"><path d=\"M128 0c17.7 0 32 14.3 32 32l0 32 128 0 0-32c0-17.7 14.3-32 32-32s32 14.3 32 32l0 32 32 0c35.3 0 64 28.7 64 64l0 288c0 35.3-28.7 64-64 64L64 480c-35.3 0-64-28.7-64-64L0 128C0 92.7 28.7 64 64 64l32 0 0-32c0-17.7 14.3-32 32-32zm0 256c-17.7 0-32 14.3-32 32l0 64c0 17.7 14.3 32 32 32l64 0c17.7 0 32-14.3 32-32l0-64c0-17.7-14.3-32-32-32l-64 0z\"/></svg>"}; // Symbole der Meldungsknöpfe aus res/drawable
-const X = svg('<path d="M6 6l12 12M18 6L6 18"/>'), CHEV = svg('<path d="M6 9l6 6 6-6"/>', "chev"), BELL = svg('<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 21h4"/>', "bell"), PEN = svg('<path d="M4.5 19.5l1-4L16 5l3 3L8.500 18.500z"/>', "pen");
-const COMPASS = svg('<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>'), LINK = svg('<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.700l1-1"/>');
-const DATA = [["tel", "0171 3920011", "Mobil"], ["tel", "030 23125011", "Privat"], ["mail", "t.lerchbaumer@example.org", "Privat"], ["ort", "Musterweg 12, 10435 Berlin", "Privat"]]; // Nummern aus dem Bereich für erfundene Rufnummern
-const VERB = { tel: "anrufen", mail: "mailen", ort: "besuchen" }, ACT = { tel: ["call", "Anrufen"], mail: ["mail", "E-Mail"], ort: ["route", "Route"] };
-const CALS = [["Alltag", "Privat"], ["Sport", "Sport"], ["Arbeit", "Arbeit"], ["Reisen", "Reisen"], ["Seminare", "Seminare"]];
-const st = { v: "1", w: "1", k: "tel", n: "1" }; for (const k in st) st[k] = sessionStorage.getItem("skn-" + k) ?? st[k];
-let sel = DATA.find(d => d[0] === st.k), note = "", writing = false; // writing: Vorschlag 2, Notiz aufgeklappt
-function box(has) {
-  const [k, v, l] = sel, ta = `<textarea placeholder="Notiz">${note}</textarea>`, line = `<button type="button" class="w" data-open>${ICON[k]}<b>${v}</b><small>· ${l}</small>${CHEV}</button>`;
-  if (!has) return `<div class="bx${st.v === "3" ? " v3" : ""}">${ta}</div>`;
-  if (st.v === "1") return `<div class="two"><div class="bx">${ta}</div><div class="bx"><button type="button" class="w" data-open>${ICON[k]}<span><small>${l}</small><b>${v}</b></span>${CHEV}</button></div></div>`;
-  if (st.v === "2") return writing ? `<div class="bx v2">${ta}<button type="button" class="w sm" data-back>${ICON[k]}</button></div>` : `<div class="bx v2">${line}<button type="button" class="nt-b" data-note>${PEN}Notiz</button></div>`;
-  return `<div class="bx v${st.v}">${ta}${line}</div>`;
-}
+const ln = p => `<svg class="ln" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const EYE = ln('<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/>'), OK = ln('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), KEY = ln('<circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16 7l3 3"/>'), OFF = ln('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>');
+const BRAND = `<div class="brand"><img src="icons/icon.svg" alt="">Hiutu</div>`;
+const S = { // Zeichen, Art, Titel, Text, Knopf
+  ok: [OK, "ok", "E-Mail bestätigt", "Dein Konto ist bereit. Du kannst dich jetzt anmelden.", "Hiutu öffnen"],
+  pw: [KEY, "", "Neues Passwort", "Für tatjana@example.org", "Passwort speichern"],
+  done: [OK, "ok", "Passwort geändert", "Melde dich ab jetzt mit dem neuen Passwort an.", "Hiutu öffnen"],
+  err: [OFF, "off", "Link gilt nicht mehr", "Er ist abgelaufen oder wurde schon benutzt.", "Neuen Link anfordern"]
+};
+const form = () => st.s !== "pw" ? "" : `<div class="st-form"><label>Passwort<span class="au-pw"><input class="st-in" type="password" autocomplete="new-password"><button type="button" data-eye aria-label="Passwort zeigen">${EYE}</button></span></label><p class="au-t">Mindestens 8 Zeichen</p></div>`;
+const btn = t => `<button type="button" class="sh-save"${st.s === "pw" ? " data-go" : ""}>${t}</button>`;
+const tx = (t, s) => `<div class="tx"><h1>${t}</h1><p>${s}</p></div>`;
+const V = {
+  1: ([ic, k, t, s, b]) => `<main class="v1 au">${BRAND}<section class="card"><div class="au-h"><span class="au-ic${k && " is-" + k}">${ic}</span><div><b>${t}</b><span>${s}</span></div></div>${form()}${btn(b)}</section></main>`,
+  2: ([ic, k, t, s, b]) => `<main class="v2 au"><div class="top2">${ic}${tx(t, s)}</div><div class="low">${form()}${btn(b)}${BRAND}</div></main>`,
+  3: ([ic, k, t, s, b]) => `<main class="v3 au"><div class="sym"><img src="icons/icon.svg" alt=""><span class="${k}">${ic}</span></div>${tx(t, s)}${form()}${btn(b)}</main>`
+};
+const st = { v: "1", s: "ok", d: innerWidth < 700 ? "m" : "d" }; for (const k in st) st[k] = sessionStorage.getItem("skl-" + k) ?? st[k];
 function paint() {
-  for (const k in st) document.querySelectorAll(`[data-sw="${k}"] button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.x === st[k]));
-  document.body.dataset.n = st.n;
-  const has = st.w === "1", opts = `<div class="sh-cals sh-opts">${["Keine", "Startzeit", "5 Min.", "15 Min.", "30 Min.", "1 Stunde"].map((o, i) => `<button type="button" class="sh-chip${i === 1 ? " is-on" : ""}">${o}</button>`).join("")}</div>`;
-  document.getElementById("p1").innerHTML = `<section class="sheet sheet-top"><div class="sh-grab"></div>
-    <div class="sh-head"><div class="sh-seg"><button type="button" class="is-on">Termin</button><button type="button">Tasks</button></div><button type="button" class="sh-x">${X}</button></div>
-    <div class="sh-anchor"><div class="sh-titlebox"><div class="sh-title ti"><span>${has ? `<span class="at">Tatjana Lerchbaumer</span> ` : "Jemanden "}${VERB[st.k]}</span></div><div class="sh-tools"><button type="button" class="sh-tool">${COMPASS}</button><button type="button" class="sh-tool">${LINK}</button></div></div></div>
-    <div class="sh-cals">${CALS.map(([n, c], i) => `<button type="button" class="sh-chip is-cal${i ? "" : " is-on"}" data-cal="${c}" style="--c:var(--cal-${c.toLowerCase()});--cfg:var(--calfg-${c.toLowerCase()})">${n}</button>`).join("")}</div>
-    <div class="sh-times"><button type="button" class="sh-fbtn"><span>Datum</span><b>Fr, 1. Jan.</b></button><button type="button" class="sh-fbtn"><span>Uhrzeit</span><b>16:00 – 17:00</b></button></div>
-    ${st.v === "3" ? `<div class="nbell">${BELL}${opts}</div>` : `<div class="sh-notify-block"><div class="sh-lbl">Benachrichtigung</div>${opts}</div>`}
-    ${box(has)}
-    <button type="button" class="sh-save">Speichern</button></section><div class="st-sugg at-list" hidden>${DATA.map(([k, v, l], i) => `<button type="button" class="st-sugg-row" data-i="${i}">${ICON[k]}<b>${v}</b><small>${l}</small></button>`).join("")}</div>`;
-  const [ic, act] = ACT[st.k];
-  document.getElementById("p2").innerHTML = `<div class="nt"><i>${KB[ic]}</i><div><small>Hiutu · jetzt</small><b>Tatjana Lerchbaumer ${VERB[st.k]}</b><p>16:00 Uhr</p><div class="kb"><span>${KB[ic]}${act}</span><span>${KB.done}Erledigt</span><span>${KB.move}Verschieben</span></div></div></div>`;
+  for (const k in st) { sessionStorage.setItem("skl-" + k, st[k]); document.querySelectorAll(`[data-sw="${k}"] button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.x === st[k])); }
+  document.body.dataset.d = st.d;
+  document.getElementById("p").innerHTML = V[st.v](S[st.s]);
 }
-document.addEventListener("input", e => { if (e.target.matches(".bx textarea")) note = e.target.value; });
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-x], [data-open], [data-i], [data-note], [data-back]"), list = document.querySelector(".at-list");
-  if (!b) return void (list.hidden = true);
-  if (b.dataset.x) { const k = b.closest("[data-sw]").dataset.sw; st[k] = b.dataset.x; sessionStorage.setItem("skn-" + k, st[k]); writing = false; if (k === "k") sel = DATA.find(d => d[0] === st.k); return paint(); }
-  if (b.dataset.i) { sel = DATA[b.dataset.i]; return paint(); }
-  if ("note" in b.dataset) { writing = true; paint(); return document.querySelector(".bx textarea").focus(); }
-  if ("back" in b.dataset) { writing = false; return paint(); }
-  const r = b.getBoundingClientRect(), p = document.getElementById("p1").getBoundingClientRect();
-  list.hidden = !list.hidden; list.style.top = "auto"; list.style.bottom = p.bottom - r.top + 6 + "px";
+  const b = e.target.closest("[data-x], [data-go], [data-eye]"); if (!b) return;
+  if ("eye" in b.dataset) { const i = b.previousElementSibling; i.type = i.type === "password" ? "text" : "password"; return; }
+  if ("go" in b.dataset) st.s = "done"; else st[b.closest("[data-sw]").dataset.sw] = b.dataset.x;
+  paint();
 });
 paint();
 </script>

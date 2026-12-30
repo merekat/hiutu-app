@@ -47,7 +47,7 @@ The app is built for my own use. The code is public so you can read it. It is no
 - **Task lists** with suggestions for free time slots, overdue tasks that carry over, and an archive of completed tasks.
 - **Teamup matching:** Bookings from your private Teamup calendar feed confirm your own planned sport events at the same time.
 - **Customizable:** calendars with their own names and colors, templates, icon rules, several color schemes, and undo.
-- **Sync across devices** with a Google account (Firebase Firestore). Without signing in, all data stays in the browser.
+- **Sync across devices** with an account (email and password, or Google; Firebase Auth and Firestore). One account can hold several sign-in methods.
 - **Android app:** a Capacitor shell for reliable reminders, including after a restart and in battery saver mode.
 
 ## Run locally

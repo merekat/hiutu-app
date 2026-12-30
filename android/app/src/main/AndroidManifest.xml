@@ -30,6 +30,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- „Hiutu öffnen“ auf der Seite hinter den Mail-Links (mailpage.js): nur öffnen, sonst nichts -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hiutu" android:host="open" />
+            </intent-filter>
             <!-- Kalenderdateien antippen oder teilen (IcsFilePlugin.java, icsin.js) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -1,4 +1,4 @@
-// Datenbank (Firebase Firestore): Anmeldung mit Google und Abgleich der gespeicherten Werte (SYNC_KEYS in store.js).
+// Datenbank (Firebase Firestore): Anmeldung (Google, E-Mail mit Passwort) und Abgleich der gespeicherten Werte (SYNC_KEYS in store.js).
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Aufbau: Tasks und Termine liegen je Eintrag in einem eigenen Dokument (users/{uid}/tasks/{id}, users/{uid}/entries/{id} = { v: "<JSON des Eintrags>", o: Reihenfolge, t: ms }),
 // damit eine Änderung nur ein kleines Dokument schreibt und später die Android-App (Kotlin) einzelne Einträge ändern kann. Alle übrigen Schlüssel: users/{uid}/kv/{schlüssel} = { v: "<JSON-Text>", t: ms }.
@@ -6,11 +6,11 @@
 // kv: je Schlüssel gewinnt die neuere Änderung (t). Einträge: je Eintrag; nur wo beide Seiten denselben Eintrag geändert haben, entscheidet die Zeit. Beim ersten Verbinden eines Geräts gewinnt der Server.
 // Früher lagen auch Tasks und Termine als ein Text unter kv; der wird beim ersten Abgleich einmal in Einzeldokumente übernommen und als kv/legacy-{schlüssel} gesichert.
 // Das Firebase-SDK wird erst nachgeladen, wenn das Gerät schon verbunden war oder man sich anmeldet (Selbsttest und Erststart brauchen kein Netz).
-import { T } from "i18n";
+import { LANG, T } from "i18n";
 import { clearDeleted, deletedIds, ensureIds, getStamp, merge3, NO_BACKUP, SYNC_KEYS, setSaveHook, setStamp } from "store";
 
 // Konfiguration der Web-App (nicht geheim; geschützt wird über die Firestore-Regeln und die Anmeldung)
-const CONFIG = {
+export const CONFIG = {
   apiKey: "AIzaSyBojfKPQVm7AEUPeuXto-Ptj07wyDwLJc8",
   authDomain: "hiutu-a388f.firebaseapp.com",
   projectId: "hiutu-a388f",
@@ -18,7 +18,7 @@ const CONFIG = {
   messagingSenderId: "952588977787",
   appId: "1:952588977787:web:3c3c2abba36008d8f704de"
 };
-const SDK = "https://www.gstatic.com/firebasejs/11.2.0/";
+export const SDK = "https://www.gstatic.com/firebasejs/11.2.0/";
 const NATIVE_AUTH = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.FirebaseAuthentication : null; // Hülle: Plugin @capacitor-firebase/authentication
 
 // Reine Logik (im Selbsttest geprüft): neuer Stand eines Werts (Einstellungen, Listen, Vorlagen …) aus lokalem Text lv, Server-Text rv und base,
@@ -101,9 +101,10 @@ export function applyWritten(synced, put, del) {
 
 // ---------- Zustand für die Einstellungen ----------
 // state: "off" (nicht verbunden) | "loading" | "in" (angemeldet, Abgleich läuft/fertig) | "error"
+// | "verify" (neues Konto, E-Mail-Adresse noch nicht bestätigt: kein Abgleich) | "switch" (anderes Konto als das dieses Geräts: erst nach Rückfrage, siehe acceptSwitch)
 let state = "off", user = null, error = "", lastSync = 0;
 const listeners = [], remoteListeners = [];
-export const dbStatus = () => ({ state, email: user?.email || "", uid: user?.uid || "", error, lastSync, linked: !!localStorage.getItem("db-linked") });
+export const dbStatus = () => ({ state, email: user?.email || "", uid: user?.uid || "", error, lastSync, linked: !!localStorage.getItem("db-linked"), last: localStorage.getItem("db-mail") || "" }); // last: Adresse des Kontos, mit dem dieses Gerät zuletzt abgeglichen hat
 export const onDb = fn => { listeners.push(fn); };
 export const onRemote = fn => { remoteListeners.push(fn); }; // wird mit den geänderten Schlüsseln gerufen, wenn der Server lokale Werte geändert hat (start.js übernimmt sie und lädt neu)
 const emit = () => listeners.forEach(f => { try { f(); } catch {} });
@@ -117,6 +118,7 @@ async function loadSdk() {
   const a = app.initializeApp(CONFIG);
   const db = fs.initializeFirestore(a, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); // Offline-Cache
   fb = { auth: auth.getAuth(a), db, A: auth, F: fs };
+  fb.auth.languageCode = LANG; // Sprache der Mails (Bestätigen, neues Passwort)
   return fb;
 }
 const col = name => fb.F.collection(fb.db, "users", user.uid, name);
@@ -200,7 +202,9 @@ function send(key) {
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden) Object.keys(timers).forEach(send); }); // App wird verlassen: nicht auf die Pause warten, im Hintergrund hält Android die Seite an
 export const backupText = () => JSON.stringify(allLocal(), null, 1); // alles dieses Geräts als Text (Einstellungen › Konto › Export)
+let stashed = false; // beim Kontowechsel schon abgelegt: danach ist das Gerät leer, ein zweites Ablegen würde die Sicherung mit leeren Listen überschreiben
 function stashLocal() { // letzte lokale Daten vor dem Überschreiben im Browser ablegen (wird nicht synchronisiert)
+  if (stashed) return;
   try { localStorage.setItem("db-prelink-backup", JSON.stringify(allLocal())); } catch {}
 }
 
@@ -269,7 +273,7 @@ function listenActions() {
 }
 function listen() {
   const pending = new Set(["kv", ...Object.keys(ITEM_KEYS)]);
-  const done = name => { pending.delete(name); if (pending.size) return; listenActions(); ready = true; lastSync = Date.now(); try { localStorage.setItem("db-linked", user.uid); } catch {} set("in"); autoBackup(); if (changedAtStart) remoteListeners.forEach(f => f(SYNC_KEYS)); };
+  const done = name => { pending.delete(name); if (pending.size) return; listenActions(); ready = true; lastSync = Date.now(); try { localStorage.setItem("db-linked", user.uid); localStorage.setItem("db-mail", user.email || ""); localStorage.removeItem("db-wait"); } catch {} set("in"); autoBackup(); if (changedAtStart) remoteListeners.forEach(f => f(SYNC_KEYS)); };
   const startItems = () => Object.keys(ITEM_KEYS).forEach(key => {
     let first = true;
     unsubs.push(fb.F.onSnapshot(col(ITEM_KEYS[key]), { includeMetadataChanges: true }, s => {
@@ -318,49 +322,89 @@ export function resetForAccount() {
 function syncNow() {
   stopListening();
   const prev = localStorage.getItem("db-linked"), other = !!prev && prev !== user.uid;
-  if (other) resetForAccount();
+  stashed = false;
+  if (other) { resetForAccount(); stashed = true; }
   legacy = {}; changedAtStart = other; linkedAtStart = prev === user.uid;
   listen();
 }
 
+// Neues Konto mit Passwort: erst die Adresse bestätigen. Hängt auch Google am Konto, ist es schon belegt (im Selbsttest geprüft)
+export const mustVerify = u => !u.emailVerified && u.providerData.length > 0 && u.providerData.every(p => p.providerId === "password");
+let accepted = ""; // Konto, zu dem der Wechsel auf diesem Gerät bestätigt ist
 async function onUser(u) {
   user = u;
   if (!u) { stopListening(); return set("off"); }
+  if (mustVerify(u)) { stopListening(); wait(); return set("verify"); }
+  const prev = localStorage.getItem("db-linked");
+  if (prev && prev !== u.uid && accepted !== u.uid) { stopListening(); return set("switch"); } // das Gerät wird erst geleert, wenn man es ausdrücklich will
   set("loading");
   try { syncNow(); } catch (e) { set("error", e.code === "permission-denied" ? T("Keine Berechtigung: Die Firestore-Regeln lassen dieses Konto nicht zu.") : e.message); }
 }
+export function acceptSwitch() { if (user) { accepted = user.uid; onUser(user); } }
+const wait = () => { try { localStorage.setItem("db-wait", "1"); } catch {} }; // Anmeldung begonnen, aber noch nicht abgeglichen: beim nächsten Start weitermachen
 
-let started = false;
-async function connect() {
-  if (started) return;
-  started = true;
+let conn = null; // läuft das Laden schon, warten alle auf dasselbe (prepare und gleich danach „Anmelden“)
+const connect = () => conn ||= (async () => {
   try {
     await loadSdk();
     fb.A.onAuthStateChanged(fb.auth, onUser, e => set("error", e.message));
-  } catch (e) { started = false; set("error", T("Firebase nicht erreichbar: {0}", e.message)); }
-}
+  } catch (e) { conn = null; set("error", T("Firebase nicht erreichbar: {0}", e.message)); }
+})();
 
 // Beim Start: war das Gerät schon verbunden, still wieder anmelden (die Sitzung bleibt im Browser erhalten)
-export function initDb() { if (localStorage.getItem("db-linked")) { set("loading"); connect(); } }
-export async function signIn() {
-  set("loading");
+export function initDb() { if (localStorage.getItem("db-linked") || localStorage.getItem("db-wait")) { set("loading"); connect(); } }
+// Anmelden und Verknüpfen. Alle liefern "" (geklappt), "cancel" (abgebrochen) oder den Fehlercode von Firebase; Texte dazu in gate.js (authText)
+const code = e => /popup-closed|cancelled-popup|cancel/i.test((e.code || "") + (e.message || "")) ? "cancel" : e.code || e.message || "?";
+async function act(fn) {
   await connect();
-  if (!fb) return;
+  if (!fb) { set(localStorage.getItem("db-linked") ? "error" : "off", error); return "auth/network-request-failed"; }
+  try { await fn(); return ""; } catch (e) { return code(e); }
+}
+export const prepare = () => { connect(); }; // SDK schon laden, bevor man tippt: Der Browser öffnet das Google-Fenster nur unmittelbar nach dem Tipp
+const nativeMail = (email, password) => NATIVE_AUTH?.signInWithEmailAndPassword({ email, password }).catch(() => {}); // Aufträge aus Benachrichtigungen (TaskActionReceiver.java) schreibt die native Seite, sie braucht dasselbe Konto
+const googleNative = async skip => fb.A.GoogleAuthProvider.credential((await NATIVE_AUTH.signInWithGoogle(skip ? { skipNativeAuth: true } : undefined)).credential?.idToken);
+export const signIn = () => act(async () => {
+  if (NATIVE_AUTH) return fb.A.signInWithCredential(fb.auth, await googleNative()); // Android-Hülle: kein Popup; nativ mit Google anmelden, die Web-Sitzung (Firestore) übernimmt dasselbe Konto
   const prov = new fb.A.GoogleAuthProvider();
-  if (NATIVE_AUTH) { // Android-Hülle: kein Popup; nativ mit Google anmelden, die Web-Sitzung (Firestore) übernimmt dasselbe Konto
-    try {
-      const r = await NATIVE_AUTH.signInWithGoogle();
-      await fb.A.signInWithCredential(fb.auth, fb.A.GoogleAuthProvider.credential(r.credential?.idToken));
-    } catch (e) { set(user ? "in" : "off", /cancel/i.test(e.message || "") ? "" : e.message); }
-    return;
-  }
   try { await fb.A.signInWithPopup(fb.auth, prov); }
   catch (e) {
-    if ((e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") && fb.A.signInWithRedirect) { // Popups gesperrt (z. B. eingebettete Vorschau): im selben Fenster anmelden
-      try { await fb.A.signInWithRedirect(fb.auth, prov); return; } catch (e2) { e = e2; }
-    }
-    set(user ? "in" : "off", e.code === "auth/popup-closed-by-user" ? "" : e.message); }
+    if (e.code !== "auth/popup-blocked" && e.code !== "auth/operation-not-supported-in-this-environment") throw e;
+    wait(); await fb.A.signInWithRedirect(fb.auth, prov); // Popups gesperrt (z. B. eingebettete Vorschau): im selben Fenster anmelden
+  }
+});
+export const signInMail = (mail, pw) => act(async () => { await fb.A.signInWithEmailAndPassword(fb.auth, mail, pw); nativeMail(mail, pw); });
+export const signUpMail = (mail, pw) => act(async () => {
+  const r = await fb.A.createUserWithEmailAndPassword(fb.auth, mail, pw);
+  await fb.A.sendEmailVerification(r.user).catch(() => {}); // „Erneut senden“ steht im nächsten Schritt
+  nativeMail(mail, pw);
+});
+export const sendVerify = () => act(() => fb.A.sendEmailVerification(user));
+export const sendReset = mail => act(() => fb.A.sendPasswordResetEmail(fb.auth, mail));
+export const checkVerified = () => act(async () => { // Link angeklickt? Dann weiter mit dem Abgleich
+  await user.reload(); user = fb.auth.currentUser;
+  if (mustVerify(user)) throw { code: "unverified" };
+  await user.getIdToken(true); onUser(user);
+});
+// Anmeldearten des Kontos. Verknüpfen ändert nur, womit man hineinkommt: Die Kennung (uid) und damit alle Daten bleiben dieselben
+export const methods = () => (user?.providerData || []).map(p => ({ id: p.providerId, mail: p.email || "", ok: p.providerId !== "password" || user.emailVerified }));
+async function fresh(fn) { // Firebase verlangt für Änderungen am Konto eine frische Anmeldung: mit Google bestätigen und noch einmal
+  try { return await fn(); } catch (e) {
+    if (e.code !== "auth/requires-recent-login" || !methods().some(m => m.id === "google.com")) throw e;
+    if (NATIVE_AUTH) await fb.A.reauthenticateWithCredential(user, await googleNative(true)); else await fb.A.reauthenticateWithPopup(user, new fb.A.GoogleAuthProvider());
+    return fn();
+  }
 }
-export async function signOutDb() { if (fb) await fb.A.signOut(fb.auth); await NATIVE_AUTH?.signOut().catch(() => {}); set("off"); } // db-linked bleibt: dasselbe Konto später wieder anmelden gleicht normal ab statt den Server zu bevorzugen
+const changed = async uid => { await user.reload(); user = fb.auth.currentUser; if (user.uid !== uid) throw { code: "uid" }; try { localStorage.setItem("db-mail", user.email || ""); } catch {} emit(); };
+export const linkGoogle = () => act(async () => {
+  const uid = user.uid;
+  if (NATIVE_AUTH) await fb.A.linkWithCredential(user, await googleNative(true)); // ohne native Anmeldung: die legte sonst ein zweites Konto für diese Google-Adresse an
+  else await fb.A.linkWithPopup(user, new fb.A.GoogleAuthProvider());
+  await changed(uid);
+});
+export const unlinkMethod = id => act(async () => {
+  if (!methods().some(m => m.id !== id && m.ok)) throw { code: "last" }; // eine Anmeldeart bleibt immer, sonst käme niemand mehr an die Daten
+  const uid = user.uid; await fresh(() => fb.A.unlink(user, id)); await changed(uid);
+});
+export async function signOutDb() { if (fb) await fb.A.signOut(fb.auth); await NATIVE_AUTH?.signOut().catch(() => {}); localStorage.removeItem("db-wait"); set("off"); } // db-linked bleibt: dasselbe Konto später wieder anmelden gleicht normal ab statt den Server zu bevorzugen
 export const dbWritten = () => fb ? fb.F.waitForPendingWrites(fb.db) : Promise.resolve(); // alles Geschriebene vom Server bestätigt (background.js)
 export function syncAgain() { if (user && fb) { set("loading"); syncNow(); } }

@@ -37,7 +37,8 @@ export function makeQuota({ id, kinds, kindOf, entries, cancelBy }) {
   }
   // Verbraucht im Zeitraum von t. Von Hand berichtigt (fix): Abstand zur eigenen Zählung, gilt nur für diesen Zeitraum
   const fixKey = (l, t) => `${l.id}:${iso(period(l, t)[0])}`;
-  const counted = (l, t) => { const [a, b] = period(l, t); return booked().filter(x => x.s >= +a && x.s < +b && (!l.for || kindOf(x.title) === l.for)).length; };
+  const inPeriod = (l, t) => { const [a, b] = period(l, t); return booked().filter(x => x.s >= +a && x.s < +b && (!l.for || kindOf(x.title) === l.for)); };
+  const counted = (l, t) => inPeriod(l, t).length;
   const used = (l, t = Date.now()) => Math.max(0, counted(l, t) + (plan().fix[fixKey(l, t)] || 0));
   function setUsed(l, n, t = Date.now()) { const old = plan().fix, k = fixKey(l, t), keep = Object.fromEntries(Object.entries(old).filter(([x]) => x !== k && x.slice(-10) > iso(new Date(t - 400 * 864e5)))), d = n - counted(l, t); setPlan({ fix: d ? { ...keep, [k]: d } : keep }); }
   // Kurskarte: Rest = eingetragener Stand − seitdem neue Anmeldungen + rechtzeitig abgesagte
@@ -51,8 +52,17 @@ export function makeQuota({ id, kinds, kindOf, entries, cancelBy }) {
     return Math.max(0, c.left - list.filter(x => x.s >= c.at - 864e5 && !c.base.includes(x.uid)).length + (c.back || []).filter(u => !has.has(u)).length);
   }
 
+  // Wie weit eine weitere Anmeldung zu t über dem Schnitt liegt: { over, soll } am schlechtesten Tag ab t. Verglichen wird je gebuchtem Tag nur, was bis dahin liegt;
+  // Anmeldungen für spätere Tage machen einen frühen Kurs also nicht knapp. Von Hand Berichtigtes (ohne Datum) zählt vom Beginn an
+  function pace(l, t) {
+    const [a, b] = period(l, t), list = inPeriod(l, t).map(x => x.s), fix = plan().fix[fixKey(l, t)] || 0;
+    return [t, ...list.filter(s => s > t)].map(s => {
+      const d = new Date(s), next = +new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), soll = l.n * (next - a) / (b - a);
+      return { soll, over: Math.max(0, list.filter(x => x < next).length + fix) + 1 - soll };
+    }).reduce((x, y) => y.over > x.over ? y : x);
+  }
   // Was eine Anmeldung zum Kurs (Beginn t, Art kind) bedeutet: null = kein Kontingent, sonst { state, after, n, soll, left, end, limit }.
-  // state: "ok" | "fast" (mindestens zwei über dem Schnitt bis zu diesem Tag; nur Monat und Jahr) | "last" (danach ist nichts übrig, obwohl noch Zeit bleibt) | "over" (reicht nicht). Das strengste Limit zählt
+  // state: "ok" | "fast" (mindestens zwei über dem Schnitt, siehe pace; nur Monat und Jahr) | "last" (danach ist nichts übrig, obwohl noch Zeit bleibt) | "over" (reicht nicht). Das strengste Limit zählt
   function quotaFor(t, kind) {
     const p = plan();
     if (p.model === "card") {
@@ -64,8 +74,8 @@ export function makeQuota({ id, kinds, kindOf, entries, cancelBy }) {
     let worst = null;
     for (const l of p.limits) {
       if (!(l.n > 0) || (l.for && l.for !== kind)) continue;
-      const [a, b] = period(l, t), after = used(l, t) + 1, d = new Date(t), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), soll = l.n * (next - a) / (b - a), long = l.per === "month" || l.per === "year";
-      const state = after > l.n ? "over" : long && after === l.n && l.n - soll >= 1 ? "last" : long && after - soll >= 2 ? "fast" : "ok", r = { state, after, n: l.n, soll, left: Math.max(0, l.n - after), end: b, limit: l };
+      const b = period(l, t)[1], after = used(l, t) + 1, { over, soll } = pace(l, t), long = l.per === "month" || l.per === "year";
+      const state = after > l.n ? "over" : long && after === l.n && l.n - soll >= 1 ? "last" : long && over >= 2 ? "fast" : "ok", r = { state, after, n: l.n, soll, left: Math.max(0, l.n - after), end: b, limit: l };
       if (!worst || RANK.indexOf(state) > RANK.indexOf(worst.state) || (state === worst.state && state !== "ok" && r.left < worst.left)) worst = r;
     }
     return worst;

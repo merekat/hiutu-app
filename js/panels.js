@@ -2,6 +2,7 @@
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 import {
   closeLayer,
+  countsList,
   esc,
   eventsForWeek,
   layerClosed,
@@ -25,7 +26,7 @@ import { searchOpen } from "search";
 import { closeFx, openTaskSheet, reduced, sheetOpen, xSVG } from "sheet";
 import { closeTray, show } from "shell";
 import { LOCALE, T } from "i18n";
-import { getSetting } from "store";
+import { getSetting, setSetting } from "store";
 import {
   boxState,
   listOf,
@@ -171,6 +172,8 @@ export function listsRename(input, rerender) {
   TASK_LISTS[TASK_LISTS.indexOf(oldName)] = name;
   TASK_COLORS[name] = TASK_COLORS[oldName]; delete TASK_COLORS[oldName];
   TASKS.forEach(t => { if (t.list === oldName) t.list = name; });
+  const cnt = countsList(oldName); // Anzahl an/aus gilt nach dem Umbenennen weiter
+  setSetting("count-" + oldName, undefined); setSetting("count-" + name, cnt);
   const st = boxState();
   ["", ":hidden"].forEach(s => { if (oldName + s in st) { st[name + s] = st[oldName + s]; delete st[oldName + s]; } });
   try { localStorage.setItem("box-open", JSON.stringify(st)); } catch {}

@@ -825,9 +825,9 @@ body.is-dnd, body.is-dnd * { cursor: grabbing !important; }
 .sh-tool.is-set::after { content: ""; position: absolute; top: 4px; inset-inline-end: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--vx-where-d); }
 /* Person im Titel (sheet.js, paintWho): farbiger Text über dem durchsichtigen des Felds */
 .sh-title.has-who { color: transparent; caret-color: var(--fg); }
-.sh-mirror { position: absolute; inset: 0; display: flex; align-items: center; overflow: hidden; border: var(--bw) solid transparent; color: var(--fg); white-space: pre; pointer-events: none; clip-path: inset(0 78px 0 12px); } [dir="rtl"] .sh-mirror { clip-path: inset(0 12px 0 78px); }
-.sh-mirror i { font-style: normal; color: var(--seg-active); }
-::highlight(who) { color: var(--seg-active); } /* Details (detail.js, markWho) */
+.sh-mirror { position: absolute; inset: 0; display: flex; align-items: center; overflow: hidden; border: var(--bw) solid transparent; color: var(--fg); white-space: pre; pointer-events: none; clip-path: inset(0 78px 0 9px); } [dir="rtl"] .sh-mirror { clip-path: inset(0 9px 0 78px); }
+/* Der Name selbst, im Titelfeld und in den Details (detail.js, markWho): neutraler Hauch, soll nicht antippbar wirken. Innen- und Außenabstand heben sich auf, die Textbreite bleibt gleich */
+.sh-mirror i, .dt-title b .dt-who { display: inline; margin: 0 -2.5px; padding: 0 2.5px; border-radius: 4px; font-size: inherit; font-style: normal; color: inherit; background: color-mix(in srgb, var(--fg) 6%, transparent); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 /* Nummer, E-Mail oder Anschrift im Notizfeld, das Menü bleibt gleich hoch. Task (is-high): unterste Zeile, das Textfeld gibt ihr die Höhe ab.
    Termin und Task mit Subtasks (niedriges Feld): Die Angabe nimmt die ganze Höhe ein, rechts öffnet „Notiz“ das Textfeld (is-note), dort führt das Symbol rechts zurück */
 .tk-notebox.is-high { --box: 114.5px; --who: 36px; } .tk-notebox.is-low { --box: 49px; }
@@ -1799,3 +1799,42 @@ html.is-overlay .sheet.is-voice { transition: none; } /* über dem Startbildschi
 .sh-fbtn.is-ask, .sh-titlebox.is-ask .sh-title { border-color: var(--vx-rec); box-shadow: 0 0 0 3px color-mix(in srgb, var(--vx-rec) 14%, transparent); transition: none; } /* ohne Übergang: beim Sprechen wird das Feld oft neu gezeichnet, sonst flimmert der Rahmen */
 .sh-fbtn.is-ask b { color: var(--vx-rec); font-weight: 400; }
 .sh-titlebox.is-ask .sh-title::placeholder { color: var(--vx-rec); }
+
+/* ---------- Anmelden und Registrieren (gate.js) ---------- */
+body.is-gate :is(main, .bar, .tray, .range) { visibility: hidden; }
+body.is-gate .undo { top: calc(70px + env(safe-area-inset-top)); } /* Meldung unter den Reitern statt über den Knöpfen des Fensters */
+.gate { position: fixed; inset: 0; z-index: 40; } .gate[hidden] { display: none; }
+.gate .gh { position: absolute; inset: 6px 20px 0; max-width: 400px; margin-inline: auto; opacity: .75; -webkit-mask: linear-gradient(#000 45%, transparent 90%); mask: linear-gradient(#000 45%, transparent 90%); } /* Seite dahinter, nur angedeutet */
+.gate .gh-week { max-width: 860px; }
+.gh i { display: block; border-radius: 12px; background: var(--c, var(--seg-track)); }
+.gh .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; } .gh .days i { height: 44px; border-radius: 14px; } .gh .days i:nth-child(2) { background: var(--today-soft); }
+.gh .cols { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 14px; } .gh .col { display: flex; flex-direction: column; gap: 8px; }
+.gh .li { display: flex; flex-direction: column; gap: 10px; } .gh-today .li { margin-top: 16px; } .gh-today .li i { height: 58px; }
+.gh-future .li i { position: relative; height: 42px; border-radius: 16px; background: var(--surface); }
+.gh-future .li i::before, .gh-future .li i::after { content: ""; position: absolute; inset-inline-start: 16px; top: 16px; width: 10px; height: 10px; border-radius: 5px; background: var(--c); }
+.gh-future .li i::after { inset-inline-start: 40px; width: var(--w); background: color-mix(in srgb, var(--fg) 12%, transparent); }
+.sheet.au { gap: 14px; padding-bottom: calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px rgba(40, 50, 90, .16); }
+@media (min-width: 700px) { .sheet.au { max-width: 420px; padding: 20px 24px 22px; border-radius: 28px; box-shadow: 0 0 0 1px var(--rim), 0 24px 60px rgba(40, 50, 90, .2); } }
+.au-h { display: flex; align-items: center; gap: 12px; padding-top: 8px; } .au-h > img { width: 46px; height: 46px; border-radius: 14px; }
+.au-h b { display: block; font-size: 19px; font-weight: 700; line-height: 1.25; color: var(--fg); } .au-h div > span { display: block; margin-top: 2px; font-size: 13px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+.au-ic { flex: none; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--today-soft); color: var(--seg-active); }
+.au-ic svg, .au-pw svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.au .st-seg button { padding-block: 9px; font-size: 14px; }
+.au-p { display: flex; align-items: center; justify-content: center; gap: 10px; height: 46px; border: var(--bw) solid var(--line); border-radius: 14px; background: var(--sheet); font-size: 15px; font-weight: 500; color: var(--fg); } .au-p svg { width: 18px; height: 18px; } .au-p:disabled { opacity: .5; }
+.au-o { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted); } .au-o::before, .au-o::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.au-f { display: flex; flex-direction: column; gap: 14px; } .au .st-in { height: 46px; font-size: 16px; } .au .st-form label { font-size: 13px; }
+[dir="rtl"] .au .st-in { text-align: right; } /* Adresse und Passwort laufen immer von links nach rechts, stehen aber am Anfang des Felds */
+.au-pw { position: relative; display: block; } .au-pw .st-in { padding-inline: 12px 48px; } .au-pw button { position: absolute; inset-block: 0; inset-inline-end: 2px; width: 44px; display: grid; place-items: center; color: var(--muted); } .au-pw button.is-on { color: var(--seg-active); }
+[dir="rtl"] .au-pw .st-in { padding: 9px 12px 9px 48px; }
+.au-e { font-size: 13px; line-height: 1.4; color: #c0394f; } .au-t { font-size: 13px; line-height: 1.4; color: var(--muted); } .st-form > :is(.au-e, .au-t) { margin-top: -4px; }
+.sheet.au .sh-save { position: static; height: 48px; margin: 0; padding: 0; box-shadow: 0 8px 18px var(--warm-glow); }
+.au-l { align-self: center; min-height: 32px; padding: 0 12px; font-size: 14px; font-weight: 500; color: var(--seg-active); }
+.au-2 { display: flex; justify-content: space-between; margin-inline: -4px; }
+.au-ic.is-off { background: color-mix(in srgb, var(--fg) 8%, var(--sheet)); color: var(--muted); }
+/* Seite hinter den Links in den Mails (konto.html): Karte auf leerem Grund, Logo darüber */
+body.is-konto { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 22px; max-width: none; padding: 20px; overflow-y: auto; }
+.kt-brand { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 700; color: var(--fg); } .kt-brand img { width: 32px; height: 32px; border-radius: 10px; }
+.kt { flex: none; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 18px; padding: 22px 20px; border-radius: 28px; background: var(--sheet); box-shadow: 0 0 0 1px var(--rim), 0 18px 44px rgba(40, 50, 90, .13); }
+.kt .au-h { padding-top: 0; } .kt .sh-save { display: grid; place-items: center; width: 100%; height: 48px; margin: 0; padding: 0; text-decoration: none; box-shadow: 0 8px 18px var(--warm-glow); }
+.au [data-fade] { display: inline-block; } .au p[data-fade] { display: block; }
+.ac-out { margin-top: 14px; } /* Einstellungen › Konto */

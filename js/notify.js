@@ -165,7 +165,7 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
   return list;
 }
 // ---------- Tagesüberblick morgens und Abendrückblick (Einstellungen › Benachrichtigungen, beide standardmäßig an) ----------
-// Inhalt wird beim Planen festgehalten (die App plant nach jeder Änderung neu). Morgens: Termine und Tasks des Tages. Abends: nur, wenn Tasks des Tages offen sind, mit „Morgen erledigen“.
+// Inhalt wird beim Planen festgehalten (die App plant nach jeder Änderung neu). Morgens: Termine und Tasks des Tages. Abends: nur, wenn Tasks des Tages offen sind; „Morgen erledigen“ nur bei ausgeschaltetem Nachziehen (move), sonst rücken sie um Mitternacht von selbst nach (rolloverTasks).
 // Gezeigt werden sie von TaskAlarms.java (Kanal „ueberblick“, leise); kind: "day" | "eve"
 export const DIGEST_DAYS = 30;
 const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
@@ -203,7 +203,7 @@ export function digestPlan(now = new Date(), days = DIGEST_DAYS) {
         body: [g.events.length && nEv(g.events.length), g.tasks.length && nTask(g.tasks.length)].filter(Boolean).join(" · "),
         lines: [...g.events, ...g.tasks].map(x => x.line), rows: [...rowsOf(g.events), ...(g.events.length && g.tasks.length ? [{ k: "hr" }] : []), ...rowsOf(g.tasks)] });
       const open = g.tasks.filter(x => x.task); // Abends: nur echte Tasks (Erinnerungen ohne Task lassen sich nicht verschieben)
-      if (kind === "eve" && open.length) out.push({ id: hash(`digest|eve|${iso}`), at: t.getTime(), kind, occ: iso, task: "", title: T("Offen von heute"),
+      if (kind === "eve" && open.length) out.push({ id: hash(`digest|eve|${iso}`), at: t.getTime(), kind, occ: iso, task: "", move: !getSetting("rollover", true), title: T("Offen von heute"),
         body: nTask(open.length), lines: open.map(x => x.line), rows: rowsOf(open) });
     }
   }
@@ -248,7 +248,7 @@ export async function planAlarms(synced = false) { // liefert die Anzahl der gep
     planV = DATA_V;
     const tu = tuOpen(new Date(), Date.now() + 30 * 864e5).map(e => e.day); // wie in alarmPlan
     const cl = tu.length ? loadClasses(tu) : null; if (synced) await cl; // Kurse dieser Tage (Anmeldezeit, Belegung); sind sie neu, plant onClasses noch einmal
-    const list = alarmPlan(), dg = TA ? digestPlan() : [], signed = signedUp(), sig = JSON.stringify([signed, ...list, ...dg].map(a => typeof a !== "object" || Array.isArray(a) ? a : [a.id, a.at, a.title, a.body, a.act, a.urls, a.rows, a.imp, a.ic?.[2]]));
+    const list = alarmPlan(), dg = TA ? digestPlan() : [], signed = signedUp(), sig = JSON.stringify([signed, ...list, ...dg].map(a => typeof a !== "object" || Array.isArray(a) ? a : [a.id, a.at, a.title, a.body, a.act, a.urls, a.rows, a.move, a.imp, a.ic?.[2]]));
     if (sig === planned) return list.length + dg.length;
     let p = (await LN.checkPermissions()).display;
     if (p.startsWith("prompt")) p = (await LN.requestPermissions()).display;

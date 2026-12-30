@@ -245,17 +245,16 @@ export function undoDetail(before, after) {
 function drawDetail(html) { $detail.innerHTML = html; fitTitle(); fitWods(); }
 // Langer Titel: höchstens zwei Zeilen, dahinter „Mehr“ in derselben Textzeile; Tipp auf den Titel klappt ihn auf und zu. Der Text wird so gekürzt, dass „Mehr“ noch hineinpasst
 function fitTitle(open) { layTitle(open); markWho(); }
-// Name einer verknüpften Person im Titel einfärben, ohne den Text anzufassen (style.css, ::highlight(who)); gekürzter Name: keine Farbe
+// Name einer verknüpften Person im Titel mit einem grauen Hauch hinterlegen (style.css, .dt-who); gekürzter Name: keine Markierung. layTitle setzt den Text jedes Mal neu, darum wird hier nur eingepackt
 function markWho() {
-  if (!window.CSS?.highlights) return;
-  CSS.highlights.delete("who");
   const n = (detailEv?.task || detailEv?.extra)?.who?.n, b = n && $detail.querySelector(".dt-title b"); if (!b) return;
   const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), nodes = []; let text = "";
   while (w.nextNode()) { nodes.push([w.currentNode, text.length]); text += w.currentNode.data.replace(/\u00a0/g, " "); }
   const i = text.indexOf(n); if (i < 0) return;
   const r = document.createRange(), at = k => nodes.findLast(([, s]) => s <= k), a = at(i), z = at(i + n.length - 1);
   r.setStart(a[0], i - a[1]); r.setEnd(z[0], i + n.length - z[1]);
-  CSS.highlights.set("who", new Highlight(r));
+  const el = document.createElement("span"); el.className = "dt-who";
+  el.append(r.extractContents()); r.insertNode(el);
 }
 function layTitle(open = !!$detail.querySelector(".dt-title.is-open")) {
   const box = $detail.querySelector(".dt-title"), b = box?.querySelector("b");

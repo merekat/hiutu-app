@@ -220,7 +220,7 @@ final class TaskAlarms {
         post(c, id, b, again);
     }
 
-    // Tagesüberblick (morgens) und Abendrückblick (abends): Liste der Zeilen, leise; Antippen öffnet die Agenda, abends „Morgen erledigen“ (TaskActionReceiver, act "tomorrow")
+    // Tagesüberblick (morgens) und Abendrückblick (abends): Liste der Zeilen, leise; Antippen öffnet die Agenda, abends „Morgen erledigen“ (TaskActionReceiver, act "tomorrow"), nur wenn Tasks nicht von selbst nachrücken (move, notify.js digestPlan)
     static final String DIGEST_CHANNEL = "ueberblick";
     static void showDigest(Context c, JSONObject o) { showDigest(c, o, false); }
     static void showDigest(Context c, JSONObject o, boolean again) {
@@ -252,7 +252,7 @@ final class TaskAlarms {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         b.setColor(col);
-        if (eve) b.extend(watch(eveKb(c), new PendingIntent[] { actionIntent(c, id, "tomorrow") }));
+        if (eve && o.optBoolean("move")) b.extend(watch(eveKb(c), new PendingIntent[] { actionIntent(c, id, "tomorrow") }));
         post(c, id, b, again);
     }
     static String[][] eveKb(Context c) { return new String[][] { { "tomorrow", tx(c, "tomorrow", "Morgen erledigen") } }; }
@@ -305,7 +305,7 @@ final class TaskAlarms {
             more.setViewVisibility(R.id.digest_icon, android.view.View.GONE);
             big.addView(R.id.digest_rows, more);
         }
-        if (eve) { big.setViewVisibility(R.id.kb_row, android.view.View.VISIBLE); buttons(c, big, col, eveKb(c), new PendingIntent[] { actionIntent(c, id, "tomorrow") }, true); } // abends: eigene Farben des Knopfs (buttons, eve)
+        if (eve && o.optBoolean("move")) { big.setViewVisibility(R.id.kb_row, android.view.View.VISIBLE); buttons(c, big, col, eveKb(c), new PendingIntent[] { actionIntent(c, id, "tomorrow") }, true); } // abends: eigene Farben des Knopfs (buttons, eve)
         return big;
     }
 

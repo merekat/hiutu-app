@@ -13,6 +13,7 @@ import "search";
 import "panels";
 import "agenda";
 import "settings";
+import { initGate } from "gate";
 import "icsin";
 import "applinks";
 import "dictate";
@@ -95,6 +96,7 @@ setInterval(catchUp, 2000);
 addEventListener("storage", e => { if (SYNC_KEYS.includes(e.key)) fromOutside([e.key]); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) catchUp(); }); // Hintergrund-Tabs drosseln Zeitgeber: beim Zurückkehren gleich nachziehen
 initDb();
+initGate(); // Anmelden und Registrieren, solange niemand angemeldet ist
 loadSubs();
 
 

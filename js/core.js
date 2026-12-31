@@ -344,7 +344,7 @@ export function eventsForWeek(monday) {
       const booked = !!(first.feed || e.feed); // einer davon kommt aus dem Teamup-Feed: angemeldet
       const [keep, drop] = first.feed && !e.feed ? [e, first] : [first, e]; // der eigene Termin bleibt, mit seinem Ort und Link
       if (booked) keep.booked = true;
-      keep.status = undefined;
+      if (booked || first.status !== "planned" || e.status !== "planned") keep.status = undefined; // zwei offene eigene (doppelt eingetragen): bleibt offen
       out.splice(out.indexOf(drop), 1);
       if (keep !== first) seen.set(k, keep);
     }

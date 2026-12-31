@@ -38,7 +38,7 @@ import { dueOnDay } from "agenda";
 import { getSetting } from "store";
 import { openLink } from "applinks";
 import { openSearch } from "search";
-import { classFor, classLink, loadClasses, onClasses, studioId } from "teamup";
+import { classesOn, classFor, classLink, feedActive, feedStatus, loadClasses, onClasses, studioId } from "teamup";
 import { bookOn } from "tubook";
 import { tuKind } from "wod";
 import { iconFor, iconPath } from "icons";
@@ -109,13 +109,39 @@ export function signedUp(now = new Date()) {
     eventsForWeek(w).forEach(e => { if (e.booked && !e.cont && e.day && e.start && tuKind(e) && e.day.getTime() + 864e5 > now.getTime()) out.push(`${isoDay(e.day)}|${e.start}`); });
   return out;
 }
-// Eigene offene Teamup-Termine (Crossfit, Endurance, Yoga), deren Anmeldung bis t1 öffnen kann: Beginn ab now, höchstens 11 Tage nach t1 (das Studio öffnet 10 Tage vorher)
+// Eigene Teamup-Termine (Crossfit, Endurance, Yoga) ohne Anmeldung, deren Anmeldung bis t1 öffnen kann: Beginn ab now, höchstens 11 Tage nach t1.
+// Kalender, Titelzusatz („Yoga im Werk“) und Status „offen“ spielen keine Rolle: Ob es ein Kurs ist, entscheidet classFor (gleiche Startzeit, gleiche Art)
 function tuOpen(now, t1) {
   if (!studioId() || !getSetting("teamupNotify", true)) return []; // Einstellungen › Verbundene Apps › Teamup: Meldung zur Anmeldung abschaltbar
-  const out = [];
+  const all = [], key = e => `${isoDay(e.day)}|${e.start}`;
   for (let w = mondayOf(now); w.getTime() <= t1 + 11 * 864e5; w = addDays(w, 7))
-    eventsForWeek(w).forEach(e => { if (e.status === "planned" && !e.cont && e.day && e.start && tuKind(e) && e.day.getTime() + 864e5 > now.getTime() && e.day.getTime() <= t1 + 11 * 864e5) out.push(e); });
-  return out;
+    eventsForWeek(w).forEach(e => { if (!e.cont && e.day && e.start && tuKind(e) && e.day.getTime() + 864e5 > now.getTime() && e.day.getTime() <= t1 + 11 * 864e5) all.push(e); });
+  const taken = new Set(all.filter(e => e.booked || e.feed).map(key)); // angemeldet, auch wenn der eigene Termin in einem anderen Kalender liegt
+  return all.filter(e => !e.ro && !taken.has(key(e)));
+}
+// Meldung „Plätze frei“ zum Termin e und Kurs c
+function tuItem(e, c, at) {
+  const free = Math.max(0, c.max - c.n); // Stand beim letzten Laden der Kurse; max 0 = keine Obergrenze bekannt
+  const wd = e.day.toLocaleDateString(LOCALE, { weekday: "short" }).replace(".", ""), dm = tr({ de: `${String(e.day.getDate()).padStart(2, "0")}.${String(e.day.getMonth() + 1).padStart(2, "0")}.`, en: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }), he: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) }); // „Do 31.12.“ wie in Teamup, englisch „Thu 31 Dec“
+  return { id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at, cal: e.calendar, ch: "teamup", title: c.max ? free > 1 ? T("{0} | {1} Plätze frei", e.title, free) : free ? T("{0} | 1 Platz frei", e.title) : T("{0} | ausgebucht", e.title) : T("{0} | Anmeldung offen", e.title), ic: iconPath(iconFor(e)),
+    body: `${wd} ${dm} · ${T("{0} Uhr", e.start)}`, act: "signup", url: classLink(c.id), book: bookOn() ? { id: c.id, kind: tuKind(e) } : undefined, day: isoDay(e.day), start: e.start, name: e.title };
+}
+// Anmeldung schon offen, bevor der Termin eingetragen (oder auf diese Zeit verschoben) wurde: einmal sofort melden. told (id → Zeitpunkt) merkt sich, was gemeldet oder geplant ist;
+// eine Stunde lang bleibt die Meldung im Plan, falls Android sie noch nicht übernommen hat (gezeigt wird sie nur einmal, TaskAlarms.showMissed). Erster Lauf (told null): nur merken, sonst käme alles schon Offene auf einmal
+export function tuLate(now, told, sure = feedActive() ? !!feedStatus()?.ok : null) { // sure: Stand der Anmeldungen bekannt; null = keine Teamup-Adresse, dann zählt nur „offen“
+  const t0 = now.getTime(), next = { ...told }, items = [], open = tuOpen(now, t0 + 30 * 864e5);
+  if (!told && (sure === false || open.some(e => !classesOn(e.day, tuKind(e))))) return { items, told: null }; // erster Lauf erst, wenn Kurse und Anmeldungen geladen sind
+  for (const e of open) {
+    const c = classFor(e.day, e.start, tuKind(e));
+    if (!c?.opens || c.start <= t0 || (c.closes && c.closes <= t0)) continue;
+    const x = tuItem(e, c, c.opens);
+    if (c.opens > t0) { next[x.id] = c.opens; continue; } // regulär geplant
+    if (!(sure ?? e.status === "planned")) continue;
+    next[x.id] ??= told ? t0 : c.opens;
+    if (next[x.id] > t0 - 36e5 && !items.some(y => y.id === x.id)) items.push({ ...x, at: next[x.id] });
+  }
+  for (const id in next) if (next[id] < t0 - 60 * 864e5) delete next[id];
+  return { items, told: next };
 }
 // Ende eines Termins (ms): mit Uhrzeit das Ende (über Mitternacht am Folgetag), ganztägig Mitternacht danach
 export function eventEnd(e) {
@@ -149,14 +175,12 @@ export function alarmPlan(now = new Date(), days = PLAN_DAYS, max = PLAN_MAX) {
         end: e.reminder || keepsAfterEnd(e.title) ? 0 : eventEnd(e) // ab hier entfernt Android die Meldung (0 = bleibt)
       });
     }));
-  // Teamup: Anmeldung öffnet (registrations_open_at) für eigene offene Crossfit-/Endurance-/Yoga-Termine mit passendem Kurs; Knopf „Anmelden“ zum Kurs
+  // Teamup: Anmeldung öffnet (registrations_open_at) für eigene Crossfit-/Endurance-/Yoga-Termine ohne Anmeldung mit passendem Kurs; Knopf „Anmelden“ zum Kurs
   for (const e of tuOpen(now, Math.min(t1, t0 + 30 * 864e5))) { // Kurse lädt die App nur für die nächsten Wochen
     const c = classFor(e.day, e.start, tuKind(e));
     if (!(c?.opens > t0 && c.opens <= t1)) continue;
-    const free = Math.max(0, c.max - c.n); // Stand beim letzten Laden der Kurse; max 0 = keine Obergrenze bekannt
-    const wd = e.day.toLocaleDateString(LOCALE, { weekday: "short" }).replace(".", ""), dm = tr({ de: `${String(e.day.getDate()).padStart(2, "0")}.${String(e.day.getMonth() + 1).padStart(2, "0")}.`, en: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }), he: e.day.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) }); // „Do 31.12.“ wie in Teamup, englisch „Thu 31 Dec“
-    out.push({ id: hash(`tu|${c.id}|${isoDay(e.day)}|${e.start}`), at: c.opens, cal: e.calendar, ch: "teamup", title: c.max ? free > 1 ? T("{0} | {1} Plätze frei", e.title, free) : free ? T("{0} | 1 Platz frei", e.title) : T("{0} | ausgebucht", e.title) : T("{0} | Anmeldung offen", e.title), ic: iconPath(iconFor(e)),
-      body: `${wd} ${dm} · ${T("{0} Uhr", e.start)}`, act: "signup", url: classLink(c.id), book: bookOn() ? { id: c.id, kind: tuKind(e) } : undefined, day: isoDay(e.day), start: e.start, name: e.title });
+    const x = tuItem(e, c, c.opens);
+    if (!out.some(y => y.id === x.id)) out.push(x); // derselbe Kurs in zwei Kalendern: eine Meldung
   }
   const list = out.sort((a, b) => a.at - b.at).slice(0, max - 1);
   const until = list.length === max - 1 ? list.at(-1).at : t1; // so weit reicht der Plan
@@ -239,6 +263,7 @@ export function nativeItem(a, hex = calHex) {
   return { id: a.id, at: a.at, title: a.title, body: a.body, color: (a.cal && hex(a.cal)) || "#e2506a", ic: a.ic || null, ch: a.ch, acts, day: a.day, start: a.start, name: a.name, end: a.end || 0, ...(a.book && { book: a.book }) }; // book: „Anmelden“ bucht, ohne die App zu öffnen (BookJob.java)
 }
 const TA = LN ? window.Capacitor.Plugins?.TaskAlarms : null; // eigenes Plugin: Tasks mit Uhrzeit, „Erledigt“/„Verschieben“ ohne die App zu öffnen
+const TU_TOLD = "teamup-told"; // nur auf diesem Gerät
 let planned = "", planV = -1, planning = false;
 const HIDDEN = !!window.HiutuBg; // unsichtbar im Hintergrund geladen (SyncJob.java): dort plant nur background.js, nach dem Abgleich
 export async function planAlarms(synced = false) { // liefert die Anzahl der geplanten Meldungen
@@ -249,8 +274,11 @@ export async function planAlarms(synced = false) { // liefert die Anzahl der gep
     planV = DATA_V;
     const tu = tuOpen(new Date(), Date.now() + 30 * 864e5).map(e => e.day); // wie in alarmPlan
     const cl = tu.length ? loadClasses(tu) : null; if (synced) await cl; // Kurse dieser Tage (Anmeldezeit, Belegung); sind sie neu, plant onClasses noch einmal
-    const list = alarmPlan(), dg = TA ? digestPlan() : [], signed = signedUp(), sig = JSON.stringify([signed, ...list, ...dg].map(a => typeof a !== "object" || Array.isArray(a) ? a : [a.id, a.at, a.title, a.body, a.act, a.urls, a.rows, a.move, a.imp, a.ic?.[2], a.book?.id]));
-    if (sig === planned) return list.length + dg.length;
+    let told = null; try { told = JSON.parse(localStorage.getItem(TU_TOLD)); } catch {}
+    const late = tuLate(new Date(), told);
+    const list = [...late.items, ...alarmPlan()], dg = TA ? digestPlan() : [], signed = signedUp(), sig = JSON.stringify([signed, ...list, ...dg].map(a => typeof a !== "object" || Array.isArray(a) ? a : [a.id, a.at, a.title, a.body, a.act, a.urls, a.rows, a.move, a.imp, a.ic?.[2], a.book?.id]));
+    const keepTold = () => { if (late.told) try { localStorage.setItem(TU_TOLD, JSON.stringify(late.told)); } catch {} };
+    if (sig === planned) { keepTold(); return list.length + dg.length; }
     let p = (await LN.checkPermissions()).display;
     if (p.startsWith("prompt")) p = (await LN.requestPermissions()).display;
     if (p !== "granted") return;
@@ -263,7 +291,7 @@ export async function planAlarms(synced = false) { // liefert die Anzahl der gep
       id: a.id, title: a.title, body: a.body, channelId: a.ch, schedule: { at: new Date(a.at), allowWhileIdle: true },
       iconColor: calHex(a.cal), actionTypeId: a.act || undefined, extra: { day: a.day, start: a.start, title: a.name, url: a.url, urls: a.urls || {} }
     })) });
-    planned = sig;
+    planned = sig; keepTold();
     return list.length + dg.length;
   } catch (err) { console.warn("Alarme", err); }
   finally { planning = false; }

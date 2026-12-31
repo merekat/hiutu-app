@@ -53,7 +53,7 @@ import { doneSubs, nestTask, readNote, subCount, subRows, toggleSub, writeNote }
 import { cutTime, detailOpen, leadText, openDetail, sameEntries, taskEvent } from "detail";
 import { wheelHTML } from "wheel";
 import { bandsOf, dayHTML, openPlanMonth } from "planmonth";
-import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, signedUp, takeActions } from "notify";
+import { alarmPlan, digestPlan, eventEnd, inLead, keepsAfterEnd, nativeItem, NOTIF_HEX, noticeActs, signedUp, takeActions, tuLate } from "notify";
 import { dnd, fingerLift, resizeGrip, nearestCol, moveEvent, moveTask, nightMove } from "dnd";
 import { cardHeight, monthTiles } from "desktop";
 import { desk } from "dom";
@@ -791,7 +791,25 @@ function unitTests() {
     eq("Alarme: weit voraus, am Ende „Hiutu kurz öffnen“", [full.length <= 400, full.filter(a => a.name === "Täglich").length > 40, few.length, r.title, r.at === last.at - 864e5, ms < 3000],
       [true, true, 11, "Hiutu kurz öffnen", true, true]);
   }
-  { // Teamup: Anmeldung öffnet für eigene offene Crossfit-Termine mit Kurs; bestätigte, ohne Kurs, vor now oder ohne Studio nicht
+  { // Teamup-Meldung: Yoga wie Crossfit, zum Anmeldestart des Kurses (nicht fest 10 Tage), in jedem Kalender, mit Titelzusatz, doppelt eingetragen; schon offene einmal sofort
+    setPattern(TEST_PATTERN.map(() => [])); // das Muster hat sonntags selbst ein Yoga um 12:45
+    const at = (d, h, m) => new Date(2030, 0, d, h, m).getTime(), studio = "https://goteamup.com/p/42-x/c/schedule", cls = opens => setClassesDay("2030-01-20", [{ id: 5, name: "Yoga", start: at(20, 12, 45), n: 1, max: 14, opens }]);
+    const go = (list, fn) => { const n0 = EXTRA.length; EXTRA.push(...list.map(x => ({ title: "Yoga", calendar: "Sport", date: "2030-01-20", start: "12:45", end: "13:30", ...x }))); try { return withSetting("teamupStudio", studio, () => withSetting("teamupUrl", "https://example.invalid/feed.ics", fn)); } finally { EXTRA.splice(n0); } };
+    const plan = list => go(list, () => alarmPlan(new Date(2030, 0, 8, 8, 0)).filter(a => a.ch === "teamup").map(a => `${a.title} ${new Date(a.at).getDate()}`));
+    cls(at(10, 12, 45));
+    const r = [[{}], [{ calendar: "Privat" }], [{ title: "Yoga im Werk" }], [{}, {}], [{}, { calendar: "Privat" }], [{ start: "12:30" }]].map(plan);
+    cls(at(13, 9, 0)); r.push(plan([{}]));
+    eq("Alarme: Yoga zum Anmeldestart (Kalender, Titelzusatz, doppelt, andere Zeit, anderer Vorlauf)", r, [["Yoga | 13 Plätze frei 10"], ["Yoga | 13 Plätze frei 10"], ["Yoga im Werk | 13 Plätze frei 10"], ["Yoga | 13 Plätze frei 10"], ["Yoga | 13 Plätze frei 10"], [], ["Yoga | 13 Plätze frei 13"]]);
+    cls(at(10, 12, 45));
+    const now = new Date(2030, 0, 12, 8, 0), late = (told, t = now, sure = true) => go([{}], () => tuLate(t, told, sure)), a = late({}), first = late(null);
+    const n = x => x.items.length, id = a.items[0]?.id, reg = go([{}], () => tuLate(new Date(2030, 0, 8, 8, 0), {}, true));
+    eq("Teamup-Meldung: schon offen einmal sofort, nicht nach einer Stunde, nicht beim ersten Lauf, nicht nach regulärer Meldung, nicht ohne Stand der Anmeldungen",
+      [n(a), a.items[0]?.at === now.getTime(), late(a.told, new Date(2030, 0, 12, 8, 30)).items[0]?.at === now.getTime(), n(late(a.told, new Date(2030, 0, 12, 9, 30))), n(first), first.told?.[id] === at(10, 12, 45), n(late(reg.told)), n(late({}, now, false))], [1, true, true, 0, 0, true, 0, 0]);
+    setClassesDay("2030-01-20", null);
+    eq("Teamup-Meldung: erster Lauf wartet auf die Kurse", late(null).told, null);
+    setPattern(TEST_PATTERN);
+  }
+  { // Teamup: Anmeldung öffnet für eigene Crossfit-Termine mit Kurs, auch ohne „offen“; ohne Kurs, vor now oder ohne Studio nicht
     const n0 = EXTRA.length, at = (d, h) => new Date(2030, 0, d, h).getTime();
     EXTRA.push({ title: "Crossfit", calendar: "Sport", date: "2030-01-25", start: "11:00", end: "12:00", status: "planned" }, { title: "Crossfit", calendar: "Sport", date: "2030-01-25", start: "18:00", end: "19:00", status: "planned" },
       { title: "Crossfit", calendar: "Sport", date: "2030-01-26", start: "11:00", end: "12:00" }, { title: "Crossfit", calendar: "Sport", date: "2030-01-16", start: "11:00", end: "12:00", status: "planned" });
@@ -807,7 +825,7 @@ function unitTests() {
     const off = withSetting("teamupStudio", "", tu), mute = withSetting("teamupNotify", false, () => withSetting("teamupStudio", "https://goteamup.com/p/42-x/c/schedule", tu));
     ["2030-01-25", "2030-01-26", "2030-01-16"].forEach(k => setClassesDay(k, null)); EXTRA.splice(n0);
     eq("Alarme: Anmelde-Meldung in den Einstellungen abgeschaltet", mute, []);
-    eq("Alarme: Teamup-Anmeldung öffnet", [r, off], [[["Crossfit | 13 Plätze frei", "Fr 25.01. · 11:00 Uhr", "signup", "https://goteamup.com/p/42/e/7/", 15]], []]);
+    eq("Alarme: Teamup-Anmeldung öffnet", [r, off], [[["Crossfit | 13 Plätze frei", "Fr 25.01. · 11:00 Uhr", "signup", "https://goteamup.com/p/42/e/7/", 15], ["Crossfit | 14 Plätze frei", "Sa 26.01. · 11:00 Uhr", "signup", "https://goteamup.com/p/42/e/8/", 16]], []]);
   }
 
   eq("Ort: Telefon, Videolink, Link, Adresse", [locPhone("+49 211 12 34-56"), locPhone("Tel. 0211/123456"), locPhone("Hauptstr. 5"), locPhone("1234"), locKind("0211 123456"), locKind("https://zoom.us/j/123"), locKind("https://example.org/x"), locKind("https://maps.app.goo.gl/abc"), locKind("Hauptstr. 5, Berlin"), locKind(" ")],

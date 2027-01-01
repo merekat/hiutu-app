@@ -2038,6 +2038,7 @@ async function desktopTests() {
       await drag(row(), mid($(".dk-p .g-body"))); need(t().due && t().time, "nicht im Plan: " + JSON.stringify(t())); need(!document.querySelector(".dk-proxy"), "Stellvertreter bleibt liegen");
       Object.assign(t(), { due: undefined, time: undefined, planned: false }); show("week", 0, true); await drag(row(), mid($(".dk-a"))); need(t().due === isoDay(agendaDay()) && !t().time, "nicht in der Agenda: " + JSON.stringify(t()));
     } finally { restoreSnap(before); if (st == null) localStorage.removeItem("box-open"); else localStorage.setItem("box-open", st); show("week", 0, true); } });
+  await step("Kreis beim Gedrückthalten sitzt mittig um den Plus-Knopf", () => { const mid = q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left + r.right, r.top + r.bottom]; }, a = mid(".bar-add"), b = mid(".bar-add .add-ring"); need(a.every((x, i) => Math.abs(x - b[i]) < .5), a + " / " + b); });
   await step("Navigation und Tastenübersicht", async () => { click("#bar-set"); await sleep(400); need(settingsOpen, "Einstellungen zu"); closeSettings(); await sleep(400); const h = helpGroups().map(g => g[0]); need(h.includes(T("Drei Spalten")) && !h.includes(T("Überall")), h.join()); });
 }
 

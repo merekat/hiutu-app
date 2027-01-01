@@ -59,7 +59,7 @@ The app is built for my own use. The code is public so you can read it. It is no
 
 **Data**
 
-- **Sync across devices** with an account (email and password, or Google), using Firebase Auth and Firestore. It also works offline and keeps automatic cloud backups.
+- **Sync across devices** with an account (email and password, or Google), using Firebase Auth and Firestore. Once open, the app keeps working without a connection; only the Android app can also be started offline. Automatic backups are kept in the cloud.
 - **Import** from iCalendar, CSV, JSON and ZIP files, with a preview. **Export** events as `.ics`, tasks as `.csv`, or everything as `.json`.
 - **Customizable:** calendars with their own names and colors, and three color schemes.
 

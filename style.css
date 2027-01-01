@@ -1752,7 +1752,7 @@ html[lang="he"][dir] body { font-family: "Heebo", var(--ds-font, system-ui), san
 .bar-add .add-mic { display: none; position: absolute; inset-inline-end: -3px; bottom: -3px; width: 22px; height: 22px; border-radius: 50%; place-items: center; background: var(--sheet); color: var(--seg-active); box-shadow: 0 2px 6px rgba(40, 60, 110, .25); }
 .bar-add.can-voice .add-mic { display: grid; }
 .bar-add .add-mic svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.bar-add .add-ring { position: absolute; left: -5px; top: -5px; width: 64px; height: 64px; transform: rotate(-90deg); pointer-events: none; }
+.bar-add .add-ring { position: absolute; inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); transform: rotate(-90deg); pointer-events: none; } /* richtet sich nach dem Knopf: 54 px, Desktop 56 px */
 .bar-add .add-ring circle { fill: none; stroke: var(--seg-active); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 189; stroke-dashoffset: 189; transition: stroke-dashoffset .1s; }
 .bar-add.is-hold .add-ring circle { stroke-dashoffset: 0; transition: stroke-dashoffset .4s linear; }
 .bar-add.is-hidden { visibility: hidden; }

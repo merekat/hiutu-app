@@ -67,6 +67,11 @@ const joinItem = (s, l, r, localNewer) => {
   const m = merge3(s ? P(s.v) : undefined, P(l.v), P(r.v), localNewer);
   return m === undefined ? (localNewer ? l : r) : { v: JSON.stringify(m), o: localNewer ? l.o : r.o };
 };
+// Inhalt von Hand geändert? Reihenfolge und Änderungen der App selbst (Nachrücken um Mitternacht, angemeldet in start.js) zählen nicht: Sonst belebt jedes Gerät, das nach einer
+// Löschung zum ersten Mal wieder öffnet, den gelöschten Task neu, weil es ihn vor dem Abgleich nachgerückt hat (so kamen Ende 2026 tägliche Tasks immer wieder)
+let autoChange = () => false;
+export const setAutoChange = fn => { autoChange = fn; }; // (früherer Eintrag, heutiger Eintrag) → true, wenn nur die App ihn geändert hat
+const edited = (s, x) => { if (x.v === s.v) return false; try { return !autoChange(JSON.parse(s.v), JSON.parse(x.v)); } catch { return true; } };
 export function mergeItems(list, synced, remote, linked, localT, deleted = new Set()) {
   const ids = list.map(itemId), lo = orderKeys(ids, Object.fromEntries(Object.entries(synced).map(([k, x]) => [k, x.o])));
   const loc = new Map(ids.map((id, i) => [id, { v: JSON.stringify(list[i]), o: lo[i] }]));
@@ -76,8 +81,8 @@ export function mergeItems(list, synced, remote, linked, localT, deleted = new S
     const l = loc.get(id), r = remote[id], s = synced[id];
     const lCh = l && (!s || l.v !== s.v || l.o !== s.o), rCh = r && (!s || r.v !== s.v || r.o !== s.o);
     if (l && r) out.set(id, !lCh ? r : !rCh ? l : joinItem(s, l, r, (r.t || 0) <= localT)); // beide geändert: je Feld zusammenführen
-    else if (l) { if (!s || lCh) out.set(id, l); } // nur lokal: neu (behalten) oder auf dem Server gelöscht (weg, außer lokal geändert)
-    else if (r) { if (!s || rCh || !deleted.has(id)) out.set(id, r); } // nur auf dem Server: neu oder lokal bloß nicht vorhanden (übernehmen); ausdrücklich gelöscht (weg, außer dort geändert)
+    else if (l) { if (!s || edited(s, l)) out.set(id, l); } // nur lokal: neu (behalten) oder auf dem Server gelöscht (weg, außer hier von Hand geändert)
+    else if (r) { if (!s || !deleted.has(id) || edited(s, r)) out.set(id, r); } // nur auf dem Server: neu oder lokal bloß nicht vorhanden (übernehmen); ausdrücklich gelöscht (weg, außer dort von Hand geändert)
   }
   const put = [...out].filter(([id, x]) => !remote[id] || remote[id].v !== x.v || remote[id].o !== x.o).map(([id, x]) => ({ id, ...x }));
   const del = Object.keys(remote).filter(id => !out.has(id));
@@ -244,7 +249,7 @@ function liveItems(key, changes) { // Änderungen von anderen Geräten einarbeit
   changes.forEach(c => {
     const id = c.doc.id, x = c.doc.data();
     const l = m.get(id), lCh = l && (!base[id] || l.v !== base[id].v); // lokal geändert und noch nicht hochgeladen
-    if (c.type === "removed") { if (base[id]) { delete base[id]; if (!lCh) m.delete(id); ch = true; } return; } // dort gelöscht: weg, außer hier gerade geändert
+    if (c.type === "removed") { if (base[id]) { const s = base[id]; delete base[id]; if (!l || !edited(s, l)) m.delete(id); ch = true; } return; } // dort gelöscht: weg, außer hier gerade von Hand geändert
     if (typeof x.v !== "string") return;
     if (base[id]?.v === x.v && base[id]?.o === x.o) return;
     const r = { v: x.v, o: x.o };

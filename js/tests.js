@@ -69,7 +69,7 @@ import { openTaskSheet, blankFor, bdayNotify, dirty, draft, fmtLead, openSheet, 
 import { hideCoveredHours, clockTick, goTo, planTemplate, show, showList, trayTasks } from "shell";
 import { clusterCount, clusterShort, ganttColHTML, hyphenSplits, labelSteps, layoutDay, monthCol, planHours, planMonth, setWeekOffset, T_START, twoLines, weekHeadsHTML, weekOffset } from "views";
 import { clearDeleted, deletedIds, ensureIds, getSetting, merge3, readStore, reloadStore, saveLocal, setSetting, trackIds } from "store";
-import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, placeTask, refreshTasks, rolloverTasks, TASK_LISTS, tasksHTML } from "tasks";
+import { applyTaskAction, byOrder, bySuggest, listHidden, nextDue, onlyRolled, placeTask, refreshTasks, rolloverTasks, TASK_LISTS, tasksHTML } from "tasks";
 import { taskDragging } from "task-gestures";
 import { toggleWidgetButton, widgetButtons, widgetData, widgetRows, widgetTasks } from "widget";
 import { buildSearchIndex, searchHit, searchRefs } from "search";
@@ -337,6 +337,13 @@ function unitTests() {
     eq("Abgleich je Eintrag: auf dem Server gelöscht", mergeItems([A, B], S, { a: R.a }, true, 5).list.map(x => x.id), ["a"]);
     eq("Abgleich je Eintrag: beide geändert, neuere Zeit gewinnt", [mergeItems([A, { id: "b", title: "lokal" }], S, R, true, 5).list[1].title, mergeItems([A, { id: "b", title: "lokal" }], S, R, true, 20).list[1].title], ["B neu", "lokal"]);
     eq("Abgleich je Eintrag: beim Start fehlt B nur lokal, B bleibt", [mergeItems([A], S, { a: R.a, b: { ...S.b, t: 1 } }, true, 5).list.map(x => x.id), mergeItems([A], S, { a: R.a, b: { ...S.b, t: 1 } }, true, 5, new Set(["b"])).del], [["a", "b"], ["b"]]);
+    { const day = { id: "x", title: "Täglich", repeat: "daily", due: "2026-12-30", time: "07:00" }, one = { id: "x", title: "Einmal", due: "2026-12-30", time: "07:00", planned: true }, hid = { id: "x", title: "Versteckt", due: "2026-12-30", inCal: false };
+      const rolled = [{ ...day, due: "2027-01-01" }, { id: "x", title: "Einmal", due: "2027-01-01", planned: false, carried: 2 }, { ...hid, done: true, doneAt: 5 }];
+      const before = [day, one, hid], S1 = x => ({ x: { v: JSON.stringify(x), o: 0 } });
+      eq("Nachrücken ist keine Änderung von Hand, Umbenennen schon", [rolled.map((x, i) => onlyRolled(before[i], x)), rolled.map((x, i) => onlyRolled(before[i], { ...x, title: "neu" }))], [[true, true, true], [false, false, false]]);
+      eq("Abgleich: anderswo gelöschter Task kommt durch Nachrücken nicht wieder", rolled.map((x, i) => { const m = mergeItems([x], S1(before[i]), {}, true, 5); return m.list.length + m.put.length; }), [0, 0, 0]);
+      eq("Abgleich: anderswo gelöscht, hier umbenannt, bleibt", mergeItems([{ ...rolled[0], title: "neu" }], S1(day), {}, true, 5).put.length, 1);
+      eq("Abgleich: hier gelöscht, dort nur nachgerückt, bleibt gelöscht; dort umbenannt, bleibt", [rolled[0], { ...rolled[0], title: "neu" }].map(x => mergeItems([], S1(day), { x: { ...S1(x).x, t: 9 } }, true, 5, new Set(["x"])).del.length), [1, 0]); }
     eq("Abgleich je Eintrag: erstes Verbinden, Server gewinnt", mergeItems([C], {}, R, false, 99).list.map(x => x.id), ["a", "b", "d"]);
     const before = snap();
     EXTRA.push({ id: "rx", title: "Alt" }); saveExtra();

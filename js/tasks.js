@@ -172,24 +172,32 @@ export function nextDue(t, from) {
 //  - mit Datum und Uhrzeit: Uhrzeit fällt weg, Datum wird heute
 //  - nur mit Datum: Datum wird heute
 // Verschobene Aufgaben zählen mit, wie viele Tage sie schon nachrücken (carried, für "Altlasten"). Liefert true, wenn sich etwas geändert hat.
+function rollTask(t, today) {
+  if (t.done || !t.due || t.due >= today) return false;
+  if (t.repeat) {
+    let d = parseDay(t.due);
+    while (isoDay(d) < today) d = stepDay(d, t.repeat);
+    t.due = isoDay(d);
+    return true;
+  }
+  if (t.inCal === false) { t.done = true; return true; }
+  t.carried = (t.carried || 0) + Math.round((parseDay(today) - parseDay(t.due)) / 864e5);
+  if (t.time) { t.time = undefined; t.planned = false; }
+  t.due = today;
+  return true;
+}
+// Ist b nur der nachgerückte Stand von a (kein Mensch hat etwas geändert)? Für den Abgleich: Nachrücken auf einem Gerät belebt einen anderswo gelöschten Task nicht wieder (db.js mergeItems)
+export function onlyRolled(a, b) {
+  if (!a?.due || !b?.due) return false;
+  const x = { ...a }, norm = t => JSON.stringify(Object.entries(t).filter(([k, v]) => k !== "doneAt" && v !== undefined).sort(([p], [q]) => p < q ? -1 : 1));
+  rollTask(x, b.due > a.due ? b.due : isoDay(addDays(parseDay(a.due), 1))); // gleiches Datum: ausgeblendete werden beim Nachrücken nur abgehakt
+  return norm(x) === norm(b);
+}
 export function rolloverTasks() {
   if (!getSetting("rollover", true)) return false; // Mitternachtsregeln lassen sich in den Einstellungen abschalten
   const today = isoDay(new Date());
   let changed = false;
-  TASKS.forEach(t => {
-    if (t.done || !t.due || t.due >= today) return;
-    changed = true;
-    if (t.repeat) {
-      let d = parseDay(t.due);
-      while (isoDay(d) < today) d = stepDay(d, t.repeat);
-      t.due = isoDay(d);
-      return;
-    }
-    if (t.inCal === false) { t.done = true; return; }
-    t.carried = (t.carried || 0) + Math.round((parseDay(today) - parseDay(t.due)) / 864e5);
-    if (t.time) { t.time = undefined; t.planned = false; }
-    t.due = today;
-  });
+  TASKS.forEach(t => { if (rollTask(t, today)) changed = true; });
   if (changed) saveTasks();
   return changed;
 }// Zeilen, die beim Neuzeichnen verschwinden bzw. neu erscheinen, animieren (Rückgängig, Liste wechseln, Stern, Abhaken in "Wichtig" u. a.)

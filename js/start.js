@@ -20,7 +20,7 @@ import "dictate";
 import "desktop";
 import { CACHE, loadSubs, onSubs } from "abo";
 import { adoptFeed, isoDay, layerCount } from "core";
-import { dbStatus, initDb, ITEM_KEYS, onDb, onRemote } from "db";
+import { dbStatus, initDb, ITEM_KEYS, onDb, onRemote, setAutoChange } from "db";
 import { detailOpen } from "detail";
 import { monthOpen } from "month";
 import { panelOpen } from "panels";
@@ -33,7 +33,7 @@ import { getSetting, reloadStore, SYNC_KEYS } from "store";
 import { loadAllIcons, onAllIcons } from "icons";
 import { FEED, loadFeed, onFeed } from "teamup";
 import "quota";
-import { cancelAdd, rolloverTasks } from "tasks";
+import { cancelAdd, onlyRolled, rolloverTasks } from "tasks";
 import { VIEWS } from "views";
 // Rahmen (--bw, 1,5px) auf ganze Bildschirmpixel runden: bei 100 % oder 125 % Skalierung zeichnet der Browser halbe Pixel sonst verschwommen
 const snapBorders = () => {
@@ -44,6 +44,7 @@ const snapBorders = () => {
 snapBorders();
 const initial = Object.keys(VIEW_HASH).find(v => VIEW_HASH[v] === location.hash.slice(1));
 const DEFAULT_VIEW = getSetting("startView", "today"); // Startseite (Einstellungen): today | week | future
+setAutoChange(onlyRolled);
 rolloverTasks(); // Aufgaben vom Vortag (oder länger) nachziehen, bevor etwas gezeichnet wird
 localizeStatic(); // feste Texte aus index.html in die gewählte Sprache
 if (!launched || !await launched) show(desk() ? "week" : VIEWS[initial] ? initial : DEFAULT_VIEW);

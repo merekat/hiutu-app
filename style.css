@@ -783,6 +783,10 @@ button.dt-row { width: 100%; border: 0; font: inherit; font-size: 14px; text-ali
 .rk li.is-me .rk-s { color: var(--fg); }
 .rk em { flex: none; padding: 0 5px; border-radius: 5px; font-style: normal; font-size: 10px; font-weight: 600; line-height: 16px; color: var(--kf); background: color-mix(in srgb, var(--kd) 20%, transparent); }
 .rk li.is-me em { background: var(--sheet); }
+.rk li.is-past { color: var(--muted); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kd) 45%, transparent); } /* eigenes Ergebnis vom letzten Mal, ohne Platz */
+.rk-past { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding-top: 7px; border-top: 1px solid color-mix(in srgb, var(--kd) 24%, transparent); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rk-past b { margin-inline-start: auto; font-weight: 600; color: var(--fg); }
+:is(.rk-past, .is-past .rk-n) svg { display: block; width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rk-note { margin: 4px 4px 0; font-size: 12px; color: var(--muted); }
 .wod-row { --k: var(--cal-sport); --kd: var(--caldot-sport, var(--k)); --kf: var(--calfg-sport); }
 .wod-row > div { flex: 1; }

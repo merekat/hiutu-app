@@ -1,7 +1,7 @@
 // Workout of the Day in der Detailansicht von Crossfit- und Endurance-Terminen (Daten: btwb.js, Gestaltung nach sketch.html#wod)
 // ES-Modul: was andere Dateien brauchen, steht als export; was diese Datei von anderen braucht, als import (Auflösung über die Import-Map in index.html).
 // Die Detailansicht setzt wodSlot(e) ein; Nachladen, „Tippen zum Laden“ und das Aufklappen langer Hinweise erledigt dieses Modul selbst.
-import { btwbLogin, btwbMe, btwbReady, btwbSex, isMe, loadWod, onWod, preloadWods, rankList, sexReady, wodKind, wodState } from "btwb";
+import { btwbLogin, btwbMe, btwbReady, btwbSex, isMe, loadWod, onWod, preloadWods, rankCmp, rankList, sexReady, wodKind, wodState } from "btwb";
 import { addDays, esc, eventsForWeek, EVREFS, FLOW, isoDay, parseDay } from "core";
 import { dirX, LANG, LOCALE, T, tr } from "i18n";
 import { iconHTML } from "icons";
@@ -138,7 +138,12 @@ const sexSel = v => v.can ? v.sex ?? btwbSex() : "", workSex = v => v.can ? sexS
 const segHTML = (attr, cur, opts, name) => `<span class="wod-seg" role="group" aria-label="${name}">${opts.map(([v, t, l]) => `<button type="button" ${attr}="${v}" aria-pressed="${String(cur) === String(v)}"${l ? ` aria-label="${l}"` : ""}>${t}</button>`).join("")}</span>`;
 const MALE = svg(`<circle cx="9.5" cy="14.5" r="5.5"/><path d="M13.5 10.5L20 4M14.5 4H20v5.5"/>`), FEMALE = svg(`<circle cx="12" cy="8.5" r="5.5"/><path d="M12 14v8M8.3 18.3h7.4"/>`);
 const sexSeg = v => segHTML("data-sex", sexSel(v), [["m", MALE, T("Männer")], ["w", FEMALE, T("Frauen")]], T("Männer oder Frauen"));
-const rankRow = r => `<li${isMe(r.name) ? ' class="is-me"' : ""}><span class="rk-n">${r.rank}</span><span class="rk-w"><bdi>${esc(r.name)}</bdi></span>${r.pr ? `<em title="${T("Persönliche Bestleistung")}">PR</em>` : ""}<span class="rk-s"><bdi>${esc(r.txt)}</bdi></span></li>`;
+// Früheres Ergebnis zum selben Workout (btwb.js lastTime): vor den ersten Ergebnissen des Tages die Rangliste von damals, danach nur die eigene Zeile an der Stelle, an der sie heute läge
+const PAST_ICO = svg(`<path d="M3.5 12a8.5 8.5 0 108.5-8.5A8.5 8.5 0 005 7.2M4.5 3.5v4h4M12 7.5V12l3 2"/>`);
+const pastDay = (d, month = "short") => parseDay(d).toLocaleDateString(LOCALE, { day: "numeric", month, year: "numeric" });
+const pastTxt = l => `${l.ld && !l.rx ? `<bdi>${esc(l.ld)}</bdi> · ` : ""}<bdi>${esc(l.txt)}</bdi>`; // die Last nur, wenn sie von der Vorgabe abweicht; vorn, damit die Werte untereinander stehen
+const pastWho = l => T("Du am {0}", pastDay(l.d));
+const rankRow = (r, me, txt = "") => `<li${me ? ' class="is-me"' : ""}><span class="rk-n">${r.rank}</span><span class="rk-w"><bdi>${esc(r.name)}</bdi></span>${r.pr ? `<em title="${T("Persönliche Bestleistung")}">PR</em>` : ""}<span class="rk-s">${txt || `<bdi>${esc(r.txt)}</bdi>`}</span></li>`;
 const RK_ROW = 28, RK_SHOW = 5; // Rangliste: Zeilenhöhe und sichtbare Zeilen (style.css, .rk-wheel)
 // Eigenen Platz in die Mitte (nach jedem Zeichnen); am Anfang und Ende hält die Liste an; all: auch die schon gedrehten
 function centerWheels(slot, all = false) {
@@ -187,13 +192,20 @@ document.addEventListener("pointermove", e => {
 const rkEnd = () => { const d = rkDrag; rkDrag = null; if (!d) return; const v = performance.now() - d.lt < 80 ? d.v : 0; glideOf(d.el).v = v; glide(d.el, toRow(d.el.scrollTop + v * .15)); };
 document.addEventListener("pointerup", rkEnd); document.addEventListener("pointercancel", rkEnd);
 function rankHTML(p, i, v) {
-  const sex = sexSel(v), groups = [1, 0].filter(rx => rankList(p.rows, rx).length), mine = p.rows.find(r => isMe(r[0]));
+  const l = p.last, mineIs = n => isMe(n) || (!!l && n === l.name);
+  const sex = sexSel(v), groups = [1, 0].filter(rx => rankList(p.rows, rx).length), mine = p.rows.find(r => mineIs(r[0]));
   const rx = groups.includes(v.rx[i]) ? v.rx[i] : mine && groups.includes(mine[2]) ? mine[2] : groups[0]; // Start: die eigene Wertung
-  const all = rankList(p.rows, rx), list = sex ? rankList(p.rows, rx, sex) : all, me = list.findIndex(r => isMe(r.name));
-  const spin = list.length > RK_SHOW; // mehr Plätze, als hineinpassen: scrollbar, man selbst möglichst in der Mitte
+  const all = rankList(p.rows, rx), list = sex ? rankList(p.rows, rx, sex) : all, me = list.findIndex(r => mineIs(r.name));
+  const rows = list.map(r => rankRow(r, mineIs(r.name), p.old && mineIs(r.name) ? pastTxt(l) : ""));
+  let at = me, foot = "";
+  if (l && !p.old) { // Ergebnisse des Tages: dazu nur das eigene vom letzten Mal
+    if (list.length && l.rx === rx) { const k = list.findIndex(r => rankCmp(l, r) <= 0), n = k < 0 ? list.length : k; rows.splice(n, 0, `<li class="is-past"><span class="rk-n">${PAST_ICO}</span><span class="rk-w">${pastWho(l)}</span><span class="rk-s">${pastTxt(l)}</span></li>`); if (me < 0) at = n; else if (n <= me) at++; }
+    else foot = `<p class="rk-past">${PAST_ICO}<span>${pastWho(l)}</span><b>${pastTxt(l)}</b></p>`; // andere Wertung als die gezeigte: unter der Liste
+  }
+  const spin = rows.length > RK_SHOW; // mehr Plätze, als hineinpassen: scrollbar, man selbst möglichst in der Mitte
   return `<div class="wod-part${p.key ? "" : " is-solo"}" data-p="${i}">${p.key ? `<span class="wod-key">${p.key}</span>` : ""}
   <div class="wod-top"><span class="wod-type">${esc(p.type)}</span><span class="rk-sw">${groups.length > 1 ? segHTML(`data-part="${i}" data-rx`, rx, [[1, "Rx"], [0, "Scaled"]], T("Wertung")) : `<span class="rk-one">${rx ? "Rx" : "Scaled"}</span>`}</span></div>
-  <div class="rk-body">${list.length ? `<ol class="rk${spin ? " rk-wheel" : ""}"${spin ? ` data-at="${me < 0 ? 2 : me}" tabindex="0" aria-label="${T("Ranking")}"` : ""}>${list.map(rankRow).join("")}</ol>` : `<p class="rk-note">${T("Keine Ergebnisse in dieser Auswahl")}</p>`}</div></div>`;
+  <div class="rk-body">${list.length ? `<ol class="rk${spin ? " rk-wheel" : ""}"${spin ? ` data-at="${at < 0 ? 2 : at}" tabindex="0" aria-label="${T("Ranking")}"` : ""}>${rows.join("")}</ol>` : `<p class="rk-note">${T("Keine Ergebnisse in dieser Auswahl")}</p>`}${foot}${p.old ? `<p class="rk-past">${PAST_ICO}<span>${T("Ergebnisse vom {0}", pastDay(p.old, "long"))}</span></p>` : ""}</div></div>`;
 }
 const rankPage = (parts, v) => `${btwbLogin()?.lost && !v.can ? `<p class="rk-note">${T("Deine Anmeldung bei BTWB ist abgelaufen. Melde dich in den Einstellungen neu an, dann siehst du Männer und Frauen wieder getrennt.")}</p>` : ""}${parts.map((p, i) => p.rows ? rankHTML(p, i, v) : "").join("")}${btwbMe() ? "" : `<p class="rk-note">${T("Trag deinen BTWB-Namen in den Einstellungen ein, dann siehst du deinen Platz.")}</p>`}`;
 // Umschalter nur, wenn es Workout und Ranking gibt; sonst steht da, was es gibt. Beide Seiten liegen übereinander, die verdeckte hat keine Höhe
@@ -241,8 +253,10 @@ function bodyHTML(parts, key) {
   const v = viewOf(key), work = parts.some(p => p.lines.length || p.note || p.dur), rank = parts.some(p => p.rows);
   if (!rank) return workHTML(parts, v);
   if (!work) return rankPage(parts, v);
+  const days = [...new Set(parts.filter(p => p.old).map(p => p.old))]; // Rangliste von damals: der Reiter nennt Monat und Jahr
+  const name = !days.length ? T("Ranking") : days.length > 1 ? T("Früheres Ranking") : T("Ranking {0}", parseDay(days[0]).toLocaleDateString(LOCALE, { month: "short", year: "numeric" }));
   const r = v.tab === "r", tab = (k, t) => `<button type="button" role="tab" aria-selected="${v.tab === k}" data-wtab="${k}">${t}</button>`;
-  return `<div class="wod-tabs" role="tablist">${tab("w", T("Workout"))}${tab("r", T("Ranking"))}</div>
+  return `<div class="wod-tabs" role="tablist">${tab("w", T("Workout"))}${tab("r", name)}</div>
   <div class="wod-view"><div class="wod-page" role="tabpanel"${r ? " inert" : ""}>${workHTML(parts, v)}</div><div class="wod-page" role="tabpanel"${r ? "" : " inert"}>${rankPage(parts, v)}</div></div>`;
 }
 const boxHTML = (kind, parts, fresh, key) => {

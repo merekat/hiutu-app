@@ -90,7 +90,7 @@ import { needsGate } from "gate";
 import { linkError, openHref, VIEWS_MAIL } from "mailpage";
 import { appTarget } from "applinks";
 import { offerUndo } from "undo";
-import { enoughKnown, sexOf, sexReady, parseResultPage, findBtwb, heroNote, lbsKg, parseBtwbPage, parseResult, parseWod, rankList, wodHead, wodKind, wodLine } from "btwb";
+import { enoughKnown, sexOf, sexReady, lastTime, parsePast, parseResultPage, withPast, workoutId, findBtwb, heroNote, lbsKg, parseBtwbPage, parseResult, parseWod, rankList, wodHead, wodKind, wodLine } from "btwb";
 import { T, dirX, EN, HE, LOCALE } from "i18n";
 import { holidaysOn } from "holidays";
 
@@ -539,6 +539,14 @@ function unitTests() {
   { const pg = '<div class="btwb_webwidget" data-track_ids=123,456></div><script id="btwb_config" data-api_key=abcd1234efgh></script>';
     eq("BTWB: Schlüssel und Track aus der Seite, mit und ohne Anführungszeichen", [parseBtwbPage(pg), parseBtwbPage("<i data-track_ids='7, 8' data-api_key=\"abcd-1234_x\">")], [{ key: "abcd1234efgh", track: "123,456" }, { key: "abcd-1234_x", track: "7,8" }]); }
   eq("Ranking: nur Männer", rankList([["A", "10 mins", 1, 0], ["B", "9 mins", 1, 0]], 1, "m", n => n === "A" ? "m" : "w").map(r => r.rank + r.name), ["1A"]);
+  { const li = (d, res, desc) => `<li class="workout_session"><span class="user_name"><a>Test Eins</a></span><span class="post-privacy-text"> ${d} </span><div class="item_title"><a>DT</a> : <b><a>${res}</a></b></div><div class="workout-description">${desc}</div></li>`;
+    const p = { ...parsePast(`<ul id="workout-history-list">${li("November 03, 2024", "12 mins 50 secs | Not Rx&#39;d", "12 Deadlifts, 50 kg\n9 Cleans, 50 kg")}${li("November 16, 2025", "515 reps | Rx&#39;d", "5 A, 60 kg\n5 B, 70 kg")}${li("November 20, 2025", "Completed | Rx&#39;d", "")}</ul>`), days: { "2024-11-03": [["A", "10 mins", 1, 0], ["B", "11 mins", 1, 0]] } };
+    eq("Letztes Mal: Verlauf lesen, neueste zuerst, Last nur bei einer einzigen", p.list, [["2025-11-20", "Completed", 1, ""], ["2025-11-16", "515 reps", 1, ""], ["2024-11-03", "12 mins 50 secs", 0, "50 kg"]]);
+    eq("Letztes Mal: jüngstes mit Wert vor dem Tag, nie der Tag selbst", ["2026-01-01", "2025-11-16", "2024-11-03"].map(k => lastTime(p, k)?.d), ["2025-11-16", "2024-11-03", undefined]);
+    eq("Letztes Mal: fehlt man in der Rangliste, kommt man dazu", lastTime(p, "2025-01-01").rows.length, 3);
+    const last = lastTime(p, "2026-01-01"), rows = [["A", "9 mins", 1, 0]];
+    eq("Letztes Mal: nur ohne Ergebnisse des Tages im Ranking", [withPast([{ last }, {}]).map(x => x.old), withPast([{ last }, { rows }]).map(x => [x.old, !!x.rows])], [["2025-11-16", undefined], [[undefined, false], [undefined, true]]]);
+    eq("Letztes Mal: Nummer des Workouts", [workoutId("https://www.beyondthewhiteboard.com/workouts/2395-dt?sd=1"), workoutId("")], ["2395", ""]); }
   eq("WOD: welcher Termin", ["Crossfit", "Endurance", "WOD", "Yoga"].map(title => wodKind({ title, day: new Date() })), ["crossfit", "endurance", "crossfit", ""]);
 
   // Teamup-Feed (iCal): lesen, Platzhalter ersetzen, bestätigen

@@ -135,10 +135,11 @@ export function parseResult(s) {
 const KIND = { time: 0, load: 0, rounds: 1, reps: 2 };
 export function rankList(rows, rx = null, sex = "", sexFn = sexOf) {
   const seen = new Set(), list = rows.filter(r => (rx == null || !!r[2] === !!rx) && (!sex || sexFn(r[0]) === sex)).map(r => ({ name: r[0], rx: !!r[2], pr: !!r[3], ...(parseResult(r[1]) || { k: "" }) })).filter(r => r.k)
-    .sort((a, b) => KIND[a.k] - KIND[b.k] || b.v - a.v || a.name.localeCompare(b.name)).filter(r => !seen.has(r.name) && seen.add(r.name));
+    .sort((a, b) => rankCmp(a, b) || a.name.localeCompare(b.name)).filter(r => !seen.has(r.name) && seen.add(r.name));
   list.forEach((r, i) => { const p = list[i - 1]; r.rank = p && p.k === r.k && p.v === r.v ? p.rank : i + 1; });
   return list;
 }
+export const rankCmp = (a, b) => KIND[a.k] - KIND[b.k] || b.v - a.v;
 // Lohnt eine Rangliste? Bei „For Quality“ und Ähnlichem steht fast überall nur „Completed“
 const ranked = rows => { const n = rankList(rows).length; return n > 1 && n >= rows.length / 3; };
 // Geschlecht je Name ("m" | "w"): nur mit Anmeldung bei BTWB (unten), aus den Ergebnis-Seiten und nebenbei den Bestenlisten des Widgets (nur gut ein Drittel der Mitglieder).
@@ -175,7 +176,7 @@ export async function btwbSignIn(texts) {
   lookup(Object.keys(cache)); redrawAll();
   return true;
 }
-export async function btwbSignOut() { await shellBtwb().logout(); login = null; sexMap = {}; pages = {}; [LOGIN, PAGES].forEach(k => keep(k, null)); if (readStore(SEX)) saveLocal(SEX, "{}"); redrawAll(); }
+export async function btwbSignOut() { await shellBtwb().logout(); login = null; sexMap = {}; pages = {}; past = {}; [LOGIN, PAGES, PAST].forEach(k => keep(k, null)); if (readStore(SEX)) saveLocal(SEX, "{}"); redrawAll(); }
 // Reicht die Zuordnung für getrennte Listen? Höchstens jeder Zehnte darf fehlen, sonst stehen lieber alle in einer Liste
 export const enoughKnown = (names, sexFn = sexOf) => names.filter(n => !sexFn(n)).length <= names.length / 10;
 export const sexReady = parts => (!!login || Object.keys(sexMap).length > 0) && enoughKnown([...new Set(parts.flatMap(p => p.rows ? rankList(p.rows).map(r => r.name) : []))]);
@@ -207,6 +208,65 @@ async function lookup(keys) {
       }
     }
   } catch {} finally { looking = false; queue.clear(); if (n && login) redrawAll(); }
+}
+
+// ---------- Letztes Mal: das jüngste eigene Ergebnis zu genau diesem Workout (nur mit Anmeldung, nur Android-Hülle) ----------
+// Jedes Workout hat bei BTWB eine feste Nummer; seine Seite zeigt angemeldet den eigenen Verlauf. Die Rangliste jenes Tages kommt wie immer über das Widget.
+// Nur auf diesem Gerät, 30 Tage nach dem letzten Abruf weg: { Nummer: { at, name, list: [[Tag, Text, Rx, Last]], days: { Tag: Ergebnisse } } }, neueste zuerst
+const PAST = "btwb-past";
+let past = Object.fromEntries(Object.entries(local(PAST) || {}).filter(([, p]) => Date.now() - p.at < 30 * 864e5));
+export const workoutId = u => /\/workouts\/(\d+)/.exec(u || "")?.[1] || "";
+export function parsePast(html) {
+  const txt = el => (el?.textContent || "").trim().replace(/\s+/g, " ");
+  const lis = [...new DOMParser().parseFromString(String(html || ""), "text/html").querySelectorAll("#workout-history-list > li.workout_session")];
+  const list = lis.map(li => {
+    const d = new Date(txt(li.querySelector(".post-privacy-text"))), [, res = "", rx = ""] = /^(.*?)(?:\s*\|\s*((?:Not )?Rx'd))?$/.exec(txt(li.querySelector(".item_title b"))) || [];
+    const loads = [...new Set([...(li.querySelector(".workout-description")?.textContent || "").matchAll(/([\d.]+) kg\b/g)].map(m => m[1]))]; // eine einzige Last im ganzen Workout: die nennt „60 kg“
+    return isNaN(d) ? null : [isoOf(d), res.slice(0, 200), rx === "Rx'd" ? 1 : 0, loads.length === 1 ? loads[0].replace(".", DEC) + " kg" : ""];
+  }).filter(Boolean).sort((a, b) => b[0].localeCompare(a[0]));
+  return { name: txt(lis[0]?.querySelector(".user_name")), list };
+}
+// Verlauf → letztes Mal vor dem Tag k: { d, name, rx, ld, rows, …parseResult } oder null. Fehlt man in der Rangliste jenes Tages (anderer Ort, nicht im Widget), steht das eigene Ergebnis allein oder zusätzlich da
+export function lastTime(p, k) {
+  const h = p?.list.find(x => x[0] < k && parseResult(x[1]));
+  if (!h) return null;
+  const [d, res, rx, ld] = h, day = p.days?.[d] || [], rows = ranked(day) ? day : [], name = btwbMe() || p.name, r = parseResult(res);
+  return { d, name, rx, ld: r.k === "load" ? "" : ld, ...r, rows: rows.some(x => nameKey(x[0]) === nameKey(name)) ? rows : [...rows, [name, res, rx, 0]] };
+}
+// Teile eines Tages: Solange noch keiner ein Ergebnis hat, steht im Ranking das vom letzten Mal (old); danach nur noch das des Tages, das eigene frühere bleibt als last
+export const withPast = parts => parts.some(p => p.rows) ? parts : parts.map(p => p.last ? { ...p, rows: p.last.rows, old: p.last.d } : p);
+const pastQ = new Set();
+let pasting = false;
+async function lookPast(keys) {
+  if (!login || login.lost || !shellBtwb()) return;
+  keys.forEach(k => pastQ.add(k));
+  if (pasting) return;
+  pasting = true;
+  const page = async url => { // null: keine Verbindung oder abgelaufen
+    const r = await shellBtwb().page({ url });
+    if (r.state === "login" && login) { login = { ...login, lost: Date.now() }; keep(LOGIN, login); redrawAll(); }
+    await new Promise(x => setTimeout(x, 300));
+    return login && r.state === "ok" ? r.html : null;
+  };
+  try {
+    for (const k of pastQ) {
+      pastQ.delete(k);
+      let news = false;
+      for (const e of cache[k]?.entries || []) {
+        const id = workoutId(e.u), p = past[id]; if (!id) continue;
+        if (!p || (p.at < dayEnd(k) && Date.now() - p.at > 864e5)) { // einmal am Tag, bis der Tag vorbei ist
+          const html = await page(e.u); if (html == null) { if (!login || login.lost) return; continue; }
+          past[id] = { at: Date.now(), ...parsePast(html), days: p?.days || {} }; news = true;
+        }
+        const d = lastTime(past[id], k)?.d; if (!d || past[id].days[d]) continue;
+        try { const x = (cache[d]?.entries || entriesOf(await askWods(d, 1), d)).find(x => workoutId(x.u) === id); past[id].days[d] = x?.r || []; news = true; } catch { continue; }
+        if (ranked(past[id].days[d]) && past[id].days[d].some(r => !sexOf(r[0]))) { // Männer und Frauen jenes Tages
+          const html = await page(e.u.replace(/([?&][se]d=)[^&]*/g, "$1" + d) + "&p="); if (html) learnSex(parseResultPage(html));
+        }
+      }
+      if (news && login) { keep(PAST, past); listeners.forEach(fn => fn(k)); }
+    }
+  } catch {} finally { pasting = false; pastQ.clear(); }
 }
 
 // ---------- Schlüssel und Track aus der WOD-Seite der Box lesen (Ausfüllhilfe in den Einstellungen) ----------
@@ -247,13 +307,13 @@ try { cache = Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(
 const saveCache = () => {
   try { localStorage.setItem(CACHE, JSON.stringify(Object.fromEntries(Object.entries(cache).filter(([k]) => kept(k))))); } catch {} // ältere Tage bleiben nur bis zum Neuladen im Speicher
 };
-export function resetBtwb() { cache = {}; failed.clear(); saveCache(); } // anderer Schlüssel oder Track: alles neu holen
+export function resetBtwb() { cache = {}; past = {}; keep(PAST, null); failed.clear(); saveCache(); } // anderer Schlüssel oder Track: alles neu holen
 const busy = new Map(), failed = new Map(), listeners = [];
 export const onWod = fn => { listeners.push(fn); };
 // Stand eines Tages für einen Termin: ok (Teile), later (noch nichts veröffentlicht), none (vergangen, nichts da), loading, off (keine Verbindung, nichts gespeichert)
 export function wodState(day, kind) {
   const k = isoOf(day), c = cache[k];
-  if (c) { const es = ofKind(c.entries, kind), parts = parseWod(es).map((p, i) => es[i].r && ranked(es[i].r) ? { ...p, rows: es[i].r } : p); return parts.length ? { state: "ok", parts } : { state: k < isoOf(new Date()) ? "none" : "later" }; }
+  if (c) { const es = ofKind(c.entries, kind), parts = withPast(parseWod(es).map((p, i) => { const last = lastTime(past[workoutId(es[i].u)], k); return { ...p, ...(es[i].r && ranked(es[i].r) && { rows: es[i].r }), ...(last && { last }) }; })); return parts.length ? { state: "ok", parts } : { state: k < isoOf(new Date()) ? "none" : "later" }; }
   if (busy.has(k)) return { state: "loading" };
   if (failed.has(k)) return { state: "off", again: failed.get(k) > 1 };
   return { state: "loading" };
@@ -266,18 +326,23 @@ const resultsOf = w => {
   if (login) learnSex([...(w?.wod_leaderboard?.male_results || []).map(r => [r.member_name, "m"]), ...(w?.wod_leaderboard?.female_results || []).map(r => [r.member_name, "w"])]);
   return (w?.wod_recent_results || []).map(r => [r.member_name || "", String(r.result || "").slice(0, 200), r.is_prescribed ? 1 : 0, r.is_personal_record ? 1 : 0]).filter(r => r[0]);
 };
+// Widget-Dienst fragen: date ist der letzte Tag, days zählt von dort aus rückwärts
+async function askWods(date, days, results = true) {
+  const n = results ? "100" : "0", q = new URLSearchParams({ sections: "all", track_ids: btwbTrack(), date: date.split("-").map(Number).join("-"), days: String(days), activity_length: n, leaderboard_length: n });
+  const r = await fetch(`${API}?${q}`, { cache: "no-store", headers: { Authorization: `Bearer ${btwbKey()}`, Accept: "application/vnd.btwb.v1.webwidgets+json" } });
+  if (!r.ok) throw new Error("Antwort " + r.status);
+  return (await r.json()).wodsets || [];
+}
+const entriesOf = (sets, k) => sets.filter(s => s.date === k).flatMap(s => s.entries || []).map(e => ({ t: e.wod_title || "", name: e.workout?.workout_name || "", desc: e.workout?.workout_description || "", r: resultsOf(e.workout), u: /^https:\/\/www\.beyondthewhiteboard\.com\//.test(e.workout?.wod_results_url || "") ? e.workout.wod_results_url : "" }));
 function fetchDays(keys, force) {
   keys = [...new Set(keys)].sort();
   const first = keys[0];
   const span = Math.round((Date.UTC(+keys.at(-1).slice(0, 4), +keys.at(-1).slice(5, 7) - 1, +keys.at(-1).slice(8, 10)) - Date.UTC(+first.slice(0, 4), +first.slice(5, 7) - 1, +first.slice(8, 10))) / 864e5) + 1;
   const p = (async () => {
     try {
-      const q = new URLSearchParams({ sections: "all", track_ids: btwbTrack(), date: keys.at(-1).split("-").map(Number).join("-"), days: String(span), ...(first <= isoOf(new Date()) ? { activity_length: "100", leaderboard_length: "100" } : { activity_length: "0", leaderboard_length: "0" }) }); // Ergebnisse gibt es erst ab heute; days zählt von date aus rückwärts: date ist der letzte Tag
-      const r = await fetch(`${API}?${q}`, { cache: "no-store", headers: { Authorization: `Bearer ${btwbKey()}`, Accept: "application/vnd.btwb.v1.webwidgets+json" } });
-      if (!r.ok) throw new Error("Antwort " + r.status);
-      const sets = (await r.json()).wodsets || [], at = Date.now();
+      const sets = await askWods(keys.at(-1), span, first <= isoOf(new Date())), at = Date.now(); // Ergebnisse gibt es erst ab heute
       for (const k of keys) {
-        const entries = sets.filter(s => s.date === k).flatMap(s => s.entries || []).map(e => ({ t: e.wod_title || "", name: e.workout?.workout_name || "", desc: e.workout?.workout_description || "", r: resultsOf(e.workout), u: /^https:\/\/www\.beyondthewhiteboard\.com\//.test(e.workout?.wod_results_url || "") ? e.workout.wod_results_url : "" }));
+        const entries = entriesOf(sets, k);
         cache[k] = { at, entries }; failed.delete(k);
       }
       saveCache();
@@ -285,7 +350,7 @@ function fetchDays(keys, force) {
       for (const k of keys) if (!cache[k]) failed.set(k, force ? (failed.get(k) || 0) + 1 : Math.max(1, failed.get(k) || 0)); // mit gespeicherter Kopie bleibt die Kopie stehen
     } finally { keys.forEach(k => busy.delete(k)); }
     keys.forEach(k => listeners.forEach(fn => fn(k)));
-    lookup(keys);
+    lookup(keys); lookPast(keys.length === 1 ? keys : keys.filter(k => k >= isoOf(new Date()))); // vorab nur für heute und später, sonst beim Öffnen des Termins
   })();
   keys.forEach(k => busy.set(k, p));
   keys.forEach(k => listeners.forEach(fn => fn(k))); // „Wird geladen …“ zeigen
@@ -296,7 +361,7 @@ export function loadWod(day, force = false) {
   const k = isoOf(day);
   if (!btwbReady()) return Promise.resolve();
   if (busy.has(k)) return busy.get(k);
-  if (!force && !stale(k)) { lookup([k]); return Promise.resolve(); }
+  if (!force && !stale(k)) { lookup([k]); lookPast([k]); return Promise.resolve(); }
   return fetchDays([k], force);
 }
 // Im Hintergrund vorladen (Plan, Agenda): alle Tage der letzten 30, die noch fehlen oder veraltet sind (ältere erst beim Öffnen des Termins), in einem Abruf (höchstens 31 Tage am Stück)
